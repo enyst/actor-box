@@ -12,7 +12,7 @@ defmodule ActorBox.Router do
   @behaviour Plug
   import Plug.Conn
 
-  alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Wire}
+  alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
   alias ActorBox.Sockets.Socket
 
   # FastAPI sets no limit; this bounds memory for one request.
@@ -22,13 +22,26 @@ defmodule ActorBox.Router do
   @openapi File.read!("priv/contract/openapi.json")
   @version @openapi |> JSON.decode!() |> get_in(["info", "version"])
 
+  # With static files mounted, Python's `/` is `root_redirect` instead of
+  # `get_server_info`, and the document says so; the rest is unchanged.
+  @external_resource "priv/contract/openapi_root_redirect.json"
+  @root_info ~s("/":{"get":{"tags":["Server Details"],"summary":"Get Server Info","operationId":"get_server_info__get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ServerInfo"}}}}}}})
+  @openapi_static (case :binary.matches(@openapi, @root_info) do
+                     [_] ->
+                       String.replace(
+                         @openapi,
+                         @root_info,
+                         ~s("/":) <> File.read!("priv/contract/openapi_root_redirect.json")
+                       )
+                   end)
+
   # Handlers ported so far, by route. Each takes the conn and path params.
   @handlers %{
     {"GET", "/alive"} => :alive,
     {"GET", "/health"} => :alive,
     {"GET", "/ready"} => :ready,
     {"GET", "/server_info"} => :server_info,
-    {"GET", "/"} => :server_info,
+    {"GET", "/"} => :root,
     {"GET", "/openapi.json"} => :openapi,
     {"HEAD", "/openapi.json"} => :openapi,
     {"GET", "/api/conversations/count"} => :conversation_count
@@ -41,6 +54,8 @@ defmodule ActorBox.Router do
   def call(conn, _opts) do
     path = Contract.decode_path(conn.request_path)
     route_path = route_path(path, Config.root_path(Config.current()))
+    # Plug's default; the Python server sends no cache-control.
+    conn = delete_resp_header(conn, "cache-control")
     conn = ActorBox.CORS.handle(conn, route_path)
     if conn.halted, do: conn, else: route(conn, path, route_path)
   end
@@ -66,6 +81,22 @@ defmodule ActorBox.Router do
   defp route(conn, path, route_path) do
     method = if websocket_upgrade?(conn), do: "WS", else: conn.method
 
+    case static_path(method, route_path) do
+      nil -> route_contract(conn, method, path, route_path)
+      sub_path -> Static.serve(conn, sub_path)
+    end
+  end
+
+  # The `/static` mount (`static_files_path`), which no API route overlaps.
+  defp static_path("WS", _route_path), do: nil
+
+  defp static_path(_method, "/static/" <> _ = route_path) do
+    if Static.directory(), do: binary_part(route_path, 7, byte_size(route_path) - 7)
+  end
+
+  defp static_path(_method, _route_path), do: nil
+
+  defp route_contract(conn, method, path, route_path) do
     case Contract.match(method, route_path) do
       {:ok, %{method: "WS"} = route, params} ->
         upgrade(conn, route, params)
@@ -99,7 +130,9 @@ defmodule ActorBox.Router do
   defp redirect_slash(_conn, _method, _path, "/"), do: nil
 
   defp redirect_slash(conn, method, path, route_path) do
-    if Contract.match(method, toggle_slash(route_path)) != :not_found do
+    toggled = toggle_slash(route_path)
+
+    if Contract.match(method, toggled) != :not_found or static_path(method, toggled) do
       query = if conn.query_string == "", do: "", else: "?" <> conn.query_string
       url = "#{conn.scheme}://#{authority(conn)}#{toggle_slash(path)}#{query}"
       location = URI.encode(url, &(URI.char_unreserved?(&1) or &1 in @location_safe))
@@ -273,6 +306,13 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:alive, conn, _params), do: json(conn, 200, %{status: "ok"})
   defp apply_handler(:ready, conn, _params), do: json(conn, 200, %{status: "ready"})
+
+  defp apply_handler(:root, conn, params) do
+    if Static.directory(),
+      do: Static.root_redirect(conn),
+      else: apply_handler(:server_info, conn, params)
+  end
+
   defp apply_handler(:server_info, conn, _params), do: json(conn, 200, server_info())
   defp apply_handler(:conversation_count, conn, _params), do: json(conn, 200, 0)
 
@@ -284,11 +324,14 @@ defmodule ActorBox.Router do
 
   # The document is served as the Python server sends it. FastAPI adds the
   # root path as the server, after the components, when one is configured.
-  defp openapi(""), do: @openapi
-
   defp openapi(root) do
-    binary_part(@openapi, 0, byte_size(@openapi) - 1) <>
-      ~s(,"servers":[{"url":) <> PyJSON.encode!(root) <> "}]}"
+    document = if Static.directory(), do: @openapi_static, else: @openapi
+
+    if root == "",
+      do: document,
+      else:
+        binary_part(document, 0, byte_size(document) - 1) <>
+          ~s(,"servers":[{"url":) <> PyJSON.encode!(root) <> "}]}"
   end
 
   defp server_info do

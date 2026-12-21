@@ -33,6 +33,8 @@ Phase 0 (bootstrap) is under way. What runs today:
 - Request bodies read as FastAPI reads them: JSON with Python's `json`
   rules and error positions, validated against the contract's own schemas
   with pydantic's coercions and its 422 errors, secrets redacted.
+- Static files (`static_files_path`): the `/static` mount and the `/`
+  redirect, with Starlette's ranges, ETags and 304 answers.
 
 The checks so far: `control-agent-server doctor` passes; 25 of the F02
 recipes that do not need a conversation pass against actor-box; a dormant

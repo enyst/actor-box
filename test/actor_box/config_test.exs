@@ -90,6 +90,19 @@ defmodule ActorBox.ConfigTest do
     assert config.extra == %{"conversations_path" => ".", "bash_events_dir" => "a/b"}
   end
 
+  test "static_files_path reads from the environment, and _IS_NONE clears the file's" do
+    file = %{"static_files_path" => "file/static/"}
+    assert load(%{}, file).extra == %{"static_files_path" => "file/static"}
+
+    assert load(%{"OH_STATIC_FILES_PATH" => "env/s"}, file).extra == %{
+             "static_files_path" => "env/s"
+           }
+
+    assert load(%{"OH_STATIC_FILES_PATH_IS_NONE" => "1"}, file).extra == %{
+             "static_files_path" => nil
+           }
+  end
+
   test "booleans are true only for 1 or true" do
     assert load(%{"OH_AUTH_DISABLED" => "TRUE"}).auth_disabled
     assert load(%{"OH_AUTH_DISABLED" => "1"}).auth_disabled
