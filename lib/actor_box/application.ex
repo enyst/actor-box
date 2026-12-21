@@ -8,11 +8,15 @@ defmodule ActorBox.Application do
     config = ActorBox.Config.load()
     ActorBox.Config.put(config)
     ActorBox.Init.boot(config)
+    ActorBox.Static.boot(config)
 
     listener =
       case Application.get_env(:actor_box, :listen) do
-        {ip, port} -> [{Bandit, plug: ActorBox.Router, ip: ip, port: port}]
-        nil -> []
+        {ip, port} ->
+          [{Bandit, plug: ActorBox.Router, ip: ip, port: port, http_options: [compress: false]}]
+
+        nil ->
+          []
       end
 
     children = [ActorBox.Init | listener]

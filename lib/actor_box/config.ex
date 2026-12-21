@@ -42,7 +42,8 @@ defmodule ActorBox.Config do
   @env_extra [
     conversations_path: :string,
     bash_events_dir: :string,
-    conversation_worktree_root: :string
+    conversation_worktree_root: :string,
+    static_files_path: {:optional, :string}
   ]
 
   defstruct session_api_keys: [],

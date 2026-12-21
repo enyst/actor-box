@@ -15,6 +15,19 @@ $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/expect_jwt.py $ACT
 The fixture's private key exists only so a later test can sign new cases;
 it protects nothing.
 
+## Static files
+
+`test/fixtures/static_starlette.json` records Starlette's `Range` header
+parsing and Python's `mimetypes` guesses (built-in tables only);
+`priv/python/mimetypes.json` holds those tables for the server, which then
+reads the system's `mime.types` files as Python does:
+
+```sh
+cd /tmp
+$AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_static.py > $ACTOR_BOX/test/fixtures/static_starlette.json
+$AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_mime.py > $ACTOR_BOX/priv/python/mimetypes.json
+```
+
 ## Request bodies
 
 `test/fixtures/pyjson_cases.json` records Python's `json.loads` on raw

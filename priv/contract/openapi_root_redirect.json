@@ -1,0 +1,1 @@
+{"get":{"tags":["Server Details"],"summary":"Root Redirect","description":"Redirect root endpoint to static files directory.","operationId":"root_redirect__get","responses":{"200":{"description":"Successful Response","content":{"application/json":{"schema":{}}}}}}}
