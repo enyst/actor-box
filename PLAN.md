@@ -143,8 +143,9 @@ itself stays as it is in Phase 2 and below; see Stage 2.
    event streams. This catches what neither side's tests think to assert.
 4. **The agent-server feature map.** `control-agent-server attach` already
    drives actor-box: on the Phase 0 spike, `doctor` passes every check and
-   F01 passes its first four bullets. Two harness gaps showed up, both fixed
-   in `enyst/openhands-agent-server` in a separate verify-skill PR:
+   F01 passes its first four bullets. Two harness gaps showed up, both tracked
+   for a separate verify-skill PR in `enyst/openhands-agent-server` (not yet
+   done; the 25 passing F02 commands so far ran under `attach`):
    - recipes compare `build_git_sha` with the Python checkout's HEAD;
    - restart, state and log recipes need a launched server, not an attached
      one. The fix is `launch --server-command`, so actor-box runs under the
