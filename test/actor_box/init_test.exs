@@ -208,6 +208,17 @@ defmodule ActorBox.InitTest do
     refute File.exists?(file_dir)
   end
 
+  test "an empty OH_CONVERSATIONS_PATH is the current directory, and init succeeds" do
+    config =
+      Config.load(%{"OH_DEFERRED_INIT" => "1", "OH_CONVERSATIONS_PATH" => ""}, "/nonexistent")
+
+    assert config.extra["conversations_path"] == "."
+    Config.put(config)
+    Init.boot(config)
+
+    assert call(:post, "/api/init", body: "{}") == {200, ~S({"state":"ready","error":null})}
+  end
+
   test "a server not booted deferred answers 404, after the init key" do
     boot(%{"OH_SESSION_API_KEYS_0" => "qa-key"})
 

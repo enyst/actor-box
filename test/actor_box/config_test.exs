@@ -84,6 +84,12 @@ defmodule ActorBox.ConfigTest do
            }
   end
 
+  test "path fields are normalized as pydantic's Path: an empty override is \".\"" do
+    file = %{"conversations_path" => "file/conv", "bash_events_dir" => "a//b/./"}
+    config = load(%{"OH_CONVERSATIONS_PATH" => ""}, file)
+    assert config.extra == %{"conversations_path" => ".", "bash_events_dir" => "a/b"}
+  end
+
   test "booleans are true only for 1 or true" do
     assert load(%{"OH_AUTH_DISABLED" => "TRUE"}).auth_disabled
     assert load(%{"OH_AUTH_DISABLED" => "1"}).auth_disabled

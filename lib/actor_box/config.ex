@@ -147,12 +147,27 @@ defmodule ActorBox.Config do
         Map.put(acc, field, cast!(field, value))
       end)
 
-    config = %{config | extra: extra}
+    config = %{config | extra: normalize_paths(extra)}
 
     config
     |> default_session_keys(typed, env)
     |> default_secret_key(env)
     |> validate!()
+  end
+
+  # pydantic validates these as `Path`, so "" becomes "." and "a//b/" "a/b".
+  defp normalize_paths(extra) do
+    Enum.reduce(Keyword.keys(@env_extra), extra, fn field, acc ->
+      key = to_string(field)
+
+      case acc do
+        %{^key => path} when is_binary(path) ->
+          Map.put(acc, key, ActorBox.Schema.normalize_path(path))
+
+        _ ->
+          acc
+      end
+    end)
   end
 
   # The legacy SESSION_API_KEY applies only when no session_api_keys are set.
