@@ -1,0 +1,253 @@
+# Plan: the OpenHands Agent Server, in Elixir
+
+## Why this port
+
+The Python agent server already thinks in actors. Each conversation has an
+event service with its own lock, run slot, subscribers, lease and idle timer;
+each socket is a long-lived subscriber with a write budget; interrupting a
+run means cancelling a task tree; a crash means recovering a half-finished
+tool call from disk. In Python these are built by hand on asyncio, locks and
+threads. On the BEAM they are the primitives: processes, mailboxes, monitors,
+links and supervisors.
+
+So this is a transpilation of behaviour, not of lines. We keep what the
+outside world sees exactly, the REST and WebSocket contract, the events on
+the wire and the files on disk, and rebuild the inside as a supervision tree.
+
+## What we are porting
+
+Measured on `enyst/openhands-agent-server` at `d4ad53b` (version 1.67.0):
+
+| Part | Size |
+|---|---|
+| `openhands-agent-server` package | about 50,000 lines of Python |
+| `openhands-sdk` (agent loop, LLM, events, conversation state, MCP, skills, hooks) | about 95,000 lines |
+| `openhands-tools` (terminal, file editor, browser, task tools, project tools...) | about 22,000 lines |
+| `openhands-workspace` | about 3,400 lines |
+| Public REST contract | 159 paths, 191 operations, 538 schemas (`priv/contract/openapi.json`) |
+| All routes, with sockets and Docker-runtime mode | 262 |
+| Verification feature map | 43 families, 1,182 sub-features |
+
+Not every line needs a counterpart. Large parts of the SDK are
+Python-library API, examples or integrations the server never exposes. The
+contract and the feature map tell us what the server must actually do.
+
+## Principles
+
+1. **The contract is the spec.** `priv/contract/openapi.json` is exported
+   from the Python server and served verbatim. A route in it is either
+   implemented, or answers 501 with a plain sentence. We never drift
+   silently, and progress is measurable: implemented operations out of 191.
+2. **Same wire, same disk.** Events serialize to the same JSON, with the
+   same `kind` discriminators and field names. Conversations persist in the
+   same layout (`base_state.json`, `events/`), settings and secrets in the
+   same files, secrets encrypted with the same Fernet scheme under
+   `OH_SECRET_KEY`. Then either server can pick up the other's state, and
+   the harness's `state` commands work on both.
+3. **Same configuration.** The same environment variables and config file
+   (`SESSION_API_KEY`, `OH_SESSION_API_KEYS_n`, `OH_SECRET_KEY`,
+   `OH_PERSISTENCE_DIR`, `OPENHANDS_AGENT_SERVER_CONFIG_PATH`, ...), so the
+   UI's launchers and both verify harnesses need little or no change.
+4. **Proof by the existing harnesses, not by our own opinion.** The Python
+   repository's `verify-agent-server` feature map and the UI repository's
+   `verify-openhands` feature map are written against real behaviour. A
+   family is done when its recipes pass against actor-box.
+5. **Small and auditable.** Few dependencies, current releases, checksums
+   (see [SECURITY.md](SECURITY.md)).
+
+## Architecture
+
+```
+ActorBox.Application (one_for_one)
+├── ActorBox.Config            config file + env, frozen into :persistent_term
+├── ActorBox.Stores            one process per store: settings, secrets,
+│                              LLM profiles, agent profiles, workspaces,
+│                              provider connections. Owns its files, so no
+│                              file locks inside one server.
+├── ActorBox.RunLimiter        max_concurrent_runs as a monitored semaphore:
+│                              a crashed run frees its slot automatically
+├── ActorBox.Conversations     Registry + DynamicSupervisor
+│   └── per conversation (rest_for_one)
+│       ├── EventLog           append-only writer, sequence numbers, search
+│       │                      index, replay for sockets
+│       ├── Conversation       gen_statem: idle, running, paused,
+│       │                      waiting_for_confirmation, finished, error,
+│       │                      stuck. The single writer of conversation state
+│       │                      (replaces FIFOLock and run_state_op)
+│       ├── Runner             Task for the agent loop. Interrupt = shut the
+│       │                      task down, which also stops its LLM stream and
+│       │                      tool calls; then an InterruptEvent is appended
+│       ├── Tools              terminal session (tmux, as in Python), MCP
+│       │                      clients, and other stateful tools
+│       └── Lease              renews the cross-server ownership lease
+├── ActorBox.PubSub            Registry (duplicate keys) for event fan-out
+├── ActorBox.Webhooks          one process per destination: batching, retry
+├── ActorBox.Bash              global bash commands and the bash-events socket
+└── Bandit → ActorBox.Router   thin routers, one per Python router
+    └── one process per WebSocket: subscribes, applies the write budget,
+        disconnects a slow consumer instead of blocking the publisher
+```
+
+Idle eviction becomes "the conversation's processes stop after the idle
+TTL and come back from disk on the next request". Child conversations,
+delegation and the project coordinator become messages between
+conversation processes, inside the same supervision tree.
+
+### The agent loop and models
+
+The SDK reaches models through LiteLLM, which covers a very long tail of
+providers. We implement a small `ActorBox.LLM` behaviour with adapters for:
+
+- OpenAI-compatible Chat Completions, which already covers DeepSeek (the
+  verify harness's model), OpenRouter, vLLM, Ollama, LM Studio, and any
+  LiteLLM proxy, including the `openhands/<model>` provider;
+- OpenAI Responses;
+- Anthropic Messages.
+
+Streaming is SSE over `req`/`finch`. For the rest of LiteLLM's catalogue,
+point a profile at a LiteLLM proxy; nothing in the server needs to know.
+Prices and context windows come from LiteLLM's published model table, pinned
+as data. Retries, timeouts and the error taxonomy (context window exceeded,
+malformed history, rate limits) follow the Python mapping, since the UI and
+the condenser depend on it.
+
+Prompt assembly (system prompt sections, skills in `<available_skills>`,
+tool schemas) must match the Python output byte for byte for the same
+inputs, because agent behaviour depends on it. We check it with
+differential snapshot tests: render the same inputs in both, compare.
+
+### Tools, in order
+
+`terminal` (tmux), `file_editor`, `task_tracker`, `think` and `finish`
+first; then `apply_patch`, `glob`, `grep` (ripgrep first, as in Python),
+`ask_user`, reactions and message edits, child conversations and the project
+tools; MCP tools; the browser last (it is built on the Python `browser-use`
+library; options are a sidecar or a port, decided when we get there).
+
+### Authentication
+
+Session keys on HTTP and first-frame socket auth exist already. Next are the
+signed tokens the UI's Node front issues: ES384 JWTs with an issuer, an
+audience and `api:read` / write scopes, checked with `:public_key` against
+the front's JWKS, and the socket close (4001) when a token expires. The front
+itself stays as it is in Phase 2 and below; see Stage 2.
+
+## Verification
+
+1. **Unit and property tests** (ExUnit) for each module, ported from the
+   Python tests where those test behaviour rather than Python internals.
+2. **Contract test.** Every operation in `openapi.json` is routed; a
+   generated table shows which are implemented.
+3. **Differential tests.** Run the same request sequence against the Python
+   server and actor-box, normalise ids and timestamps, diff the bodies and
+   event streams. This catches what neither side's tests think to assert.
+4. **The agent-server feature map.** `control-agent-server attach` already
+   drives actor-box: on the Phase 0 spike, `doctor` passes every check and
+   F01 passes its first four bullets. Two harness gaps showed up, both fixed
+   in `enyst/openhands-agent-server` in a separate verify-skill PR:
+   - recipes compare `build_git_sha` with the Python checkout's HEAD;
+   - restart, state and log recipes need a launched server, not an attached
+     one. The fix is `launch --server-command`, so actor-box runs under the
+     harness with the same private home, keys and ports.
+5. **The UI.** `enyst/openhands-experimental` launches the agent server
+   with `uvx` (or `OH_AGENT_SERVER_LOCAL_PATH`, a Python checkout). It
+   needs a launcher option to start a different server command; then
+   `verify-openhands` runs its own feature map against actor-box, through
+   the real front and browser.
+
+A scoreboard, `docs/conformance.md`, records each family's pass, fail and
+blocked counts against both servers.
+
+## Phases
+
+Each phase ends with its families passing against actor-box. Families are
+the feature map's (`F01`...`F43`).
+
+### Phase 0: Bootstrap (started)
+
+Toolchain, skeleton, contract snapshot, status routes, session-key auth,
+first-frame socket auth. Then: config file and environment loading with the
+Python precedence, `server_info` capabilities, the `/` alias, CORS, deferred
+init (`/api/init`), CI (format, warnings as errors, tests, audits), and the
+two harness changes above.
+
+Exit: `doctor` and **F01, F02, F03** pass.
+
+### Phase 1: Stores (no model needed)
+
+Settings with redacted, plaintext and encrypted exposure and sparse PATCH;
+the settings schemas; the secrets store with Fernet; experimental feature
+switches; LLM profiles, agent profiles, workspaces registry.
+
+These are deterministic and independent, so they suit parallel work and
+differential tests. Cross-compatibility check: the Python server reads
+files actor-box wrote, and the reverse.
+
+Exit: **F17, F18, F20, F21** pass.
+
+### Phase 2: Conversations (the UI becomes usable)
+
+Create, get, search, count, patch, delete; the event log; the events socket
+and the session socket protocol (sequence replay, deltas, backpressure);
+run, pause, interrupt, status transitions; the agent loop with the three
+model adapters; the first tools; files and bash routes the UI calls.
+
+Exit: **F04, F05, F06, F07, F13, F14** pass, and the UI can start a
+conversation, chat, and show tool calls through `verify-openhands`.
+
+### Phase 3: The agent features
+
+Confirmation policies and the security analyzer, conversation secrets (F08);
+model and profile switching (F09); fork, navigate, condense, ask_agent
+(F10); goal loops (F11); git (F15); workspace serving (F16); persistence,
+restart recovery, leases and limits (F31); webhooks (F32); the Python SDK's
+`RemoteConversation` and the TypeScript client against actor-box (F33,
+F34).
+
+### Phase 4: The ecosystem
+
+MCP settings, tests, OAuth, tools (F19); skills, plugins, hooks, sub-agents,
+marketplaces (F25, F26, F27, F41); LLM catalog and provider connections
+(F23); meta-profiles (F22); projects, reactions, mentions, message edits,
+ask_user, inbox, the interface helper (F36 to F40, F42, F43).
+
+### Stage 2: The edges
+
+- **Authentication front.** The UI's `front/` and `auth/` (about 4,800 lines
+  of Node) own sign-in, members, sessions, token minting and the exit
+  filter, and talk to the server only over its API. Options: keep it as is
+  (actor-box only verifies its tokens), or port it as a second OTP
+  application in this repository. Decide after Phase 3, when we know how
+  the rest feels.
+- Canvas apps and the app-backend bridge (F28, F29), the OpenAI-compatible
+  `/v1` gateway (F30), the ChatGPT subscription flow (F24), runtime info and
+  the Docker runtime mode (F12), VS Code, the browser tool.
+
+Out of scope unless we change our minds: product telemetry export, the
+PyInstaller packaging, ACP agents (they drive external Node agents; worth
+revisiting once the core is done).
+
+## How each family gets ported
+
+1. Read the family file in the feature map, the Python router and service,
+   and their tests.
+2. Write the Elixir module, router and ExUnit tests.
+3. Run the family's recipes against actor-box; run the differential suite.
+4. Record the result on the scoreboard; open a PR per family or small group.
+
+Independent families (most of Phase 1, much of Phase 4) can run in parallel
+in separate sessions, each on its own branch.
+
+## Open questions
+
+1. **State compatibility.** Should actor-box read and write the Python
+   server's on-disk state exactly (the default in this plan), or only the
+   wire contract?
+2. **Python sidecars.** Is a small Python sidecar acceptable for the long
+   tail (the browser tool, exotic LiteLLM providers), or should everything
+   be native?
+3. **Harness changes.** The two `control-agent-server` changes and the UI
+   launcher option belong in `enyst/openhands-agent-server` and
+   `enyst/openhands-experimental`. Fine to open those PRs there?
+4. **License.** The Python server and UI are MIT. A port is a derivative,
+   so MIT with the original copyright notice kept is the natural choice.
