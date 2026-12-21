@@ -1,0 +1,126 @@
+defmodule ActorBox.ConfigTest do
+  use ExUnit.Case, async: true
+  alias ActorBox.Config
+  alias ActorBox.Config.Env
+
+  @tmp System.tmp_dir!()
+
+  defp load(env, file \\ nil) do
+    path = Path.join(@tmp, "actor-box-config-#{System.unique_integer([:positive])}.json")
+    if file, do: File.write!(path, JSON.encode!(file))
+    Config.load(env, path)
+  end
+
+  test "defaults match the Python server's" do
+    config = load(%{})
+    assert config.session_api_keys == []
+    assert config.auth_token_max_lifetime_seconds == 3600
+    assert config.auth_token_leeway_seconds == 30
+    refute config.auth_disabled
+    assert config.secret_key == nil
+  end
+
+  test "lists read sequentially from _0, _1, ... and drop empty keys" do
+    config =
+      load(%{
+        "OH_SESSION_API_KEYS_0" => "a",
+        "OH_SESSION_API_KEYS_1" => "",
+        "OH_SESSION_API_KEYS_3" => "skipped"
+      })
+
+    assert config.session_api_keys == ["a"]
+  end
+
+  test "a list may be JSON, with per-index variables on top" do
+    env = %{
+      "OH_ALLOW_CORS_ORIGINS" => ~s(["https://a.test", "https://b.test"]),
+      "OH_ALLOW_CORS_ORIGINS_1" => "https://c.test"
+    }
+
+    assert load(env).allow_cors_origins == ["https://a.test", "https://c.test"]
+  end
+
+  test "the legacy SESSION_API_KEY applies only without session_api_keys" do
+    assert load(%{"SESSION_API_KEY" => "legacy"}).session_api_keys == ["legacy"]
+
+    assert load(%{"SESSION_API_KEY" => "legacy", "OH_SESSION_API_KEYS_0" => "new"}).session_api_keys ==
+             ["new"]
+  end
+
+  test "a blank secret key falls back to the session key" do
+    assert load(%{"OH_SESSION_API_KEYS_0" => "k"}).secret_key == "k"
+    assert load(%{"OH_SECRET_KEY" => "  ", "SESSION_API_KEY" => "legacy"}).secret_key == "legacy"
+    assert load(%{"OH_SECRET_KEY" => "s", "SESSION_API_KEY" => "legacy"}).secret_key == "s"
+  end
+
+  test "environment values override the file; _IS_NONE clears a file value" do
+    file = %{
+      "allow_cors_origin_regex" => "https://.*\\.test",
+      "auth_token_leeway_seconds" => 5,
+      "web_url" => "https://x.test",
+      "future_field" => 1
+    }
+
+    config = load(%{"OH_AUTH_TOKEN_LEEWAY_SECONDS" => "7", "OH_WEB_URL_IS_NONE" => "1"}, file)
+    assert config.auth_token_leeway_seconds == 7
+    assert config.allow_cors_origin_regex == "https://.*\\.test"
+    assert config.web_url == nil
+    assert config.extra == %{"future_field" => 1}
+  end
+
+  test "booleans are true only for 1 or true" do
+    assert load(%{"OH_AUTH_DISABLED" => "TRUE"}).auth_disabled
+    assert load(%{"OH_AUTH_DISABLED" => "1"}).auth_disabled
+    refute load(%{"OH_AUTH_DISABLED" => "yes"}).auth_disabled
+  end
+
+  test "issuer keys read from the environment, field by field" do
+    key = ActorBox.Test.TokenSigner.new_key()
+
+    env = %{
+      "OH_AUTH_PUBLIC_KEYS_0_KID" => "k1",
+      "OH_AUTH_PUBLIC_KEYS_0_PUBLIC_KEY" => key.pem,
+      "OH_AUTH_PUBLIC_KEYS_0_ISSUER" => "https://canvas.test",
+      "OH_AUTH_PUBLIC_KEYS_0_AUDIENCE" => "agent-server"
+    }
+
+    assert [%{kid: "k1", scopes: ["api", "api:read"]}] = load(env).auth_public_keys
+  end
+
+  test "an invalid value stops the server from starting" do
+    assert_raise ArgumentError, fn -> load(%{}, %{"auth_token_max_lifetime_seconds" => 0}) end
+
+    assert_raise ArgumentError, fn ->
+      load(%{}, %{
+        "auth_public_keys" => [
+          %{"kid" => "k", "public_key" => "nope", "issuer" => "i", "audience" => "a"}
+        ]
+      })
+    end
+
+    assert_raise ArgumentError, fn -> load(%{"OH_AUTH_TOKEN_LEEWAY_SECONDS" => "soon"}) end
+
+    key = ActorBox.Test.TokenSigner.new_key()
+    entry = ActorBox.Test.TokenSigner.config_entry(key)
+
+    assert_raise ArgumentError, ~r/unique kid/, fn ->
+      load(%{}, %{"auth_public_keys" => [entry, entry]})
+    end
+
+    assert_raise ArgumentError, ~r/whitespace/, fn ->
+      load(%{}, %{"auth_public_keys" => [Map.put(entry, "scopes", ["api read"])]})
+    end
+  end
+
+  test "merge follows Python: dicts by key, lists by index, nil keeps unless it overrides" do
+    assert Env.merge(%{"a" => 1, "b" => [1, 2]}, %{"b" => [9], "c" => 3}) == %{
+             "a" => 1,
+             "b" => [9, 2],
+             "c" => 3
+           }
+
+    assert Env.merge(1, nil) == 1
+    assert Env.merge(1, nil, none_overrides: true) == nil
+    assert Env.merge(:missing, 2) == 2
+  end
+end

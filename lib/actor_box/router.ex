@@ -1,60 +1,119 @@
 defmodule ActorBox.Router do
   @moduledoc """
-  HTTP entry point. Routes mirror the Python agent server's public contract
-  (`priv/contract/openapi.json`). A route that is in the contract but not yet
-  ported answers 501 with a plain explanation rather than a misleading 404.
+  HTTP and WebSocket entry point.
+
+  Every request is matched against the Python server's route table
+  (`ActorBox.Contract`), so unknown paths answer 404 and wrong methods 405
+  exactly as there. `/api` routes then authenticate (`ActorBox.Auth`) and
+  check the caller's role (`ActorBox.Access`) before their handler runs. A
+  route that is in the contract but not ported yet answers 501 with a plain
+  sentence, never a silent 404.
   """
-  use Plug.Router
+  @behaviour Plug
+  import Plug.Conn
+
+  alias ActorBox.{Access, Auth, Config, Contract, Wire}
+  alias ActorBox.Sockets.Socket
 
   @external_resource "priv/contract/openapi.json"
-  @contract File.read!("priv/contract/openapi.json")
-  @version @contract |> JSON.decode!() |> get_in(["info", "version"])
+  @openapi File.read!("priv/contract/openapi.json")
+  @version @openapi |> JSON.decode!() |> get_in(["info", "version"])
 
-  plug(:match)
-  plug(:dispatch)
+  # Handlers ported so far, by route. Each takes the conn and path params.
+  @handlers %{
+    {"GET", "/alive"} => :alive,
+    {"GET", "/health"} => :alive,
+    {"GET", "/ready"} => :ready,
+    {"GET", "/server_info"} => :server_info,
+    {"GET", "/"} => :server_info,
+    {"GET", "/openapi.json"} => :openapi,
+    {"GET", "/api/conversations/count"} => :conversation_count
+  }
 
-  get("/alive", do: json(conn, 200, %{status: "ok"}))
-  get("/health", do: json(conn, 200, %{status: "ok"}))
-  get("/ready", do: json(conn, 200, %{status: "ready"}))
-  get("/server_info", do: json(conn, 200, server_info()))
-  get("/", do: json(conn, 200, server_info()))
+  @impl true
+  def init(opts), do: opts
 
-  get "/openapi.json" do
-    conn
-    |> put_resp_content_type("application/json")
-    |> send_resp(200, @contract)
+  @impl true
+  def call(conn, _opts) do
+    conn = ActorBox.CORS.call(conn, [])
+    if conn.halted, do: conn, else: route(conn)
   end
 
-  get "/sockets/bash-events" do
-    conn
-    |> WebSockAdapter.upgrade(ActorBox.Sockets.Authenticated, %{path: conn.request_path},
-      timeout: 60_000
-    )
-    |> halt()
-  end
+  defp route(conn) do
+    method = if websocket_upgrade?(conn), do: "WS", else: conn.method
 
-  match "/api/*_rest" do
-    if ActorBox.Auth.valid_key?(ActorBox.Auth.request_key(conn)) do
-      api(conn)
-    else
-      json(conn, 401, %{detail: "Unauthorized"})
+    case Contract.match(method, conn.request_path) do
+      {:ok, %{method: "WS"} = route, params} ->
+        upgrade(conn, route, params)
+
+      {:ok, route, params} ->
+        conn |> fetch_query_params() |> dispatch(route, params)
+
+      {:method_not_allowed, allowed} ->
+        conn
+        |> put_resp_header("allow", Enum.join(allowed, ", "))
+        |> json(405, %{detail: "Method Not Allowed"})
+
+      :not_found ->
+        json(conn, 404, %{detail: "Not Found"})
     end
   end
 
-  match(_, do: json(conn, 404, %{detail: "Not Found"}))
+  defp dispatch(conn, %{path: "/api/" <> _} = route, params) do
+    config = Config.current()
+    key = conn |> get_req_header("x-session-api-key") |> List.first()
 
-  defp api(%{method: "GET", path_info: ["api", "conversations", "count"]} = conn),
-    do: json(conn, 200, 0)
+    request = %{
+      route: route,
+      params: params,
+      expose_secrets:
+        conn |> get_req_header("x-expose-secrets") |> Enum.any?(&(String.trim(&1) != ""))
+    }
 
-  defp api(conn),
-    do:
-      json(conn, 501, %{
-        detail: "Not implemented in actor-box yet: #{conn.method} #{conn.request_path}"
-      })
+    with {:ok, principal} <-
+           Auth.authenticate(config, [key], Auth.bearer_token(conn), allow_read: true),
+         :ok <- Access.authorize(config, principal, request) do
+      handle(conn, route, params)
+    else
+      :error ->
+        json(conn, 401, %{detail: "Unauthorized"})
+
+      {:error, :forbidden} ->
+        json(conn, 403, %{detail: "This needs write access"})
+
+      {:error, :unavailable} ->
+        json(conn, 503, %{detail: "The write could not be logged, so it was refused"})
+    end
+  end
+
+  defp dispatch(conn, route, params), do: handle(conn, route, params)
+
+  defp handle(conn, route, params) do
+    case Map.fetch(@handlers, {route.method, route.path}) do
+      {:ok, handler} ->
+        apply_handler(handler, conn, params)
+
+      :error ->
+        json(conn, 501, %{
+          detail: "Not implemented in actor-box yet: #{route.method} #{route.path}"
+        })
+    end
+  end
+
+  defp apply_handler(:alive, conn, _params), do: json(conn, 200, %{status: "ok"})
+  defp apply_handler(:ready, conn, _params), do: json(conn, 200, %{status: "ready"})
+  defp apply_handler(:server_info, conn, _params), do: json(conn, 200, server_info())
+  defp apply_handler(:conversation_count, conn, _params), do: json(conn, 200, 0)
+
+  defp apply_handler(:openapi, conn, _params) do
+    conn
+    |> put_resp_header("content-type", "application/json")
+    |> send_resp(200, @openapi)
+  end
 
   defp server_info do
-    now = System.monotonic_time(:millisecond)
-    uptime = (now - :persistent_term.get({ActorBox, :started_at})) / 1000
+    uptime =
+      (System.monotonic_time(:millisecond) - :persistent_term.get({ActorBox, :started_at})) / 1000
 
     %{
       uptime: uptime,
@@ -69,13 +128,57 @@ defmodule ActorBox.Router do
       implementation: "actor-box",
       elixir_version: System.version(),
       otp_release: System.otp_release(),
+      # Only what is really implemented is advertised: clients use these to
+      # decide which routes to call.
+      capabilities: [],
       usable_tools: []
     }
   end
 
+  # WebSockets. A credential on the upgrade request is checked here, before
+  # the upgrade, so a bad one refuses the handshake (403) as in Python.
+  defp upgrade(conn, route, params) do
+    conn = fetch_query_params(conn)
+    config = Config.current()
+
+    legacy_key =
+      conn.query_params["session_api_key"] ||
+        conn |> get_req_header("x-session-api-key") |> List.first()
+
+    bearer = Auth.bearer_token(conn)
+
+    principal =
+      cond do
+        not Auth.enabled?(config) -> {:ok, %Auth.Principal{}}
+        legacy_key == nil and bearer == nil -> :first_frame
+        true -> Auth.authenticate(config, [legacy_key], bearer, allow_read: true)
+      end
+
+    cond do
+      Map.has_key?(params, "conversation_id") and not Wire.uuid?(params["conversation_id"]) ->
+        conn |> send_resp(403, "") |> halt()
+
+      principal == :error ->
+        conn |> send_resp(403, "") |> halt()
+
+      true ->
+        principal = if principal == :first_frame, do: nil, else: elem(principal, 1)
+
+        conn
+        |> WebSockAdapter.upgrade(Socket, Socket.new(route, params, principal),
+          timeout: :infinity
+        )
+        |> halt()
+    end
+  end
+
+  defp websocket_upgrade?(conn) do
+    conn |> get_req_header("upgrade") |> Enum.any?(&(String.downcase(&1) == "websocket"))
+  end
+
   defp json(conn, status, body) do
     conn
-    |> put_resp_content_type("application/json")
+    |> put_resp_header("content-type", "application/json")
     |> send_resp(status, JSON.encode!(body))
   end
 end

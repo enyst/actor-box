@@ -1,10 +1,22 @@
 defmodule ActorBox.RouterTest do
   use ExUnit.Case, async: false
   import Plug.Test
+  alias ActorBox.Test.TokenSigner
+
+  @key "qa-test-key"
 
   setup do
-    System.put_env("SESSION_API_KEY", "qa-test-key")
-    on_exit(fn -> System.delete_env("SESSION_API_KEY") end)
+    previous = ActorBox.Config.current()
+    on_exit(fn -> ActorBox.Config.put(previous) end)
+    :ok
+  end
+
+  defp configure(env, file \\ nil) do
+    path =
+      Path.join(System.tmp_dir!(), "actor-box-router-#{System.unique_integer([:positive])}.json")
+
+    if file, do: File.write!(path, JSON.encode!(file))
+    ActorBox.Config.put(ActorBox.Config.load(env, path))
   end
 
   defp call(method, path, headers \\ []) do
@@ -12,43 +24,195 @@ defmodule ActorBox.RouterTest do
       Enum.reduce(headers, conn(method, path), fn {k, v}, c ->
         Plug.Conn.put_req_header(c, k, v)
       end)
+      |> ActorBox.Router.call([])
 
-    conn = ActorBox.Router.call(conn, ActorBox.Router.init([]))
-    {conn.status, JSON.decode!(conn.resp_body)}
+    body =
+      case JSON.decode(conn.resp_body || "") do
+        {:ok, decoded} -> decoded
+        {:error, _} -> nil
+      end
+
+    {conn.status, body, conn}
   end
 
-  test "probes answer without a key, with the Python server's bodies" do
-    assert call(:get, "/alive") == {200, %{"status" => "ok"}}
-    assert call(:get, "/health") == {200, %{"status" => "ok"}}
-    assert call(:get, "/ready") == {200, %{"status" => "ready"}}
+  defp status(method, path, headers \\ []), do: method |> call(path, headers) |> elem(0)
+
+  describe "with a session key" do
+    setup do: configure(%{"OH_SESSION_API_KEYS_0" => @key})
+
+    test "probes answer without a key, with the Python server's bodies" do
+      assert {200, %{"status" => "ok"}, _} = call(:get, "/alive")
+      assert {200, %{"status" => "ok"}, _} = call(:get, "/health")
+      assert {200, %{"status" => "ready"}, _} = call(:get, "/ready")
+
+      assert {200, %{"implementation" => "actor-box", "capabilities" => []}, _} =
+               call(:get, "/server_info")
+
+      assert {200, %{"title" => "OpenHands Agent Server"}, _} = call(:get, "/")
+    end
+
+    test "the contract document is served verbatim" do
+      {200, spec, conn} = call(:get, "/openapi.json")
+      assert map_size(spec["paths"]) > 100
+      assert Plug.Conn.get_resp_header(conn, "content-type") == ["application/json"]
+    end
+
+    test "unknown paths are 404 and wrong methods 405 with Allow, before auth" do
+      assert {404, %{"detail" => "Not Found"}, _} = call(:get, "/api/nope")
+      assert {404, _, _} = call(:get, "/nope")
+      {405, _, conn} = call(:head, "/alive")
+      assert Plug.Conn.get_resp_header(conn, "allow") == ["GET"]
+      assert {405, %{"detail" => "Method Not Allowed"}, _} = call(:post, "/alive")
+      # A socket path over plain HTTP is not a route.
+      assert status(:get, "/sockets/bash-events") == 404
+    end
+
+    test "the key is accepted only in X-Session-API-Key" do
+      assert {401, %{"detail" => "Unauthorized"}, _} = call(:get, "/api/conversations/count")
+      assert status(:get, "/api/conversations/count", [{"x-session-api-key", "wrong"}]) == 401
+
+      assert status(:get, "/api/conversations/count", [{"authorization", "Bearer #{@key}"}]) ==
+               401
+
+      assert status(:get, "/api/conversations/count?session_api_key=#{@key}") == 401
+      assert {200, 0, _} = call(:get, "/api/conversations/count", [{"x-session-api-key", @key}])
+    end
+
+    test "auth comes before the not-ported answer, which says what is missing" do
+      assert status(:get, "/api/settings") == 401
+
+      assert {501, %{"detail" => detail}, _} =
+               call(:get, "/api/settings", [{"x-session-api-key", @key}])
+
+      assert detail =~ "GET /api/settings"
+    end
   end
 
-  test "server_info reports the contract version it implements" do
-    {200, info} = call(:get, "/server_info")
-    assert info["version"] =~ ~r/^\d+\.\d+\.\d+$/
-    assert info["implementation"] == "actor-box"
+  test "every configured key works and an unlisted one does not" do
+    configure(%{"OH_SESSION_API_KEYS_0" => "k0", "OH_SESSION_API_KEYS_1" => "k1"})
+    assert status(:get, "/api/conversations/count", [{"x-session-api-key", "k0"}]) == 200
+    assert status(:get, "/api/conversations/count", [{"x-session-api-key", "k1"}]) == 200
+    assert status(:get, "/api/conversations/count", [{"x-session-api-key", "k2"}]) == 401
   end
 
-  test "the contract document is served verbatim" do
-    {200, spec} = call(:get, "/openapi.json")
-    assert map_size(spec["paths"]) > 100
+  test "with no credential configured, /api is open and ignores headers" do
+    configure(%{})
+    assert status(:get, "/api/conversations/count") == 200
+    assert status(:get, "/api/conversations/count", [{"x-session-api-key", "anything"}]) == 200
   end
 
-  test "/api requires a session key, in either header form" do
-    assert call(:get, "/api/conversations/count") == {401, %{"detail" => "Unauthorized"}}
-    assert {401, _} = call(:get, "/api/conversations/count", [{"x-session-api-key", "nope"}])
+  describe "with an issuer key" do
+    setup do
+      key = TokenSigner.new_key()
+      home = Path.join(System.tmp_dir!(), "actor-box-state-#{System.unique_integer([:positive])}")
+      System.put_env("OH_PERSISTENCE_DIR", home)
+      on_exit(fn -> System.delete_env("OH_PERSISTENCE_DIR") end)
 
-    assert call(:get, "/api/conversations/count", [{"x-session-api-key", "qa-test-key"}]) ==
-             {200, 0}
+      configure(%{"OH_SECRET_KEY" => "s"}, %{
+        "auth_public_keys" => [TokenSigner.config_entry(key)]
+      })
 
-    assert call(:get, "/api/conversations/count", [{"authorization", "Bearer qa-test-key"}]) ==
-             {200, 0}
+      %{key: key, log: Path.join(home, "auth_log.jsonl")}
+    end
+
+    test "an api token reads and writes; each write is logged", %{key: key, log: log} do
+      bearer = [{"authorization", "Bearer " <> TokenSigner.sign(key, %{"name" => "QA"})}]
+      assert status(:get, "/api/conversations/count", bearer) == 200
+      refute File.exists?(log)
+
+      assert status(:delete, "/api/conversations/0b3c4d5e6f708192a3b4c5d6e7f80910", bearer) == 501
+      [line] = log |> File.read!() |> String.split("\n", trim: true)
+
+      assert %{
+               "credential" => "jwt",
+               "subject" => "github:1",
+               "name" => "QA",
+               "method" => "DELETE",
+               "route" => "/api/conversations/{conversation_id}",
+               "params" => %{"conversation_id" => "0b3c4d5e6f708192a3b4c5d6e7f80910"}
+             } = JSON.decode!(line)
+
+      assert line =~ ~r/^\{"time":"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\+00:00","credential"/
+    end
+
+    test "an api:read token reads but every write is refused", %{key: key} do
+      bearer = [{"authorization", "Bearer " <> TokenSigner.sign(key, %{"scope" => "api:read"})}]
+      assert status(:get, "/api/conversations/count", bearer) == 200
+
+      assert {403, %{"detail" => "This needs write access"}, _} =
+               call(:post, "/api/conversations", bearer)
+
+      # X-Expose-Secrets makes any request a write.
+      assert status(:get, "/api/conversations/count", [{"x-expose-secrets", "plaintext"} | bearer]) ==
+               403
+    end
+
+    test "expired, wrong-audience and init tokens get 401", %{key: key} do
+      now = System.system_time(:second)
+
+      for claims <- [
+            %{"nbf" => now - 900, "exp" => now - 600},
+            %{"aud" => "other"},
+            %{"scope" => "init"}
+          ] do
+        bearer = [{"authorization", "Bearer " <> TokenSigner.sign(key, claims)}]
+        assert status(:get, "/api/conversations/count", bearer) == 401
+      end
+    end
   end
 
-  test "a contract route that is not ported yet says so" do
-    assert {501, %{"detail" => detail}} =
-             call(:get, "/api/settings", [{"x-session-api-key", "qa-test-key"}])
+  describe "CORS" do
+    setup do:
+            configure(%{
+              "OH_SESSION_API_KEYS_0" => @key,
+              "OH_ALLOW_CORS_ORIGINS_0" => "https://canvas.test"
+            })
 
-    assert detail =~ "Not implemented"
+    defp preflight(path, origin) do
+      call(:options, path, [
+        {"origin", origin},
+        {"access-control-request-method", "GET"},
+        {"access-control-request-headers", "x-session-api-key"}
+      ])
+    end
+
+    test "localhost on any port, and configured origins, may preflight" do
+      for origin <- ["http://localhost:3000", "http://127.0.0.1:12000", "https://canvas.test"] do
+        {200, _, conn} = preflight("/api/conversations/count", origin)
+        assert Plug.Conn.get_resp_header(conn, "access-control-allow-origin") == [origin]
+
+        assert Plug.Conn.get_resp_header(conn, "access-control-allow-headers") == [
+                 "x-session-api-key"
+               ]
+
+        assert Plug.Conn.get_resp_header(conn, "access-control-allow-credentials") == ["true"]
+      end
+    end
+
+    test "other origins and null get 400 on preflight, and no allow-origin on simple requests" do
+      for origin <- ["https://evil.test", "null"] do
+        {400, _, conn} = preflight("/api/conversations/count", origin)
+        assert conn.resp_body == "Disallowed CORS origin"
+
+        {200, _, conn} =
+          call(:get, "/api/conversations/count", [{"origin", origin}, {"x-session-api-key", @key}])
+
+        assert Plug.Conn.get_resp_header(conn, "access-control-allow-origin") == []
+        assert Plug.Conn.get_resp_header(conn, "access-control-allow-credentials") == ["true"]
+      end
+    end
+
+    test "the workspace cookie routes allow any http(s) origin, but not null" do
+      {200, _, conn} = preflight("/api/auth/workspace-session", "https://evil.test")
+
+      assert Plug.Conn.get_resp_header(conn, "access-control-allow-origin") == [
+               "https://evil.test"
+             ]
+
+      assert {200, _, _} =
+               preflight("/api/conversations/abc/workspace/index.html", "http://x.test")
+
+      assert {400, _, _} = preflight("/api/auth/workspace-session", "null")
+    end
   end
 end

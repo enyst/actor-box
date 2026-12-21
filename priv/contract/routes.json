@@ -1,0 +1,1267 @@
+[
+ {
+  "method": "GET",
+  "path": "/openapi.json",
+  "name": "openapi"
+ },
+ {
+  "method": "GET",
+  "path": "/docs",
+  "name": "swagger_ui_html"
+ },
+ {
+  "method": "GET",
+  "path": "/docs/oauth2-redirect",
+  "name": "swagger_ui_redirect"
+ },
+ {
+  "method": "GET",
+  "path": "/redoc",
+  "name": "redoc_html"
+ },
+ {
+  "method": "GET",
+  "path": "/alive",
+  "name": "alive"
+ },
+ {
+  "method": "GET",
+  "path": "/health",
+  "name": "health"
+ },
+ {
+  "method": "GET",
+  "path": "/ready",
+  "name": "ready"
+ },
+ {
+  "method": "GET",
+  "path": "/server_info",
+  "name": "get_server_info"
+ },
+ {
+  "method": "GET",
+  "path": "/api/init",
+  "name": "get_init_status"
+ },
+ {
+  "method": "POST",
+  "path": "/api/init",
+  "name": "initialize_server"
+ },
+ {
+  "method": "GET",
+  "path": "/api/mcp/oauth/redirect",
+  "name": "receive_mcp_oauth_redirect"
+ },
+ {
+  "method": "GET",
+  "path": "/v1/models",
+  "name": "get_openai_models"
+ },
+ {
+  "method": "POST",
+  "path": "/v1/chat/completions",
+  "name": "create_chat_completion"
+ },
+ {
+  "method": "POST",
+  "path": "/v1/responses",
+  "name": "create_response"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/workspace",
+  "name": "serve_workspace_root"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/workspace/{file_path:path}",
+  "name": "serve_workspace_file"
+ },
+ {
+  "method": "GET",
+  "path": "/api/file/home",
+  "name": "get_home_directory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/file/search_subdirs",
+  "name": "search_subdirs"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/search",
+  "name": "search_conversations"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/count",
+  "name": "count_conversations"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/bash/bash_events/search",
+  "name": "search_bash_events"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/bash/bash_events/{event_id}",
+  "name": "get_bash_event"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/bash/bash_events/",
+  "name": "batch_get_bash_events"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{runtime_conversation_id}/bash/start_bash_command",
+  "name": "start_bash_command"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{runtime_conversation_id}/bash/execute_bash_command",
+  "name": "execute_bash_command"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/conversations/{runtime_conversation_id}/bash/bash_events",
+  "name": "clear_all_bash_events"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{runtime_conversation_id}/bash/bash_commands/{command_id}/stop",
+  "name": "stop_bash_command"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{runtime_conversation_id}/file/upload",
+  "name": "upload_file_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/file/download",
+  "name": "download_file_query"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{runtime_conversation_id}/file/create_directory",
+  "name": "create_directory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/file/download-trajectory/{conversation_id}",
+  "name": "download_trajectory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/file/archive",
+  "name": "archive_directory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/git/changes",
+  "name": "git_changes_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/git/diff",
+  "name": "git_diff_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/git/commits",
+  "name": "git_commits_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/git/commits/{sha}/changes",
+  "name": "git_commit_changes_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/vscode/url",
+  "name": "get_runtime_vscode_url"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{runtime_conversation_id}/vscode/status",
+  "name": "get_vscode_status"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/events/search",
+  "name": "search_conversation_events"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/events/count",
+  "name": "count_conversation_events"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/events/{event_id}",
+  "name": "get_conversation_event"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/events",
+  "name": "batch_get_conversation_events"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/events/batch",
+  "name": "batch_get_conversation_events_via_post"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/events",
+  "name": "send_message"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/events/_gateway/run",
+  "name": "_gateway_run_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/events/respond_to_confirmation",
+  "name": "respond_to_confirmation"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/conversations/{conversation_id}/queued_messages/{queued_message_id}",
+  "name": "remove_queued_message"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/queued_messages/{queued_message_id}/send_now",
+  "name": "send_queued_message_now"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/reactions",
+  "name": "react_to_message"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/ask_user/answer",
+  "name": "answer_ask_user"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}",
+  "name": "get_conversation"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/runtime",
+  "name": "get_local_conversation_runtime"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/runtime/reprovision",
+  "name": "reprovision_local_conversation_runtime"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/agent_final_response",
+  "name": "get_conversation_agent_final_response"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations",
+  "name": "batch_get_conversations"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations",
+  "name": "start_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/pause",
+  "name": "pause_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/interrupt",
+  "name": "interrupt_conversation"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/conversations/{conversation_id}",
+  "name": "delete_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/archive",
+  "name": "archive_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/run",
+  "name": "run_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/goal",
+  "name": "start_goal_in_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/goal/stop",
+  "name": "stop_goal_in_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/goal/resume",
+  "name": "resume_goal_in_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/mcp",
+  "name": "add_conversation_mcp_servers"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/secrets",
+  "name": "update_conversation_secrets"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/confirmation_policy",
+  "name": "set_conversation_confirmation_policy"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/security_analyzer",
+  "name": "set_conversation_security_analyzer"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/switch_profile",
+  "name": "switch_conversation_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/switch_llm",
+  "name": "switch_conversation_llm"
+ },
+ {
+  "method": "GET",
+  "path": "/api/conversations/{conversation_id}/model_router",
+  "name": "get_conversation_model_router"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/model_router/routes",
+  "name": "add_conversation_model_router_route"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/conversations/{conversation_id}/model_router",
+  "name": "update_conversation_model_router"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/load_plugin",
+  "name": "load_conversation_plugin"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/switch_reasoning_effort",
+  "name": "switch_conversation_reasoning_effort"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/switch_acp_model",
+  "name": "switch_conversation_acp_model"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/switch_acp_effort",
+  "name": "switch_conversation_acp_effort"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/conversations/{conversation_id}",
+  "name": "update_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/ask_agent",
+  "name": "ask_agent"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/condense",
+  "name": "condense_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/fork",
+  "name": "fork_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/children",
+  "name": "start_child_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/navigate",
+  "name": "navigate_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/prepare-for-sandbox-pause",
+  "name": "prepare_for_sandbox_pause"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/conversations/{conversation_id}/credential-bindings/{secret_name}",
+  "name": "activate_credential_binding"
+ },
+ {
+  "method": "GET",
+  "path": "/api/tools/",
+  "name": "list_available_tools"
+ },
+ {
+  "method": "GET",
+  "path": "/api/tools/catalog",
+  "name": "get_tool_catalog"
+ },
+ {
+  "method": "GET",
+  "path": "/api/bash/bash_events/search",
+  "name": "search_bash_events"
+ },
+ {
+  "method": "GET",
+  "path": "/api/bash/bash_events/{event_id}",
+  "name": "get_bash_event"
+ },
+ {
+  "method": "GET",
+  "path": "/api/bash/bash_events/",
+  "name": "batch_get_bash_events"
+ },
+ {
+  "method": "POST",
+  "path": "/api/bash/start_bash_command",
+  "name": "start_bash_command"
+ },
+ {
+  "method": "POST",
+  "path": "/api/bash/execute_bash_command",
+  "name": "execute_bash_command"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/bash/bash_events",
+  "name": "clear_all_bash_events"
+ },
+ {
+  "method": "POST",
+  "path": "/api/bash/bash_commands/{command_id}/stop",
+  "name": "stop_bash_command"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git/repositories/search",
+  "name": "git_repositories_search"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git/repositories/{owner}/{repo}/pull-requests/{number}",
+  "name": "git_pull_request_status"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git/changes",
+  "name": "git_changes_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git/diff",
+  "name": "git_diff_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git/commits",
+  "name": "git_commits_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/git/commits/{sha}/changes",
+  "name": "git_commit_changes_query"
+ },
+ {
+  "method": "POST",
+  "path": "/api/file/upload",
+  "name": "upload_file_query"
+ },
+ {
+  "method": "GET",
+  "path": "/api/file/download",
+  "name": "download_file_query"
+ },
+ {
+  "method": "POST",
+  "path": "/api/file/create_directory",
+  "name": "create_directory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/file/download-trajectory/{conversation_id}",
+  "name": "download_trajectory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/file/archive",
+  "name": "archive_directory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/vscode/url",
+  "name": "get_vscode_url"
+ },
+ {
+  "method": "GET",
+  "path": "/api/vscode/status",
+  "name": "get_vscode_status"
+ },
+ {
+  "method": "POST",
+  "path": "/api/skills",
+  "name": "get_skills"
+ },
+ {
+  "method": "GET",
+  "path": "/api/skills/catalog",
+  "name": "get_skill_catalog"
+ },
+ {
+  "method": "POST",
+  "path": "/api/skills/sync",
+  "name": "sync_skills"
+ },
+ {
+  "method": "POST",
+  "path": "/api/skills/install",
+  "name": "install_skill_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/skills/installed",
+  "name": "list_installed_skills_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/skills/installed/{skill_name}",
+  "name": "get_installed_skill_endpoint"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/skills/installed/{skill_name}",
+  "name": "set_skill_enabled_endpoint"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/skills/installed/{skill_name}",
+  "name": "uninstall_skill_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/skills/installed/{skill_name}/refresh",
+  "name": "refresh_skill_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/skills/marketplace",
+  "name": "get_marketplace_catalog"
+ },
+ {
+  "method": "POST",
+  "path": "/api/sub-agents",
+  "name": "get_sub_agents"
+ },
+ {
+  "method": "POST",
+  "path": "/api/plugins",
+  "name": "get_plugins"
+ },
+ {
+  "method": "POST",
+  "path": "/api/plugins/fetch",
+  "name": "fetch_plugin_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/plugins/install",
+  "name": "install_plugin_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/plugins/installed",
+  "name": "list_installed_plugins_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/plugins/installed/{plugin_name}",
+  "name": "get_installed_plugin_endpoint"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/plugins/installed/{plugin_name}",
+  "name": "set_plugin_enabled_endpoint"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/plugins/installed/{plugin_name}",
+  "name": "uninstall_plugin_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/plugins/installed/{plugin_name}/refresh",
+  "name": "refresh_plugin_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/plugins/marketplace",
+  "name": "get_marketplace_catalog"
+ },
+ {
+  "method": "GET",
+  "path": "/api/marketplaces",
+  "name": "list_marketplaces"
+ },
+ {
+  "method": "POST",
+  "path": "/api/marketplaces",
+  "name": "add_marketplace"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/marketplaces/{name}",
+  "name": "update_marketplace"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/marketplaces/{name}",
+  "name": "remove_marketplace"
+ },
+ {
+  "method": "POST",
+  "path": "/api/marketplaces/{name}/refresh",
+  "name": "refresh_marketplace"
+ },
+ {
+  "method": "GET",
+  "path": "/api/marketplaces/catalog",
+  "name": "get_marketplace_catalog"
+ },
+ {
+  "method": "POST",
+  "path": "/api/marketplaces/{name}/install",
+  "name": "install_marketplace_entry"
+ },
+ {
+  "method": "POST",
+  "path": "/api/canvas-extensions/install",
+  "name": "install_canvas_extension_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/canvas-extensions/installed",
+  "name": "list_installed_canvas_extensions_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/canvas-extensions/installed/{extension_name}",
+  "name": "get_installed_canvas_extension_endpoint"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/canvas-extensions/installed/{extension_name}",
+  "name": "set_canvas_extension_enabled_endpoint"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/canvas-extensions/installed/{extension_name}",
+  "name": "uninstall_canvas_extension_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/canvas-extensions/installed/{extension_name}/backend",
+  "name": "get_canvas_extension_backend_status_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/canvas-extensions/installed/{extension_name}/backend/prepare",
+  "name": "prepare_canvas_extension_backend_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/canvas-extensions/installed/{extension_name}/backend/start",
+  "name": "start_canvas_extension_backend_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/canvas-extensions/installed/{extension_name}/backend/stop",
+  "name": "stop_canvas_extension_backend_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/canvas-extensions/installed/{extension_name}/backend/logs",
+  "name": "get_canvas_extension_backend_logs_endpoint"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/canvas-extensions/installed/{extension_name}/backend/data",
+  "name": "delete_canvas_extension_backend_data_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/canvas-extensions/installed/{extension_name}/bundle",
+  "name": "get_canvas_extension_bundle_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/api/canvas-extensions/installed/{extension_name}/icon",
+  "name": "get_canvas_extension_icon_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/canvas-extensions/installed/{extension_name}/backend/secret-grant",
+  "name": "grant_canvas_extension_backend_secrets_endpoint"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/canvas-extensions/installed/{extension_name}/backend/secret-grant",
+  "name": "revoke_canvas_extension_backend_secrets_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/api/hooks",
+  "name": "get_hooks"
+ },
+ {
+  "method": "GET",
+  "path": "/api/llm/providers",
+  "name": "list_providers"
+ },
+ {
+  "method": "GET",
+  "path": "/api/llm/models",
+  "name": "list_models"
+ },
+ {
+  "method": "GET",
+  "path": "/api/llm/models/verified",
+  "name": "list_verified_models"
+ },
+ {
+  "method": "GET",
+  "path": "/api/llm/subscription/openai/models",
+  "name": "list_openai_subscription_models"
+ },
+ {
+  "method": "GET",
+  "path": "/api/llm/subscription/openai/status",
+  "name": "get_openai_subscription_status"
+ },
+ {
+  "method": "POST",
+  "path": "/api/llm/subscription/openai/device/start",
+  "name": "start_openai_subscription_device_login"
+ },
+ {
+  "method": "POST",
+  "path": "/api/llm/subscription/openai/device/poll",
+  "name": "poll_openai_subscription_device_login"
+ },
+ {
+  "method": "POST",
+  "path": "/api/llm/subscription/openai/logout",
+  "name": "logout_openai_subscription"
+ },
+ {
+  "method": "POST",
+  "path": "/api/acp/models",
+  "name": "discover_models"
+ },
+ {
+  "method": "GET",
+  "path": "/api/llm/provider-connections",
+  "name": "list_provider_connections"
+ },
+ {
+  "method": "POST",
+  "path": "/api/llm/provider-connections",
+  "name": "create_provider_connection"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/llm/provider-connections/{connection_id}",
+  "name": "update_provider_connection"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/llm/provider-connections/{connection_id}",
+  "name": "delete_provider_connection"
+ },
+ {
+  "method": "POST",
+  "path": "/api/mcp/test",
+  "name": "test_mcp_server"
+ },
+ {
+  "method": "POST",
+  "path": "/api/mcp/oauth/start",
+  "name": "start_mcp_oauth"
+ },
+ {
+  "method": "GET",
+  "path": "/api/mcp/oauth/status/{job_id}",
+  "name": "get_mcp_oauth_status"
+ },
+ {
+  "method": "POST",
+  "path": "/api/mcp/oauth/callback/{job_id}",
+  "name": "submit_mcp_oauth_callback"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/experimental",
+  "name": "list_experimental_features"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/settings/experimental/{key}",
+  "name": "update_experimental_feature"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/agent-schema",
+  "name": "get_agent_settings_schema"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/conversation-schema",
+  "name": "get_conversation_settings_schema"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings",
+  "name": "get_settings"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/settings",
+  "name": "update_settings"
+ },
+ {
+  "method": "POST",
+  "path": "/api/settings/mcp/{settings_key}",
+  "name": "create_mcp_server"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/settings/mcp/{settings_key}",
+  "name": "patch_mcp_server"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/settings/mcp/{settings_key}",
+  "name": "delete_mcp_server"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/secrets",
+  "name": "list_secrets"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/secrets/{name}",
+  "name": "get_secret_value"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/settings/secrets",
+  "name": "create_secret"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/settings/secrets/{name}",
+  "name": "delete_secret"
+ },
+ {
+  "method": "GET",
+  "path": "/api/workspaces",
+  "name": "list_workspaces"
+ },
+ {
+  "method": "POST",
+  "path": "/api/workspaces",
+  "name": "add_workspaces"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/workspaces",
+  "name": "delete_workspace"
+ },
+ {
+  "method": "POST",
+  "path": "/api/workspaces/parents",
+  "name": "add_workspace_parents"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/workspaces/parents",
+  "name": "delete_workspace_parent"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects",
+  "name": "list_projects"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/summaries",
+  "name": "list_project_summaries"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects",
+  "name": "create_project"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}",
+  "name": "get_project"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/projects/{project_id}",
+  "name": "update_project"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}",
+  "name": "delete_project"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/archive",
+  "name": "archive_project"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/conversations",
+  "name": "list_project_conversations"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/usage",
+  "name": "get_project_usage"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/conversations/{conversation_id}",
+  "name": "remove_project_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/conversations/{conversation_id}/resolve",
+  "name": "resolve_project_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/conversations/{conversation_id}/reopen",
+  "name": "reopen_project_conversation"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/conversations/{conversation_id}/messages",
+  "name": "read_project_conversation"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/artifacts",
+  "name": "list_project_artifacts"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/artifacts",
+  "name": "upload_project_artifact"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/artifacts/from-conversation",
+  "name": "save_conversation_artifact"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/artifacts/{name}",
+  "name": "download_project_artifact"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/artifacts/{name}",
+  "name": "delete_project_artifact"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/memory",
+  "name": "list_project_memory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/memory/{name}",
+  "name": "read_project_memory"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/projects/{project_id}/memory/{name}",
+  "name": "write_project_memory"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/projects/{project_id}/memory/{name}",
+  "name": "delete_project_memory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/inbox",
+  "name": "get_inbox"
+ },
+ {
+  "method": "POST",
+  "path": "/api/inbox/{conversation_id}/resolve",
+  "name": "resolve_conversation"
+ },
+ {
+  "method": "POST",
+  "path": "/api/inbox/{conversation_id}/reopen",
+  "name": "reopen_conversation"
+ },
+ {
+  "method": "GET",
+  "path": "/api/profiles",
+  "name": "list_profiles"
+ },
+ {
+  "method": "GET",
+  "path": "/api/profiles/{name}",
+  "name": "get_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/profiles/{name}",
+  "name": "save_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/profiles/{name}/validate",
+  "name": "validate_profile"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/profiles/{name}",
+  "name": "delete_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/profiles/{name}/rename",
+  "name": "rename_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/profiles/{name}/activate",
+  "name": "activate_profile"
+ },
+ {
+  "method": "GET",
+  "path": "/api/agent-profiles",
+  "name": "list_agent_profiles"
+ },
+ {
+  "method": "GET",
+  "path": "/api/agent-profiles/{name}",
+  "name": "get_agent_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/agent-profiles/{name}",
+  "name": "save_agent_profile"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/agent-profiles/{name}",
+  "name": "delete_agent_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/agent-profiles/{name}/rename",
+  "name": "rename_agent_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/agent-profiles/{profile_id}/activate",
+  "name": "activate_agent_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/agent-profiles/{name}/materialize",
+  "name": "materialize_agent_profile"
+ },
+ {
+  "method": "GET",
+  "path": "/api/meta-profiles",
+  "name": "list_meta_profiles"
+ },
+ {
+  "method": "GET",
+  "path": "/api/meta-profiles/{name}",
+  "name": "get_meta_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/meta-profiles/{name}",
+  "name": "save_meta_profile"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/meta-profiles/{name}",
+  "name": "delete_meta_profile"
+ },
+ {
+  "method": "POST",
+  "path": "/api/meta-profiles/{name}/activate",
+  "name": "activate_meta_profile"
+ },
+ {
+  "method": "GET",
+  "path": "/api/settings/intelligent-ui",
+  "name": "get_intelligent_ui"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/settings/intelligent-ui",
+  "name": "update_intelligent_ui"
+ },
+ {
+  "method": "POST",
+  "path": "/api/settings/intelligent-ui/test",
+  "name": "test_helper"
+ },
+ {
+  "method": "POST",
+  "path": "/api/conversations/{conversation_id}/suggested-replies",
+  "name": "suggested_replies"
+ },
+ {
+  "method": "POST",
+  "path": "/api/auth/workspace-session",
+  "name": "create_workspace_session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/auth/workspace-session",
+  "name": "delete_workspace_session"
+ },
+ {
+  "method": "POST",
+  "path": "/app-backends/{extension_name}/session",
+  "name": "create_app_backend_session_endpoint"
+ },
+ {
+  "method": "DELETE",
+  "path": "/app-backends/{extension_name}/session",
+  "name": "delete_app_backend_session_endpoint"
+ },
+ {
+  "method": "DELETE",
+  "path": "/app-backends/{extension_name}",
+  "name": "proxy_app_backend_http_root_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/app-backends/{extension_name}",
+  "name": "proxy_app_backend_http_root_endpoint"
+ },
+ {
+  "method": "PATCH",
+  "path": "/app-backends/{extension_name}",
+  "name": "proxy_app_backend_http_root_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/app-backends/{extension_name}",
+  "name": "proxy_app_backend_http_root_endpoint"
+ },
+ {
+  "method": "PUT",
+  "path": "/app-backends/{extension_name}",
+  "name": "proxy_app_backend_http_root_endpoint"
+ },
+ {
+  "method": "DELETE",
+  "path": "/app-backends/{extension_name}/{path:path}",
+  "name": "proxy_app_backend_http_endpoint"
+ },
+ {
+  "method": "GET",
+  "path": "/app-backends/{extension_name}/{path:path}",
+  "name": "proxy_app_backend_http_endpoint"
+ },
+ {
+  "method": "PATCH",
+  "path": "/app-backends/{extension_name}/{path:path}",
+  "name": "proxy_app_backend_http_endpoint"
+ },
+ {
+  "method": "POST",
+  "path": "/app-backends/{extension_name}/{path:path}",
+  "name": "proxy_app_backend_http_endpoint"
+ },
+ {
+  "method": "PUT",
+  "path": "/app-backends/{extension_name}/{path:path}",
+  "name": "proxy_app_backend_http_endpoint"
+ },
+ {
+  "method": "WS",
+  "path": "/app-backends/{extension_name}",
+  "name": "proxy_app_backend_websocket_root_endpoint"
+ },
+ {
+  "method": "WS",
+  "path": "/app-backends/{extension_name}/{path:path}",
+  "name": "proxy_app_backend_websocket_endpoint"
+ },
+ {
+  "method": "WS",
+  "path": "/sockets/events/{conversation_id}",
+  "name": "events_socket"
+ },
+ {
+  "method": "WS",
+  "path": "/sockets/session/{conversation_id}",
+  "name": "session_socket"
+ },
+ {
+  "method": "WS",
+  "path": "/sockets/bash-events",
+  "name": "bash_events_socket"
+ },
+ {
+  "method": "GET",
+  "path": "/",
+  "name": "get_server_info"
+ }
+]

@@ -1,38 +1,184 @@
 defmodule ActorBox.Config do
   @moduledoc """
-  Server configuration read from the same environment variables the Python
-  agent server reads, so launchers and the verify harness need no changes.
+  Server configuration, loaded like the Python server's `load_config/1`:
+  a JSON file (`OPENHANDS_AGENT_SERVER_CONFIG_PATH`, default
+  `workspace/openhands_agent_server_config.json`), with `OH_*` environment
+  variables merged over it.
+
+  Only the fields actor-box uses so far are typed here. The rest of the file
+  is kept in `:extra`, untouched, for later phases.
   """
 
-  @doc "Port to listen on (`PORT`, default 8000, the Python server's default)."
-  def port, do: "PORT" |> System.get_env("8000") |> String.to_integer()
+  alias ActorBox.Config.Env
+
+  @default_path "workspace/openhands_agent_server_config.json"
+  @default_scopes ["api", "api:read"]
+
+  @public_key_fields [
+    kid: :string,
+    public_key: :string,
+    issuer: :string,
+    audience: :string,
+    scopes: {:list, :string}
+  ]
+
+  @schema [
+    session_api_keys: {:list, :string},
+    auth_public_keys: {:list, {:model, @public_key_fields}},
+    auth_token_max_lifetime_seconds: :integer,
+    auth_token_leeway_seconds: :integer,
+    auth_disabled: :boolean,
+    allow_cors_origins: {:list, :string},
+    allow_cors_origin_regex: {:optional, :string},
+    secret_key: {:optional, :string},
+    previous_secret_keys: {:list, :string},
+    deferred_init: :boolean,
+    web_url: {:optional, :string}
+  ]
+
+  defstruct session_api_keys: [],
+            auth_public_keys: [],
+            auth_token_max_lifetime_seconds: 3600,
+            auth_token_leeway_seconds: 30,
+            auth_disabled: false,
+            allow_cors_origins: [],
+            allow_cors_origin_regex: nil,
+            secret_key: nil,
+            previous_secret_keys: [],
+            deferred_init: false,
+            web_url: nil,
+            extra: %{}
+
+  @type t :: %__MODULE__{}
+
+  @doc "The running server's configuration."
+  @spec current() :: t
+  def current, do: :persistent_term.get(__MODULE__)
+
+  @doc "Install `config` as the running server's configuration."
+  def put(%__MODULE__{} = config), do: :persistent_term.put(__MODULE__, config)
 
   @doc """
-  Loopback unless a session key is configured, as in the Python server, which
-  refuses a non-loopback bind without a credential.
+  Load from a config file path and an environment map. Raises on an invalid
+  value, so a misconfigured server never starts.
   """
-  def bind_ip do
-    case System.get_env("HOST") do
-      nil -> if session_api_keys() == [], do: {127, 0, 0, 1}, else: {0, 0, 0, 0}
-      host -> parse_ip!(host)
+  @spec load(%{optional(String.t()) => String.t()}, Path.t() | nil) :: t
+  def load(env \\ System.get_env(), path \\ nil) do
+    path = path || Map.get(env, "OPENHANDS_AGENT_SERVER_CONFIG_PATH", @default_path)
+    file = read_file(path)
+    from_env = Env.read({:model, @schema}, "OH", env)
+    data = Env.merge(file, from_env, none_overrides: true)
+    data = if data == :missing, do: %{}, else: data
+    build(data, env)
+  end
+
+  defp read_file(path) do
+    case File.read(path) do
+      {:ok, text} ->
+        case JSON.decode!(text) do
+          %{} = data -> data
+          _ -> raise ArgumentError, "config file must contain a JSON object: #{path}"
+        end
+
+      {:error, :enoent} ->
+        %{}
     end
   end
 
-  @doc """
-  Accepted session keys: `SESSION_API_KEY` plus the list form
-  `OH_SESSION_API_KEYS_0`, `OH_SESSION_API_KEYS_1`, ... (used for rotation).
-  """
-  def session_api_keys do
-    listed =
-      Stream.iterate(0, &(&1 + 1))
-      |> Stream.map(&System.get_env("OH_SESSION_API_KEYS_#{&1}"))
-      |> Enum.take_while(&(&1 != nil))
+  defp build(data, env) do
+    known = Map.new(@schema, fn {name, _} -> {to_string(name), name} end)
+    {typed, extra} = Map.split(data, Map.keys(known))
+    defaults = %__MODULE__{}
 
-    Enum.reject([System.get_env("SESSION_API_KEY") | listed], &(&1 in [nil, ""]))
+    config =
+      Enum.reduce(typed, defaults, fn {key, value}, acc ->
+        field = Map.fetch!(known, key)
+        Map.put(acc, field, cast!(field, value))
+      end)
+
+    config = %{config | extra: extra}
+
+    config
+    |> default_session_keys(typed, env)
+    |> default_secret_key(env)
+    |> validate!()
   end
 
-  defp parse_ip!(host) do
-    {:ok, ip} = host |> String.to_charlist() |> :inet.parse_address()
-    ip
+  # The legacy SESSION_API_KEY applies only when no session_api_keys are set.
+  defp default_session_keys(config, typed, env) do
+    keys =
+      if Map.has_key?(typed, "session_api_keys"),
+        do: config.session_api_keys,
+        else: List.wrap(present(env["SESSION_API_KEY"]))
+
+    %{config | session_api_keys: Enum.reject(keys, &(&1 == ""))}
   end
+
+  # A blank or missing secret key falls back to the session key, as in Python.
+  defp default_secret_key(config, env) do
+    if blank?(config.secret_key) do
+      fallback = present(env["SESSION_API_KEY"]) || present(env["OH_SESSION_API_KEYS_0"])
+      %{config | secret_key: fallback}
+    else
+      config
+    end
+  end
+
+  defp cast!(:session_api_keys, v), do: strings!(v, :session_api_keys)
+  defp cast!(:allow_cors_origins, v), do: strings!(v, :allow_cors_origins)
+  defp cast!(:previous_secret_keys, v), do: strings!(v, :previous_secret_keys)
+  defp cast!(:auth_public_keys, v) when is_list(v), do: Enum.map(v, &public_key!/1)
+  defp cast!(field, v) when field in [:auth_disabled, :deferred_init] and is_boolean(v), do: v
+
+  defp cast!(:auth_token_max_lifetime_seconds, v) when is_integer(v) and v > 0, do: v
+  defp cast!(:auth_token_leeway_seconds, v) when is_integer(v) and v >= 0, do: v
+
+  defp cast!(field, v)
+       when field in [:allow_cors_origin_regex, :secret_key, :web_url] and
+              (is_binary(v) or is_nil(v)),
+       do: v
+
+  defp cast!(field, v), do: raise(ArgumentError, "invalid #{field}: #{inspect(v)}")
+
+  defp strings!(list, field) when is_list(list) do
+    if Enum.all?(list, &is_binary/1), do: list, else: cast!(field, :invalid)
+  end
+
+  defp strings!(_, field), do: cast!(field, :invalid)
+
+  defp public_key!(%{} = raw) do
+    key = %{
+      kid: nonempty!(raw["kid"], "kid"),
+      public_key: raw["public_key"],
+      issuer: nonempty!(raw["issuer"], "issuer"),
+      audience: nonempty!(raw["audience"], "audience"),
+      scopes: raw["scopes"] || @default_scopes
+    }
+
+    if key.scopes == [] or not Enum.all?(key.scopes, &single_token?/1),
+      do: raise(ArgumentError, "scopes must be non-empty and contain no whitespace")
+
+    Map.put(key, :key, ActorBox.JWT.load_public_key!(key.public_key))
+  end
+
+  defp public_key!(other), do: raise(ArgumentError, "invalid auth public key: #{inspect(other)}")
+
+  defp validate!(config) do
+    kids = Enum.map(config.auth_public_keys, & &1.kid)
+
+    if length(kids) != length(Enum.uniq(kids)),
+      do: raise(ArgumentError, "auth_public_keys must have unique kid values")
+
+    if config.allow_cors_origin_regex, do: Regex.compile!(config.allow_cors_origin_regex)
+    config
+  end
+
+  defp nonempty!(value, _name) when is_binary(value) and value != "", do: value
+  defp nonempty!(_, name), do: raise(ArgumentError, "auth public key #{name} is required")
+
+  defp single_token?(scope),
+    do: is_binary(scope) and scope != "" and String.split(scope) == [scope]
+
+  defp blank?(value), do: value == nil or String.trim(value) == ""
+  defp present(value), do: if(value in [nil, ""], do: nil, else: value)
 end

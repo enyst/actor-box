@@ -5,15 +5,12 @@ defmodule ActorBox.Application do
   @impl true
   def start(_type, _args) do
     :persistent_term.put({ActorBox, :started_at}, System.monotonic_time(:millisecond))
+    ActorBox.Config.put(ActorBox.Config.load())
 
     children =
-      if Application.get_env(:actor_box, :serve, true) do
-        [
-          {Bandit,
-           plug: ActorBox.Router, ip: ActorBox.Config.bind_ip(), port: ActorBox.Config.port()}
-        ]
-      else
-        []
+      case Application.get_env(:actor_box, :listen) do
+        {ip, port} -> [{Bandit, plug: ActorBox.Router, ip: ip, port: port}]
+        nil -> []
       end
 
     Supervisor.start_link(children, strategy: :one_for_one, name: ActorBox.Supervisor)

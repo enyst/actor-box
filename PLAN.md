@@ -163,15 +163,20 @@ blocked counts against both servers.
 Each phase ends with its families passing against actor-box. Families are
 the feature map's (`F01`...`F43`).
 
-### Phase 0: Bootstrap (started)
+### Phase 0: Bootstrap (in progress)
 
-Toolchain, skeleton, contract snapshot, status routes, session-key auth,
-first-frame socket auth. Then: config file and environment loading with the
-Python precedence, `server_info` capabilities, the `/` alias, CORS, deferred
-init (`/api/init`), CI (format, warnings as errors, tests, audits), and the
+Done: toolchain, skeleton, contract snapshot, status routes, the route
+table, configuration with the Python rules, session keys and signed tokens
+with roles and the write log, socket authentication, CORS, bind rules, CI.
+Next: deferred init (`/api/init`), the workspace-session cookie, and the
 two harness changes above.
 
-Exit: `doctor` and **F01, F02, F03** pass.
+`server_info.capabilities` stays empty until the features behind each
+capability exist: clients read it to decide which routes to call, so it
+must never promise more than the server does.
+
+Exit: `doctor` passes, and **F01, F02, F03** pass except the bullets that
+need conversations, which move to Phase 2.
 
 ### Phase 1: Stores (no model needed)
 
