@@ -1,0 +1,1452 @@
+{
+ "model": "openhands.agent_server.init_router:InitRequest",
+ "cases": {
+  "empty_object": {
+   "body": "{}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [],
+    "value": {}
+   }
+  },
+  "no_body": {
+   "body": null,
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "missing",
+      "loc": [
+       "body"
+      ],
+      "msg": "Field required",
+      "input": null
+     }
+    ]
+   }
+  },
+  "not_json": {
+   "body": "not json",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "json_invalid",
+      "loc": [
+       "body",
+       0
+      ],
+      "msg": "JSON decode error",
+      "input": {},
+      "ctx": {
+       "error": "Expecting value"
+      }
+     }
+    ]
+   }
+  },
+  "array_body": {
+   "body": "[]",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "model_attributes_type",
+      "loc": [
+       "body"
+      ],
+      "msg": "Input should be a valid dictionary or object to extract fields from",
+      "input": []
+     }
+    ]
+   }
+  },
+  "string_body": {
+   "body": "\"x\"",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "model_attributes_type",
+      "loc": [
+       "body"
+      ],
+      "msg": "Input should be a valid dictionary or object to extract fields from",
+      "input": "x"
+     }
+    ]
+   }
+  },
+  "null_body": {
+   "body": "null",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "missing",
+      "loc": [
+       "body"
+      ],
+      "msg": "Field required",
+      "input": null
+     }
+    ]
+   }
+  },
+  "unknown_field": {
+   "body": "{\"bogus\":1}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "extra_forbidden",
+      "loc": [
+       "body",
+       "bogus"
+      ],
+      "msg": "Extra inputs are not permitted",
+      "input": 1
+     }
+    ]
+   }
+  },
+  "two_unknown": {
+   "body": "{\"b\":1,\"a\":2}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "extra_forbidden",
+      "loc": [
+       "body",
+       "b"
+      ],
+      "msg": "Extra inputs are not permitted",
+      "input": 1
+     },
+     {
+      "type": "extra_forbidden",
+      "loc": [
+       "body",
+       "a"
+      ],
+      "msg": "Extra inputs are not permitted",
+      "input": 2
+     }
+    ]
+   }
+  },
+  "max_runs_zero": {
+   "body": "{\"max_concurrent_runs\":0}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Input should be greater than or equal to 1",
+      "input": 0,
+      "ctx": {
+       "ge": 1
+      }
+     }
+    ]
+   }
+  },
+  "max_runs_string": {
+   "body": "{\"max_concurrent_runs\":\"3\"}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "max_concurrent_runs"
+    ],
+    "value": {
+     "max_concurrent_runs": 3
+    }
+   }
+  },
+  "max_runs_float": {
+   "body": "{\"max_concurrent_runs\":2.0}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "max_concurrent_runs"
+    ],
+    "value": {
+     "max_concurrent_runs": 2
+    }
+   }
+  },
+  "max_runs_frac": {
+   "body": "{\"max_concurrent_runs\":2.5}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "int_from_float",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Input should be a valid integer, got a number with a fractional part",
+      "input": 2.5
+     }
+    ]
+   }
+  },
+  "max_runs_bad_string": {
+   "body": "{\"max_concurrent_runs\":\"x\"}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "int_parsing",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Input should be a valid integer, unable to parse string as an integer",
+      "input": "x"
+     }
+    ]
+   }
+  },
+  "max_runs_bool": {
+   "body": "{\"max_concurrent_runs\":true}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "max_concurrent_runs"
+    ],
+    "value": {
+     "max_concurrent_runs": 1
+    }
+   }
+  },
+  "max_runs_null": {
+   "body": "{\"max_concurrent_runs\":null}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "max_concurrent_runs"
+    ],
+    "value": {
+     "max_concurrent_runs": null
+    }
+   }
+  },
+  "keys_ok": {
+   "body": "{\"session_api_keys\":[\"a\",\"b\"]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "session_api_keys"
+    ],
+    "value": {
+     "session_api_keys": [
+      "a",
+      "b"
+     ]
+    }
+   }
+  },
+  "keys_not_list": {
+   "body": "{\"session_api_keys\":\"a\"}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "list_type",
+      "loc": [
+       "body",
+       "session_api_keys"
+      ],
+      "msg": "Input should be a valid list",
+      "input": "a"
+     }
+    ]
+   }
+  },
+  "keys_int_item": {
+   "body": "{\"session_api_keys\":[\"a\",1,true]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "session_api_keys",
+       1
+      ],
+      "msg": "Input should be a valid string",
+      "input": 1
+     },
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "session_api_keys",
+       2
+      ],
+      "msg": "Input should be a valid string",
+      "input": true
+     }
+    ]
+   }
+  },
+  "keys_empty_item": {
+   "body": "{\"session_api_keys\":[\"\"]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "session_api_keys"
+    ],
+    "value": {
+     "session_api_keys": [
+      ""
+     ]
+    }
+   }
+  },
+  "secret_int": {
+   "body": "{\"secret_key\":5}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "secret_key"
+      ],
+      "msg": "Input should be a valid string",
+      "input": 5
+     }
+    ]
+   }
+  },
+  "secret_ok": {
+   "body": "{\"secret_key\":\"s\",\"previous_secret_keys\":[\"p\"]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "previous_secret_keys",
+     "secret_key"
+    ],
+    "value": {
+     "secret_key": "**********",
+     "previous_secret_keys": [
+      "**********"
+     ]
+    }
+   }
+  },
+  "prev_bad": {
+   "body": "{\"previous_secret_keys\":[1]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "previous_secret_keys",
+       0
+      ],
+      "msg": "Input should be a valid string",
+      "input": 1
+     }
+    ]
+   }
+  },
+  "path_int": {
+   "body": "{\"conversations_path\":5}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "path_type",
+      "loc": [
+       "body",
+       "conversations_path"
+      ],
+      "msg": "Input is not a valid path for <class 'pathlib._local.Path'>",
+      "input": 5
+     }
+    ]
+   }
+  },
+  "path_ok": {
+   "body": "{\"conversations_path\":\"/tmp/x\",\"bash_events_dir\":\"rel/dir\",\"conversation_worktree_root\":\"/w\"}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "bash_events_dir",
+     "conversation_worktree_root",
+     "conversations_path"
+    ],
+    "value": {
+     "conversations_path": "/tmp/x",
+     "bash_events_dir": "rel/dir",
+     "conversation_worktree_root": "/w"
+    }
+   }
+  },
+  "path_empty": {
+   "body": "{\"conversations_path\":\"\"}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "conversations_path"
+    ],
+    "value": {
+     "conversations_path": "."
+    }
+   }
+  },
+  "web_url_int": {
+   "body": "{\"web_url\":1}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "web_url"
+      ],
+      "msg": "Input should be a valid string",
+      "input": 1
+     }
+    ]
+   }
+  },
+  "cors_bad": {
+   "body": "{\"allow_cors_origins\":[\"https://a\",2]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "allow_cors_origins",
+       1
+      ],
+      "msg": "Input should be a valid string",
+      "input": 2
+     }
+    ]
+   }
+  },
+  "env_ok": {
+   "body": "{\"env\":{\"A\":\"1\"}}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "env"
+    ],
+    "value": {
+     "env": {
+      "A": "1"
+     }
+    }
+   }
+  },
+  "env_bad_value": {
+   "body": "{\"env\":{\"A\":1,\"B\":null}}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "env",
+       "A"
+      ],
+      "msg": "Input should be a valid string",
+      "input": 1
+     },
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "env",
+       "B"
+      ],
+      "msg": "Input should be a valid string",
+      "input": null
+     }
+    ]
+   }
+  },
+  "env_not_dict": {
+   "body": "{\"env\":[\"A\"]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "dict_type",
+      "loc": [
+       "body",
+       "env"
+      ],
+      "msg": "Input should be a valid dictionary",
+      "input": [
+       "A"
+      ]
+     }
+    ]
+   }
+  },
+  "webhook_missing_base": {
+   "body": "{\"webhooks\":[{\"headers\":{\"Authorization\":\"Bearer QA-SENTINEL-7788\"}}]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "missing",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "base_url"
+      ],
+      "msg": "Field required",
+      "input": {
+       "headers": {
+        "Authorization": "<redacted>"
+       }
+      }
+     }
+    ]
+   }
+  },
+  "webhook_not_dict": {
+   "body": "{\"webhooks\":[1]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "model_attributes_type",
+      "loc": [
+       "body",
+       "webhooks",
+       0
+      ],
+      "msg": "Input should be a valid dictionary or object to extract fields from",
+      "input": 1
+     }
+    ]
+   }
+  },
+  "webhooks_not_list": {
+   "body": "{\"webhooks\":{}}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "list_type",
+      "loc": [
+       "body",
+       "webhooks"
+      ],
+      "msg": "Input should be a valid list",
+      "input": {}
+     }
+    ]
+   }
+  },
+  "webhook_ok": {
+   "body": "{\"webhooks\":[{\"base_url\":\"http://h\",\"headers\":{\"X\":\"y\"},\"flush_delay\":1}]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "webhooks"
+    ],
+    "value": {
+     "webhooks": [
+      {
+       "event_buffer_size": 5,
+       "base_url": "http://h",
+       "headers": {
+        "X": "y"
+       },
+       "flush_delay": 1.0,
+       "num_retries": 3,
+       "retry_delay": 5,
+       "max_queue_size": 1000,
+       "max_batch_bytes": 5242880,
+       "max_queue_bytes": 52428800
+      }
+     ]
+    }
+   }
+  },
+  "webhook_bounds": {
+   "body": "{\"webhooks\":[{\"base_url\":\"http://h\",\"flush_delay\":0,\"event_buffer_size\":0,\"num_retries\":-1,\"retry_delay\":-1,\"max_batch_bytes\":0}]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "event_buffer_size"
+      ],
+      "msg": "Input should be greater than or equal to 1",
+      "input": 0,
+      "ctx": {
+       "ge": 1
+      }
+     },
+     {
+      "type": "greater_than",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "flush_delay"
+      ],
+      "msg": "Input should be greater than 0",
+      "input": 0,
+      "ctx": {
+       "gt": 0.0
+      }
+     },
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "num_retries"
+      ],
+      "msg": "Input should be greater than or equal to 0",
+      "input": -1,
+      "ctx": {
+       "ge": 0
+      }
+     },
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "retry_delay"
+      ],
+      "msg": "Input should be greater than or equal to 0",
+      "input": -1,
+      "ctx": {
+       "ge": 0
+      }
+     },
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "max_batch_bytes"
+      ],
+      "msg": "Input should be greater than or equal to 1",
+      "input": 0,
+      "ctx": {
+       "ge": 1
+      }
+     }
+    ]
+   }
+  },
+  "webhook_extra": {
+   "body": "{\"webhooks\":[{\"base_url\":\"http://h\",\"zzz\":1}]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "webhooks"
+    ],
+    "value": {
+     "webhooks": [
+      {
+       "event_buffer_size": 5,
+       "base_url": "http://h",
+       "headers": {},
+       "flush_delay": 30.0,
+       "num_retries": 3,
+       "retry_delay": 5,
+       "max_queue_size": 1000,
+       "max_batch_bytes": 5242880,
+       "max_queue_bytes": 52428800
+      }
+     ]
+    }
+   }
+  },
+  "webhook_flush_string": {
+   "body": "{\"webhooks\":[{\"base_url\":\"http://h\",\"flush_delay\":\"2.5\"}]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "webhooks"
+    ],
+    "value": {
+     "webhooks": [
+      {
+       "event_buffer_size": 5,
+       "base_url": "http://h",
+       "headers": {},
+       "flush_delay": 2.5,
+       "num_retries": 3,
+       "retry_delay": 5,
+       "max_queue_size": 1000,
+       "max_batch_bytes": 5242880,
+       "max_queue_bytes": 52428800
+      }
+     ]
+    }
+   }
+  },
+  "webhook_flush_bad": {
+   "body": "{\"webhooks\":[{\"base_url\":\"http://h\",\"flush_delay\":\"x\"}]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "float_parsing",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "flush_delay"
+      ],
+      "msg": "Input should be a valid number, unable to parse string as a number",
+      "input": "x"
+     }
+    ]
+   }
+  },
+  "webhook_secret_key_input": {
+   "body": "{\"webhooks\":[{\"base_url\":1,\"api_key\":\"K\",\"env\":{\"X\":\"Y\"}}]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "base_url"
+      ],
+      "msg": "Input should be a valid string",
+      "input": 1
+     }
+    ]
+   }
+  },
+  "telemetry_ok": {
+   "body": "{\"telemetry\":{\"exporter\":\"http\",\"http_endpoint\":\"http://t\",\"deployment_kind\":\"remote\"}}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "telemetry"
+    ],
+    "value": {
+     "telemetry": {
+      "deployment_kind": "remote",
+      "exporter": "http",
+      "posthog_api_key": null,
+      "posthog_host": "https://us.i.posthog.com",
+      "http_endpoint": "http://t",
+      "http_token": null,
+      "salt": null,
+      "max_queue_size": 1000,
+      "event_buffer_size": 20,
+      "flush_delay": 30.0,
+      "num_retries": 2,
+      "retry_delay": 5.0
+     }
+    }
+   }
+  },
+  "telemetry_bad_enum": {
+   "body": "{\"telemetry\":{\"exporter\":\"x\",\"deployment_kind\":\"y\"}}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "literal_error",
+      "loc": [
+       "body",
+       "telemetry",
+       "deployment_kind"
+      ],
+      "msg": "Input should be 'local' or 'remote'",
+      "input": "y",
+      "ctx": {
+       "expected": "'local' or 'remote'"
+      }
+     },
+     {
+      "type": "literal_error",
+      "loc": [
+       "body",
+       "telemetry",
+       "exporter"
+      ],
+      "msg": "Input should be 'none', 'posthog' or 'http'",
+      "input": "x",
+      "ctx": {
+       "expected": "'none', 'posthog' or 'http'"
+      }
+     }
+    ]
+   }
+  },
+  "telemetry_not_dict": {
+   "body": "{\"telemetry\":3}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "model_attributes_type",
+      "loc": [
+       "body",
+       "telemetry"
+      ],
+      "msg": "Input should be a valid dictionary or object to extract fields from",
+      "input": 3
+     }
+    ]
+   }
+  },
+  "telemetry_extra": {
+   "body": "{\"telemetry\":{\"what\":1}}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "telemetry"
+    ],
+    "value": {
+     "telemetry": {
+      "deployment_kind": "local",
+      "exporter": "none",
+      "posthog_api_key": null,
+      "posthog_host": "https://us.i.posthog.com",
+      "http_endpoint": null,
+      "http_token": null,
+      "salt": null,
+      "max_queue_size": 1000,
+      "event_buffer_size": 20,
+      "flush_delay": 30.0,
+      "num_retries": 2,
+      "retry_delay": 5.0
+     }
+    }
+   }
+  },
+  "many_errors": {
+   "body": "{\"bogus\":1,\"max_concurrent_runs\":0,\"env\":{\"A\":1},\"session_api_keys\":[2]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "session_api_keys",
+       0
+      ],
+      "msg": "Input should be a valid string",
+      "input": 2
+     },
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Input should be greater than or equal to 1",
+      "input": 0,
+      "ctx": {
+       "ge": 1
+      }
+     },
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "env",
+       "A"
+      ],
+      "msg": "Input should be a valid string",
+      "input": 1
+     },
+     {
+      "type": "extra_forbidden",
+      "loc": [
+       "body",
+       "bogus"
+      ],
+      "msg": "Extra inputs are not permitted",
+      "input": 1
+     }
+    ]
+   }
+  },
+  "secret_in_unknown": {
+   "body": "{\"my_token\":\"T\",\"authorization\":\"A\"}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "extra_forbidden",
+      "loc": [
+       "body",
+       "my_token"
+      ],
+      "msg": "Extra inputs are not permitted",
+      "input": "T"
+     },
+     {
+      "type": "extra_forbidden",
+      "loc": [
+       "body",
+       "authorization"
+      ],
+      "msg": "Extra inputs are not permitted",
+      "input": "A"
+     }
+    ]
+   }
+  },
+  "no_content_type": {
+   "body": "{\"max_concurrent_runs\":2}",
+   "content_type": null,
+   "status": 500,
+   "response": {
+    "detail": "Internal Server Error",
+    "exception": "Object of type bytes is not JSON serializable"
+   }
+  },
+  "text_plain": {
+   "body": "{\"max_concurrent_runs\":2}",
+   "content_type": "text/plain",
+   "status": 500,
+   "response": {
+    "detail": "Internal Server Error",
+    "exception": "Object of type bytes is not JSON serializable"
+   }
+  },
+  "json_charset": {
+   "body": "{\"max_concurrent_runs\":2}",
+   "content_type": "application/json; charset=utf-8",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "max_concurrent_runs"
+    ],
+    "value": {
+     "max_concurrent_runs": 2
+    }
+   }
+  },
+  "vendor_json": {
+   "body": "{\"max_concurrent_runs\":2}",
+   "content_type": "application/vnd.api+json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "max_concurrent_runs"
+    ],
+    "value": {
+     "max_concurrent_runs": 2
+    }
+   }
+  },
+  "max_runs_str_frac": {
+   "body": "{\"max_concurrent_runs\":\"1.5\"}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "int_parsing",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Input should be a valid integer, unable to parse string as an integer",
+      "input": "1.5"
+     }
+    ]
+   }
+  },
+  "max_runs_str_zero_frac": {
+   "body": "{\"max_concurrent_runs\":\"2.0\"}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "max_concurrent_runs"
+    ],
+    "value": {
+     "max_concurrent_runs": 2
+    }
+   }
+  },
+  "max_runs_str_space": {
+   "body": "{\"max_concurrent_runs\":\" 2 \"}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "max_concurrent_runs"
+    ],
+    "value": {
+     "max_concurrent_runs": 2
+    }
+   }
+  },
+  "max_runs_list": {
+   "body": "{\"max_concurrent_runs\":[1]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "int_type",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Input should be a valid integer",
+      "input": [
+       1
+      ]
+     }
+    ]
+   }
+  },
+  "max_runs_big_float": {
+   "body": "{\"max_concurrent_runs\":1e20}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "int_parsing_size",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Unable to parse input string as an integer, exceeded maximum size",
+      "input": 1e+20
+     }
+    ]
+   }
+  },
+  "max_runs_exp_string": {
+   "body": "{\"max_concurrent_runs\":\"1e2\"}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "int_parsing",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Input should be a valid integer, unable to parse string as an integer",
+      "input": "1e2"
+     }
+    ]
+   }
+  },
+  "flush_int_string": {
+   "body": "{\"webhooks\":[{\"base_url\":\"h\",\"flush_delay\":\" 1_0 \"}]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "float_parsing",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "flush_delay"
+      ],
+      "msg": "Input should be a valid number, unable to parse string as a number",
+      "input": " 1_0 "
+     }
+    ]
+   }
+  },
+  "flush_bool": {
+   "body": "{\"webhooks\":[{\"base_url\":\"h\",\"flush_delay\":true}]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "webhooks"
+    ],
+    "value": {
+     "webhooks": [
+      {
+       "event_buffer_size": 5,
+       "base_url": "h",
+       "headers": {},
+       "flush_delay": 1.0,
+       "num_retries": 3,
+       "retry_delay": 5,
+       "max_queue_size": 1000,
+       "max_batch_bytes": 5242880,
+       "max_queue_bytes": 52428800
+      }
+     ]
+    }
+   }
+  },
+  "flush_list": {
+   "body": "{\"webhooks\":[{\"base_url\":\"h\",\"flush_delay\":[]}]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "float_type",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "flush_delay"
+      ],
+      "msg": "Input should be a valid number",
+      "input": []
+     }
+    ]
+   }
+  },
+  "flush_exp": {
+   "body": "{\"webhooks\":[{\"base_url\":\"h\",\"flush_delay\":\"1e-1\"}]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "webhooks"
+    ],
+    "value": {
+     "webhooks": [
+      {
+       "event_buffer_size": 5,
+       "base_url": "h",
+       "headers": {},
+       "flush_delay": 0.1,
+       "num_retries": 3,
+       "retry_delay": 5,
+       "max_queue_size": 1000,
+       "max_batch_bytes": 5242880,
+       "max_queue_bytes": 52428800
+      }
+     ]
+    }
+   }
+  },
+  "flush_inf": {
+   "body": "{\"webhooks\":[{\"base_url\":\"h\",\"flush_delay\":\"inf\"}]}",
+   "content_type": "application/json",
+   "status": 200,
+   "response": {
+    "fields_set": [
+     "webhooks"
+    ],
+    "value": {
+     "webhooks": [
+      {
+       "event_buffer_size": 5,
+       "base_url": "h",
+       "headers": {},
+       "flush_delay": null,
+       "num_retries": 3,
+       "retry_delay": 5,
+       "max_queue_size": 1000,
+       "max_batch_bytes": 5242880,
+       "max_queue_bytes": 52428800
+      }
+     ]
+    }
+   }
+  },
+  "flush_nan": {
+   "body": "{\"webhooks\":[{\"base_url\":\"h\",\"flush_delay\":\"nan\"}]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "greater_than",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "flush_delay"
+      ],
+      "msg": "Input should be greater than 0",
+      "input": "nan",
+      "ctx": {
+       "gt": 0.0
+      }
+     }
+    ]
+   }
+  },
+  "telemetry_retry_neg": {
+   "body": "{\"telemetry\":{\"retry_delay\":-0.5,\"num_retries\":-1}}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "telemetry",
+       "num_retries"
+      ],
+      "msg": "Input should be greater than or equal to 0",
+      "input": -1,
+      "ctx": {
+       "ge": 0
+      }
+     },
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "telemetry",
+       "retry_delay"
+      ],
+      "msg": "Input should be greater than or equal to 0",
+      "input": -0.5,
+      "ctx": {
+       "ge": 0.0
+      }
+     }
+    ]
+   }
+  },
+  "telemetry_enum_int": {
+   "body": "{\"telemetry\":{\"exporter\":1}}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "literal_error",
+      "loc": [
+       "body",
+       "telemetry",
+       "exporter"
+      ],
+      "msg": "Input should be 'none', 'posthog' or 'http'",
+      "input": 1,
+      "ctx": {
+       "expected": "'none', 'posthog' or 'http'"
+      }
+     }
+    ]
+   }
+  },
+  "trailing_garbage": {
+   "body": "{} x",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "json_invalid",
+      "loc": [
+       "body",
+       3
+      ],
+      "msg": "JSON decode error",
+      "input": {},
+      "ctx": {
+       "error": "Extra data"
+      }
+     }
+    ]
+   }
+  },
+  "unterminated": {
+   "body": "{\"a\":",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "json_invalid",
+      "loc": [
+       "body",
+       5
+      ],
+      "msg": "JSON decode error",
+      "input": {},
+      "ctx": {
+       "error": "Expecting value"
+      }
+     }
+    ]
+   }
+  },
+  "bad_key": {
+   "body": "{a:1}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "json_invalid",
+      "loc": [
+       "body",
+       1
+      ],
+      "msg": "JSON decode error",
+      "input": {},
+      "ctx": {
+       "error": "Expecting property name enclosed in double quotes"
+      }
+     }
+    ]
+   }
+  },
+  "duplicate_key": {
+   "body": "{\"max_concurrent_runs\":1,\"max_concurrent_runs\":0}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "greater_than_equal",
+      "loc": [
+       "body",
+       "max_concurrent_runs"
+      ],
+      "msg": "Input should be greater than or equal to 1",
+      "input": 0,
+      "ctx": {
+       "ge": 1
+      }
+     }
+    ]
+   }
+  },
+  "unicode_key": {
+   "body": "{\"é\":1}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "extra_forbidden",
+      "loc": [
+       "body",
+       "é"
+      ],
+      "msg": "Extra inputs are not permitted",
+      "input": 1
+     }
+    ]
+   }
+  },
+  "headers_nested_secret": {
+   "body": "{\"webhooks\":[{\"headers\":{\"a\":{\"b\":\"c\"}},\"base_url\":2}]}",
+   "content_type": "application/json",
+   "status": 422,
+   "response": {
+    "detail": [
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "base_url"
+      ],
+      "msg": "Input should be a valid string",
+      "input": 2
+     },
+     {
+      "type": "string_type",
+      "loc": [
+       "body",
+       "webhooks",
+       0,
+       "headers",
+       "a"
+      ],
+      "msg": "Input should be a valid string",
+      "input": {
+       "b": "c"
+      }
+     }
+    ]
+   }
+  }
+ }
+}

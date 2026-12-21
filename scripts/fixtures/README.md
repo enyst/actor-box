@@ -14,3 +14,18 @@ $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/expect_jwt.py $ACT
 
 The fixture's private key exists only so a later test can sign new cases;
 it protects nothing.
+
+## Request bodies
+
+`test/fixtures/pyjson_cases.json` records Python's `json.loads` on raw
+request bytes (value, or error message and position).
+`test/fixtures/init_request_fastapi.json` records FastAPI's answer to
+`InitRequest` bodies, through a one-route app with the agent server's own
+422 handler. Regenerate both the same way:
+
+```sh
+cd /tmp
+$AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_pyjson.py > $ACTOR_BOX/test/fixtures/pyjson_cases.json
+$AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_validation.py \
+  $ACTOR_BOX/scripts/fixtures/init_request_cases.json > $ACTOR_BOX/test/fixtures/init_request_fastapi.json
+```
