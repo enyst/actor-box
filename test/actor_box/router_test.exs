@@ -60,6 +60,7 @@ defmodule ActorBox.RouterTest do
     test "the contract document is served verbatim" do
       {200, spec, conn} = call(:get, "/openapi.json")
       assert map_size(spec["paths"]) > 100
+      assert conn.resp_body == File.read!("priv/contract/openapi.json")
       assert Plug.Conn.get_resp_header(conn, "content-type") == ["application/json"]
     end
 
@@ -139,7 +140,12 @@ defmodule ActorBox.RouterTest do
     test "the root itself redirects to its slash, and the document names the server" do
       {307, _, conn} = call(:get, "/agent")
       assert Plug.Conn.get_resp_header(conn, "location") == ["http://www.example.com/agent/"]
-      assert {200, %{"servers" => [%{"url" => "/agent"}]}, _} = call(:get, "/agent/openapi.json")
+
+      assert {200, %{"servers" => [%{"url" => "/agent"}]}, conn} =
+               call(:get, "/agent/openapi.json")
+
+      # Appended after the components, as FastAPI does.
+      assert String.ends_with?(conn.resp_body, ~S(,"servers":[{"url":"/agent"}]}))
     end
 
     test "CORS sees the path without the prefix" do

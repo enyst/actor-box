@@ -36,6 +36,15 @@ defmodule ActorBox.Config do
     web_url: {:optional, :string}
   ]
 
+  # Untyped fields actor-box already uses, read from the environment as the
+  # Python server reads them (a `Path` is a plain string there). They stay
+  # in `:extra`.
+  @env_extra [
+    conversations_path: :string,
+    bash_events_dir: :string,
+    conversation_worktree_root: :string
+  ]
+
   defstruct session_api_keys: [],
             auth_public_keys: [],
             auth_token_max_lifetime_seconds: 3600,
@@ -47,6 +56,7 @@ defmodule ActorBox.Config do
             previous_secret_keys: [],
             deferred_init: false,
             web_url: nil,
+            secret_key_was_blank: false,
             extra: %{}
 
   @type t :: %__MODULE__{}
@@ -64,6 +74,38 @@ defmodule ActorBox.Config do
   def root_path(%__MODULE__{web_url: url}),
     do: String.trim_trailing(URI.parse(url).path || "", "/")
 
+  @doc """
+  Why `config` must not serve, or nil (`member_mode_refusal`): member
+  sign-in (issuer keys trusted for `api` or `api:read`) has no shared key,
+  and then the secret key has no fallback, so it must be set. Checked at
+  startup and by `POST /api/init`.
+  """
+  def member_mode_refusal(%__MODULE__{} = config) do
+    members? =
+      Enum.any?(
+        config.auth_public_keys,
+        &Enum.any?(&1.scopes, fn s -> s in ["api", "api:read"] end)
+      )
+
+    cond do
+      config.deferred_init or not members? ->
+        nil
+
+      config.session_api_keys != [] ->
+        "Refusing to start with a session key while member tokens are trusted: member " <>
+          "sign-in has no shared key (people sign in, agents use keys). Remove " <>
+          "SESSION_API_KEY and OH_SESSION_API_KEYS_*."
+
+      config.secret_key in [nil, ""] ->
+        "Refusing to start without OH_SECRET_KEY while member tokens are trusted: saved " <>
+          "secrets would not be encrypted. Set OH_SECRET_KEY (to the old session key's " <>
+          "value, if one encrypted them before)."
+
+      true ->
+        nil
+    end
+  end
+
   @doc "Install `config` as the running server's configuration."
   def put(%__MODULE__{} = config), do: :persistent_term.put(__MODULE__, config)
 
@@ -75,7 +117,7 @@ defmodule ActorBox.Config do
   def load(env \\ System.get_env(), path \\ nil) do
     path = path || Map.get(env, "OPENHANDS_AGENT_SERVER_CONFIG_PATH", @default_path)
     file = read_file(path)
-    from_env = Env.read({:model, @schema}, "OH", env)
+    from_env = Env.read({:model, @schema ++ @env_extra}, "OH", env)
     data = Env.merge(file, from_env, none_overrides: true)
     data = if data == :missing, do: %{}, else: data
     build(data, env)
@@ -105,12 +147,27 @@ defmodule ActorBox.Config do
         Map.put(acc, field, cast!(field, value))
       end)
 
-    config = %{config | extra: extra}
+    config = %{config | extra: normalize_paths(extra)}
 
     config
     |> default_session_keys(typed, env)
     |> default_secret_key(env)
     |> validate!()
+  end
+
+  # pydantic validates these as `Path`, so "" becomes "." and "a//b/" "a/b".
+  defp normalize_paths(extra) do
+    Enum.reduce(Keyword.keys(@env_extra), extra, fn field, acc ->
+      key = to_string(field)
+
+      case acc do
+        %{^key => path} when is_binary(path) ->
+          Map.put(acc, key, ActorBox.Schema.normalize_path(path))
+
+        _ ->
+          acc
+      end
+    end)
   end
 
   # The legacy SESSION_API_KEY applies only when no session_api_keys are set.
@@ -127,7 +184,8 @@ defmodule ActorBox.Config do
   defp default_secret_key(config, env) do
     if blank?(config.secret_key) do
       fallback = present(env["SESSION_API_KEY"]) || present(env["OH_SESSION_API_KEYS_0"])
-      %{config | secret_key: fallback}
+      was_blank = is_binary(config.secret_key)
+      %{config | secret_key: fallback, secret_key_was_blank: was_blank}
     else
       config
     end
@@ -159,57 +217,19 @@ defmodule ActorBox.Config do
 
   defp strings!(v, field), do: invalid!(field, v)
 
-  @truthy ~w(1 on t true y yes)
-  @falsy ~w(0 off f false n no)
-
-  # pydantic's lax bool: the strings above in any case but untrimmed, and the
-  # numbers 0 and 1 (also as floats).
-  defp boolean!(v, _field) when is_boolean(v), do: v
-  defp boolean!(v, _field) when v === 1 or v === 1.0, do: true
-  defp boolean!(v, _field) when v === 0 or v === 0.0, do: false
-
-  defp boolean!(v, field) when is_binary(v) do
-    case String.downcase(v) do
-      t when t in @truthy -> true
-      f when f in @falsy -> false
-      _ -> invalid!(field, v)
+  # pydantic's lax coercions (`ActorBox.Lax`), so a config file the Python
+  # server accepts starts actor-box too.
+  defp boolean!(v, field) do
+    case ActorBox.Lax.bool(v) do
+      {:ok, bool} -> bool
+      {:error, _, _} -> invalid!(field, v)
     end
   end
 
-  defp boolean!(v, field), do: invalid!(field, v)
-
-  # pydantic's lax int: booleans, floats with no fraction (within 64 bits),
-  # and trimmed strings of ASCII digits with an optional sign, single
-  # underscores between digits, and an all-zero fraction ("15.0", "1_000").
-  @int_string ~r/\A[+-]?[0-9]+(?:_[0-9]+)*(?:\.0+)?\z/
-  @float_int_limit 9_223_372_036_854_775_807
-
   defp integer!(v, field, valid?) do
-    int =
-      cond do
-        is_boolean(v) ->
-          if v, do: 1, else: 0
-
-        is_integer(v) ->
-          v
-
-        is_float(v) and v == trunc(v) and abs(v) <= @float_int_limit ->
-          trunc(v)
-
-        is_binary(v) ->
-          parse_int_string(String.trim(v)) || invalid!(field, v)
-
-        true ->
-          invalid!(field, v)
-      end
-
-    if valid?.(int), do: int, else: invalid!(field, v)
-  end
-
-  defp parse_int_string(s) do
-    if Regex.match?(@int_string, s) do
-      [whole | _] = String.split(s, ".")
-      whole |> String.replace("_", "") |> String.to_integer()
+    case ActorBox.Lax.int(v) do
+      {:ok, int} -> if valid?.(int), do: int, else: invalid!(field, v)
+      {:error, _, _} -> invalid!(field, v)
     end
   end
 

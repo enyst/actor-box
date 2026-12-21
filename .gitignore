@@ -22,3 +22,6 @@ erl_crash.dump
 # Ignore package tarball (built via "mix hex.build").
 actor_box-*.tar
 
+
+# The Python server's default working directories, created by deferred init.
+/workspace/

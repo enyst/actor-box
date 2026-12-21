@@ -10,14 +10,39 @@ defmodule ActorBox.Contract do
     * `{name}` matches one segment, `{name:path}` the rest of the path;
     * `WS` routes match only WebSocket upgrades.
 
+  Each route also carries its request `body` from the OpenAPI document
+  (`nil`, or the media type, component schema and whether it is required).
+
   The reader routes (`priv/contract/reader_routes.txt`) are the routes a
   read-only token may call; every other route writes.
   """
 
   @routes_file "priv/contract/routes.json"
   @readers_file "priv/contract/reader_routes.txt"
+  @openapi_file "priv/contract/openapi.json"
   @external_resource @routes_file
   @external_resource @readers_file
+  @external_resource @openapi_file
+
+  @operations @openapi_file |> File.read!() |> JSON.decode!() |> Map.fetch!("paths")
+
+  # The request body an operation declares: its media type, the component
+  # schema it names (nil for an inline schema) and whether it is required.
+  body = fn method, path ->
+    with %{"requestBody" => request_body} <- get_in(@operations, [path, String.downcase(method)]) do
+      [{media, %{"schema" => schema}}] = Map.to_list(request_body["content"])
+
+      ref =
+        case schema do
+          %{"$ref" => "#/components/schemas/" <> name} -> name
+          _ -> nil
+        end
+
+      %{media: media, schema: ref, required: Map.get(request_body, "required", false)}
+    else
+      _ -> nil
+    end
+  end
 
   @parsed @routes_file
           |> File.read!()
@@ -41,7 +66,8 @@ defmodule ActorBox.Contract do
               method: method,
               path: path,
               name: name,
-              segments: segments
+              segments: segments,
+              body: body.(method, path)
             }
           end)
 
@@ -112,6 +138,17 @@ defmodule ActorBox.Contract do
 
   defp percent_decode(<<c, rest::binary>>, acc), do: percent_decode(rest, <<acc::binary, c>>)
   defp percent_decode(<<>>, acc), do: acc
+
+  @doc """
+  Whether the deferred-init gate covers `route`: every `/api` route but
+  `/api/init`, the OpenAI-compatible `/v1` routes, the app-backend bridge and
+  every socket. The status routes, `/`, the docs and the document stay open.
+  """
+  def gated?(%{method: "WS"}), do: true
+  def gated?(%{path: "/api/init"}), do: false
+
+  def gated?(%{path: path}),
+    do: String.starts_with?(path, ["/api/", "/v1/", "/app-backends/"])
 
   @doc "Whether a read-only principal may call `route` (see `ActorBox.Access`)."
   def reader_route?(%{method: method, path: path}),

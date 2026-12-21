@@ -24,7 +24,7 @@ Measured on `enyst/openhands-agent-server` at `d4ad53b` (version 1.67.0):
 | `openhands-sdk` (agent loop, LLM, events, conversation state, MCP, skills, hooks) | about 95,000 lines |
 | `openhands-tools` (terminal, file editor, browser, task tools, project tools...) | about 22,000 lines |
 | `openhands-workspace` | about 3,400 lines |
-| REST contract, as the server serves it | 168 paths, 201 operations, 570 schemas (`priv/contract/openapi.json`) |
+| REST contract, as the server serves it | 168 paths, 201 operations, 624 schemas (`priv/contract/openapi.json`) |
 | All routes, with sockets and Docker-runtime mode | 262 |
 | Verification feature map | 43 families, 1,182 sub-features |
 
@@ -168,9 +168,10 @@ the feature map's (`F01`...`F43`).
 
 Done: toolchain, skeleton, contract snapshot, status routes, the route
 table, configuration with the Python rules, session keys and signed tokens
-with roles and the write log, socket authentication, CORS, bind rules, CI.
-Next: deferred init (`/api/init`), the workspace-session cookie, and the
-two harness changes above.
+with roles and the write log, socket authentication, CORS, bind rules, CI,
+deferred init (`/api/init`), and request bodies read and validated as
+FastAPI and pydantic do. Next: the workspace-session cookie and the two
+harness changes above.
 
 `server_info.capabilities` stays empty until the features behind each
 capability exist: clients read it to decide which routes to call, so it

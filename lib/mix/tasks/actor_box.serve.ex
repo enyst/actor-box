@@ -46,41 +46,13 @@ defmodule Mix.Tasks.ActorBox.Serve do
         :ok
     end
 
-    if refusal = member_mode_refusal(config), do: Mix.raise(refusal)
+    if refusal = ActorBox.Config.member_mode_refusal(config), do: Mix.raise(refusal)
 
     port = opts[:port] || 8000
     Application.put_env(:actor_box, :listen, {ip, port})
     Mix.shell().info("Starting actor-box (OpenHands Agent Server API) on #{host}:#{port}")
     Mix.Task.run("app.start")
     Process.sleep(:infinity)
-  end
-
-  # Member sign-in (issuer keys trusted for api or api:read) has no shared
-  # key, and then the secret key has no fallback, so it must be set.
-  defp member_mode_refusal(config) do
-    members? =
-      Enum.any?(
-        config.auth_public_keys,
-        &Enum.any?(&1.scopes, fn s -> s in ["api", "api:read"] end)
-      )
-
-    cond do
-      config.deferred_init or not members? ->
-        nil
-
-      config.session_api_keys != [] ->
-        "Refusing to start with a session key while member tokens are trusted: member " <>
-          "sign-in has no shared key (people sign in, agents use keys). Remove " <>
-          "SESSION_API_KEY and OH_SESSION_API_KEYS_*."
-
-      config.secret_key in [nil, ""] ->
-        "Refusing to start without OH_SECRET_KEY while member tokens are trusted: saved " <>
-          "secrets would not be encrypted. Set OH_SECRET_KEY (to the old session key's " <>
-          "value, if one encrypted them before)."
-
-      true ->
-        nil
-    end
   end
 
   defp parse_ip!(host) do
