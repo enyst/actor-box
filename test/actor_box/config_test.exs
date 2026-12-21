@@ -68,6 +68,22 @@ defmodule ActorBox.ConfigTest do
     assert config.extra == %{"future_field" => 1}
   end
 
+  test "the paths actor-box uses read from the environment over the file, into extra" do
+    file = %{"conversations_path" => "file/conv", "bash_events_dir" => "file/bash"}
+
+    config =
+      load(
+        %{"OH_CONVERSATIONS_PATH" => "env/conv", "OH_CONVERSATION_WORKTREE_ROOT" => "env/wt"},
+        file
+      )
+
+    assert config.extra == %{
+             "conversations_path" => "env/conv",
+             "bash_events_dir" => "file/bash",
+             "conversation_worktree_root" => "env/wt"
+           }
+  end
+
   test "booleans are true only for 1 or true" do
     assert load(%{"OH_AUTH_DISABLED" => "TRUE"}).auth_disabled
     assert load(%{"OH_AUTH_DISABLED" => "1"}).auth_disabled

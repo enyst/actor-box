@@ -36,6 +36,15 @@ defmodule ActorBox.Config do
     web_url: {:optional, :string}
   ]
 
+  # Untyped fields actor-box already uses, read from the environment as the
+  # Python server reads them (a `Path` is a plain string there). They stay
+  # in `:extra`.
+  @env_extra [
+    conversations_path: :string,
+    bash_events_dir: :string,
+    conversation_worktree_root: :string
+  ]
+
   defstruct session_api_keys: [],
             auth_public_keys: [],
             auth_token_max_lifetime_seconds: 3600,
@@ -108,7 +117,7 @@ defmodule ActorBox.Config do
   def load(env \\ System.get_env(), path \\ nil) do
     path = path || Map.get(env, "OPENHANDS_AGENT_SERVER_CONFIG_PATH", @default_path)
     file = read_file(path)
-    from_env = Env.read({:model, @schema}, "OH", env)
+    from_env = Env.read({:model, @schema ++ @env_extra}, "OH", env)
     data = Env.merge(file, from_env, none_overrides: true)
     data = if data == :missing, do: %{}, else: data
     build(data, env)

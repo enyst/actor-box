@@ -187,6 +187,27 @@ defmodule ActorBox.InitTest do
     assert init("{}", "qa-open-key") == {400, ~S({"detail":"server already in state: ready"})}
   end
 
+  test "init creates the conversations directory the environment chose over the file",
+       %{tmp: tmp} do
+    file_dir = Path.join(tmp, "from-file")
+    env_dir = Path.join(tmp, "from-env")
+    config_path = Path.join(tmp, "config.json")
+    File.write!(config_path, JSON.encode!(%{conversations_path: file_dir}))
+
+    config =
+      Config.load(
+        %{"OH_DEFERRED_INIT" => "1", "OH_CONVERSATIONS_PATH" => env_dir},
+        config_path
+      )
+
+    Config.put(config)
+    Init.boot(config)
+
+    assert call(:post, "/api/init", body: "{}") == {200, ~S({"state":"ready","error":null})}
+    assert File.dir?(env_dir)
+    refute File.exists?(file_dir)
+  end
+
   test "a server not booted deferred answers 404, after the init key" do
     boot(%{"OH_SESSION_API_KEYS_0" => "qa-key"})
 
