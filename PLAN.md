@@ -143,13 +143,10 @@ itself stays as it is in Phase 2 and below; see Stage 2.
    event streams. This catches what neither side's tests think to assert.
 4. **The agent-server feature map.** `control-agent-server attach` already
    drives actor-box: on the Phase 0 spike, `doctor` passes every check and
-   F01 passes its first four bullets. Two harness gaps showed up, both tracked
-   for a separate verify-skill PR in `enyst/openhands-agent-server` (not yet
-   done; the 25 passing F02 commands so far ran under `attach`):
-   - recipes compare `build_git_sha` with the Python checkout's HEAD;
-   - restart, state and log recipes need a launched server, not an attached
-     one. The fix is `launch --server-command`, so actor-box runs under the
-     harness with the same private home, keys and ports.
+   F01 passes its first four bullets. `enyst/openhands-agent-server` PR 65
+   adds `launch --server-command`, so actor-box runs under the harness with
+   the same private home, keys and ports, and the build SHA check follows
+   the launched server's checkout.
 5. **The UI.** `enyst/openhands-experimental` launches the agent server
    with `uvx` (or `OH_AGENT_SERVER_LOCAL_PATH`, a Python checkout). It
    needs a launcher option to start a different server command; then
@@ -170,8 +167,8 @@ Done: toolchain, skeleton, contract snapshot, status routes, the route
 table, configuration with the Python rules, session keys and signed tokens
 with roles and the write log, socket authentication, CORS, bind rules, CI,
 deferred init (`/api/init`), and request bodies read and validated as
-FastAPI and pydantic do. Next: the workspace-session cookie and the two
-harness changes above.
+FastAPI and pydantic do, the harness launches actor-box itself, and static
+files. Next: the workspace-session cookie.
 
 `server_info.capabilities` stays empty until the features behind each
 capability exist: clients read it to decide which routes to call, so it

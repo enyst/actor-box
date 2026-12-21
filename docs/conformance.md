@@ -7,9 +7,9 @@ run against actor-box; "blocked" ones need something not ported yet.
 
 | Family | Status | Evidence |
 |---|---|---|
-| F01 Server status | doctor passes; liveness, health, readiness pass; `server_info` capabilities are empty on purpose until features exist | `control-agent-server doctor`, `map run --file F01` |
-| F02 Authentication | 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). Blocked: the bullets that need a conversation, bash commands, the workspace cookie, restarts | see below |
-| F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Blocked: webhooks, bash, the events socket, worktrees, run limits (Phase 2), the child launcher, restarts (harness `launch`) | see below |
+| F01 Server status | Under the harness: doctor passes every check; 7 of 13 bullets pass (preconditions, liveness, health, readiness, root alias, uptime across a restart, the OpenAPI document). Fail: `server_info` capabilities and usable tools (empty on purpose until the features exist), idle time (file routes), idle time in a run (conversations), static files (every static check passes; the bullet then checks a capability), DEBUG tracebacks (`/api/workspaces`), the tool-preload log line | `launch --server-command --server-env`, `doctor`, `map run --file F01 --keep-going` |
+| F02 Authentication | Under the harness 4 of 25 bullets pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). Blocked: the bullets that need a conversation, bash commands, the workspace cookie, restarts | see below |
+| F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 25 bullets pass, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 
 ## F02, how it was run
 
@@ -48,6 +48,35 @@ Differences, on purpose or not yet:
   U+FFFD; Python keeps the surrogate. Bodies in UTF-16 or UTF-32 (which
   Python's `json` detects) are refused as not UTF-8.
 
+## Static files
+
+A Python server and actor-box, both launched by the harness with the same
+`static_files_path`, were sent the same 66 requests: the `/` redirect, every
+file type of the fixture, HEAD, directories, `..` and encoded escapes,
+links in and out of the directory, NUL and over-long names, every method,
+`If-None-Match` and `If-Modified-Since` (all three date forms), single,
+multiple, suffix, open and invalid ranges, and `If-Range`. Status, headers
+and bodies agree, apart from:
+
+- the `server` header (uvicorn sends one);
+- the ETag of a file whose modification time has a sub-second part:
+  Python hashes the fraction, which the BEAM cannot read (actor-box's ETag
+  is still stable and answers its own `If-None-Match`);
+- the multipart boundary, random in both.
+
+`F01.static-files` passes every static check under the harness and then
+stops at `capabilities contains tool_catalog_v1`, which stays empty until
+the tool catalog exists.
+
+The OpenAPI document's `/` becomes `root_redirect` while static files are
+mounted, as in Python. Python builds its document at the first request, so
+its schema count depends on what the process loaded by then (570 or 624);
+actor-box always serves the full 624.
+
+Two server-wide header fixes came with this: Bandit's response compression
+is off (it added `vary: accept-encoding`, and Python never compresses), and
+Plug's default `cache-control` is no longer sent.
+
 ## Request bodies
 
 FastAPI reads a JSON body before any dependency runs, so invalid JSON is a
@@ -63,14 +92,26 @@ server's 422 handler then fails to serialize it, so the client gets a 500
 (`Object of type bytes is not JSON serializable`). actor-box gives the same
 answer.
 
-## Harness changes needed
+## Under the harness
 
-Both belong in `enyst/openhands-agent-server`, in a verify-skill PR:
+`enyst/openhands-agent-server` PR 65 lets the verify skill launch another
+implementation: `launch --server-command CMD --server-dir DIR` runs it with
+the same private home, config file, keys and ports as the Python server,
+and the expected build SHA is that checkout's HEAD (actor-box reports it
+from `OPENHANDS_BUILD_GIT_SHA`, as Python does). The runs above used:
 
-1. `launch --server-command`, so actor-box runs under the harness like the
-   Python server (restarts, `--jwt-issuer`, `--no-auth`, state and logs).
-2. Recipes compare `build_git_sha` with the Python checkout's HEAD; under
-   another implementation they should compare with that server's own.
+```sh
+control-agent-server launch --new --server-dir ~/actor-box \
+  --server-command 'mix actor_box.serve --host {host} --port {port}' \
+  --server-env PATH=/opt/otp-29.2.1/bin:/opt/elixir-1.20.5/bin:/usr/local/bin:/usr/bin:/bin \
+  --server-env LANG=C.UTF-8 --server-env ELIXIR_ERL_OPTIONS=+fnu --server-env MIX_HOME=$HOME/.mix
+control-agent-server doctor
+control-agent-server map run --file F01 --keep-going
+```
+
+Add `--no-auth --deferred-init` for F03. The harness gives the server its
+own HOME, so Mix needs `MIX_HOME`. `--server-env` values stay for the run's
+life, also across `restart --reset-config`, which drops `--env`.
 
 ## Contract files
 
