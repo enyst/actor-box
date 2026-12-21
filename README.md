@@ -58,7 +58,9 @@ mix test
 
 `mix actor_box.serve` takes the Python server's `--host` and `--port`, and
 configuration uses its file and environment variable names, so its launchers
-and harnesses work unchanged. There are two modes, as in the Python server.
+and harnesses work unchanged. Like the Python server, `server_info` reports
+the build from `OPENHANDS_BUILD_GIT_SHA` and `OPENHANDS_BUILD_GIT_REF`.
+There are two modes, as in the Python server.
 
 ### Member sign-in (the intended mode)
 
