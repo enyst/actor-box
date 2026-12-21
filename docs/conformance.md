@@ -13,7 +13,7 @@ A pass count includes Preconditions when they pass.
 | Family | Status | Evidence |
 |---|---|---|
 | F01 Server status | Under the harness: doctor passes every check; 7 of 13 entries pass (Preconditions, liveness, health, readiness, root alias, uptime across a restart, the OpenAPI document). Fail: `server_info` capabilities and usable tools (empty on purpose until the features exist), idle time (file routes), idle time in a run (conversations), static files (every static check passes; the bullet then checks a capability), DEBUG tracebacks (`/api/workspaces`), the tool-preload log line | `launch --server-command --server-env`, `doctor`, `map run --file F01 --keep-going` |
-| F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). Blocked: the bullets that need a conversation, bash commands, the workspace cookie, restarts | see below |
+| F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 
 ## F02, how it was run
@@ -52,6 +52,24 @@ Differences, on purpose or not yet:
 - A JSON string with a lone surrogate escape (`"\ud83d"`) decodes to
   U+FFFD; Python keeps the surrogate. Bodies in UTF-16 or UTF-32 (which
   Python's `json` detects) are refused as not UTF-8.
+
+## Workspace-session cookie
+
+A Python server and actor-box, both launched by the harness, were sent the
+same 23 requests to `/api/auth/workspace-session`: mint and clear, with no
+key, a wrong key, only the cookie, and an ignored body; `Host` set to
+`localhost`, `[::1]` (with and without a port), a LAN address and a name;
+`X-Forwarded-Proto` and `X-Forwarded-Host` in their first-value, bracketed,
+unbracketed and empty forms; other methods; and a CORS preflight. Status,
+headers and bodies are identical (the random token aside), and again behind
+an `OH_WEB_URL` path prefix. With `--jwt-issuer` runs, api and api:read
+tokens mint a session whose `Max-Age` ends with the token, and expired,
+init-scope, wrong-audience and over-long tokens are 401, on both servers.
+
+The routes that honor the cookie (`/api/conversations/{id}/workspace/...`)
+come with conversations in Phase 2, so `F02.workspace-cookie-access`,
+`F02.workspace-session-delete` (its jar half) and
+`F02.workspace-cookie-root-path` wait for them.
 
 ## Static files
 

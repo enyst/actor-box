@@ -167,8 +167,10 @@ Done: toolchain, skeleton, contract snapshot, status routes, the route
 table, configuration with the Python rules, session keys and signed tokens
 with roles and the write log, socket authentication, CORS, bind rules, CI,
 deferred init (`/api/init`), and request bodies read and validated as
-FastAPI and pydantic do, the harness launches actor-box itself, and static
-files. Next: the workspace-session cookie.
+FastAPI and pydantic do, the harness launches actor-box itself, static
+files, and the workspace-session cookie (minted and cleared; the workspace
+file routes that honor it come with conversations in Phase 2). Next: the
+UI launcher option, so `verify-openhands` can drive actor-box.
 
 `server_info.capabilities` stays empty until the features behind each
 capability exist: clients read it to decide which routes to call, so it

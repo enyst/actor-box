@@ -35,6 +35,9 @@ Phase 0 (bootstrap) is under way. What runs today:
   with pydantic's coercions and its 422 errors, secrets redacted.
 - Static files (`static_files_path`): the `/static` mount and the `/`
   redirect, with Starlette's ranges, ETags and 304 answers.
+- The workspace-session cookie (`POST`/`DELETE /api/auth/workspace-session`):
+  a random, in-memory, hour-long session that never outlives the minting
+  token, with Python's exact `Set-Cookie` per secure context and root path.
 
 The checks so far: `control-agent-server doctor` passes; 25 of the F02
 recipes that do not need a conversation pass against actor-box; a dormant

@@ -44,7 +44,9 @@ defmodule ActorBox.Router do
     {"GET", "/"} => :root,
     {"GET", "/openapi.json"} => :openapi,
     {"HEAD", "/openapi.json"} => :openapi,
-    {"GET", "/api/conversations/count"} => :conversation_count
+    {"GET", "/api/conversations/count"} => :conversation_count,
+    {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
+    {"DELETE", "/api/auth/workspace-session"} => :workspace_session_clear
   }
 
   @impl true
@@ -240,7 +242,7 @@ defmodule ActorBox.Router do
     with {:ok, principal} <-
            Auth.authenticate(config, [key], Auth.bearer_token(conn), allow_read: true),
          :ok <- Access.authorize(config, principal, request) do
-      handle(conn, route, params)
+      conn |> put_private(:principal, principal) |> handle(route, params)
     else
       :error ->
         json(conn, 401, %{detail: "Unauthorized"})
@@ -315,6 +317,12 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:server_info, conn, _params), do: json(conn, 200, server_info())
   defp apply_handler(:conversation_count, conn, _params), do: json(conn, 200, 0)
+
+  defp apply_handler(:workspace_session_mint, conn, _params),
+    do: ActorBox.WorkspaceCookie.mint(conn, conn.private.principal)
+
+  defp apply_handler(:workspace_session_clear, conn, _params),
+    do: ActorBox.WorkspaceCookie.clear(conn)
 
   defp apply_handler(:openapi, conn, _params) do
     conn
