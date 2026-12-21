@@ -11,7 +11,10 @@ defmodule ActorBox.SocketsTest do
     issuer = TokenSigner.new_key()
 
     path =
-      Path.join(System.tmp_dir!(), "actor-box-sockets-#{System.unique_integer([:positive])}.json")
+      Path.join(
+        System.tmp_dir!(),
+        "actor-box-sockets-#{Base.encode16(:crypto.strong_rand_bytes(8))}.json"
+      )
 
     File.write!(path, JSON.encode!(%{"auth_public_keys" => [TokenSigner.config_entry(issuer)]}))
     ActorBox.Config.put(ActorBox.Config.load(%{"OH_SESSION_API_KEYS_0" => @key}, path))

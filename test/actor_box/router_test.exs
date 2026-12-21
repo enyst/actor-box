@@ -13,7 +13,10 @@ defmodule ActorBox.RouterTest do
 
   defp configure(env, file \\ nil) do
     path =
-      Path.join(System.tmp_dir!(), "actor-box-router-#{System.unique_integer([:positive])}.json")
+      Path.join(
+        System.tmp_dir!(),
+        "actor-box-router-#{Base.encode16(:crypto.strong_rand_bytes(8))}.json"
+      )
 
     if file, do: File.write!(path, JSON.encode!(file))
     ActorBox.Config.put(ActorBox.Config.load(env, path))
@@ -159,7 +162,13 @@ defmodule ActorBox.RouterTest do
   describe "with an issuer key" do
     setup do
       key = TokenSigner.new_key()
-      home = Path.join(System.tmp_dir!(), "actor-box-state-#{System.unique_integer([:positive])}")
+
+      home =
+        Path.join(
+          System.tmp_dir!(),
+          "actor-box-state-#{Base.encode16(:crypto.strong_rand_bytes(8))}"
+        )
+
       System.put_env("OH_PERSISTENCE_DIR", home)
       on_exit(fn -> System.delete_env("OH_PERSISTENCE_DIR") end)
 

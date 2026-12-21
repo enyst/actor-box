@@ -6,7 +6,7 @@ defmodule ActorBox.ConfigTest do
   @tmp System.tmp_dir!()
 
   defp load(env, file \\ nil) do
-    path = Path.join(@tmp, "actor-box-config-#{System.unique_integer([:positive])}.json")
+    path = Path.join(@tmp, "actor-box-config-#{Base.encode16(:crypto.strong_rand_bytes(8))}.json")
     if file, do: File.write!(path, JSON.encode!(file))
     Config.load(env, path)
   end
