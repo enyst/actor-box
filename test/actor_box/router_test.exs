@@ -25,7 +25,10 @@ defmodule ActorBox.RouterTest do
   defp call(method, path, headers \\ []) do
     conn =
       Enum.reduce(headers, conn(method, path), fn {k, v}, c ->
-        Plug.Conn.put_req_header(c, k, v)
+        # Plug.Test refuses put_req_header("host"); set it as a server would.
+        if k == "host",
+          do: %{c | req_headers: [{k, v} | c.req_headers]},
+          else: Plug.Conn.put_req_header(c, k, v)
       end)
       |> ActorBox.Router.call([])
 
@@ -97,6 +100,17 @@ defmodule ActorBox.RouterTest do
       assert status(:get, "/h%65alth") == 200
       assert status(:head, "/%61pp-backends/demo/a/", [{"x-session-api-key", @key}]) == 501
       {307, _, conn} = call(:get, "/h%65alth/")
+      assert Plug.Conn.get_resp_header(conn, "location") == ["http://www.example.com/health"]
+    end
+
+    test "a redirect keeps the Host header as sent, port included" do
+      for host <- ["example.test:80", "example.test:8000", "[::1]:3000"] do
+        {307, _, conn} = call(:get, "/health/", [{"host", host}])
+        assert Plug.Conn.get_resp_header(conn, "location") == ["http://#{host}/health"]
+      end
+
+      # A malformed Host falls back to the host and port the request came on.
+      {307, _, conn} = call(:get, "/health/", [{"host", "bad host"}])
       assert Plug.Conn.get_resp_header(conn, "location") == ["http://www.example.com/health"]
     end
 
@@ -293,6 +307,20 @@ defmodule ActorBox.RouterTest do
                preflight("/api/conversations/abc/workspace/index.html", "http://x.test")
 
       assert {400, _, _} = preflight("/api/auth/workspace-session", "null")
+    end
+  end
+
+  describe "under a non-ASCII root path" do
+    setup do: configure(%{"OH_WEB_URL" => "http://example.test/café"})
+
+    test "the prefix is matched in bytes, on the decoded path" do
+      assert status(:get, "/caf%C3%A9/h%65alth") == 200
+      {307, _, conn} = call(:get, "/caf%C3%A9/health/?v=1")
+
+      assert Plug.Conn.get_resp_header(conn, "location") ==
+               ["http://www.example.com/caf%C3%A9/health?v=1"]
+
+      assert status(:get, "/caféx/health") == 404
     end
   end
 end

@@ -49,9 +49,14 @@ defmodule ActorBox.Router do
   defp route_path(path, root) when path == root, do: ""
 
   defp route_path(path, root) do
-    case String.split_at(path, byte_size(root)) do
-      {^root, "/" <> _ = rest} -> rest
-      _ -> path
+    size = byte_size(root)
+
+    case path do
+      <<^root::binary-size(^size), "/", _::binary>> ->
+        binary_part(path, size, byte_size(path) - size)
+
+      _ ->
+        path
     end
   end
 
@@ -96,9 +101,20 @@ defmodule ActorBox.Router do
     end
   end
 
-  defp authority(%{scheme: :http, port: 80} = conn), do: conn.host
-  defp authority(%{scheme: :https, port: 443} = conn), do: conn.host
-  defp authority(conn), do: "#{conn.host}:#{conn.port}"
+  # Starlette's URL(scope=...): a well-formed Host header is used as sent,
+  # port included; otherwise the host and port the request arrived on.
+  @host_header ~r/\A(?:[a-z0-9.-]+|\[[a-f0-9]*:[a-f0-9.:]+\])(?::[0-9]+)?\z/i
+
+  defp authority(conn) do
+    case get_req_header(conn, "host") do
+      [host] -> if Regex.match?(@host_header, host), do: host, else: server_authority(conn)
+      _ -> server_authority(conn)
+    end
+  end
+
+  defp server_authority(%{scheme: :http, port: 80} = conn), do: conn.host
+  defp server_authority(%{scheme: :https, port: 443} = conn), do: conn.host
+  defp server_authority(conn), do: "#{conn.host}:#{conn.port}"
 
   defp toggle_slash(path) do
     if String.ends_with?(path, "/"), do: String.trim_trailing(path, "/"), else: path <> "/"
