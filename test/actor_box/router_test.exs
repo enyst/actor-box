@@ -93,6 +93,13 @@ defmodule ActorBox.RouterTest do
       assert detail =~ "GET /api/settings"
     end
 
+    test "routes match the path percent-decoded once, as uvicorn passes it" do
+      assert status(:get, "/h%65alth") == 200
+      assert status(:head, "/%61pp-backends/demo/a/", [{"x-session-api-key", @key}]) == 501
+      {307, _, conn} = call(:get, "/h%65alth/")
+      assert Plug.Conn.get_resp_header(conn, "location") == ["http://www.example.com/health"]
+    end
+
     test "app backends take HEAD and OPTIONS like the other methods" do
       for method <- [:head, :options], path <- ["/app-backends/ext", "/app-backends/ext/a/b"] do
         assert status(method, path, [{"x-session-api-key", @key}]) == 501

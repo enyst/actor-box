@@ -35,4 +35,15 @@ defmodule ActorBox.ContractTest do
     assert Contract.match("GET", "/alive/") == :not_found
     assert {:ok, %{path: "/"}, _} = Contract.match("GET", "/")
   end
+
+  test "paths are percent-decoded once, leniently, like urllib's unquote" do
+    assert Contract.decode_path("/h%65alth") == "/health"
+    assert Contract.decode_path("/a/%2525") == "/a/%25"
+    assert Contract.decode_path("/a%zz%2") == "/a%zz%2"
+    assert Contract.decode_path("/%ff%e2%82") == "/\uFFFD\uFFFD"
+    assert Contract.decode_path("/caf%C3%A9") == "/café"
+
+    path = Contract.decode_path("/%61pp-backends/demo/x%2525/")
+    assert captured("GET", path) == %{"extension_name" => "demo", "path" => "x%25/"}
+  end
 end

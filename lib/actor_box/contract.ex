@@ -95,6 +95,24 @@ defmodule ActorBox.Contract do
     end)
   end
 
+  @doc """
+  Percent-decode a request path once, as uvicorn does with
+  `urllib.parse.unquote`: a `%` not followed by two hex digits stays as it
+  is, and bytes that are not UTF-8 become U+FFFD. Routes match the result.
+  """
+  def decode_path(path) do
+    path
+    |> percent_decode(<<>>)
+    |> String.replace_invalid()
+  end
+
+  defp percent_decode(<<?%, h1, h2, rest::binary>>, acc)
+       when h1 in ~c"0123456789abcdefABCDEF" and h2 in ~c"0123456789abcdefABCDEF",
+       do: percent_decode(rest, <<acc::binary, String.to_integer(<<h1, h2>>, 16)>>)
+
+  defp percent_decode(<<c, rest::binary>>, acc), do: percent_decode(rest, <<acc::binary, c>>)
+  defp percent_decode(<<>>, acc), do: acc
+
   @doc "Whether a read-only principal may call `route` (see `ActorBox.Access`)."
   def reader_route?(%{method: method, path: path}),
     do: MapSet.member?(@readers, "#{method} #{path}")
@@ -106,11 +124,11 @@ defmodule ActorBox.Contract do
   # `{name:path}` is Starlette's `.*` after the slash before it: the rest of
   # the path as it is, empty or with a trailing slash.
   defp match_segments([{:rest, name}], [_ | _] = rest, params),
-    do: {:ok, Map.put(params, name, URI.decode(Enum.join(rest, "/")))}
+    do: {:ok, Map.put(params, name, Enum.join(rest, "/"))}
 
   # `{name}` is `[^/]+`: one non-empty segment.
   defp match_segments([{:param, name} | t], [value | rest], params) when value != "",
-    do: match_segments(t, rest, Map.put(params, name, URI.decode(value)))
+    do: match_segments(t, rest, Map.put(params, name, value))
 
   defp match_segments([literal | t], [literal | rest], params),
     do: match_segments(t, rest, params)

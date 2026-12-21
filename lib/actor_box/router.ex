@@ -36,9 +36,10 @@ defmodule ActorBox.Router do
 
   @impl true
   def call(conn, _opts) do
-    route_path = route_path(conn.request_path, Config.root_path(Config.current()))
+    path = Contract.decode_path(conn.request_path)
+    route_path = route_path(path, Config.root_path(Config.current()))
     conn = ActorBox.CORS.handle(conn, route_path)
-    if conn.halted, do: conn, else: route(conn, route_path)
+    if conn.halted, do: conn, else: route(conn, path, route_path)
   end
 
   # The path routes match against: the request path without the root path
@@ -54,7 +55,7 @@ defmodule ActorBox.Router do
     end
   end
 
-  defp route(conn, route_path) do
+  defp route(conn, path, route_path) do
     method = if websocket_upgrade?(conn), do: "WS", else: conn.method
 
     case Contract.match(method, route_path) do
@@ -70,19 +71,24 @@ defmodule ActorBox.Router do
         |> json(405, %{detail: "Method Not Allowed"})
 
       :not_found ->
-        redirect_slash(conn, method, route_path) || json(conn, 404, %{detail: "Not Found"})
+        redirect_slash(conn, method, path, route_path) || json(conn, 404, %{detail: "Not Found"})
     end
   end
 
   # Starlette's redirect_slashes: a path that matches only with the trailing
   # slash added or removed is redirected (307) there.
-  defp redirect_slash(_conn, "WS", _route_path), do: nil
-  defp redirect_slash(_conn, _method, "/"), do: nil
+  # The location is built from the decoded path and quoted again the way
+  # RedirectResponse quotes it, so "%" passes through unchanged.
+  @location_safe ~c":/%#?=@[]!$&'()*+,;"
 
-  defp redirect_slash(conn, method, route_path) do
+  defp redirect_slash(_conn, "WS", _path, _route_path), do: nil
+  defp redirect_slash(_conn, _method, _path, "/"), do: nil
+
+  defp redirect_slash(conn, method, path, route_path) do
     if Contract.match(method, toggle_slash(route_path)) != :not_found do
       query = if conn.query_string == "", do: "", else: "?" <> conn.query_string
-      location = "#{conn.scheme}://#{authority(conn)}#{toggle_slash(conn.request_path)}#{query}"
+      url = "#{conn.scheme}://#{authority(conn)}#{toggle_slash(path)}#{query}"
+      location = URI.encode(url, &(URI.char_unreserved?(&1) or &1 in @location_safe))
 
       conn
       |> put_resp_header("location", location)
