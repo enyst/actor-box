@@ -7,6 +7,7 @@ defmodule ActorBox.MixProject do
       version: "0.1.0",
       elixir: "~> 1.20",
       start_permanent: Mix.env() == :prod,
+      elixirc_paths: elixirc_paths(Mix.env()),
       deps: deps()
     ]
   end
@@ -56,6 +57,9 @@ defmodule ActorBox.MixProject do
       git_dep(:telemetry, "beam-telemetry/telemetry", "7f91a90acff2b94716219179b8c5a78ce023f89b")
     ]
   end
+
+  defp elixirc_paths(:test), do: ["lib", "test/support"]
+  defp elixirc_paths(_), do: ["lib"]
 
   defp git_dep(app, repo, ref),
     do: {app, git: "https://github.com/#{repo}.git", ref: ref, override: true}

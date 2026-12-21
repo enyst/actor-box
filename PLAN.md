@@ -24,7 +24,7 @@ Measured on `enyst/openhands-agent-server` at `d4ad53b` (version 1.67.0):
 | `openhands-sdk` (agent loop, LLM, events, conversation state, MCP, skills, hooks) | about 95,000 lines |
 | `openhands-tools` (terminal, file editor, browser, task tools, project tools...) | about 22,000 lines |
 | `openhands-workspace` | about 3,400 lines |
-| Public REST contract | 159 paths, 191 operations, 538 schemas (`priv/contract/openapi.json`) |
+| REST contract, as the server serves it | 168 paths, 201 operations, 570 schemas (`priv/contract/openapi.json`) |
 | All routes, with sockets and Docker-runtime mode | 262 |
 | Verification feature map | 43 families, 1,182 sub-features |
 
@@ -37,7 +37,7 @@ contract and the feature map tell us what the server must actually do.
 1. **The contract is the spec.** `priv/contract/openapi.json` is exported
    from the Python server and served verbatim. A route in it is either
    implemented, or answers 501 with a plain sentence. We never drift
-   silently, and progress is measurable: implemented operations out of 191.
+   silently, and progress is measurable: implemented operations out of 201.
 2. **Same wire, same disk.** Events serialize to the same JSON, with the
    same `kind` discriminators and field names. Conversations persist in the
    same layout (`base_state.json`, `events/`), settings and secrets in the
@@ -143,8 +143,9 @@ itself stays as it is in Phase 2 and below; see Stage 2.
    event streams. This catches what neither side's tests think to assert.
 4. **The agent-server feature map.** `control-agent-server attach` already
    drives actor-box: on the Phase 0 spike, `doctor` passes every check and
-   F01 passes its first four bullets. Two harness gaps showed up, both fixed
-   in `enyst/openhands-agent-server` in a separate verify-skill PR:
+   F01 passes its first four bullets. Two harness gaps showed up, both tracked
+   for a separate verify-skill PR in `enyst/openhands-agent-server` (not yet
+   done; the 25 passing F02 commands so far ran under `attach`):
    - recipes compare `build_git_sha` with the Python checkout's HEAD;
    - restart, state and log recipes need a launched server, not an attached
      one. The fix is `launch --server-command`, so actor-box runs under the
@@ -163,15 +164,20 @@ blocked counts against both servers.
 Each phase ends with its families passing against actor-box. Families are
 the feature map's (`F01`...`F43`).
 
-### Phase 0: Bootstrap (started)
+### Phase 0: Bootstrap (in progress)
 
-Toolchain, skeleton, contract snapshot, status routes, session-key auth,
-first-frame socket auth. Then: config file and environment loading with the
-Python precedence, `server_info` capabilities, the `/` alias, CORS, deferred
-init (`/api/init`), CI (format, warnings as errors, tests, audits), and the
+Done: toolchain, skeleton, contract snapshot, status routes, the route
+table, configuration with the Python rules, session keys and signed tokens
+with roles and the write log, socket authentication, CORS, bind rules, CI.
+Next: deferred init (`/api/init`), the workspace-session cookie, and the
 two harness changes above.
 
-Exit: `doctor` and **F01, F02, F03** pass.
+`server_info.capabilities` stays empty until the features behind each
+capability exist: clients read it to decide which routes to call, so it
+must never promise more than the server does.
+
+Exit: `doctor` passes, and **F01, F02, F03** pass except the bullets that
+need conversations, which move to Phase 2.
 
 ### Phase 1: Stores (no model needed)
 

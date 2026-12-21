@@ -4167,63 +4167,6 @@
         "title": "AgentResponseResult",
         "type": "object"
       },
-      "AgentSettings": {
-        "additionalProperties": true,
-        "properties": {
-          "agent_kind": {
-            "anyOf": [
-              {
-                "enum": [
-                  "openhands",
-                  "acp"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Agent Kind"
-          },
-          "mcp_config": {
-            "$ref": "#/components/schemas/MCPConfig"
-          },
-          "schema_version": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Schema Version"
-          }
-        },
-        "required": [
-          "mcp_config"
-        ],
-        "title": "AgentSettings",
-        "type": "object"
-      },
-      "AgentSettingsPatch": {
-        "additionalProperties": true,
-        "properties": {
-          "mcp_config": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MCPConfigPatch"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "title": "AgentSettingsPatch",
-        "type": "object"
-      },
       "AlwaysConfirm-Input": {
         "properties": {
           "kind": {
@@ -4247,6 +4190,81 @@
           "kind"
         ],
         "title": "AlwaysConfirm",
+        "type": "object"
+      },
+      "Annotation": {
+        "additionalProperties": true,
+        "description": "A URL citation when using web search.",
+        "properties": {
+          "type": {
+            "const": "url_citation",
+            "title": "Type",
+            "type": "string"
+          },
+          "url_citation": {
+            "$ref": "#/components/schemas/AnnotationURLCitation"
+          }
+        },
+        "required": [
+          "type",
+          "url_citation"
+        ],
+        "title": "Annotation",
+        "type": "object"
+      },
+      "AnnotationURLCitation": {
+        "additionalProperties": true,
+        "description": "A URL citation when using web search.",
+        "properties": {
+          "end_index": {
+            "title": "End Index",
+            "type": "integer"
+          },
+          "start_index": {
+            "title": "Start Index",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "end_index",
+          "start_index",
+          "title",
+          "url"
+        ],
+        "title": "AnnotationURLCitation",
+        "type": "object"
+      },
+      "AppBackendSessionResponse": {
+        "description": "Browser bootstrap result for one running Canvas App backend.\n\nThe session credential is delivered only as an HttpOnly cookie. ``ingress_url``\ncontains no credential and must be loaded from a separate browser origin. That\norigin is the isolation boundary, so frames retain their origin for cookies,\nworkers, WebSockets, and Origin-based request validation.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "iframe_sandbox": {
+            "default": "allow-forms allow-modals allow-popups allow-same-origin allow-scripts",
+            "title": "Iframe Sandbox",
+            "type": "string"
+          },
+          "ingress_url": {
+            "title": "Ingress Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ingress_url",
+          "expires_at"
+        ],
+        "title": "AppBackendSessionResponse",
         "type": "object"
       },
       "AskAgentRequest": {
@@ -7006,6 +7024,374 @@
         "title": "CatalogInstallSource",
         "type": "object"
       },
+      "ChatCompletion": {
+        "additionalProperties": true,
+        "description": "Represents a chat completion response returned by model, based on the provided input.",
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/Choice"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "object": {
+            "const": "chat.completion",
+            "title": "Object",
+            "type": "string"
+          },
+          "service_tier": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "default",
+                  "flex",
+                  "scale",
+                  "priority"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Tier"
+          },
+          "system_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System Fingerprint"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompletionUsage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "choices",
+          "created",
+          "model",
+          "object"
+        ],
+        "title": "ChatCompletion",
+        "type": "object"
+      },
+      "ChatCompletionAudio": {
+        "additionalProperties": true,
+        "description": "If the audio output modality is requested, this object contains data\nabout the audio response from the model. [Learn more](https://platform.openai.com/docs/guides/audio).",
+        "properties": {
+          "data": {
+            "title": "Data",
+            "type": "string"
+          },
+          "expires_at": {
+            "title": "Expires At",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "transcript": {
+            "title": "Transcript",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "data",
+          "expires_at",
+          "transcript"
+        ],
+        "title": "ChatCompletionAudio",
+        "type": "object"
+      },
+      "ChatCompletionMessage": {
+        "additionalProperties": true,
+        "description": "A chat completion message generated by the model.",
+        "properties": {
+          "annotations": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Annotation"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annotations"
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatCompletionAudio"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "function_call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FunctionCall"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal"
+          },
+          "role": {
+            "const": "assistant",
+            "title": "Role",
+            "type": "string"
+          },
+          "tool_calls": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ChatCompletionMessageFunctionToolCall"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ChatCompletionMessageCustomToolCall"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Calls"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "ChatCompletionMessage",
+        "type": "object"
+      },
+      "ChatCompletionMessageCustomToolCall": {
+        "additionalProperties": true,
+        "description": "A call to a custom tool created by the model.",
+        "properties": {
+          "custom": {
+            "$ref": "#/components/schemas/Custom"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "custom",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "custom",
+          "type"
+        ],
+        "title": "ChatCompletionMessageCustomToolCall",
+        "type": "object"
+      },
+      "ChatCompletionMessageFunctionToolCall": {
+        "additionalProperties": true,
+        "description": "A call to a function tool created by the model.",
+        "properties": {
+          "function": {
+            "$ref": "#/components/schemas/Function"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "type": {
+            "const": "function",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "function",
+          "type"
+        ],
+        "title": "ChatCompletionMessageFunctionToolCall",
+        "type": "object"
+      },
+      "ChatCompletionTokenLogprob": {
+        "additionalProperties": true,
+        "properties": {
+          "bytes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes"
+          },
+          "logprob": {
+            "title": "Logprob",
+            "type": "number"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          },
+          "top_logprobs": {
+            "items": {
+              "$ref": "#/components/schemas/TopLogprob"
+            },
+            "title": "Top Logprobs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "token",
+          "logprob",
+          "top_logprobs"
+        ],
+        "title": "ChatCompletionTokenLogprob",
+        "type": "object"
+      },
+      "Choice": {
+        "additionalProperties": true,
+        "properties": {
+          "finish_reason": {
+            "enum": [
+              "stop",
+              "length",
+              "tool_calls",
+              "content_filter",
+              "function_call"
+            ],
+            "title": "Finish Reason",
+            "type": "string"
+          },
+          "index": {
+            "title": "Index",
+            "type": "integer"
+          },
+          "logprobs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChoiceLogprobs"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "$ref": "#/components/schemas/ChatCompletionMessage"
+          }
+        },
+        "required": [
+          "finish_reason",
+          "index",
+          "message"
+        ],
+        "title": "Choice",
+        "type": "object"
+      },
+      "ChoiceLogprobs": {
+        "additionalProperties": true,
+        "description": "Log probability information for the choice.",
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChatCompletionTokenLogprob"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ChatCompletionTokenLogprob"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refusal"
+          }
+        },
+        "title": "ChoiceLogprobs",
+        "type": "object"
+      },
       "ClassifyAndSwitchLLMAction": {
         "additionalProperties": false,
         "description": "Trigger classification of the current task and switch the LLM profile.",
@@ -7459,6 +7845,103 @@
           "errors"
         ],
         "title": "CombinedMarketplaceCatalog",
+        "type": "object"
+      },
+      "CompletionTokensDetails": {
+        "additionalProperties": true,
+        "description": "Breakdown of tokens used in a completion.",
+        "properties": {
+          "accepted_prediction_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted Prediction Tokens"
+          },
+          "audio_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Tokens"
+          },
+          "reasoning_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Tokens"
+          },
+          "rejected_prediction_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejected Prediction Tokens"
+          }
+        },
+        "title": "CompletionTokensDetails",
+        "type": "object"
+      },
+      "CompletionUsage": {
+        "additionalProperties": true,
+        "description": "Usage statistics for the completion request.",
+        "properties": {
+          "completion_tokens": {
+            "title": "Completion Tokens",
+            "type": "integer"
+          },
+          "completion_tokens_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CompletionTokensDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prompt_tokens": {
+            "title": "Prompt Tokens",
+            "type": "integer"
+          },
+          "prompt_tokens_details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PromptTokensDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total_tokens": {
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "completion_tokens",
+          "prompt_tokens",
+          "total_tokens"
+        ],
+        "title": "CompletionUsage",
         "type": "object"
       },
       "Condensation": {
@@ -8724,6 +9207,30 @@
         "title": "ConversationWorktreeOptions",
         "type": "object"
       },
+      "Cost": {
+        "properties": {
+          "cost": {
+            "description": "Cost must be non-negative",
+            "minimum": 0.0,
+            "title": "Cost",
+            "type": "number"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "timestamp": {
+            "title": "Timestamp",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model",
+          "cost"
+        ],
+        "title": "Cost",
+        "type": "object"
+      },
       "CriticBase-Input": {
         "discriminator": {
           "mapping": {
@@ -8815,6 +9322,26 @@
           "message"
         ],
         "title": "CriticResult",
+        "type": "object"
+      },
+      "Custom": {
+        "additionalProperties": true,
+        "description": "The custom tool that the model called.",
+        "properties": {
+          "input": {
+            "title": "Input",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "input",
+          "name"
+        ],
+        "title": "Custom",
         "type": "object"
       },
       "DelegateAction": {
@@ -10456,6 +10983,46 @@
         "title": "ForkConversationRequest",
         "type": "object"
       },
+      "Function": {
+        "additionalProperties": true,
+        "description": "The function that the model called.",
+        "properties": {
+          "arguments": {
+            "title": "Arguments",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arguments",
+          "name"
+        ],
+        "title": "Function",
+        "type": "object"
+      },
+      "FunctionCall": {
+        "additionalProperties": true,
+        "description": "Deprecated and replaced by `tool_calls`.\n\nThe name and arguments of a function that should be called, as generated by the model.",
+        "properties": {
+          "arguments": {
+            "title": "Arguments",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "arguments",
+          "name"
+        ],
+        "title": "FunctionCall",
+        "type": "object"
+      },
       "GitChange": {
         "properties": {
           "path": {
@@ -11263,6 +11830,19 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthStatus": {
+        "properties": {
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "HealthStatus",
         "type": "object"
       },
       "HomeResponse": {
@@ -15638,40 +16218,6 @@
         "title": "MCPApiKeyAuthCredential",
         "type": "object"
       },
-      "MCPAuthCredential": {
-        "discriminator": {
-          "mapping": {
-            "api_key": "#/components/schemas/MCPApiKeyAuthCredential-Output",
-            "basic": "#/components/schemas/MCPBasicAuthCredential-Output",
-            "bearer": "#/components/schemas/MCPBearerAuthCredential-Output",
-            "header": "#/components/schemas/MCPHeaderAuthCredential-Output",
-            "none": "#/components/schemas/MCPNoneAuthCredential",
-            "oauth2": "#/components/schemas/MCPOAuthAuthCredential-Output"
-          },
-          "propertyName": "strategy"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/MCPNoneAuthCredential"
-          },
-          {
-            "$ref": "#/components/schemas/MCPApiKeyAuthCredential-Output"
-          },
-          {
-            "$ref": "#/components/schemas/MCPBearerAuthCredential-Output"
-          },
-          {
-            "$ref": "#/components/schemas/MCPBasicAuthCredential-Output"
-          },
-          {
-            "$ref": "#/components/schemas/MCPHeaderAuthCredential-Output"
-          },
-          {
-            "$ref": "#/components/schemas/MCPOAuthAuthCredential-Output"
-          }
-        ],
-        "title": "MCPAuthCredential"
-      },
       "MCPBasicAuthCredential-Input": {
         "properties": {
           "password": {
@@ -16663,224 +17209,6 @@
         "title": "MCPOAuthTokenState",
         "type": "object"
       },
-      "MCPServer": {
-        "additionalProperties": false,
-        "description": "One MCP server in the settings DataModel.\n\nA server needs ``command`` (stdio) or ``url`` (remote).",
-        "properties": {
-          "args": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Args"
-          },
-          "auth": {
-            "anyOf": [
-              {
-                "discriminator": {
-                  "mapping": {
-                    "api_key": "#/components/schemas/MCPApiKeyAuthCredential-Output",
-                    "basic": "#/components/schemas/MCPBasicAuthCredential-Output",
-                    "bearer": "#/components/schemas/MCPBearerAuthCredential-Output",
-                    "header": "#/components/schemas/MCPHeaderAuthCredential-Output",
-                    "none": "#/components/schemas/MCPNoneAuthCredential",
-                    "oauth2": "#/components/schemas/MCPOAuthAuthCredential-Output"
-                  },
-                  "propertyName": "strategy"
-                },
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/MCPNoneAuthCredential"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPApiKeyAuthCredential-Output"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPBearerAuthCredential-Output"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPBasicAuthCredential-Output"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPHeaderAuthCredential-Output"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPOAuthAuthCredential-Output"
-                  }
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Auth"
-          },
-          "command": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Command"
-          },
-          "cwd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cwd"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          },
-          "enabled": {
-            "default": true,
-            "description": "Whether this server is exposed to the agent. A disabled server stays fully configured -- including its secrets -- but is skipped when MCP tools are created and when servers are forwarded to an ACP subprocess.",
-            "title": "Enabled",
-            "type": "boolean"
-          },
-          "env": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Env"
-          },
-          "headers": {
-            "anyOf": [
-              {
-                "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Headers"
-          },
-          "icon": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Icon"
-          },
-          "keep_alive": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Keep Alive"
-          },
-          "sse_read_timeout": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sse Read Timeout"
-          },
-          "timeout": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Timeout"
-          },
-          "transport": {
-            "anyOf": [
-              {
-                "enum": [
-                  "stdio",
-                  "http",
-                  "streamable-http",
-                  "sse"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Transport"
-          },
-          "url": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Url"
-          }
-        },
-        "title": "MCPServer",
-        "type": "object"
-      },
       "MCPServer-Input": {
         "additionalProperties": false,
         "description": "One MCP server in the settings DataModel.\n\nA server needs ``command`` (stdio) or ``url`` (remote).",
@@ -17624,24 +17952,6 @@
         ],
         "title": "MCPTestRequest",
         "type": "object"
-      },
-      "MCPTestResponse": {
-        "discriminator": {
-          "mapping": {
-            "false": "#/components/schemas/MCPTestFailure",
-            "true": "#/components/schemas/MCPTestSuccess"
-          },
-          "propertyName": "ok"
-        },
-        "oneOf": [
-          {
-            "$ref": "#/components/schemas/MCPTestSuccess"
-          },
-          {
-            "$ref": "#/components/schemas/MCPTestFailure"
-          }
-        ],
-        "title": "MCPTestResponse"
       },
       "MCPTestSuccess": {
         "description": "Response when the candidate server connects and lists its tools.",
@@ -19022,6 +19332,81 @@
         "title": "MetaProfileMutationResponse",
         "type": "object"
       },
+      "Metrics": {
+        "description": "Metrics class can record various metrics during running and evaluation.\nWe track:\n  - accumulated_cost and costs\n  - max_budget_per_task (budget limit)\n  - A list of ResponseLatency\n  - A list of TokenUsage (one per call).\n\nA ledger can roll up into another one (see :meth:`roll_up_into`): what a\nconversation records for a role is also counted on the ``LLM`` it used.",
+        "properties": {
+          "accumulated_cost": {
+            "default": 0.0,
+            "description": "Total accumulated cost, must be non-negative",
+            "minimum": 0.0,
+            "title": "Accumulated Cost",
+            "type": "number"
+          },
+          "accumulated_token_usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TokenUsage"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Accumulated token usage across all calls"
+          },
+          "cost_by_currency": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "`accumulated_cost` split by ISO 4217 currency code. Costs priced by the SDK are US dollars; an ACP agent reports its own currency. With more than one entry, `accumulated_cost` adds up amounts in different currencies and has no unit: read this instead.",
+            "title": "Cost By Currency",
+            "type": "object"
+          },
+          "costs": {
+            "description": "List of individual costs",
+            "items": {
+              "$ref": "#/components/schemas/Cost"
+            },
+            "title": "Costs",
+            "type": "array"
+          },
+          "max_budget_per_task": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum budget per task",
+            "title": "Max Budget Per Task"
+          },
+          "model_name": {
+            "default": "default",
+            "description": "Name of the model",
+            "title": "Model Name",
+            "type": "string"
+          },
+          "response_latencies": {
+            "description": "List of response latencies",
+            "items": {
+              "$ref": "#/components/schemas/ResponseLatency"
+            },
+            "title": "Response Latencies",
+            "type": "array"
+          },
+          "token_usages": {
+            "description": "List of token usage records",
+            "items": {
+              "$ref": "#/components/schemas/TokenUsage"
+            },
+            "title": "Token Usages",
+            "type": "array"
+          }
+        },
+        "title": "Metrics",
+        "type": "object"
+      },
       "MetricsSnapshot": {
         "description": "A snapshot of metrics at a point in time.\n\nDoes not include lists of individual costs, latencies, or token usages.",
         "properties": {
@@ -19071,6 +19456,37 @@
           }
         },
         "title": "MetricsSnapshot",
+        "type": "object"
+      },
+      "Model": {
+        "additionalProperties": true,
+        "description": "Describes an OpenAI model offering that can be used with the API.",
+        "properties": {
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "object": {
+            "const": "model",
+            "title": "Object",
+            "type": "string"
+          },
+          "owned_by": {
+            "title": "Owned By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "created",
+          "object",
+          "owned_by"
+        ],
+        "title": "Model",
         "type": "object"
       },
       "ModelRouteInfo": {
@@ -19552,6 +19968,540 @@
           "kind"
         ],
         "title": "ObservationEvent",
+        "type": "object"
+      },
+      "OpenAIChatCompletionRequest": {
+        "properties": {
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/OpenAIChatMessage"
+            },
+            "title": "Messages",
+            "type": "array"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "stream": {
+            "default": false,
+            "title": "Stream",
+            "type": "boolean"
+          },
+          "stream_options": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenAIStreamOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "messages"
+        ],
+        "title": "OpenAIChatCompletionRequest",
+        "type": "object"
+      },
+      "OpenAIChatMessage": {
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OpenAIContentPart"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content"
+          },
+          "role": {
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant",
+              "tool"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "title": "OpenAIChatMessage",
+        "type": "object"
+      },
+      "OpenAIContentPart": {
+        "properties": {
+          "image_url": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenAIImageURL"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "OpenAIContentPart",
+        "type": "object"
+      },
+      "OpenAIImageURL": {
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "OpenAIImageURL",
+        "type": "object"
+      },
+      "OpenAIModelListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/Model"
+            },
+            "title": "Data",
+            "type": "array"
+          },
+          "object": {
+            "const": "list",
+            "default": "list",
+            "title": "Object",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "title": "OpenAIModelListResponse",
+        "type": "object"
+      },
+      "OpenAIResponse": {
+        "properties": {
+          "completed_at": {
+            "title": "Completed At",
+            "type": "number"
+          },
+          "created_at": {
+            "title": "Created At",
+            "type": "number"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "object": {
+            "const": "response",
+            "default": "response",
+            "title": "Object",
+            "type": "string"
+          },
+          "output": {
+            "items": {
+              "$ref": "#/components/schemas/OpenAIResponseOutputMessage"
+            },
+            "title": "Output",
+            "type": "array"
+          },
+          "parallel_tool_calls": {
+            "default": false,
+            "title": "Parallel Tool Calls",
+            "type": "boolean"
+          },
+          "previous_response_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Response Id"
+          },
+          "status": {
+            "const": "completed",
+            "default": "completed",
+            "title": "Status",
+            "type": "string"
+          },
+          "tool_choice": {
+            "const": "none",
+            "default": "none",
+            "title": "Tool Choice",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Tools",
+            "type": "array"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/OpenAIResponseUsage"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "completed_at",
+          "model",
+          "output",
+          "tools",
+          "usage"
+        ],
+        "title": "OpenAIResponse",
+        "type": "object"
+      },
+      "OpenAIResponseInputContentPart": {
+        "properties": {
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "title": "OpenAIResponseInputContentPart",
+        "type": "object"
+      },
+      "OpenAIResponseInputMessage": {
+        "properties": {
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OpenAIResponseInputContentPart"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Content"
+          },
+          "role": {
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "content"
+        ],
+        "title": "OpenAIResponseInputMessage",
+        "type": "object"
+      },
+      "OpenAIResponseInputTokensDetails": {
+        "properties": {
+          "cached_tokens": {
+            "title": "Cached Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "cached_tokens"
+        ],
+        "title": "OpenAIResponseInputTokensDetails",
+        "type": "object"
+      },
+      "OpenAIResponseOutputMessage": {
+        "properties": {
+          "content": {
+            "items": {
+              "$ref": "#/components/schemas/OpenAIResponseOutputText"
+            },
+            "title": "Content",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "const": "assistant",
+            "default": "assistant",
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "const": "completed",
+            "default": "completed",
+            "title": "Status",
+            "type": "string"
+          },
+          "type": {
+            "const": "message",
+            "default": "message",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "content"
+        ],
+        "title": "OpenAIResponseOutputMessage",
+        "type": "object"
+      },
+      "OpenAIResponseOutputText": {
+        "properties": {
+          "annotations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Annotations",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "output_text",
+            "default": "output_text",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "annotations",
+          "text"
+        ],
+        "title": "OpenAIResponseOutputText",
+        "type": "object"
+      },
+      "OpenAIResponseOutputTokensDetails": {
+        "properties": {
+          "reasoning_tokens": {
+            "title": "Reasoning Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reasoning_tokens"
+        ],
+        "title": "OpenAIResponseOutputTokensDetails",
+        "type": "object"
+      },
+      "OpenAIResponseRequest": {
+        "properties": {
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OpenAIResponseInputMessage"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Input"
+          },
+          "instructions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Instructions"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "previous_response_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Response Id"
+          },
+          "store": {
+            "default": false,
+            "title": "Store",
+            "type": "boolean"
+          },
+          "stream": {
+            "default": false,
+            "title": "Stream",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "input"
+        ],
+        "title": "OpenAIResponseRequest",
+        "type": "object"
+      },
+      "OpenAIResponseUsage": {
+        "properties": {
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "input_tokens_details": {
+            "$ref": "#/components/schemas/OpenAIResponseInputTokensDetails"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "output_tokens_details": {
+            "$ref": "#/components/schemas/OpenAIResponseOutputTokensDetails"
+          },
+          "total_tokens": {
+            "title": "Total Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "input_tokens",
+          "input_tokens_details",
+          "output_tokens",
+          "output_tokens_details",
+          "total_tokens"
+        ],
+        "title": "OpenAIResponseUsage",
+        "type": "object"
+      },
+      "OpenAIStreamOptions": {
+        "properties": {
+          "include_usage": {
+            "default": false,
+            "title": "Include Usage",
+            "type": "boolean"
+          }
+        },
+        "title": "OpenAIStreamOptions",
         "type": "object"
       },
       "OpenHandsAgentProfile": {
@@ -20971,6 +21921,36 @@
         "title": "ProjectConversationSummary",
         "type": "object"
       },
+      "PromptTokensDetails": {
+        "additionalProperties": true,
+        "description": "Breakdown of tokens used in the prompt.",
+        "properties": {
+          "audio_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Tokens"
+          },
+          "cached_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cached Tokens"
+          }
+        },
+        "title": "PromptTokensDetails",
+        "type": "object"
+      },
       "ProviderConnectionCreateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -22317,113 +23297,6 @@
         "title": "RedactedThinkingBlock",
         "type": "object"
       },
-      "RemoteMCPServer": {
-        "description": "Legacy remote MCP server spec accepted by the public REST API.",
-        "properties": {
-          "auth": {
-            "anyOf": [
-              {
-                "discriminator": {
-                  "mapping": {
-                    "api_key": "#/components/schemas/MCPApiKeyAuthCredential-Input",
-                    "basic": "#/components/schemas/MCPBasicAuthCredential-Input",
-                    "bearer": "#/components/schemas/MCPBearerAuthCredential-Input",
-                    "header": "#/components/schemas/MCPHeaderAuthCredential-Input",
-                    "none": "#/components/schemas/MCPNoneAuthCredential",
-                    "oauth2": "#/components/schemas/MCPOAuthAuthCredential-Input"
-                  },
-                  "propertyName": "strategy"
-                },
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/MCPNoneAuthCredential"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPApiKeyAuthCredential-Input"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPBearerAuthCredential-Input"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPBasicAuthCredential-Input"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPHeaderAuthCredential-Input"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MCPOAuthAuthCredential-Input"
-                  }
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Auth"
-          },
-          "headers": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Headers",
-            "type": "object"
-          },
-          "keep_alive": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Keep Alive"
-          },
-          "sse_read_timeout": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Sse Read Timeout"
-          },
-          "timeout": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Timeout"
-          },
-          "type": {
-            "enum": [
-              "http",
-              "shttp",
-              "streamable-http",
-              "sse"
-            ],
-            "title": "Type",
-            "type": "string"
-          },
-          "url": {
-            "minLength": 1,
-            "title": "Url",
-            "type": "string"
-          }
-        },
-        "required": [
-          "type",
-          "url"
-        ],
-        "title": "RemoteMCPServer",
-        "type": "object"
-      },
       "RemoteWorkspace": {
         "description": "Remote workspace implementation that connects to an OpenHands agent server.\n\nRemoteWorkspace provides access to a sandboxed environment running on a remote\nOpenHands agent server. This is the recommended approach for production deployments\nas it provides better isolation and security.\n\nSupports optional completion callbacks on exit via environment variables:\n  - ``AUTOMATION_CALLBACK_URL`` — URL to POST completion status to\n  - ``AUTOMATION_CALLBACK_API_KEY`` — Bearer token for callback auth (optional)\n  - ``AUTOMATION_RUN_ID`` — Run ID to include in callback payload (optional)\n\nExample:\n    >>> workspace = RemoteWorkspace(\n    ...     host=\"https://agent-server.example.com\",\n    ...     working_dir=\"/workspace\"\n    ... )\n    >>> with workspace:\n    ...     result = workspace.execute_command(\"ls -la\")\n    ...     content = workspace.read_file(\"README.md\")",
         "properties": {
@@ -22640,6 +23513,32 @@
           "title"
         ],
         "title": "ResolveConversationTool",
+        "type": "object"
+      },
+      "ResponseLatency": {
+        "description": "Metric tracking the round-trip time per completion call.",
+        "properties": {
+          "latency": {
+            "description": "Latency must be non-negative",
+            "minimum": 0.0,
+            "title": "Latency",
+            "type": "number"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "response_id": {
+            "title": "Response Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "latency",
+          "response_id"
+        ],
+        "title": "ResponseLatency",
         "type": "object"
       },
       "SandboxConfig": {
@@ -23097,6 +23996,136 @@
           "kind"
         ],
         "title": "ServerErrorEvent",
+        "type": "object"
+      },
+      "ServerInfo": {
+        "properties": {
+          "app_backend_ingress_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Separate browser origin for authenticated Canvas App backend sessions",
+            "title": "App Backend Ingress Url"
+          },
+          "available_conversation_runtimes": {
+            "description": "Runtimes a start request may select with `conversation_runtime`. Empty means only `conversation_runtime` is served.",
+            "items": {
+              "enum": [
+                "local",
+                "docker"
+              ],
+              "type": "string"
+            },
+            "title": "Available Conversation Runtimes",
+            "type": "array"
+          },
+          "build_git_ref": {
+            "title": "Build Git Ref",
+            "type": "string"
+          },
+          "build_git_sha": {
+            "title": "Build Git Sha",
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Capabilities",
+            "type": "array"
+          },
+          "conversation_runtime": {
+            "default": "local",
+            "enum": [
+              "local",
+              "docker"
+            ],
+            "title": "Conversation Runtime",
+            "type": "string"
+          },
+          "docs": {
+            "default": "/docs",
+            "title": "Docs",
+            "type": "string"
+          },
+          "idle_time": {
+            "title": "Idle Time",
+            "type": "number"
+          },
+          "max_foreground_terminal_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Foreground Terminal Timeout Seconds"
+          },
+          "python_version": {
+            "title": "Python Version",
+            "type": "string"
+          },
+          "redoc": {
+            "default": "/redoc",
+            "title": "Redoc",
+            "type": "string"
+          },
+          "runtime_idle_timeout_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Idle Timeout Seconds"
+          },
+          "sdk_version": {
+            "title": "Sdk Version",
+            "type": "string"
+          },
+          "title": {
+            "default": "OpenHands Agent Server",
+            "title": "Title",
+            "type": "string"
+          },
+          "tools_version": {
+            "title": "Tools Version",
+            "type": "string"
+          },
+          "uptime": {
+            "title": "Uptime",
+            "type": "number"
+          },
+          "usable_tools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Usable Tools",
+            "type": "array"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          },
+          "workspace_version": {
+            "title": "Workspace Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uptime",
+          "idle_time"
+        ],
+        "title": "ServerInfo",
         "type": "object"
       },
       "SetConfirmationPolicyRequest": {
@@ -25036,53 +26065,6 @@
           "kind"
         ],
         "title": "StaticSecret",
-        "type": "object"
-      },
-      "StdioMCPServer": {
-        "description": "Legacy stdio MCP server spec accepted by the public REST API.",
-        "properties": {
-          "args": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Args",
-            "type": "array"
-          },
-          "command": {
-            "description": "Executable to invoke",
-            "minLength": 1,
-            "title": "Command",
-            "type": "string"
-          },
-          "cwd": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cwd"
-          },
-          "env": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Env",
-            "type": "object"
-          },
-          "type": {
-            "const": "stdio",
-            "default": "stdio",
-            "title": "Type",
-            "type": "string"
-          }
-        },
-        "required": [
-          "command"
-        ],
-        "title": "StdioMCPServer",
         "type": "object"
       },
       "StreamingDeltaEvent": {
@@ -27394,6 +28376,39 @@
         "title": "ToolValidationError",
         "type": "object"
       },
+      "TopLogprob": {
+        "additionalProperties": true,
+        "properties": {
+          "bytes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bytes"
+          },
+          "logprob": {
+            "title": "Logprob",
+            "type": "number"
+          },
+          "token": {
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "logprob"
+        ],
+        "title": "TopLogprob",
+        "type": "object"
+      },
       "TraceMetadataValue": {
         "anyOf": [
           {
@@ -29607,6 +30622,49 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/": {
+      "get": {
+        "operationId": "get_server_info__get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Server Info",
+        "tags": [
+          "Server Details"
+        ]
+      }
+    },
+    "/alive": {
+      "get": {
+        "description": "Basic liveness check - returns OK if the server process is running.",
+        "operationId": "alive_alive_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Alive",
+        "tags": [
+          "Server Details"
+        ]
+      }
+    },
     "/api/acp/models": {
       "post": {
         "description": "Start the ACP server in a throwaway session and report its models.\n\nThe server answers with its default model and the models it offers for the\ngiven credentials; a launch or authentication failure comes back in\n``error`` rather than as an HTTP error.",
@@ -41190,6 +42248,478 @@
         "summary": "Add Workspace Parents",
         "tags": [
           "Workspaces"
+        ]
+      }
+    },
+    "/app-backends/{extension_name}/session": {
+      "delete": {
+        "description": "Revoke the current app-scoped browser session.",
+        "operationId": "delete_app_backend_session_endpoint_app_backends__extension_name__session_delete",
+        "parameters": [
+          {
+            "description": "Installed Canvas App name",
+            "in": "path",
+            "name": "extension_name",
+            "required": true,
+            "schema": {
+              "description": "Installed Canvas App name",
+              "maxLength": 255,
+              "minLength": 1,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+              "title": "Extension Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Browser session revoked and cookie cleared"
+          },
+          "401": {
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "description": "Origin is not allowed"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete App Backend Session Endpoint",
+        "tags": [
+          "Canvas App Backends"
+        ]
+      },
+      "post": {
+        "description": "Issue a short-lived HttpOnly session for one ready app backend.\n\nCall this endpoint on the configured app ingress origin, using the normal\ncontrol credential (``X-Session-API-Key`` or an ``api``-scope bearer JWT)\nand the Canvas page's ``Origin``. The returned ingress URL contains no\ncredential. The caller must retain cookies\n(``credentials: include``); third-party iframe deployments require HTTPS and\nbrowser support for partitioned cookies.",
+        "operationId": "create_app_backend_session_endpoint_app_backends__extension_name__session_post",
+        "parameters": [
+          {
+            "description": "Installed Canvas App name",
+            "in": "path",
+            "name": "extension_name",
+            "required": true,
+            "schema": {
+              "description": "Installed Canvas App name",
+              "maxLength": 255,
+              "minLength": 1,
+              "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+              "title": "Extension Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppBackendSessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Missing or invalid credential"
+          },
+          "403": {
+            "description": "Origin is not allowed"
+          },
+          "409": {
+            "description": "Ingress does not use a separate browser origin"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Backend is unavailable or ingress is not configured"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create App Backend Session Endpoint",
+        "tags": [
+          "Canvas App Backends"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Basic health check - returns OK if the server process is running.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "Server Details"
+        ]
+      }
+    },
+    "/ready": {
+      "get": {
+        "description": "Readiness check - returns OK only if the server has completed initialization.\n\nThis endpoint should be used by Kubernetes readiness probes to determine\nwhen the pod is ready to receive traffic. Returns 503 during initialization.",
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Ready Ready Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ready",
+        "tags": [
+          "Server Details"
+        ]
+      }
+    },
+    "/server_info": {
+      "get": {
+        "operationId": "get_server_info_server_info_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Server Info",
+        "tags": [
+          "Server Details"
+        ]
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "operationId": "create_chat_completion_v1_chat_completions_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-OpenHands-ServerConversation-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Serverconversation-Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-OpenHands-Observability-Span-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Observability-Span-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-OpenHands-Observability-Tags",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Observability-Tags"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-OpenHands-Observability-Metadata",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Observability-Metadata"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-OpenHands-Observability-Parent-Span-Context",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Observability-Parent-Span-Context"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAIChatCompletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatCompletion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "settings.json exists but cannot be read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Chat Completion",
+        "tags": [
+          "OpenAI Compatibility"
+        ]
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "operationId": "get_openai_models_v1_models_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIModelListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Openai Models",
+        "tags": [
+          "OpenAI Compatibility"
+        ]
+      }
+    },
+    "/v1/responses": {
+      "post": {
+        "operationId": "create_response_v1_responses_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-OpenHands-Observability-Span-Name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Observability-Span-Name"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-OpenHands-Observability-Tags",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Observability-Tags"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-OpenHands-Observability-Metadata",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Observability-Metadata"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-OpenHands-Observability-Parent-Span-Context",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Openhands-Observability-Parent-Span-Context"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenAIResponseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAIResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "settings.json exists but cannot be read"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Response",
+        "tags": [
+          "OpenAI Compatibility"
         ]
       }
     }
