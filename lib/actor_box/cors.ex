@@ -24,10 +24,13 @@ defmodule ActorBox.CORS do
   def init(opts), do: opts
 
   @impl true
-  def call(conn, _opts) do
+  def call(conn, _opts), do: handle(conn, conn.request_path)
+
+  @doc "Apply CORS; `route_path` is the request path without the root path."
+  def handle(conn, route_path) do
     case get_req_header(conn, "origin") do
       [] -> conn
-      [origin | _] -> handle(conn, origin, allowed?(conn.request_path, origin))
+      [origin | _] -> handle(conn, origin, allowed?(route_path, origin))
     end
   end
 

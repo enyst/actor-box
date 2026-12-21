@@ -27,6 +27,7 @@ defmodule ActorBox.Router do
     {"GET", "/server_info"} => :server_info,
     {"GET", "/"} => :server_info,
     {"GET", "/openapi.json"} => :openapi,
+    {"HEAD", "/openapi.json"} => :openapi,
     {"GET", "/api/conversations/count"} => :conversation_count
   }
 
@@ -35,14 +36,28 @@ defmodule ActorBox.Router do
 
   @impl true
   def call(conn, _opts) do
-    conn = ActorBox.CORS.call(conn, [])
-    if conn.halted, do: conn, else: route(conn)
+    route_path = route_path(conn.request_path, Config.root_path(Config.current()))
+    conn = ActorBox.CORS.handle(conn, route_path)
+    if conn.halted, do: conn, else: route(conn, route_path)
   end
 
-  defp route(conn) do
+  # The path routes match against: the request path without the root path
+  # taken from OH_WEB_URL, as Starlette's get_route_path does. A request
+  # outside the root path is matched as it is.
+  defp route_path(path, ""), do: path
+  defp route_path(path, root) when path == root, do: ""
+
+  defp route_path(path, root) do
+    case String.split_at(path, byte_size(root)) do
+      {^root, "/" <> _ = rest} -> rest
+      _ -> path
+    end
+  end
+
+  defp route(conn, route_path) do
     method = if websocket_upgrade?(conn), do: "WS", else: conn.method
 
-    case Contract.match(method, conn.request_path) do
+    case Contract.match(method, route_path) do
       {:ok, %{method: "WS"} = route, params} ->
         upgrade(conn, route, params)
 
@@ -55,8 +70,32 @@ defmodule ActorBox.Router do
         |> json(405, %{detail: "Method Not Allowed"})
 
       :not_found ->
-        json(conn, 404, %{detail: "Not Found"})
+        redirect_slash(conn, method, route_path) || json(conn, 404, %{detail: "Not Found"})
     end
+  end
+
+  # Starlette's redirect_slashes: a path that matches only with the trailing
+  # slash added or removed is redirected (307) there.
+  defp redirect_slash(_conn, "WS", _route_path), do: nil
+  defp redirect_slash(_conn, _method, "/"), do: nil
+
+  defp redirect_slash(conn, method, route_path) do
+    if Contract.match(method, toggle_slash(route_path)) != :not_found do
+      query = if conn.query_string == "", do: "", else: "?" <> conn.query_string
+      location = "#{conn.scheme}://#{authority(conn)}#{toggle_slash(conn.request_path)}#{query}"
+
+      conn
+      |> put_resp_header("location", location)
+      |> send_resp(307, "")
+    end
+  end
+
+  defp authority(%{scheme: :http, port: 80} = conn), do: conn.host
+  defp authority(%{scheme: :https, port: 443} = conn), do: conn.host
+  defp authority(conn), do: "#{conn.host}:#{conn.port}"
+
+  defp toggle_slash(path) do
+    if String.ends_with?(path, "/"), do: String.trim_trailing(path, "/"), else: path <> "/"
   end
 
   defp dispatch(conn, %{path: "/api/" <> _} = route, params) do
@@ -108,7 +147,14 @@ defmodule ActorBox.Router do
   defp apply_handler(:openapi, conn, _params) do
     conn
     |> put_resp_header("content-type", "application/json")
-    |> send_resp(200, @openapi)
+    |> send_resp(200, openapi(Config.root_path(Config.current())))
+  end
+
+  # FastAPI lists the root path as the server when one is configured.
+  defp openapi(""), do: @openapi
+
+  defp openapi(root) do
+    @openapi |> JSON.decode!() |> Map.put("servers", [%{"url" => root}]) |> JSON.encode!()
   end
 
   defp server_info do

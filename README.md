@@ -6,8 +6,8 @@ conversation, every socket and every running tool is its own supervised
 process.
 
 The Python server stays the reference. actor-box keeps its public contract
-(`priv/contract/openapi.json`, exported from the Python server at version
-1.67.0), so the [OpenHands Experimental](https://github.com/enyst/openhands-experimental)
+(`priv/contract/`, taken from the Python server at version 1.67.0, see
+[docs/conformance.md](docs/conformance.md#contract-files)), so the [OpenHands Experimental](https://github.com/enyst/openhands-experimental)
 UI and the existing verification harnesses can drive either one.
 
 ## Status
@@ -45,12 +45,41 @@ export LANG=C.UTF-8 ELIXIR_ERL_OPTIONS=+fnu
 
 mix deps.get
 mix test
-OH_SESSION_API_KEYS_0=change-me mix actor_box.serve --port 8000
 ```
 
 `mix actor_box.serve` takes the Python server's `--host` and `--port`, and
 configuration uses its file and environment variable names, so its launchers
-and harnesses work unchanged.
+and harnesses work unchanged. There are two modes, as in the Python server.
+
+### Member sign-in (the intended mode)
+
+This is how actor-box is meant to run behind the OpenHands Experimental UI.
+People sign in through the UI's front, which issues short-lived signed tokens;
+actor-box only trusts the front's public key and has **no shared session
+key**:
+
+```sh
+OH_AUTH_PUBLIC_KEYS_0_KID=<kid from the front's JWKS> \
+OH_AUTH_PUBLIC_KEYS_0_PUBLIC_KEY='<the front's public JWK or PEM>' \
+OH_AUTH_PUBLIC_KEYS_0_ISSUER=<the front's public URL> \
+OH_AUTH_PUBLIC_KEYS_0_AUDIENCE=agent-server \
+OH_SECRET_KEY=<random secret, for encrypting saved secrets> \
+mix actor_box.serve --port 8000
+```
+
+`api` tokens write and `api:read` tokens read. In this mode the server
+refuses to start with a session key configured, or without `OH_SECRET_KEY`,
+exactly as the Python server does.
+
+### Standalone with a shared key (development and harnesses)
+
+```sh
+OH_SESSION_API_KEYS_0=change-me mix actor_box.serve --port 8000
+```
+
+One shared key, sent in `X-Session-API-Key`. This is the Python server's
+standalone mode, used by the verify harness and by agents. It is not the
+deployment default behind the UI, which no longer uses a shared key.
 
 ## Drive it with the Python repository's harness
 

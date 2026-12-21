@@ -55,6 +55,15 @@ defmodule ActorBox.Config do
   @spec current() :: t
   def current, do: :persistent_term.get(__MODULE__)
 
+  @doc """
+  The root path from `web_url`'s path (`OH_WEB_URL`), without a trailing
+  slash, or "". Requests are served both under it and without it.
+  """
+  def root_path(%__MODULE__{web_url: nil}), do: ""
+
+  def root_path(%__MODULE__{web_url: url}),
+    do: String.trim_trailing(URI.parse(url).path || "", "/")
+
   @doc "Install `config` as the running server's configuration."
   def put(%__MODULE__{} = config), do: :persistent_term.put(__MODULE__, config)
 
@@ -124,27 +133,70 @@ defmodule ActorBox.Config do
     end
   end
 
-  defp cast!(:session_api_keys, v), do: strings!(v, :session_api_keys)
-  defp cast!(:allow_cors_origins, v), do: strings!(v, :allow_cors_origins)
-  defp cast!(:previous_secret_keys, v), do: strings!(v, :previous_secret_keys)
-  defp cast!(:auth_public_keys, v) when is_list(v), do: Enum.map(v, &public_key!/1)
-  defp cast!(field, v) when field in [:auth_disabled, :deferred_init] and is_boolean(v), do: v
+  # Values are coerced as pydantic's lax mode does for the same field types,
+  # so a config file the Python server accepts starts actor-box too.
+  defp cast!(field, v)
+       when field in [:session_api_keys, :allow_cors_origins, :previous_secret_keys],
+       do: strings!(v, field)
 
-  defp cast!(:auth_token_max_lifetime_seconds, v) when is_integer(v) and v > 0, do: v
-  defp cast!(:auth_token_leeway_seconds, v) when is_integer(v) and v >= 0, do: v
+  defp cast!(:auth_public_keys, v) when is_list(v), do: Enum.map(v, &public_key!/1)
+  defp cast!(field, v) when field in [:auth_disabled, :deferred_init], do: boolean!(v, field)
+  defp cast!(:auth_token_max_lifetime_seconds = f, v), do: integer!(v, f, &(&1 > 0))
+  defp cast!(:auth_token_leeway_seconds = f, v), do: integer!(v, f, &(&1 >= 0))
 
   defp cast!(field, v)
        when field in [:allow_cors_origin_regex, :secret_key, :web_url] and
               (is_binary(v) or is_nil(v)),
        do: v
 
-  defp cast!(field, v), do: raise(ArgumentError, "invalid #{field}: #{inspect(v)}")
+  defp cast!(field, v), do: invalid!(field, v)
+
+  defp invalid!(field, v), do: raise(ArgumentError, "invalid #{field}: #{inspect(v)}")
 
   defp strings!(list, field) when is_list(list) do
-    if Enum.all?(list, &is_binary/1), do: list, else: cast!(field, :invalid)
+    if Enum.all?(list, &is_binary/1), do: list, else: invalid!(field, list)
   end
 
-  defp strings!(_, field), do: cast!(field, :invalid)
+  defp strings!(v, field), do: invalid!(field, v)
+
+  @truthy ~w(1 on t true y yes)
+  @falsy ~w(0 off f false n no)
+
+  defp boolean!(v, _field) when is_boolean(v), do: v
+  defp boolean!(1, _field), do: true
+  defp boolean!(0, _field), do: false
+
+  defp boolean!(v, field) when is_binary(v) do
+    case String.downcase(String.trim(v)) do
+      t when t in @truthy -> true
+      f when f in @falsy -> false
+      _ -> invalid!(field, v)
+    end
+  end
+
+  defp boolean!(v, field), do: invalid!(field, v)
+
+  defp integer!(v, field, valid?) do
+    int =
+      cond do
+        is_integer(v) ->
+          v
+
+        is_float(v) and v == Float.round(v) ->
+          trunc(v)
+
+        is_binary(v) ->
+          case Integer.parse(String.trim(v)) do
+            {n, ""} -> n
+            _ -> invalid!(field, v)
+          end
+
+        true ->
+          invalid!(field, v)
+      end
+
+    if valid?.(int), do: int, else: invalid!(field, v)
+  end
 
   defp public_key!(%{} = raw) do
     key = %{

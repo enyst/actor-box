@@ -58,6 +58,8 @@ defmodule ActorBox.Contract do
   Returns `{:ok, route, params}`, `{:method_not_allowed, [method]}` or
   `:not_found`.
   """
+  def match(_method, ""), do: :not_found
+
   def match(method, path) do
     segments = String.split(path, "/", trim: true)
     trailing_slash? = String.ends_with?(path, "/") and path != "/"

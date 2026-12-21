@@ -88,6 +88,61 @@ defmodule ActorBox.RouterTest do
     end
   end
 
+  describe "under a root path from OH_WEB_URL" do
+    setup do:
+            configure(%{
+              "OH_SESSION_API_KEYS_0" => @key,
+              "OH_WEB_URL" => "https://canvas.test/agent"
+            })
+
+    test "routes answer with and without the prefix, as in Python" do
+      assert status(:get, "/agent/health") == 200
+      assert status(:get, "/health") == 200
+      assert status(:get, "/agent/api/conversations/count", [{"x-session-api-key", @key}]) == 200
+      assert status(:get, "/agentx/health") == 404
+      assert {200, %{"title" => _}, _} = call(:get, "/agent/")
+    end
+
+    test "the root itself redirects to its slash, and the document names the server" do
+      {307, _, conn} = call(:get, "/agent")
+      assert Plug.Conn.get_resp_header(conn, "location") == ["http://www.example.com/agent/"]
+      assert {200, %{"servers" => [%{"url" => "/agent"}]}, _} = call(:get, "/agent/openapi.json")
+    end
+
+    test "CORS sees the path without the prefix" do
+      {200, _, conn} =
+        call(:options, "/agent/api/auth/workspace-session", [
+          {"origin", "https://any.test"},
+          {"access-control-request-method", "POST"}
+        ])
+
+      assert Plug.Conn.get_resp_header(conn, "access-control-allow-origin") == [
+               "https://any.test"
+             ]
+    end
+  end
+
+  describe "Starlette's routing details" do
+    setup do: configure(%{"OH_SESSION_API_KEYS_0" => @key})
+
+    test "a trailing slash that only matches without it redirects, keeping the query" do
+      {307, _, conn} = call(:get, "/health/?x=1")
+      assert Plug.Conn.get_resp_header(conn, "location") == ["http://www.example.com/health?x=1"]
+      assert status(:get, "/nothing/") == 404
+    end
+
+    test "HEAD is allowed where FastAPI registers it, and only there" do
+      assert status(:head, "/openapi.json") == 200
+      assert status(:head, "/health") == 405
+    end
+
+    test "the served document is the live one, status routes included" do
+      {200, spec, _} = call(:get, "/openapi.json")
+      assert Map.has_key?(spec["paths"], "/health")
+      refute Map.has_key?(spec, "servers")
+    end
+  end
+
   test "every configured key works and an unlisted one does not" do
     configure(%{"OH_SESSION_API_KEYS_0" => "k0", "OH_SESSION_API_KEYS_1" => "k1"})
     assert status(:get, "/api/conversations/count", [{"x-session-api-key", "k0"}]) == 200

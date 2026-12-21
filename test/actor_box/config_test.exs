@@ -87,6 +87,29 @@ defmodule ActorBox.ConfigTest do
     assert [%{kid: "k1", scopes: ["api", "api:read"]}] = load(env).auth_public_keys
   end
 
+  test "file values are coerced as pydantic does, so Python's accepted files start" do
+    file = %{
+      "auth_token_leeway_seconds" => "15",
+      "auth_token_max_lifetime_seconds" => 600.0,
+      "auth_disabled" => "yes",
+      "deferred_init" => 0
+    }
+
+    config = load(%{}, file)
+    assert config.auth_token_leeway_seconds == 15
+    assert config.auth_token_max_lifetime_seconds == 600
+    assert config.auth_disabled
+    refute config.deferred_init
+    assert_raise ArgumentError, fn -> load(%{}, %{"auth_token_leeway_seconds" => "1.5"}) end
+    assert_raise ArgumentError, fn -> load(%{}, %{"auth_disabled" => "maybe"}) end
+  end
+
+  test "the root path comes from web_url's path" do
+    assert ActorBox.Config.root_path(load(%{})) == ""
+    assert ActorBox.Config.root_path(load(%{"OH_WEB_URL" => "https://x.test/agent/"})) == "/agent"
+    assert ActorBox.Config.root_path(load(%{"OH_WEB_URL" => "https://x.test"})) == ""
+  end
+
   test "an invalid value stops the server from starting" do
     assert_raise ArgumentError, fn -> load(%{}, %{"auth_token_max_lifetime_seconds" => 0}) end
 

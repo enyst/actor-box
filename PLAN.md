@@ -24,7 +24,7 @@ Measured on `enyst/openhands-agent-server` at `d4ad53b` (version 1.67.0):
 | `openhands-sdk` (agent loop, LLM, events, conversation state, MCP, skills, hooks) | about 95,000 lines |
 | `openhands-tools` (terminal, file editor, browser, task tools, project tools...) | about 22,000 lines |
 | `openhands-workspace` | about 3,400 lines |
-| Public REST contract | 159 paths, 191 operations, 538 schemas (`priv/contract/openapi.json`) |
+| REST contract, as the server serves it | 168 paths, 201 operations, 570 schemas (`priv/contract/openapi.json`) |
 | All routes, with sockets and Docker-runtime mode | 262 |
 | Verification feature map | 43 families, 1,182 sub-features |
 
@@ -37,7 +37,7 @@ contract and the feature map tell us what the server must actually do.
 1. **The contract is the spec.** `priv/contract/openapi.json` is exported
    from the Python server and served verbatim. A route in it is either
    implemented, or answers 501 with a plain sentence. We never drift
-   silently, and progress is measurable: implemented operations out of 191.
+   silently, and progress is measurable: implemented operations out of 201.
 2. **Same wire, same disk.** Events serialize to the same JSON, with the
    same `kind` discriminators and field names. Conversations persist in the
    same layout (`base_state.json`, `events/`), settings and secrets in the

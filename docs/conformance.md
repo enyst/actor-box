@@ -33,3 +33,22 @@ Both belong in `enyst/openhands-agent-server`, in a verify-skill PR:
    Python server (restarts, `--jwt-issuer`, `--no-auth`, state and logs).
 2. Recipes compare `build_git_sha` with the Python checkout's HEAD; under
    another implementation they should compare with that server's own.
+
+## Contract files
+
+Taken from the Python server at `enyst/openhands-agent-server@d4ad53b`
+(version 1.67.0), the commit OpenHands Experimental pins:
+
+- `priv/contract/openapi.json`: the document a running Python server serves
+  at `/openapi.json` (168 paths, status and `/v1` routes included), without
+  the `servers` entry, which both servers add when `OH_WEB_URL` has a path.
+  It is not the smaller public document the Python release tooling exports.
+- `priv/contract/routes.json`: every local-mode route in registration order
+  (`control-agent-server map routes`, Docker-runtime routes left out), plus
+  the `HEAD` methods FastAPI registers for `/openapi.json`, `/docs`,
+  `/docs/oauth2-redirect` and `/redoc`.
+- `priv/contract/reader_routes.txt`: the routes an `api:read` token may call
+  (`tests/agent_server/reader_routes.txt` in the Python repository).
+
+`/docs` and `/redoc` are FastAPI's generated HTML pages; the Python feature
+map leaves them unmapped, and actor-box answers them with 501 for now.

@@ -5,7 +5,17 @@
   "name": "openapi"
  },
  {
+  "method": "HEAD",
+  "path": "/openapi.json",
+  "name": "openapi"
+ },
+ {
   "method": "GET",
+  "path": "/docs",
+  "name": "swagger_ui_html"
+ },
+ {
+  "method": "HEAD",
   "path": "/docs",
   "name": "swagger_ui_html"
  },
@@ -15,7 +25,17 @@
   "name": "swagger_ui_redirect"
  },
  {
+  "method": "HEAD",
+  "path": "/docs/oauth2-redirect",
+  "name": "swagger_ui_redirect"
+ },
+ {
   "method": "GET",
+  "path": "/redoc",
+  "name": "redoc_html"
+ },
+ {
+  "method": "HEAD",
   "path": "/redoc",
   "name": "redoc_html"
  },
