@@ -55,12 +55,8 @@ defmodule ActorBox.StaticTest do
 
   defp header(conn, name), do: conn |> Plug.Conn.get_resp_header(name) |> List.first()
 
-  defp etag_of(path) do
-    stat = File.stat!(path, time: :posix)
-
-    ~s(") <>
-      Base.encode16(:crypto.hash(:md5, "#{stat.mtime}.0-#{stat.size}"), case: :lower) <> ~s(")
-  end
+  defp etag_of(path),
+    do: ~s(") <> Base.encode16(:crypto.hash(:md5, File.read!(path)), case: :lower) <> ~s(")
 
   describe "the mount" do
     test "/ redirects to index.html, or to /static/ without one", %{dir: dir} do
@@ -157,6 +153,21 @@ defmodule ActorBox.StaticTest do
       assert Enum.reject(conn.resp_headers, fn {k, _} -> k == "vary" end) == [{"etag", etag}]
 
       assert call(:get, "/static/r.txt", [{"if-none-match", "*"}]).status == 200
+    end
+
+    test "a same-length rewrite in the same second gets a new ETag", %{dir: dir} do
+      path = Path.join(dir, "r.txt")
+      old = header(call(:get, "/static/r.txt"), "etag")
+
+      File.write!(path, "ABCDEFGHIJabcdefghij")
+      File.touch!(path, DateTime.to_unix(@mtime))
+
+      conn = call(:get, "/static/r.txt", [{"if-none-match", old}])
+      assert {conn.status, conn.resp_body} == {200, "ABCDEFGHIJabcdefghij"}
+      refute header(conn, "etag") == old
+
+      stale = [{"range", "bytes=0-1"}, {"if-range", old}]
+      assert call(:get, "/static/r.txt", stale).status == 200
     end
 
     test "If-None-Match wins over If-Modified-Since" do

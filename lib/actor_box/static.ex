@@ -12,10 +12,12 @@ defmodule ActorBox.Static do
   listings (404), `ETag` and `Last-Modified` with 304 answers, and byte
   ranges (206, 400 and 416 with Starlette's texts).
 
-  One difference: Python's ETag hashes the modification time with its
-  sub-second part, which the BEAM cannot read, so for a file whose time has
-  a fraction the ETag differs from Python's (it is still stable, and
-  `If-None-Match` with it still answers 304).
+  One difference: Python's ETag is an MD5 of the modification time (with
+  its sub-second part) and the size. The BEAM reads modification times in
+  whole seconds only, so that formula would keep the same ETag for a
+  same-length rewrite within the same second. actor-box's ETag is the MD5
+  of the file's bytes instead: same shape, changes with the content, never
+  equal to Python's.
   """
   import Plug.Conn
 
@@ -145,7 +147,7 @@ defmodule ActorBox.Static do
   # -- FileResponse ----------------------------------------------------------
 
   defp file_response(conn, full, stat) do
-    etag = etag(stat)
+    etag = etag(full)
     last_modified = http_date(stat.mtime)
 
     if not_modified?(conn, etag, last_modified) do
@@ -362,9 +364,17 @@ defmodule ActorBox.Static do
 
   # -- Validators --------------------------------------------------------------
 
-  defp etag(stat) do
-    base = "#{stat.mtime}.0-#{stat.size}"
-    ~s(") <> Base.encode16(:crypto.hash(:md5, base), case: :lower) <> ~s(")
+  # The MD5 of the bytes, read in chunks; see the moduledoc for why not
+  # Python's time-and-size formula.
+  @doc false
+  def etag(full) do
+    digest =
+      full
+      |> File.stream!(64 * 1024)
+      |> Enum.reduce(:crypto.hash_init(:md5), &:crypto.hash_update(&2, &1))
+      |> :crypto.hash_final()
+
+    ~s(") <> Base.encode16(digest, case: :lower) <> ~s(")
   end
 
   defp http_date(posix) do

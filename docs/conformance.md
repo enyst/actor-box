@@ -5,11 +5,16 @@ family (feature-map IDs from `openhands-agent-server`'s `verify-agent-server`
 skill, at `d4ad53b`). "Recipes" counts the commands of a family that were
 run against actor-box; "blocked" ones need something not ported yet.
 
+Harness counts are `map run --keep-going` entries as the runner reports
+them: the Preconditions block plus each named bullet, so F01 has 13
+entries (Preconditions and 12 bullets), F02 25 (and 24), F03 26 (and 25).
+A pass count includes Preconditions when they pass.
+
 | Family | Status | Evidence |
 |---|---|---|
-| F01 Server status | Under the harness: doctor passes every check; 7 of 13 bullets pass (preconditions, liveness, health, readiness, root alias, uptime across a restart, the OpenAPI document). Fail: `server_info` capabilities and usable tools (empty on purpose until the features exist), idle time (file routes), idle time in a run (conversations), static files (every static check passes; the bullet then checks a capability), DEBUG tracebacks (`/api/workspaces`), the tool-preload log line | `launch --server-command --server-env`, `doctor`, `map run --file F01 --keep-going` |
-| F02 Authentication | Under the harness 4 of 25 bullets pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). Blocked: the bullets that need a conversation, bash commands, the workspace cookie, restarts | see below |
-| F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 25 bullets pass, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
+| F01 Server status | Under the harness: doctor passes every check; 7 of 13 entries pass (Preconditions, liveness, health, readiness, root alias, uptime across a restart, the OpenAPI document). Fail: `server_info` capabilities and usable tools (empty on purpose until the features exist), idle time (file routes), idle time in a run (conversations), static files (every static check passes; the bullet then checks a capability), DEBUG tracebacks (`/api/workspaces`), the tool-preload log line | `launch --server-command --server-env`, `doctor`, `map run --file F01 --keep-going` |
+| F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). Blocked: the bullets that need a conversation, bash commands, the workspace cookie, restarts | see below |
+| F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 
 ## F02, how it was run
 
@@ -59,14 +64,21 @@ multiple, suffix, open and invalid ranges, and `If-Range`. Status, headers
 and bodies agree, apart from:
 
 - the `server` header (uvicorn sends one);
-- the ETag of a file whose modification time has a sub-second part:
-  Python hashes the fraction, which the BEAM cannot read (actor-box's ETag
-  is still stable and answers its own `If-None-Match`);
+- the ETag value: Python's is an MD5 of the modification time and size.
+  The BEAM reads modification times in whole seconds, so that formula
+  would keep an ETag across a same-length rewrite within one second;
+  actor-box's ETag is the MD5 of the file's bytes, so it changes with the
+  content (same quoted 32-hex shape; `If-None-Match` and `If-Range` behave
+  as in Python, each server with its own ETags);
 - the multipart boundary, random in both.
 
-`F01.static-files` passes every static check under the harness and then
-stops at `capabilities contains tool_catalog_v1`, which stays empty until
-the tool catalog exists.
+Under the harness, the uninterrupted `F01.static-files` recipe passes every
+command up to `capabilities contains tool_catalog_v1`, where it fails (the
+capability stays empty until the tool catalog exists), so the runner skips
+the rest. Its remaining commands (the redirect without `index.html`, the
+404 for `/static/`, the missing directory that mounts nothing, and the
+reset) were then run by hand against the same run, and passed. That is a
+manual check, not a recipe pass.
 
 The OpenAPI document's `/` becomes `root_redirect` while static files are
 mounted, as in Python. Python builds its document at the first request, so
