@@ -1215,6 +1215,16 @@
   "name": "proxy_app_backend_http_root_endpoint"
  },
  {
+  "method": "HEAD",
+  "path": "/app-backends/{extension_name}",
+  "name": "proxy_app_backend_http_root_endpoint"
+ },
+ {
+  "method": "OPTIONS",
+  "path": "/app-backends/{extension_name}",
+  "name": "proxy_app_backend_http_root_endpoint"
+ },
+ {
   "method": "PATCH",
   "path": "/app-backends/{extension_name}",
   "name": "proxy_app_backend_http_root_endpoint"
@@ -1236,6 +1246,16 @@
  },
  {
   "method": "GET",
+  "path": "/app-backends/{extension_name}/{path:path}",
+  "name": "proxy_app_backend_http_endpoint"
+ },
+ {
+  "method": "HEAD",
+  "path": "/app-backends/{extension_name}/{path:path}",
+  "name": "proxy_app_backend_http_endpoint"
+ },
+ {
+  "method": "OPTIONS",
   "path": "/app-backends/{extension_name}/{path:path}",
   "name": "proxy_app_backend_http_endpoint"
  },

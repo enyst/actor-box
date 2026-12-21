@@ -5,7 +5,8 @@ defmodule ActorBox.Contract do
   methods and path parameters behave the same on both servers:
 
     * routes are tried in order; the first that matches path and method wins;
-    * a path that matches with another method answers 405 with `Allow`;
+    * a path that matches with another method answers 405, and `Allow`
+      lists every method of the first route whose path matched;
     * `{name}` matches one segment, `{name:path}` the rest of the path;
     * `WS` routes match only WebSocket upgrades.
 
@@ -18,7 +19,7 @@ defmodule ActorBox.Contract do
   @external_resource @routes_file
   @external_resource @readers_file
 
-  @routes @routes_file
+  @parsed @routes_file
           |> File.read!()
           |> JSON.decode!()
           |> Enum.map(fn %{"method" => method, "path" => path, "name" => name} ->
@@ -45,6 +46,17 @@ defmodule ActorBox.Contract do
             }
           end)
 
+  # A Python route registered with several methods is one route: a 405 on
+  # it lists all of them in `Allow`, as Starlette does.
+  @routes Enum.map(@parsed, fn route ->
+            allow =
+              for r <- @parsed,
+                  r.path == route.path and r.name == route.name and r.method != "WS",
+                  do: r.method
+
+            Map.put(route, :allow, allow)
+          end)
+
   @readers @readers_file
            |> File.read!()
            |> String.split("\n", trim: true)
@@ -55,7 +67,8 @@ defmodule ActorBox.Contract do
 
   @doc """
   Match a request. `method` is an HTTP method, or `"WS"` for an upgrade.
-  Returns `{:ok, route, params}`, `{:method_not_allowed, [method]}` or
+  Returns `{:ok, route, params}`, `{:method_not_allowed, methods}` (every
+  method of the first route whose path matches) or
   `:not_found`.
   """
   def match(_method, ""), do: :not_found
@@ -72,7 +85,7 @@ defmodule ActorBox.Contract do
             {:halt, {:ok, route, params}}
 
           acc == :not_found and http?(route.method) and http?(method) ->
-            {:cont, {:method_not_allowed, [route.method]}}
+            {:cont, {:method_not_allowed, route.allow}}
 
           true ->
             {:cont, acc}

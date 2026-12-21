@@ -104,6 +104,60 @@ defmodule ActorBox.ConfigTest do
     assert_raise ArgumentError, fn -> load(%{}, %{"auth_disabled" => "maybe"}) end
   end
 
+  test "integers follow pydantic's lax rules (checked against pydantic 2)" do
+    leeway = fn v -> load(%{}, %{"auth_token_leeway_seconds" => v}).auth_token_leeway_seconds end
+
+    for {input, expected} <- [
+          {"15.0", 15},
+          {"15.00", 15},
+          {"1_000", 1000},
+          {" +1_0.0 ", 10},
+          {"\t7\n", 7},
+          {"0015", 15},
+          {"-0", 0},
+          {"-0.0", 0},
+          {false, 0},
+          {true, 1},
+          {15.0, 15}
+        ] do
+      assert leeway.(input) == expected, "#{inspect(input)} should load as #{expected}"
+    end
+
+    for input <- [
+          "1.5",
+          "15.",
+          ".0",
+          "1e2",
+          "1.0e0",
+          "0x10",
+          "1__0",
+          "_1",
+          "1_",
+          "1 0",
+          "- 1",
+          "+-1",
+          "1_0.0_0",
+          "٣",
+          "",
+          1.5,
+          1.0e20,
+          nil
+        ] do
+      assert_raise ArgumentError, fn -> leeway.(input) end
+    end
+  end
+
+  test "booleans follow pydantic's lax rules: any case, no trimming, 0 and 1" do
+    disabled = fn v -> load(%{}, %{"auth_disabled" => v}).auth_disabled end
+
+    for input <- ["TRUE", "tRuE", "Y", "On", 1, 1.0], do: assert(disabled.(input))
+    for input <- ["off", "F", "No", 0, 0.0], do: refute(disabled.(input))
+
+    for input <- [" true ", "\ttrue", "true\n", "1.0", "2", "", 2, 1.5, nil] do
+      assert_raise ArgumentError, fn -> disabled.(input) end
+    end
+  end
+
   test "the root path comes from web_url's path" do
     assert ActorBox.Config.root_path(load(%{})) == ""
     assert ActorBox.Config.root_path(load(%{"OH_WEB_URL" => "https://x.test/agent/"})) == "/agent"

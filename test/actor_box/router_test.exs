@@ -66,6 +66,9 @@ defmodule ActorBox.RouterTest do
       {405, _, conn} = call(:head, "/alive")
       assert Plug.Conn.get_resp_header(conn, "allow") == ["GET"]
       assert {405, %{"detail" => "Method Not Allowed"}, _} = call(:post, "/alive")
+      # Allow lists every method of the route, as Starlette does.
+      {405, _, conn} = call(:post, "/openapi.json")
+      assert Plug.Conn.get_resp_header(conn, "allow") == ["GET, HEAD"]
       # A socket path over plain HTTP is not a route.
       assert status(:get, "/sockets/bash-events") == 404
     end
@@ -88,6 +91,12 @@ defmodule ActorBox.RouterTest do
                call(:get, "/api/settings", [{"x-session-api-key", @key}])
 
       assert detail =~ "GET /api/settings"
+    end
+
+    test "app backends take HEAD and OPTIONS like the other methods" do
+      for method <- [:head, :options], path <- ["/app-backends/ext", "/app-backends/ext/a/b"] do
+        assert status(method, path, [{"x-session-api-key", @key}]) == 501
+      end
     end
   end
 

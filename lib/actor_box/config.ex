@@ -162,12 +162,14 @@ defmodule ActorBox.Config do
   @truthy ~w(1 on t true y yes)
   @falsy ~w(0 off f false n no)
 
+  # pydantic's lax bool: the strings above in any case but untrimmed, and the
+  # numbers 0 and 1 (also as floats).
   defp boolean!(v, _field) when is_boolean(v), do: v
-  defp boolean!(1, _field), do: true
-  defp boolean!(0, _field), do: false
+  defp boolean!(v, _field) when v === 1 or v === 1.0, do: true
+  defp boolean!(v, _field) when v === 0 or v === 0.0, do: false
 
   defp boolean!(v, field) when is_binary(v) do
-    case String.downcase(String.trim(v)) do
+    case String.downcase(v) do
       t when t in @truthy -> true
       f when f in @falsy -> false
       _ -> invalid!(field, v)
@@ -176,26 +178,39 @@ defmodule ActorBox.Config do
 
   defp boolean!(v, field), do: invalid!(field, v)
 
+  # pydantic's lax int: booleans, floats with no fraction (within 64 bits),
+  # and trimmed strings of ASCII digits with an optional sign, single
+  # underscores between digits, and an all-zero fraction ("15.0", "1_000").
+  @int_string ~r/\A[+-]?[0-9]+(?:_[0-9]+)*(?:\.0+)?\z/
+  @float_int_limit 9_223_372_036_854_775_807
+
   defp integer!(v, field, valid?) do
     int =
       cond do
+        is_boolean(v) ->
+          if v, do: 1, else: 0
+
         is_integer(v) ->
           v
 
-        is_float(v) and v == Float.round(v) ->
+        is_float(v) and v == trunc(v) and abs(v) <= @float_int_limit ->
           trunc(v)
 
         is_binary(v) ->
-          case Integer.parse(String.trim(v)) do
-            {n, ""} -> n
-            _ -> invalid!(field, v)
-          end
+          parse_int_string(String.trim(v)) || invalid!(field, v)
 
         true ->
           invalid!(field, v)
       end
 
     if valid?.(int), do: int, else: invalid!(field, v)
+  end
+
+  defp parse_int_string(s) do
+    if Regex.match?(@int_string, s) do
+      [whole | _] = String.split(s, ".")
+      whole |> String.replace("_", "") |> String.to_integer()
+    end
   end
 
   defp public_key!(%{} = raw) do
