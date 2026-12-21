@@ -147,6 +147,30 @@ defmodule ActorBox.ConfigTest do
     end
   end
 
+  test "integers from the environment follow Python's int()" do
+    for field <- ["AUTH_TOKEN_LEEWAY_SECONDS", "AUTH_TOKEN_MAX_LIFETIME_SECONDS"] do
+      read = fn v ->
+        config = load(%{("OH_" <> field) => v})
+        Map.fetch!(config, field |> String.downcase() |> String.to_atom())
+      end
+
+      for {input, expected} <- [
+            {"1_000", 1000},
+            {" 15 ", 15},
+            {"\t7\n", 7},
+            {"+3", 3},
+            {"0015", 15}
+          ] do
+        assert read.(input) == expected, "OH_#{field}=#{inspect(input)} should be #{expected}"
+      end
+
+      # int() takes no fraction, unlike pydantic reading the file.
+      for input <- ["15.0", "1.5", "1e2", "0x10", "1__0", "_1", "1 0", ""] do
+        assert_raise ArgumentError, fn -> read.(input) end
+      end
+    end
+  end
+
   test "booleans follow pydantic's lax rules: any case, no trimming, 0 and 1" do
     disabled = fn v -> load(%{}, %{"auth_disabled" => v}).auth_disabled end
 

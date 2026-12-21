@@ -25,7 +25,7 @@ defmodule ActorBox.Contract do
           |> Enum.map(fn %{"method" => method, "path" => path, "name" => name} ->
             segments =
               path
-              |> String.split("/", trim: true)
+              |> String.split("/")
               |> Enum.map(fn
                 "{" <> rest ->
                   case String.split(String.trim_trailing(rest, "}"), ":") do
@@ -41,8 +41,7 @@ defmodule ActorBox.Contract do
               method: method,
               path: path,
               name: name,
-              segments: segments,
-              trailing_slash?: path != "/" and String.ends_with?(path, "/")
+              segments: segments
             }
           end)
 
@@ -74,12 +73,12 @@ defmodule ActorBox.Contract do
   def match(_method, ""), do: :not_found
 
   def match(method, path) do
-    segments = String.split(path, "/", trim: true)
-    trailing_slash? = String.ends_with?(path, "/") and path != "/"
+    # Split without trimming, so "/a/" is ["", "a", ""]: a trailing slash
+    # is a segment of its own and stays part of a `{name:path}` capture.
+    segments = String.split(path, "/")
 
     Enum.reduce_while(@routes, :not_found, fn route, acc ->
-      with true <- route.trailing_slash? == trailing_slash? or rest_route?(route),
-           {:ok, params} <- match_segments(route.segments, segments, %{}) do
+      with {:ok, params} <- match_segments(route.segments, segments, %{}) do
         cond do
           route.method == method ->
             {:halt, {:ok, route, params}}
@@ -100,17 +99,17 @@ defmodule ActorBox.Contract do
   def reader_route?(%{method: method, path: path}),
     do: MapSet.member?(@readers, "#{method} #{path}")
 
-  defp rest_route?(route),
-    do: match?([_ | _], route.segments) and match?({:rest, _}, List.last(route.segments))
-
   defp http?(method), do: method != "WS"
 
   defp match_segments([], [], params), do: {:ok, params}
 
-  defp match_segments([{:rest, name}], rest, params),
-    do: {:ok, Map.put(params, name, Enum.join(rest, "/"))}
+  # `{name:path}` is Starlette's `.*` after the slash before it: the rest of
+  # the path as it is, empty or with a trailing slash.
+  defp match_segments([{:rest, name}], [_ | _] = rest, params),
+    do: {:ok, Map.put(params, name, URI.decode(Enum.join(rest, "/")))}
 
-  defp match_segments([{:param, name} | t], [value | rest], params),
+  # `{name}` is `[^/]+`: one non-empty segment.
+  defp match_segments([{:param, name} | t], [value | rest], params) when value != "",
     do: match_segments(t, rest, Map.put(params, name, URI.decode(value)))
 
   defp match_segments([literal | t], [literal | rest], params),

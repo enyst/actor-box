@@ -20,7 +20,7 @@ defmodule ActorBox.Config.Env do
 
   @spec read(term, String.t(), env) :: term | :missing
   def read(:string, key, env), do: Map.get(env, key, :missing)
-  def read(:integer, key, env), do: map_present(env, key, &String.to_integer/1)
+  def read(:integer, key, env), do: map_present(env, key, &parse_integer/1)
   def read(:float, key, env), do: map_present(env, key, &parse_float/1)
   def read(:boolean, key, env), do: map_present(env, key, &(String.upcase(&1) in ["1", "TRUE"]))
 
@@ -120,6 +120,17 @@ defmodule ActorBox.Config.Env do
       {:ok, value} -> fun.(value)
       :error -> :missing
     end
+  end
+
+  # Python's int(str): surrounding whitespace, a sign, and single underscores
+  # between digits. Python also takes non-ASCII decimal digits ("٣"); those
+  # are refused here.
+  defp parse_integer(value) do
+    trimmed = String.trim(value)
+
+    if Regex.match?(~r/\A[+-]?[0-9]+(?:_[0-9]+)*\z/, trimmed),
+      do: trimmed |> String.replace("_", "") |> String.to_integer(),
+      else: raise(ArgumentError, "not an integer: #{inspect(value)}")
   end
 
   defp parse_float(value) do
