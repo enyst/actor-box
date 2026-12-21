@@ -25,11 +25,20 @@ Phase 0 (bootstrap) is under way. What runs today:
   the write log; the same on WebSockets (first frame, deprecated query and
   header, 4001 closes, token expiry).
 - CORS exactly as the Python server answers it.
-- Status routes, `server_info`, and `/openapi.json` served verbatim.
+- Status routes, `server_info`, and `/openapi.json` served byte for byte.
+- Deferred init (`OH_DEFERRED_INIT`): the dormant gate (503 on `/api`, `/v1`,
+  the app backends and every socket), `GET`/`POST /api/init` with its key,
+  validation, rollback on failure, and the delivered keys, secret, root
+  path and environment taking effect.
+- Request bodies read as FastAPI reads them: JSON with Python's `json`
+  rules and error positions, validated against the contract's own schemas
+  with pydantic's coercions and its 422 errors, secrets redacted.
 
-The checks so far: `control-agent-server doctor` passes, and 25 of the F02
-recipes that do not need a conversation pass against actor-box; the rest of
-F02 waits for conversations (Phase 2). Token verification is tested against
+The checks so far: `control-agent-server doctor` passes; 25 of the F02
+recipes that do not need a conversation pass against actor-box; a dormant
+actor-box and a dormant Python server give byte-identical answers to 35
+deferred-init requests. The rest of F02 and F03 waits for conversations
+(Phase 2). Token verification is tested against
 tokens signed by joserfc, the Python server's library, and must reach the
 Python server's own verdict on each. See [docs/conformance.md](docs/conformance.md).
 

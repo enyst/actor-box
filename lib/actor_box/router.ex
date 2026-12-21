@@ -12,8 +12,11 @@ defmodule ActorBox.Router do
   @behaviour Plug
   import Plug.Conn
 
-  alias ActorBox.{Access, Auth, Config, Contract, Wire}
+  alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Wire}
   alias ActorBox.Sockets.Socket
+
+  # FastAPI sets no limit; this bounds memory for one request.
+  @max_body 64 * 1024 * 1024
 
   @external_resource "priv/contract/openapi.json"
   @openapi File.read!("priv/contract/openapi.json")
@@ -68,7 +71,13 @@ defmodule ActorBox.Router do
         upgrade(conn, route, params)
 
       {:ok, route, params} ->
-        conn |> fetch_query_params() |> dispatch(route, params)
+        with {:ok, conn} <- read_json_body(conn, route),
+             :ok <- gate(route) do
+          conn |> fetch_query_params() |> dispatch(route, params)
+        else
+          {:respond, status, body} -> json(conn, status, body)
+          {:closed, detail} -> server_error(conn, 503, detail)
+        end
 
       {:method_not_allowed, allowed} ->
         conn
@@ -120,6 +129,70 @@ defmodule ActorBox.Router do
     if String.ends_with?(path, "/"), do: String.trim_trailing(path, "/"), else: path <> "/"
   end
 
+  # FastAPI reads a JSON body before any dependency runs, so invalid JSON
+  # is a 422 (or a 400) even without credentials or on a dormant server.
+  defp read_json_body(conn, %{body: %{media: "application/json"}}) do
+    {bytes, conn} = read_all(conn, [])
+    content_type = conn |> get_req_header("content-type") |> List.first()
+
+    case Body.read(bytes, content_type) do
+      {:ok, parsed} -> {:ok, put_private(conn, :body, parsed)}
+      {:error, status, body} -> {:respond, status, body}
+    end
+  end
+
+  defp read_json_body(conn, _route), do: {:ok, conn}
+
+  defp read_all(conn, acc) do
+    case Plug.Conn.read_body(conn, length: @max_body) do
+      {:ok, chunk, conn} -> {IO.iodata_to_binary([acc, chunk]), conn}
+      {:more, chunk, conn} -> read_all(conn, [acc, chunk])
+    end
+  end
+
+  # The deferred-init gate (`require_initialized`): after the body, before
+  # authentication.
+  defp gate(route) do
+    if Contract.gated?(route) and not Init.open?(),
+      do:
+        {:closed,
+         "server is in deferred-init state '#{Init.status().state}'; call POST /api/init first"},
+      else: :ok
+  end
+
+  defp dispatch(conn, %{path: "/api/init", method: "GET"}, _params) do
+    case Init.status() do
+      nil -> not_deferred(conn)
+      status -> json(conn, 200, PyJSON.object(state: status.state, error: status.error))
+    end
+  end
+
+  # The init key is checked first, then that the server is deferred, then
+  # the body, as FastAPI orders the route's dependencies.
+  defp dispatch(conn, %{path: "/api/init", method: "POST"}, _params) do
+    with :ok <- check_init_key(conn),
+         :ok <- if(Init.status(), do: :ok, else: :not_deferred),
+         {:ok, request} <- Body.validate("InitRequest", conn.private[:body]),
+         {:ok, status} <- Init.initialize(request) do
+      json(conn, 200, PyJSON.object(state: status.state, error: status.error))
+    else
+      :unauthorized ->
+        json(conn, 401, %{detail: "Unauthorized"})
+
+      :not_deferred ->
+        not_deferred(conn)
+
+      {:error, status, detail} when status >= 500 and is_binary(detail) ->
+        server_error(conn, status, detail)
+
+      {:error, status, body} when is_binary(body) ->
+        json(conn, status, %{detail: body})
+
+      {:error, status, body} ->
+        json(conn, status, body)
+    end
+  end
+
   defp dispatch(conn, %{path: "/api/" <> _} = route, params) do
     config = Config.current()
     key = conn |> get_req_header("x-session-api-key") |> List.first()
@@ -149,6 +222,43 @@ defmodule ActorBox.Router do
 
   defp dispatch(conn, route, params), do: handle(conn, route, params)
 
+  defp not_deferred(conn) do
+    json(conn, 404, %{
+      detail:
+        "server is not running with deferred_init=True; the /api/init endpoint is not available"
+    })
+  end
+
+  # `check_init_api_key`: a token with the init scope, or the running
+  # server's secret key in X-Init-API-Key; open only when no key is
+  # configured at all.
+  defp check_init_key(conn) do
+    config = Config.current()
+    bearer = Auth.bearer_token(conn)
+    header = conn |> get_req_header("x-init-api-key") |> List.first()
+
+    token_ok? =
+      bearer != nil and config.auth_public_keys != [] and
+        match?({:ok, _}, Auth.authenticate(config, [], bearer, scope: "init"))
+
+    cond do
+      token_ok? ->
+        :ok
+
+      config.secret_key == nil and (config.secret_key_was_blank or config.auth_public_keys != []) ->
+        :unauthorized
+
+      config.secret_key == nil ->
+        :ok
+
+      is_binary(header) and Plug.Crypto.secure_compare(header, config.secret_key) ->
+        :ok
+
+      true ->
+        :unauthorized
+    end
+  end
+
   defp handle(conn, route, params) do
     case Map.fetch(@handlers, {route.method, route.path}) do
       {:ok, handler} ->
@@ -172,18 +282,22 @@ defmodule ActorBox.Router do
     |> send_resp(200, openapi(Config.root_path(Config.current())))
   end
 
-  # FastAPI lists the root path as the server when one is configured.
+  # The document is served as the Python server sends it. FastAPI adds the
+  # root path as the server, after the components, when one is configured.
   defp openapi(""), do: @openapi
 
   defp openapi(root) do
-    @openapi |> JSON.decode!() |> Map.put("servers", [%{"url" => root}]) |> JSON.encode!()
+    binary_part(@openapi, 0, byte_size(@openapi) - 1) <>
+      ~s(,"servers":[{"url":) <> PyJSON.encode!(root) <> "}]}"
   end
 
   defp server_info do
     uptime =
       (System.monotonic_time(:millisecond) - :persistent_term.get({ActorBox, :started_at})) / 1000
 
-    %{
+    # Python's keys, in Python's order; actor-box's own facts stand where
+    # Python reports its interpreter.
+    PyJSON.object(
       uptime: uptime,
       idle_time: uptime,
       title: "OpenHands Agent Server",
@@ -191,16 +305,23 @@ defmodule ActorBox.Router do
       sdk_version: @version,
       tools_version: @version,
       workspace_version: @version,
-      build_git_sha: System.get_env("ACTOR_BOX_GIT_SHA"),
-      build_git_ref: System.get_env("ACTOR_BOX_GIT_REF"),
+      build_git_sha: System.get_env("ACTOR_BOX_GIT_SHA", "unknown"),
+      build_git_ref: System.get_env("ACTOR_BOX_GIT_REF", "unknown"),
       implementation: "actor-box",
       elixir_version: System.version(),
       otp_release: System.otp_release(),
+      usable_tools: [],
+      runtime_idle_timeout_seconds: nil,
+      conversation_runtime: "local",
+      available_conversation_runtimes: [],
       # Only what is really implemented is advertised: clients use these to
       # decide which routes to call.
       capabilities: [],
-      usable_tools: []
-    }
+      app_backend_ingress_url: nil,
+      max_foreground_terminal_timeout_seconds: nil,
+      docs: "/docs",
+      redoc: "/redoc"
+    )
   end
 
   # WebSockets. A credential on the upgrade request is checked here, before
@@ -223,6 +344,11 @@ defmodule ActorBox.Router do
       end
 
     cond do
+      # A dormant server refuses every socket before the handshake (Python
+      # closes with 1013 before accept, which the server sends as a 403).
+      not Init.open?() ->
+        conn |> send_resp(403, "") |> halt()
+
       Map.has_key?(params, "conversation_id") and not Wire.uuid?(params["conversation_id"]) ->
         conn |> send_resp(403, "") |> halt()
 
@@ -247,6 +373,16 @@ defmodule ActorBox.Router do
   defp json(conn, status, body) do
     conn
     |> put_resp_header("content-type", "application/json")
-    |> send_resp(status, JSON.encode!(body))
+    |> send_resp(status, PyJSON.encode!(body))
+  end
+
+  # A 5xx the Python server raises on purpose: its handler hides the detail
+  # and shows the exception text, `"<status>: <detail>"`.
+  defp server_error(conn, status, detail) do
+    json(
+      conn,
+      status,
+      PyJSON.object(detail: "Internal Server Error", exception: "#{status}: #{detail}")
+    )
   end
 end
