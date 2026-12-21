@@ -1,0 +1,284 @@
+[
+ {
+  "in": "",
+  "error": "Expecting value",
+  "pos": 0
+ },
+ {
+  "in": " ",
+  "error": "Expecting value",
+  "pos": 1
+ },
+ {
+  "in": "not json",
+  "error": "Expecting value",
+  "pos": 0
+ },
+ {
+  "in": "{} x",
+  "error": "Extra data",
+  "pos": 3
+ },
+ {
+  "in": "{\"a\":",
+  "error": "Expecting value",
+  "pos": 5
+ },
+ {
+  "in": "{a:1}",
+  "error": "Expecting property name enclosed in double quotes",
+  "pos": 1
+ },
+ {
+  "in": "{\"a\" 1}",
+  "error": "Expecting ':' delimiter",
+  "pos": 5
+ },
+ {
+  "in": "{\"a\":1 \"b\":2}",
+  "error": "Expecting ',' delimiter",
+  "pos": 7
+ },
+ {
+  "in": "{\"a\":1,}",
+  "error": "Illegal trailing comma before end of object",
+  "pos": 6
+ },
+ {
+  "in": "[1,]",
+  "error": "Illegal trailing comma before end of array",
+  "pos": 2
+ },
+ {
+  "in": "[1 2]",
+  "error": "Expecting ',' delimiter",
+  "pos": 3
+ },
+ {
+  "in": "\"abc",
+  "error": "Unterminated string starting at",
+  "pos": 0
+ },
+ {
+  "in": "\"a\nb\"",
+  "error": "Invalid control character at",
+  "pos": 2
+ },
+ {
+  "in": "\"a\\x\"",
+  "error": "Invalid \\escape",
+  "pos": 2
+ },
+ {
+  "in": "\"\\u12\"",
+  "error": "Invalid \\uXXXX escape",
+  "pos": 2
+ },
+ {
+  "in": "\"\\ud83d\\ude00\"",
+  "ok": "\"\\ud83d\\ude00\""
+ },
+ {
+  "in": "\"\\ud83d\"",
+  "ok": "\"\\ud83d\""
+ },
+ {
+  "in": "ï»¿{}",
+  "ok": "{}"
+ },
+ {
+  "in": "ÿ",
+  "exception": "UnicodeDecodeError"
+ },
+ {
+  "in": "NaN",
+  "ok": "nan"
+ },
+ {
+  "in": "-Infinity",
+  "ok": "-inf"
+ },
+ {
+  "in": "[Infinity]",
+  "ok": "[inf]"
+ },
+ {
+  "in": "1e400",
+  "ok": "inf"
+ },
+ {
+  "in": "-1e400",
+  "ok": "-inf"
+ },
+ {
+  "in": "1e-400",
+  "ok": "0.0"
+ },
+ {
+  "in": "1.5E+3",
+  "ok": "1500.0"
+ },
+ {
+  "in": "-0",
+  "ok": "0"
+ },
+ {
+  "in": "-0.0",
+  "ok": "-0.0"
+ },
+ {
+  "in": "01",
+  "error": "Extra data",
+  "pos": 1
+ },
+ {
+  "in": "1.",
+  "error": "Extra data",
+  "pos": 1
+ },
+ {
+  "in": ".5",
+  "error": "Expecting value",
+  "pos": 0
+ },
+ {
+  "in": "-",
+  "error": "Expecting value",
+  "pos": 0
+ },
+ {
+  "in": "tru",
+  "error": "Expecting value",
+  "pos": 0
+ },
+ {
+  "in": "nul",
+  "error": "Expecting value",
+  "pos": 0
+ },
+ {
+  "in": "{\"a\":1,\"a\":2,\"b\":3}",
+  "ok": "{\"a\":2,\"b\":3}"
+ },
+ {
+  "in": "{\"Ã©\":\"Ã¼\"} x",
+  "error": "Extra data",
+  "pos": 10
+ },
+ {
+  "in": "\"Ã©Ã©\" y",
+  "error": "Extra data",
+  "pos": 5
+ },
+ {
+  "in": "[1,2",
+  "error": "Expecting ',' delimiter",
+  "pos": 4
+ },
+ {
+  "in": "{\"a\":[}",
+  "error": "Expecting value",
+  "pos": 6
+ },
+ {
+  "in": "{\"a\"",
+  "error": "Expecting ':' delimiter",
+  "pos": 4
+ },
+ {
+  "in": "{",
+  "error": "Expecting property name enclosed in double quotes",
+  "pos": 1
+ },
+ {
+  "in": "[",
+  "error": "Expecting value",
+  "pos": 1
+ },
+ {
+  "in": "\"\u0000\"",
+  "error": "Invalid control character at",
+  "pos": 1
+ },
+ {
+  "in": "\"\t\"",
+  "error": "Invalid control character at",
+  "pos": 1
+ },
+ {
+  "in": "  {\"a\" : 1 }  ",
+  "ok": "{\"a\":1}"
+ },
+ {
+  "in": "{\"a\":1,\"b\"}",
+  "error": "Expecting ':' delimiter",
+  "pos": 10
+ },
+ {
+  "in": "{\"a\":1, }",
+  "error": "Illegal trailing comma before end of object",
+  "pos": 6
+ },
+ {
+  "in": "[1, ]",
+  "error": "Illegal trailing comma before end of array",
+  "pos": 2
+ },
+ {
+  "in": "1 2",
+  "error": "Extra data",
+  "pos": 2
+ },
+ {
+  "in": "12345678901234567890123",
+  "ok": "12345678901234567890123"
+ },
+ {
+  "in": "0.1",
+  "ok": "0.1"
+ },
+ {
+  "in": "1e16",
+  "ok": "1e+16"
+ },
+ {
+  "in": "1e15",
+  "ok": "1000000000000000.0"
+ },
+ {
+  "in": "123456789012345678.0",
+  "ok": "1.2345678901234568e+17"
+ },
+ {
+  "in": "0.0001",
+  "ok": "0.0001"
+ },
+ {
+  "in": "0.00001",
+  "ok": "1e-05"
+ },
+ {
+  "in": "-1.5e-7",
+  "ok": "-1.5e-07"
+ },
+ {
+  "in": "[true,false,null]",
+  "ok": "[true,false,null]"
+ },
+ {
+  "in": "\"\\/\\b\\f\\n\\r\\t\\\"\\\\\"",
+  "ok": "\"/\\b\\f\\n\\r\\t\\\"\\\\\""
+ },
+ {
+  "in": "\"â¨ð\"",
+  "ok": "\"\\u2028\\ud83d\\ude00\""
+ },
+ {
+  "in": "{\"b\":1,\"a\":{\"d\":[],\"c\":{}}}",
+  "ok": "{\"b\":1,\"a\":{\"d\":[],\"c\":{}}}"
+ },
+ {
+  "in": "\t\n\r 7 \r\n\t",
+  "ok": "7"
+ }
+]
