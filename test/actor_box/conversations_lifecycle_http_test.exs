@@ -261,6 +261,25 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
   end
 
+  test "a writer's history read counts as activity for the idle timer" do
+    root = start(PyJSON.object(session_key: true))
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+
+    age = fn ->
+      :sys.replace_state(ActorBox.Conversations.Loaded, fn st ->
+        Map.new(st, fn {k, e} -> {k, %{e | touched: e.touched - 1_150_000}} end)
+      end)
+    end
+
+    age.()
+    assert {200, _} = send_json(:get, "/api/conversations/#{hex}/events/count", nil)
+    age.()
+    send(ActorBox.Conversations.Loaded, :sweep)
+    assert ActorBox.Conversations.Loaded.loaded?(dir, hex)
+  end
+
   test "an idle conversation is evicted by the sweep, without being asked for" do
     root = start(PyJSON.object(session_key: true))
     config = ActorBox.Config.current()

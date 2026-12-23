@@ -724,7 +724,9 @@ defmodule ActorBox.Conversations.Lifecycle do
       entry ->
         # A rename elsewhere leaves base_state.json as it was, so a loaded
         # entry reads meta.json again too, under the same lease.
-        {:ok, %{entry | stored: refreshed_metadata(dir, hex, entry.stored, cipher)}}
+        # Access counts as activity: the idle timer starts again.
+        entry = %{entry | stored: refreshed_metadata(dir, hex, entry.stored, cipher)}
+        {:ok, Loaded.put(dir, hex, entry)}
     end
   end
 

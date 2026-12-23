@@ -576,9 +576,29 @@ defmodule ActorBox.Settings.Validators do
     end
   end
 
+  # ConversationErrorEvent.classify: unclassified runs classify_error over
+  # the code and detail (older saved events have no classification).
+  def after_model("ConversationErrorEvent", model, _data, _loc, _ctx) do
+    if Model.get(model, "classification") == nil do
+      {kind, retryable, action} =
+        ActorBox.Conversations.ErrorClassification.classify(
+          Model.get(model, "code"),
+          Model.get(model, "detail")
+        )
+
+      {:ok, classification} =
+        Model.validate(
+          "ErrorClassification",
+          PyJSON.object(kind: kind, retryable: retryable, user_action: action)
+        )
+
+      ok(Model.put(model, "classification", classification))
+    else
+      ok(model)
+    end
+  end
+
   # AgentErrorEvent.classify: unclassified is UNKNOWN, not retryable.
-  # (ConversationErrorEvent.classify runs classify_error over the code and
-  # detail; not ported yet: such an event keeps a null classification.)
   def after_model("AgentErrorEvent", model, _data, _loc, _ctx) do
     if Model.get(model, "classification") == nil do
       {:ok, unknown} =
