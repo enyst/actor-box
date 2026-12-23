@@ -53,3 +53,32 @@ IV) that actor-box must reproduce byte for byte, and tokens it must refuse:
 cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_cipher.py > $ACTOR_BOX/test/fixtures/cipher_sdk.json
 ```
+
+## Settings
+
+`priv/python/settings_models.json` is the settings models as data, for
+`ActorBox.Settings.Model`: the validation JSON schema of `PersistedSettings`
+(descriptions and UI metadata dropped; the free-form `str` branch that
+`SkipJsonSchema` hides from the published schema shown), and per model what
+the schema cannot say: fields a dump leaves out, computed fields, the
+`extra` policy, `SecretField` options, `default_factory` values (as the
+input that validates to them; the clock factory of
+`AgentContext.current_datetime` as a marker), the compact MCP serializer,
+and the constants the migrations need. `test/fixtures/settings_pydantic.json`
+records what `PersistedSettings.from_persisted` and `FileSettingsStore` make
+of settings files: dumps in each secret mode, pydantic's errors, the
+exceptions, the store's verdicts, and the bytes of a plaintext save.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings_schema.py > $ACTOR_BOX/priv/python/settings_models.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings.py > $ACTOR_BOX/test/fixtures/settings_pydantic.json
+```
+
+The cross-check, the Python server's `FileSettingsStore` loading a
+`settings.json` that actor-box wrote (`check_settings_store.py`), runs as the
+test tagged `:python`:
+
+```sh
+ACTOR_BOX_PYTHON=$AGENT_SERVER/.venv/bin/python mix test --only python
+```

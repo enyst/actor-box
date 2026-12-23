@@ -190,8 +190,12 @@ the settings schemas; the secrets store with Fernet; experimental feature
 switches; LLM profiles, agent profiles, workspaces registry.
 
 Done: the SDK's `Cipher` (Fernet under `OH_SECRET_KEY`, previous keys
-decrypt), byte-compatible with the Python server's tokens. Next: the
-settings models and `settings.json`, then `GET`/`PATCH /api/settings`.
+decrypt), byte-compatible with the Python server's tokens; the settings
+models (`ActorBox.Settings.Model`, generated from pydantic, with the
+validators and migrations ported) and `settings.json`
+(`ActorBox.Settings.Store`), read and written as `FileSettingsStore` does:
+the Python server loads actor-box's file, and actor-box loads files from
+every older schema version. Next: `GET`/`PATCH /api/settings`.
 
 These are deterministic and independent, so they suit parallel work and
 differential tests. Cross-compatibility check: the Python server reads

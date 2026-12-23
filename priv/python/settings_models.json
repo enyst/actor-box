@@ -1,0 +1,4773 @@
+{
+ "generated_from": {
+  "pydantic": "2.14.4",
+  "openhands-sdk": "1.67.0",
+  "openhands-agent-server": "1.67.0"
+ },
+ "root": "PersistedSettings",
+ "constants": {
+  "persisted_settings_schema_version": 8,
+  "agent_settings_schema_version": 11,
+  "conversation_settings_schema_version": 1,
+  "redacted_secret_value": "**********",
+  "fernet_token_prefix": "gAAAAA",
+  "verified_openhands_models": [
+   "claude-fable-5",
+   "claude-fable-5-1",
+   "claude-fable-5-2",
+   "claude-opus-5",
+   "claude-opus-5-5",
+   "claude-sonnet-5",
+   "claude-sonnet-5-5",
+   "deepseek-chat",
+   "deepseek-v3.2-reasoner",
+   "deepseek-v4-flash",
+   "deepseek-v4-flash-vision-exp",
+   "deepseek-v4-pro",
+   "deepseek-v4.1-flash",
+   "devstral-2512",
+   "devstral-medium-2512",
+   "gemini-3.1-pro",
+   "gemini-3.1-pro-preview",
+   "gemini-3.5-flash-lite",
+   "gemini-3.7-flash",
+   "gemini-3.8-flash",
+   "glm-5.2",
+   "glm-5.3-flash",
+   "gpt-5.2-codex",
+   "gpt-5.3-codex",
+   "gpt-5.6",
+   "gpt-6-astra",
+   "gpt-6-luna",
+   "gpt-6-sol",
+   "gpt-6.1-sol",
+   "gpt-6.1-terra",
+   "gpt-6.2-astra",
+   "gpt-6.2-sol",
+   "kimi-k2.7-code",
+   "kimi-k3",
+   "kimi-k3.1-pro",
+   "minimax-m2.7",
+   "minimax-m3",
+   "minimax-m3.1-flash",
+   "nemotron-3-nano",
+   "nemotron-3-super-120b-a12b",
+   "nemotron-3-ultra-550b-a55b",
+   "nemotron-3.5-lightning-30b-a3b",
+   "qwen3-coder-480b",
+   "qwen3-coder-flash",
+   "qwen3-coder-next",
+   "qwen3-coder-plus",
+   "qwen3.6-plus",
+   "qwen3.7-flash",
+   "qwen3.7-max",
+   "qwen3.7-plus",
+   "qwen3.8-flash",
+   "qwen3.8-max",
+   "qwen4-max",
+   "trinity-large-thinking"
+  ],
+  "builtin_tools": {
+   "FinishTool": "finish",
+   "ThinkTool": "think",
+   "CondenseTool": "condense",
+   "InvokeSkillTool": "invoke_skill",
+   "SwitchLLMTool": "switch_llm",
+   "VisionInspectTool": "inspect_image_with_vision",
+   "ClassifyAndSwitchLLMTool": "route_task_to_model"
+  },
+  "default_exec_tool_names": [
+   "terminal",
+   "file_editor",
+   "task_tracker"
+  ],
+  "sub_agent_tool_name": "task_tool_set",
+  "switch_llm_tool_name": "switch_llm",
+  "browser_tool_name": "browser_tool_set",
+  "mcp_server_fields": [
+   "url",
+   "transport",
+   "command",
+   "args",
+   "env",
+   "cwd",
+   "description",
+   "icon",
+   "timeout",
+   "sse_read_timeout",
+   "keep_alive",
+   "headers",
+   "auth",
+   "enabled"
+  ]
+ },
+ "models": {
+  "ACPAgentSettings": {
+   "fields": [
+    "schema_version",
+    "agent_kind",
+    "acp_server",
+    "acp_command",
+    "acp_args",
+    "acp_model",
+    "acp_effort",
+    "acp_session_mode",
+    "acp_prompt_timeout",
+    "acp_startup_timeout",
+    "mcp_config",
+    "acp_isolate_data_dir",
+    "acp_file_secrets",
+    "agent_context",
+    "verification"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "acp_command": [],
+    "acp_args": [],
+    "mcp_config": {},
+    "acp_file_secrets": [
+     {
+      "secret_name": "CODEX_AUTH_JSON",
+      "filename": "auth.json",
+      "env_var": "CODEX_HOME",
+      "subdir": "codex",
+      "env_points_to": "dir"
+     },
+     {
+      "secret_name": "GOOGLE_APPLICATION_CREDENTIALS_JSON",
+      "filename": "gcloud-credentials.json",
+      "env_var": "GOOGLE_APPLICATION_CREDENTIALS",
+      "subdir": "gemini-cli",
+      "env_points_to": "file",
+      "warn_if_unset": [
+       "GOOGLE_CLOUD_PROJECT",
+       "GOOGLE_CLOUD_LOCATION"
+      ]
+     },
+     {
+      "secret_name": "KIMI_CODE_CONFIG_TOML",
+      "filename": "config.toml",
+      "env_var": "KIMI_CODE_HOME",
+      "subdir": "kimi-code",
+      "env_points_to": "dir"
+     },
+     {
+      "secret_name": "PI_AUTH_JSON",
+      "filename": "auth.json",
+      "env_var": "PI_CODING_AGENT_DIR",
+      "subdir": "pi",
+      "env_points_to": "dir"
+     }
+    ],
+    "verification": {}
+   },
+   "compact": false
+  },
+  "ACPFileSecretSpec": {
+   "fields": [
+    "secret_name",
+    "filename",
+    "env_var",
+    "subdir",
+    "env_points_to",
+    "warn_if_unset"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "ACPVerificationSettings": {
+   "fields": [
+    "critic_api_key"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "critic_api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
+  "AgentContext": {
+   "fields": [
+    "skills",
+    "system_message_suffix",
+    "user_message_suffix",
+    "load_user_skills",
+    "load_public_skills",
+    "marketplace_path",
+    "registered_marketplaces",
+    "load_project_skills",
+    "load_memory",
+    "memory_context",
+    "project_context",
+    "disabled_skills",
+    "secrets",
+    "current_datetime"
+   ],
+   "aliases": {},
+   "exclude": [
+    "memory_context"
+   ],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "secrets": {
+     "undecryptable": "keep",
+     "keep_unusable": true,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": true,
+     "as_text": true
+    }
+   },
+   "factories": {
+    "skills": [],
+    "registered_marketplaces": [],
+    "disabled_skills": [],
+    "current_datetime": {
+     "$factory": "now"
+    }
+   },
+   "compact": false
+  },
+  "AgentDefinition": {
+   "fields": [
+    "name",
+    "description",
+    "model",
+    "color",
+    "tools",
+    "skills",
+    "system_prompt",
+    "source",
+    "level",
+    "when_to_use_examples",
+    "hooks",
+    "permission_mode",
+    "max_iteration_per_run",
+    "max_budget_per_run",
+    "mcp_config",
+    "profile_store_dir",
+    "condenser",
+    "metadata"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "tools": [],
+    "skills": [],
+    "when_to_use_examples": [],
+    "metadata": {}
+   },
+   "compact": false
+  },
+  "AgentResetCondenser": {
+   "fields": [
+    "warning_thresholds",
+    "hard_condenser"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "AgentResetCondenserSettings": {
+   "fields": [
+    "condenser_kind",
+    "enabled",
+    "warning_thresholds",
+    "emergency_summary"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "warning_thresholds": [
+     0.75,
+     0.8,
+     0.85,
+     0.9
+    ]
+   },
+   "compact": false
+  },
+  "CondenserBase": {
+   "fields": [],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "ConversationSettings": {
+   "fields": [
+    "schema_version",
+    "agent_settings",
+    "workspace",
+    "conversation_id",
+    "initial_message",
+    "tool_module_qualnames",
+    "agent_definitions",
+    "plugins",
+    "hook_config",
+    "selected_repository",
+    "observability_metadata",
+    "observability_tags",
+    "observability_span_name",
+    "max_iterations",
+    "max_budget_per_run",
+    "confirmation_mode",
+    "security_analyzer",
+    "default_runtime",
+    "worktree_base",
+    "worktree_base_ref",
+    "worktree_branch_prefix",
+    "container_memory",
+    "container_cpus",
+    "container_browser"
+   ],
+   "aliases": {},
+   "exclude": [
+    "agent_settings",
+    "workspace",
+    "conversation_id",
+    "initial_message",
+    "tool_module_qualnames",
+    "agent_definitions",
+    "plugins",
+    "hook_config",
+    "selected_repository",
+    "observability_metadata",
+    "observability_tags",
+    "observability_span_name"
+   ],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "tool_module_qualnames": {},
+    "agent_definitions": []
+   },
+   "compact": false
+  },
+  "FallbackStrategy": {
+   "fields": [
+    "fallback_llms",
+    "profile_store_dir"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "HookConfig": {
+   "fields": [
+    "pre_tool_use",
+    "post_tool_use",
+    "user_prompt_submit",
+    "session_start",
+    "session_end",
+    "stop"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {
+    "pre_tool_use": [],
+    "post_tool_use": [],
+    "user_prompt_submit": [],
+    "session_start": [],
+    "session_end": [],
+    "stop": []
+   },
+   "compact": false
+  },
+  "HookDefinition": {
+   "fields": [
+    "type",
+    "name",
+    "command",
+    "prompt",
+    "system_prompt",
+    "tools",
+    "timeout",
+    "max_iterations",
+    "async_",
+    "plugin_root"
+   ],
+   "aliases": {
+    "async_": "async"
+   },
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "tools": []
+   },
+   "compact": false
+  },
+  "HookMatcher": {
+   "fields": [
+    "matcher",
+    "hooks"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "hooks": []
+   },
+   "compact": false
+  },
+  "ImageContent": {
+   "fields": [
+    "cache_prompt",
+    "type",
+    "image_urls"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "InputMetadata": {
+   "fields": [
+    "name",
+    "description"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "IntelligentUISettings": {
+   "fields": [
+    "helper_profile",
+    "daily_limit"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "KeywordTrigger": {
+   "fields": [
+    "type",
+    "keywords"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "LLM": {
+   "fields": [
+    "model",
+    "api_key",
+    "provider_connection_id",
+    "auth_type",
+    "subscription_vendor",
+    "base_url",
+    "api_version",
+    "aws_access_key_id",
+    "aws_secret_access_key",
+    "aws_session_token",
+    "aws_region_name",
+    "aws_profile_name",
+    "aws_role_name",
+    "aws_session_name",
+    "aws_bedrock_runtime_endpoint",
+    "openrouter_site_url",
+    "openrouter_app_name",
+    "num_retries",
+    "retry_multiplier",
+    "retry_min_wait",
+    "retry_max_wait",
+    "timeout",
+    "stream_idle_timeout",
+    "max_message_chars",
+    "temperature",
+    "top_p",
+    "top_k",
+    "max_input_tokens",
+    "max_output_tokens",
+    "model_canonical_name",
+    "api_mode",
+    "capability_overrides",
+    "extra_headers",
+    "input_cost_per_token",
+    "output_cost_per_token",
+    "ollama_base_url",
+    "stream",
+    "drop_params",
+    "disable_vision",
+    "disable_stop_word",
+    "caching_prompt",
+    "log_completions_to_file",
+    "log_completions",
+    "log_completions_folder",
+    "custom_tokenizer",
+    "native_tool_calling",
+    "force_string_serializer",
+    "inline_image_urls",
+    "reasoning_effort",
+    "reasoning_summary",
+    "enable_encrypted_reasoning",
+    "prompt_cache_retention",
+    "extended_thinking_budget",
+    "seed",
+    "usage_id",
+    "litellm_extra_body",
+    "fallback_strategy",
+    "retry_listener"
+   ],
+   "aliases": {},
+   "exclude": [
+    "fallback_strategy",
+    "retry_listener"
+   ],
+   "computed": [
+    "is_subscription"
+   ],
+   "extra": "ignore",
+   "secrets": {
+    "api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    },
+    "aws_access_key_id": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    },
+    "aws_secret_access_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    },
+    "aws_session_token": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {
+    "capability_overrides": {},
+    "litellm_extra_body": {}
+   },
+   "compact": false
+  },
+  "LLMAgentSettings": {
+   "fields": [
+    "schema_version",
+    "agent_kind",
+    "agent",
+    "llm",
+    "tools",
+    "enable_classify_and_switch_llm_tool",
+    "active_meta_profile",
+    "meta_profile",
+    "meta_profile_llms",
+    "tool_concurrency_limit",
+    "mcp_config",
+    "persona",
+    "agent_context",
+    "condenser",
+    "verification"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "llm": {
+     "model": "gpt-5.6",
+     "stream_idle_timeout": 300.0,
+     "is_subscription": false
+    },
+    "meta_profile_llms": {},
+    "mcp_config": {},
+    "agent_context": {},
+    "condenser": {},
+    "verification": {}
+   },
+   "compact": false
+  },
+  "LLMSummarizingCondenser": {
+   "fields": [
+    "llm",
+    "max_size",
+    "max_tokens",
+    "keep_first",
+    "minimum_progress",
+    "hard_context_reset_max_retries",
+    "hard_context_reset_context_scaling"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "LLMSummarizingCondenserSettings": {
+   "fields": [
+    "condenser_kind",
+    "enabled",
+    "max_size",
+    "max_tokens",
+    "keep_first",
+    "minimum_progress",
+    "hard_context_reset_max_retries",
+    "hard_context_reset_context_scaling"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "LocalWorkspace": {
+   "fields": [
+    "working_dir"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "LookupSecret": {
+   "fields": [
+    "description",
+    "scope",
+    "scope_description",
+    "url",
+    "headers"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {
+    "headers": {
+     "undecryptable": "keep",
+     "keep_unusable": false,
+     "secret_keys": "is_secret_key",
+     "redact_as_text": false,
+     "from_client": false,
+     "map": true,
+     "as_text": true
+    }
+   },
+   "factories": {
+    "headers": {}
+   },
+   "compact": false
+  },
+  "MCPApiKeyAuthCredential": {
+   "fields": [
+    "strategy",
+    "value",
+    "header_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "value": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": true
+  },
+  "MCPBasicAuthCredential": {
+   "fields": [
+    "strategy",
+    "username",
+    "password"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "password": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": true
+  },
+  "MCPBearerAuthCredential": {
+   "fields": [
+    "strategy",
+    "value"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "value": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": true
+  },
+  "MCPHeaderAuthCredential": {
+   "fields": [
+    "strategy",
+    "headers"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "headers": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": true,
+     "as_text": false
+    }
+   },
+   "factories": {
+    "headers": {}
+   },
+   "compact": true
+  },
+  "MCPNoneAuthCredential": {
+   "fields": [
+    "strategy"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": true
+  },
+  "MCPOAuthAuthCredential": {
+   "fields": [
+    "strategy",
+    "authentication",
+    "state"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": true
+  },
+  "MCPOAuthAuthentication": {
+   "fields": [
+    "type",
+    "client_auth_method",
+    "scopes",
+    "client_name",
+    "client_metadata_url",
+    "client_id",
+    "client_secret",
+    "additional_client_metadata"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {
+    "client_secret": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": true
+  },
+  "MCPOAuthClientInfoState": {
+   "fields": [
+    "client_secret"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "allow",
+   "secrets": {
+    "client_secret": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": true
+  },
+  "MCPOAuthState": {
+   "fields": [
+    "tokens",
+    "client_info",
+    "token_expires_at"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": true
+  },
+  "MCPOAuthTokenState": {
+   "fields": [
+    "access_token",
+    "refresh_token"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "allow",
+   "secrets": {
+    "access_token": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    },
+    "refresh_token": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": true
+  },
+  "MCPServer": {
+   "fields": [
+    "url",
+    "transport",
+    "command",
+    "args",
+    "env",
+    "cwd",
+    "description",
+    "icon",
+    "timeout",
+    "sse_read_timeout",
+    "keep_alive",
+    "headers",
+    "auth",
+    "enabled"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {
+    "env": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": true,
+     "as_text": false
+    },
+    "headers": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": true,
+     "from_client": false,
+     "map": true,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": true
+  },
+  "MarketplaceRegistration": {
+   "fields": [
+    "name",
+    "source",
+    "ref",
+    "repo_path",
+    "auto_load"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "MarketplaceSourceSettings": {
+   "fields": [
+    "name",
+    "source",
+    "ref",
+    "repo_path",
+    "auto_load",
+    "trusted",
+    "token_secret"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "MetaProfile": {
+   "fields": [
+    "classifier_model",
+    "classes",
+    "prompt_template",
+    "model_table"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "classes": []
+   },
+   "compact": false
+  },
+  "MetaProfileClass": {
+   "fields": [
+    "description",
+    "model"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "NoOpCondenser": {
+   "fields": [],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "NoOpCondenserSettings": {
+   "fields": [
+    "condenser_kind",
+    "enabled"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "OpenHandsAgentSettings": {
+   "fields": [
+    "schema_version",
+    "agent_kind",
+    "agent",
+    "llm",
+    "tools",
+    "enable_classify_and_switch_llm_tool",
+    "active_meta_profile",
+    "meta_profile",
+    "meta_profile_llms",
+    "tool_concurrency_limit",
+    "mcp_config",
+    "persona",
+    "agent_context",
+    "condenser",
+    "verification"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "llm": {
+     "model": "gpt-5.6",
+     "stream_idle_timeout": 300.0,
+     "is_subscription": false
+    },
+    "meta_profile_llms": {},
+    "mcp_config": {},
+    "agent_context": {},
+    "condenser": {},
+    "verification": {}
+   },
+   "compact": false
+  },
+  "PathTrigger": {
+   "fields": [
+    "type",
+    "paths"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "PersistedSettings": {
+   "fields": [
+    "schema_version",
+    "agent_settings",
+    "conversation_settings",
+    "active_profile",
+    "active_agent_profile_id",
+    "active_meta_profile",
+    "experimental_features",
+    "intelligent_ui",
+    "misc_settings",
+    "marketplaces"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "agent_settings": {},
+    "conversation_settings": {},
+    "experimental_features": {},
+    "intelligent_ui": {},
+    "misc_settings": {},
+    "marketplaces": []
+   },
+   "compact": false
+  },
+  "PipelineCondenser": {
+   "fields": [
+    "condensers"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "PluginSource": {
+   "fields": [
+    "source",
+    "ref",
+    "repo_path"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "SecretSource": {
+   "fields": [
+    "description",
+    "scope",
+    "scope_description"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "SendMessageRequest": {
+   "fields": [
+    "role",
+    "content",
+    "run",
+    "sender_conversation_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "content": []
+   },
+   "compact": false
+  },
+  "Skill": {
+   "fields": [
+    "name",
+    "content",
+    "trigger",
+    "source",
+    "mcp_tools",
+    "inputs",
+    "is_agentskills_format",
+    "version",
+    "description",
+    "license",
+    "compatibility",
+    "metadata",
+    "allowed_tools",
+    "disable_model_invocation",
+    "resources"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "inputs": []
+   },
+   "compact": false
+  },
+  "SkillResources": {
+   "fields": [
+    "skill_root",
+    "scripts",
+    "references",
+    "assets"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "scripts": [],
+    "references": [],
+    "assets": []
+   },
+   "compact": false
+  },
+  "StaticSecret": {
+   "fields": [
+    "description",
+    "scope",
+    "scope_description",
+    "value"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {
+    "value": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
+  "TaskTrigger": {
+   "fields": [
+    "type",
+    "triggers"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "TextContent": {
+   "fields": [
+    "cache_prompt",
+    "type",
+    "text"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "Tool": {
+   "fields": [
+    "name",
+    "params"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "params": {}
+   },
+   "compact": false
+  },
+  "VerificationSettings": {
+   "fields": [
+    "critic_enabled",
+    "critic_mode",
+    "enable_iterative_refinement",
+    "critic_threshold",
+    "max_refinement_iterations",
+    "critic_server_url",
+    "critic_model_name",
+    "critic_api_key"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "critic_api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  }
+ },
+ "schema": {
+  "$defs": {
+   "ACPAgentSettings": {
+    "properties": {
+     "schema_version": {
+      "default": 11,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "agent_kind": {
+      "const": "acp",
+      "default": "acp",
+      "type": "string"
+     },
+     "acp_server": {
+      "default": "claude-code",
+      "enum": [
+       "claude-code",
+       "codex",
+       "gemini-cli",
+       "antigravity",
+       "kimi-code",
+       "pi",
+       "opencode",
+       "custom"
+      ],
+      "type": "string"
+     },
+     "acp_command": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "acp_args": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "acp_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_effort": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_session_mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_prompt_timeout": {
+      "default": 1800.0,
+      "exclusiveMinimum": 0,
+      "type": "number"
+     },
+     "acp_startup_timeout": {
+      "default": 90.0,
+      "exclusiveMinimum": 0,
+      "type": "number"
+     },
+     "mcp_config": {
+      "additionalProperties": {
+       "$ref": "#/$defs/MCPServer"
+      },
+      "type": "object"
+     },
+     "acp_isolate_data_dir": {
+      "default": false,
+      "type": "boolean"
+     },
+     "acp_file_secrets": {
+      "items": {
+       "$ref": "#/$defs/ACPFileSecretSpec"
+      },
+      "type": "array"
+     },
+     "agent_context": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/AgentContext"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "verification": {
+      "$ref": "#/$defs/ACPVerificationSettings"
+     }
+    },
+    "type": "object"
+   },
+   "ACPFileSecretSpec": {
+    "properties": {
+     "secret_name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "filename": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "env_var": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "subdir": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "env_points_to": {
+      "default": "file",
+      "enum": [
+       "dir",
+       "file"
+      ],
+      "type": "string"
+     },
+     "warn_if_unset": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "secret_name",
+     "filename",
+     "env_var",
+     "subdir"
+    ],
+    "type": "object"
+   },
+   "ACPVerificationSettings": {
+    "properties": {
+     "critic_api_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "AgentContext": {
+    "properties": {
+     "skills": {
+      "items": {
+       "$ref": "#/$defs/Skill"
+      },
+      "type": "array"
+     },
+     "system_message_suffix": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "user_message_suffix": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "load_user_skills": {
+      "default": false,
+      "type": "boolean"
+     },
+     "load_public_skills": {
+      "default": false,
+      "type": "boolean"
+     },
+     "marketplace_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "marketplaces/default.json"
+     },
+     "registered_marketplaces": {
+      "items": {
+       "$ref": "#/$defs/MarketplaceRegistration"
+      },
+      "type": "array"
+     },
+     "load_project_skills": {
+      "default": false,
+      "type": "boolean"
+     },
+     "load_memory": {
+      "default": false,
+      "type": "boolean"
+     },
+     "memory_context": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "project_context": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "disabled_skills": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "secrets": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "$ref": "#/$defs/SecretSource"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "current_datetime": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object"
+   },
+   "AgentDefinition": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "default": "",
+      "type": "string"
+     },
+     "model": {
+      "default": "inherit",
+      "type": "string"
+     },
+     "color": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tools": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "skills": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "system_prompt": {
+      "default": "",
+      "type": "string"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "level": {
+      "anyOf": [
+       {
+        "enum": [
+         "project",
+         "user",
+         "builtin",
+         "plugin",
+         "programmatic"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "when_to_use_examples": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "hooks": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/HookConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "permission_mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_iteration_per_run": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_budget_per_run": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "mcp_config": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/$defs/MCPServer"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "profile_store_dir": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "condenser": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/CondenserBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "metadata": {
+      "additionalProperties": true,
+      "type": "object"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "AgentResetCondenser": {
+    "properties": {
+     "warning_thresholds": {
+      "default": [
+       0.75,
+       0.8,
+       0.85,
+       0.9
+      ],
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "hard_condenser": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/LLMSummarizingCondenser"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "kind": {
+      "const": "AgentResetCondenser",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "AgentResetCondenserSettings": {
+    "properties": {
+     "condenser_kind": {
+      "const": "agent_reset",
+      "default": "agent_reset",
+      "type": "string"
+     },
+     "enabled": {
+      "default": true,
+      "type": "boolean"
+     },
+     "warning_thresholds": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     },
+     "emergency_summary": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "CondenserBase": {
+    "discriminator": {
+     "mapping": {
+      "openhands__sdk__context__condenser__agent_reset_condenser__AgentResetCondenser-Input__1": "#/$defs/AgentResetCondenser",
+      "openhands__sdk__context__condenser__llm_summarizing_condenser__LLMSummarizingCondenser-Input__1": "#/$defs/LLMSummarizingCondenser",
+      "openhands__sdk__context__condenser__no_op_condenser__NoOpCondenser-Input__1": "#/$defs/NoOpCondenser",
+      "openhands__sdk__context__condenser__pipeline_condenser__PipelineCondenser-Input__1": "#/$defs/PipelineCondenser"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/AgentResetCondenser"
+     },
+     {
+      "$ref": "#/$defs/LLMSummarizingCondenser"
+     },
+     {
+      "$ref": "#/$defs/NoOpCondenser"
+     },
+     {
+      "$ref": "#/$defs/PipelineCondenser"
+     }
+    ]
+   },
+   "ConversationSettings": {
+    "properties": {
+     "schema_version": {
+      "default": 1,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "agent_settings": {
+      "anyOf": [
+       {
+        "oneOf": [
+         {
+          "$ref": "#/$defs/OpenHandsAgentSettings"
+         },
+         {
+          "$ref": "#/$defs/LLMAgentSettings"
+         },
+         {
+          "$ref": "#/$defs/ACPAgentSettings"
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "workspace": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/LocalWorkspace"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "initial_message": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SendMessageRequest"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tool_module_qualnames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "agent_definitions": {
+      "items": {
+       "$ref": "#/$defs/AgentDefinition"
+      },
+      "type": "array"
+     },
+     "plugins": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/$defs/PluginSource"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "hook_config": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/HookConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "selected_repository": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "observability_metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/$defs/TraceMetadataValue"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "observability_tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "observability_span_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_iterations": {
+      "default": 500,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "max_budget_per_run": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "confirmation_mode": {
+      "default": false,
+      "type": "boolean"
+     },
+     "security_analyzer": {
+      "anyOf": [
+       {
+        "enum": [
+         "llm",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "llm"
+     },
+     "default_runtime": {
+      "default": "local",
+      "enum": [
+       "local",
+       "worktree",
+       "docker"
+      ],
+      "type": "string"
+     },
+     "worktree_base": {
+      "default": "default_branch",
+      "enum": [
+       "default_branch",
+       "head",
+       "ref"
+      ],
+      "type": "string"
+     },
+     "worktree_base_ref": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "worktree_branch_prefix": {
+      "default": "openhands/",
+      "pattern": "^([A-Za-z0-9][A-Za-z0-9._/-]*)?$",
+      "type": "string"
+     },
+     "container_memory": {
+      "anyOf": [
+       {
+        "pattern": "^\\d+(\\.\\d+)? ?[kKmMgGtTpP]?[iI]?[bB]?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "container_cpus": {
+      "anyOf": [
+       {
+        "minimum": 0.01,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "container_browser": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "FallbackStrategy": {
+    "properties": {
+     "fallback_llms": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "profile_store_dir": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "path",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "fallback_llms"
+    ],
+    "type": "object"
+   },
+   "HookConfig": {
+    "additionalProperties": false,
+    "properties": {
+     "pre_tool_use": {
+      "items": {
+       "$ref": "#/$defs/HookMatcher"
+      },
+      "type": "array"
+     },
+     "post_tool_use": {
+      "items": {
+       "$ref": "#/$defs/HookMatcher"
+      },
+      "type": "array"
+     },
+     "user_prompt_submit": {
+      "items": {
+       "$ref": "#/$defs/HookMatcher"
+      },
+      "type": "array"
+     },
+     "session_start": {
+      "items": {
+       "$ref": "#/$defs/HookMatcher"
+      },
+      "type": "array"
+     },
+     "session_end": {
+      "items": {
+       "$ref": "#/$defs/HookMatcher"
+      },
+      "type": "array"
+     },
+     "stop": {
+      "items": {
+       "$ref": "#/$defs/HookMatcher"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "HookDefinition": {
+    "properties": {
+     "type": {
+      "$ref": "#/$defs/HookType",
+      "default": "command"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "command": {
+      "type": "string"
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "system_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tools": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "timeout": {
+      "default": 60,
+      "type": "integer"
+     },
+     "max_iterations": {
+      "default": 3,
+      "type": "integer"
+     },
+     "async": {
+      "default": false,
+      "type": "boolean"
+     },
+     "plugin_root": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "command"
+    ],
+    "type": "object"
+   },
+   "HookMatcher": {
+    "properties": {
+     "matcher": {
+      "default": "*",
+      "type": "string"
+     },
+     "hooks": {
+      "items": {
+       "$ref": "#/$defs/HookDefinition"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "HookType": {
+    "enum": [
+     "command",
+     "prompt",
+     "agent"
+    ],
+    "type": "string"
+   },
+   "ImageContent": {
+    "properties": {
+     "cache_prompt": {
+      "default": false,
+      "type": "boolean"
+     },
+     "type": {
+      "const": "image",
+      "default": "image",
+      "type": "string"
+     },
+     "image_urls": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "image_urls"
+    ],
+    "type": "object"
+   },
+   "InputMetadata": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "description"
+    ],
+    "type": "object"
+   },
+   "IntelligentUISettings": {
+    "properties": {
+     "helper_profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "daily_limit": {
+      "default": 0.25,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "KeywordTrigger": {
+    "properties": {
+     "type": {
+      "const": "keyword",
+      "default": "keyword",
+      "type": "string"
+     },
+     "keywords": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "keywords"
+    ],
+    "type": "object"
+   },
+   "LLM": {
+    "properties": {
+     "model": {
+      "default": "gpt-5.6",
+      "type": "string"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "provider_connection_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "auth_type": {
+      "default": "api_key",
+      "enum": [
+       "api_key",
+       "subscription"
+      ],
+      "type": "string"
+     },
+     "subscription_vendor": {
+      "anyOf": [
+       {
+        "const": "openai",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "api_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_access_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_secret_access_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_session_token": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_region_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_profile_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_role_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_session_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_bedrock_runtime_endpoint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "openrouter_site_url": {
+      "default": "https://docs.all-hands.dev/",
+      "type": "string"
+     },
+     "openrouter_app_name": {
+      "default": "OpenHands",
+      "type": "string"
+     },
+     "num_retries": {
+      "default": 5,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "retry_multiplier": {
+      "default": 8.0,
+      "minimum": 0,
+      "type": "number"
+     },
+     "retry_min_wait": {
+      "default": 8,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "retry_max_wait": {
+      "default": 64,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "timeout": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 300
+     },
+     "stream_idle_timeout": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 300
+     },
+     "max_message_chars": {
+      "default": 30000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "temperature": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "top_p": {
+      "anyOf": [
+       {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_input_tokens": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_output_tokens": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "model_canonical_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "api_mode": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "chat",
+       "responses"
+      ],
+      "type": "string"
+     },
+     "capability_overrides": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      },
+      "type": "object"
+     },
+     "extra_headers": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "input_cost_per_token": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "output_cost_per_token": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "ollama_base_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "stream": {
+      "default": false,
+      "type": "boolean"
+     },
+     "drop_params": {
+      "default": true,
+      "type": "boolean"
+     },
+     "disable_vision": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "disable_stop_word": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false
+     },
+     "caching_prompt": {
+      "default": true,
+      "type": "boolean"
+     },
+     "log_completions_to_file": {
+      "default": false,
+      "type": "boolean"
+     },
+     "log_completions": {
+      "default": false,
+      "type": "boolean"
+     },
+     "log_completions_folder": {
+      "default": "logs/completions",
+      "type": "string"
+     },
+     "custom_tokenizer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "native_tool_calling": {
+      "default": true,
+      "type": "boolean"
+     },
+     "force_string_serializer": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "inline_image_urls": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "reasoning_effort": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "high"
+     },
+     "reasoning_summary": {
+      "anyOf": [
+       {
+        "enum": [
+         "auto",
+         "concise",
+         "detailed"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "enable_encrypted_reasoning": {
+      "default": true,
+      "type": "boolean"
+     },
+     "prompt_cache_retention": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "24h"
+     },
+     "extended_thinking_budget": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 200000
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "usage_id": {
+      "default": "default",
+      "type": "string"
+     },
+     "litellm_extra_body": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "fallback_strategy": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/FallbackStrategy"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "retry_listener": {
+      "anyOf": [
+       {
+        "x-callable": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "LLMAgentSettings": {
+    "properties": {
+     "schema_version": {
+      "default": 11,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "agent_kind": {
+      "const": "llm",
+      "default": "llm",
+      "type": "string"
+     },
+     "agent": {
+      "default": "CodeActAgent",
+      "type": "string"
+     },
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     },
+     "tools": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/$defs/Tool"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "enable_classify_and_switch_llm_tool": {
+      "default": false,
+      "type": "boolean"
+     },
+     "active_meta_profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "meta_profile": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MetaProfile"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "meta_profile_llms": {
+      "additionalProperties": {
+       "$ref": "#/$defs/LLM"
+      },
+      "type": "object"
+     },
+     "tool_concurrency_limit": {
+      "default": 1,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "mcp_config": {
+      "additionalProperties": {
+       "$ref": "#/$defs/MCPServer"
+      },
+      "type": "object"
+     },
+     "persona": {
+      "anyOf": [
+       {
+        "maxLength": 65536,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent_context": {
+      "$ref": "#/$defs/AgentContext"
+     },
+     "condenser": {
+      "oneOf": [
+       {
+        "$ref": "#/$defs/LLMSummarizingCondenserSettings"
+       },
+       {
+        "$ref": "#/$defs/NoOpCondenserSettings"
+       },
+       {
+        "$ref": "#/$defs/AgentResetCondenserSettings"
+       }
+      ]
+     },
+     "verification": {
+      "$ref": "#/$defs/VerificationSettings"
+     }
+    },
+    "type": "object"
+   },
+   "LLMSummarizingCondenser": {
+    "properties": {
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     },
+     "max_size": {
+      "default": 240,
+      "exclusiveMinimum": 0,
+      "type": "integer"
+     },
+     "max_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "keep_first": {
+      "default": 2,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "minimum_progress": {
+      "default": 0.1,
+      "exclusiveMaximum": 1.0,
+      "exclusiveMinimum": 0.0,
+      "type": "number"
+     },
+     "hard_context_reset_max_retries": {
+      "default": 5,
+      "exclusiveMinimum": 0,
+      "type": "integer"
+     },
+     "hard_context_reset_context_scaling": {
+      "default": 0.8,
+      "exclusiveMaximum": 1.0,
+      "exclusiveMinimum": 0.0,
+      "type": "number"
+     },
+     "kind": {
+      "const": "LLMSummarizingCondenser",
+      "type": "string"
+     }
+    },
+    "required": [
+     "llm"
+    ],
+    "type": "object"
+   },
+   "LLMSummarizingCondenserSettings": {
+    "properties": {
+     "condenser_kind": {
+      "const": "llm_summarizing",
+      "default": "llm_summarizing",
+      "type": "string"
+     },
+     "enabled": {
+      "default": true,
+      "type": "boolean"
+     },
+     "max_size": {
+      "default": 240,
+      "minimum": 20,
+      "type": "integer"
+     },
+     "max_tokens": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "keep_first": {
+      "default": 2,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "minimum_progress": {
+      "default": 0.1,
+      "exclusiveMaximum": 1.0,
+      "exclusiveMinimum": 0.0,
+      "type": "number"
+     },
+     "hard_context_reset_max_retries": {
+      "default": 5,
+      "exclusiveMinimum": 0,
+      "type": "integer"
+     },
+     "hard_context_reset_context_scaling": {
+      "default": 0.8,
+      "exclusiveMaximum": 1.0,
+      "exclusiveMinimum": 0.0,
+      "type": "number"
+     }
+    },
+    "type": "object"
+   },
+   "LocalWorkspace": {
+    "properties": {
+     "working_dir": {
+      "type": "string"
+     },
+     "kind": {
+      "const": "LocalWorkspace",
+      "type": "string"
+     }
+    },
+    "required": [
+     "working_dir"
+    ],
+    "type": "object"
+   },
+   "LookupSecret": {
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "scope": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "scope_description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "url": {
+      "type": "string"
+     },
+     "headers": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "kind": {
+      "const": "LookupSecret",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "type": "object"
+   },
+   "MCPApiKeyAuthCredential": {
+    "properties": {
+     "strategy": {
+      "const": "api_key",
+      "type": "string"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "header_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "strategy"
+    ],
+    "type": "object"
+   },
+   "MCPBasicAuthCredential": {
+    "properties": {
+     "strategy": {
+      "const": "basic",
+      "type": "string"
+     },
+     "username": {
+      "type": "string"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "strategy",
+     "username"
+    ],
+    "type": "object"
+   },
+   "MCPBearerAuthCredential": {
+    "properties": {
+     "strategy": {
+      "const": "bearer",
+      "type": "string"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "strategy"
+    ],
+    "type": "object"
+   },
+   "MCPHeaderAuthCredential": {
+    "properties": {
+     "strategy": {
+      "const": "header",
+      "type": "string"
+     },
+     "headers": {
+      "additionalProperties": {
+       "format": "password",
+       "type": "string",
+       "writeOnly": true
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "strategy"
+    ],
+    "type": "object"
+   },
+   "MCPNoneAuthCredential": {
+    "properties": {
+     "strategy": {
+      "const": "none",
+      "type": "string"
+     }
+    },
+    "required": [
+     "strategy"
+    ],
+    "type": "object"
+   },
+   "MCPOAuthAuthCredential": {
+    "properties": {
+     "strategy": {
+      "const": "oauth2",
+      "type": "string"
+     },
+     "authentication": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MCPOAuthAuthentication"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "state": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MCPOAuthState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "strategy"
+    ],
+    "type": "object"
+   },
+   "MCPOAuthAuthentication": {
+    "additionalProperties": false,
+    "properties": {
+     "type": {
+      "const": "oauth",
+      "type": "string"
+     },
+     "client_auth_method": {
+      "anyOf": [
+       {
+        "enum": [
+         "none",
+         "client_secret_post",
+         "client_secret_basic",
+         "private_key_jwt"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "scopes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "client_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "client_metadata_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "client_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "client_secret": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "additional_client_metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "type"
+    ],
+    "type": "object"
+   },
+   "MCPOAuthClientInfoState": {
+    "additionalProperties": true,
+    "properties": {
+     "client_secret": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "MCPOAuthState": {
+    "properties": {
+     "tokens": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MCPOAuthTokenState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "client_info": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MCPOAuthClientInfoState"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "token_expires_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "MCPOAuthTokenState": {
+    "additionalProperties": true,
+    "properties": {
+     "access_token": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "refresh_token": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "MCPServer": {
+    "additionalProperties": false,
+    "properties": {
+     "url": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "transport": {
+      "anyOf": [
+       {
+        "enum": [
+         "stdio",
+         "http",
+         "streamable-http",
+         "sse"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "command": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "args": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "env": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "format": "password",
+         "type": "string",
+         "writeOnly": true
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "cwd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "timeout": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sse_read_timeout": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "keep_alive": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "headers": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "format": "password",
+         "type": "string",
+         "writeOnly": true
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "auth": {
+      "anyOf": [
+       {
+        "discriminator": {
+         "mapping": {
+          "api_key": "#/$defs/MCPApiKeyAuthCredential",
+          "basic": "#/$defs/MCPBasicAuthCredential",
+          "bearer": "#/$defs/MCPBearerAuthCredential",
+          "header": "#/$defs/MCPHeaderAuthCredential",
+          "none": "#/$defs/MCPNoneAuthCredential",
+          "oauth2": "#/$defs/MCPOAuthAuthCredential"
+         },
+         "propertyName": "strategy"
+        },
+        "oneOf": [
+         {
+          "$ref": "#/$defs/MCPNoneAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPApiKeyAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPBearerAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPBasicAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPHeaderAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPOAuthAuthCredential"
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "enabled": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "MarketplaceRegistration": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "repo_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "auto_load": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       }
+      ],
+      "default": false
+     }
+    },
+    "required": [
+     "name",
+     "source"
+    ],
+    "type": "object"
+   },
+   "MarketplaceSourceSettings": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "source": {
+      "type": "string"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "repo_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "auto_load": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       }
+      ],
+      "default": false
+     },
+     "trusted": {
+      "default": false,
+      "type": "boolean"
+     },
+     "token_secret": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name",
+     "source"
+    ],
+    "type": "object"
+   },
+   "MetaProfile": {
+    "properties": {
+     "classifier_model": {
+      "type": "string"
+     },
+     "classes": {
+      "items": {
+       "$ref": "#/$defs/MetaProfileClass"
+      },
+      "type": "array"
+     },
+     "prompt_template": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "model_table": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "classifier_model"
+    ],
+    "type": "object"
+   },
+   "MetaProfileClass": {
+    "properties": {
+     "description": {
+      "type": "string"
+     },
+     "model": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "description",
+     "model"
+    ],
+    "type": "object"
+   },
+   "NoOpCondenser": {
+    "properties": {
+     "kind": {
+      "const": "NoOpCondenser",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "NoOpCondenserSettings": {
+    "properties": {
+     "condenser_kind": {
+      "const": "no_op",
+      "default": "no_op",
+      "type": "string"
+     },
+     "enabled": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "OpenHandsAgentSettings": {
+    "properties": {
+     "schema_version": {
+      "default": 11,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "agent_kind": {
+      "const": "openhands",
+      "default": "openhands",
+      "type": "string"
+     },
+     "agent": {
+      "default": "CodeActAgent",
+      "type": "string"
+     },
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     },
+     "tools": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/$defs/Tool"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "enable_classify_and_switch_llm_tool": {
+      "default": false,
+      "type": "boolean"
+     },
+     "active_meta_profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "meta_profile": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MetaProfile"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "meta_profile_llms": {
+      "additionalProperties": {
+       "$ref": "#/$defs/LLM"
+      },
+      "type": "object"
+     },
+     "tool_concurrency_limit": {
+      "default": 1,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "mcp_config": {
+      "additionalProperties": {
+       "$ref": "#/$defs/MCPServer"
+      },
+      "type": "object"
+     },
+     "persona": {
+      "anyOf": [
+       {
+        "maxLength": 65536,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent_context": {
+      "$ref": "#/$defs/AgentContext"
+     },
+     "condenser": {
+      "oneOf": [
+       {
+        "$ref": "#/$defs/LLMSummarizingCondenserSettings"
+       },
+       {
+        "$ref": "#/$defs/NoOpCondenserSettings"
+       },
+       {
+        "$ref": "#/$defs/AgentResetCondenserSettings"
+       }
+      ]
+     },
+     "verification": {
+      "$ref": "#/$defs/VerificationSettings"
+     }
+    },
+    "type": "object"
+   },
+   "PathTrigger": {
+    "properties": {
+     "type": {
+      "const": "path",
+      "default": "path",
+      "type": "string"
+     },
+     "paths": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "paths"
+    ],
+    "type": "object"
+   },
+   "PipelineCondenser": {
+    "properties": {
+     "condensers": {
+      "items": {
+       "$ref": "#/$defs/CondenserBase"
+      },
+      "type": "array"
+     },
+     "kind": {
+      "const": "PipelineCondenser",
+      "type": "string"
+     }
+    },
+    "required": [
+     "condensers"
+    ],
+    "type": "object"
+   },
+   "PluginSource": {
+    "properties": {
+     "source": {
+      "type": "string"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "repo_path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "source"
+    ],
+    "type": "object"
+   },
+   "SecretSource": {
+    "discriminator": {
+     "mapping": {
+      "openhands__sdk__secret__secrets__LookupSecret-Input__1": "#/$defs/LookupSecret",
+      "openhands__sdk__secret__secrets__StaticSecret-Input__1": "#/$defs/StaticSecret"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/LookupSecret"
+     },
+     {
+      "$ref": "#/$defs/StaticSecret"
+     }
+    ]
+   },
+   "SendMessageRequest": {
+    "properties": {
+     "role": {
+      "default": "user",
+      "enum": [
+       "user",
+       "system",
+       "assistant",
+       "tool"
+      ],
+      "type": "string"
+     },
+     "content": {
+      "items": {
+       "anyOf": [
+        {
+         "$ref": "#/$defs/TextContent"
+        },
+        {
+         "$ref": "#/$defs/ImageContent"
+        }
+       ]
+      },
+      "type": "array"
+     },
+     "run": {
+      "default": false,
+      "type": "boolean"
+     },
+     "sender_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "Skill": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "content": {
+      "type": "string"
+     },
+     "trigger": {
+      "anyOf": [
+       {
+        "discriminator": {
+         "mapping": {
+          "keyword": "#/$defs/KeywordTrigger",
+          "path": "#/$defs/PathTrigger",
+          "task": "#/$defs/TaskTrigger"
+         },
+         "propertyName": "type"
+        },
+        "oneOf": [
+         {
+          "$ref": "#/$defs/KeywordTrigger"
+         },
+         {
+          "$ref": "#/$defs/TaskTrigger"
+         },
+         {
+          "$ref": "#/$defs/PathTrigger"
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "mcp_tools": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "$ref": "#/$defs/MCPServer"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "inputs": {
+      "items": {
+       "$ref": "#/$defs/InputMetadata"
+      },
+      "type": "array"
+     },
+     "is_agentskills_format": {
+      "default": false,
+      "type": "boolean"
+     },
+     "version": {
+      "default": "1.0.0",
+      "type": "string"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "license": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "compatibility": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "metadata": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "allowed_tools": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "disable_model_invocation": {
+      "default": false,
+      "type": "boolean"
+     },
+     "resources": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SkillResources"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name",
+     "content"
+    ],
+    "type": "object"
+   },
+   "SkillResources": {
+    "properties": {
+     "skill_root": {
+      "type": "string"
+     },
+     "scripts": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "references": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "assets": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "skill_root"
+    ],
+    "type": "object"
+   },
+   "StaticSecret": {
+    "properties": {
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "scope": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "scope_description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "value": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "kind": {
+      "const": "StaticSecret",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "TaskTrigger": {
+    "properties": {
+     "type": {
+      "const": "task",
+      "default": "task",
+      "type": "string"
+     },
+     "triggers": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "triggers"
+    ],
+    "type": "object"
+   },
+   "TextContent": {
+    "additionalProperties": false,
+    "properties": {
+     "cache_prompt": {
+      "default": false,
+      "type": "boolean"
+     },
+     "type": {
+      "const": "text",
+      "default": "text",
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "type": "object"
+   },
+   "Tool": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "params": {
+      "additionalProperties": true,
+      "type": "object"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "TraceMetadataValue": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "boolean"
+     },
+     {
+      "type": "integer"
+     },
+     {
+      "type": "number"
+     },
+     {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     {
+      "items": {
+       "type": "boolean"
+      },
+      "type": "array"
+     },
+     {
+      "items": {
+       "type": "integer"
+      },
+      "type": "array"
+     },
+     {
+      "items": {
+       "type": "number"
+      },
+      "type": "array"
+     }
+    ]
+   },
+   "VerificationSettings": {
+    "properties": {
+     "critic_enabled": {
+      "default": false,
+      "type": "boolean"
+     },
+     "critic_mode": {
+      "default": "finish_and_message",
+      "enum": [
+       "finish_and_message",
+       "all_actions"
+      ],
+      "type": "string"
+     },
+     "enable_iterative_refinement": {
+      "default": false,
+      "type": "boolean"
+     },
+     "critic_threshold": {
+      "default": 0.6,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+     },
+     "max_refinement_iterations": {
+      "default": 3,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "critic_server_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "critic_model_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "critic_api_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   }
+  },
+  "properties": {
+   "schema_version": {
+    "default": 8,
+    "type": "integer"
+   },
+   "agent_settings": {
+    "oneOf": [
+     {
+      "$ref": "#/$defs/OpenHandsAgentSettings"
+     },
+     {
+      "$ref": "#/$defs/LLMAgentSettings"
+     },
+     {
+      "$ref": "#/$defs/ACPAgentSettings"
+     }
+    ]
+   },
+   "conversation_settings": {
+    "$ref": "#/$defs/ConversationSettings"
+   },
+   "active_profile": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "active_agent_profile_id": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "active_meta_profile": {
+    "anyOf": [
+     {
+      "type": "string"
+     },
+     {
+      "type": "null"
+     }
+    ],
+    "default": null
+   },
+   "experimental_features": {
+    "additionalProperties": {
+     "type": "boolean"
+    },
+    "type": "object"
+   },
+   "intelligent_ui": {
+    "$ref": "#/$defs/IntelligentUISettings"
+   },
+   "misc_settings": {
+    "additionalProperties": true,
+    "type": "object"
+   },
+   "marketplaces": {
+    "items": {
+     "$ref": "#/$defs/MarketplaceSourceSettings"
+    },
+    "type": "array"
+   }
+  },
+  "type": "object"
+ }
+}
