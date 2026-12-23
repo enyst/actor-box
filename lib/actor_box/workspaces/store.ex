@@ -45,11 +45,32 @@ defmodule ActorBox.Workspaces.Store do
         Path.expand(dir)
 
       _ ->
-        conversations =
-          (config.extra["conversations_path"] || "workspace/conversations")
-          |> String.trim_trailing("/")
+        (config.extra["conversations_path"] || "workspace/conversations")
+        |> py_sibling(".openhands")
+        |> Path.absname()
+    end
+  end
 
-        conversations |> Path.dirname() |> Path.join(".openhands") |> Path.expand()
+  @doc """
+  `Path(path).parent / name` as `pathlib.PurePosixPath` computes it: no
+  `~` expansion, `.` and empty parts dropped, the parent of `/` is `/` and
+  the parent of a single relative part is `.`. A relative result stays
+  relative to the working directory, as in Python.
+  """
+  def py_sibling(path, name) do
+    root =
+      cond do
+        String.starts_with?(path, "//") and not String.starts_with?(path, "///") -> "//"
+        String.starts_with?(path, "/") -> "/"
+        true -> ""
+      end
+
+    parts = path |> String.split("/") |> Enum.reject(&(&1 in ["", "."]))
+    parent = Enum.drop(parts, -1)
+
+    case {root, parent} do
+      {"", []} -> name
+      {root, parent} -> root <> Enum.join(parent ++ [name], "/")
     end
   end
 

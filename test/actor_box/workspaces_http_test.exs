@@ -51,6 +51,38 @@ defmodule ActorBox.WorkspacesHTTPTest do
              Path.expand("workspace/.openhands")
   end
 
+  # `str(Path(s).parent / ".openhands")` from Python 3.13's pathlib.
+  @py_siblings [
+    {"/", "/.openhands"},
+    {"~/demo/conversations", "~/demo/.openhands"},
+    {"workspace/conversations", "workspace/.openhands"},
+    {"conversations", ".openhands"},
+    {"", ".openhands"},
+    {"/a/b/", "/a/.openhands"},
+    {"a//b/./c", "a/b/.openhands"},
+    {"//x/y", "//x/.openhands"},
+    {"///x/y", "/x/.openhands"},
+    {"..", ".openhands"},
+    {"../c", "../.openhands"},
+    {"./", ".openhands"}
+  ]
+
+  test "the store's directory follows pathlib's parent, with no ~ expansion" do
+    for {input, expected} <- @py_siblings do
+      assert ActorBox.Workspaces.Store.py_sibling(input, ".openhands") == expected,
+             "Path(#{inspect(input)}).parent"
+    end
+
+    System.delete_env("OH_PERSISTENCE_DIR")
+    root = %ActorBox.Config{extra: %{"conversations_path" => "/"}}
+    assert ActorBox.Workspaces.Store.default_dir(root) == "/.openhands"
+
+    tilde = %ActorBox.Config{extra: %{"conversations_path" => "~/demo/conversations"}}
+
+    assert ActorBox.Workspaces.Store.default_dir(tilde) ==
+             Path.join(File.cwd!(), "~/demo/.openhands")
+  end
+
   defp replay(scenario) do
     dir =
       Path.join(System.tmp_dir!(), "actor-box-ws-#{Base.encode16(:crypto.strong_rand_bytes(6))}")
