@@ -603,6 +603,12 @@ defmodule ActorBox.Conversations.Run do
         :stop
 
       {:error, %Error{} = error} ->
+        # Answers that were metered before the call failed (empty replies).
+        entry =
+          Enum.reduce(error.answered, entry, fn {response, info}, acc ->
+            record_stats(conv_dir, acc, call, response, info, cipher)
+          end)
+
         fail(dir, hex, cipher, entry, Error.code(error), error.message)
         :stop
     end
@@ -675,6 +681,12 @@ defmodule ActorBox.Conversations.Run do
   end
 
   # arun's error handling: ERROR, then a ConversationErrorEvent.
+  # ConversationErrorEvent.classify, as written when the event is made.
+  defp classification(code, detail) do
+    {kind, retryable, action} = ActorBox.Conversations.ErrorClassification.classify(code, detail)
+    PyJSON.object(kind: kind, retryable: retryable, user_action: action)
+  end
+
   defp fail(dir, hex, cipher, entry, code, detail) do
     conv_dir = Path.join(dir, hex)
     Logger.error("Error during conversation run: #{code}: #{detail}")
@@ -687,6 +699,7 @@ defmodule ActorBox.Conversations.Run do
         source: "environment",
         code: code,
         detail: detail,
+        classification: classification(code, detail),
         kind: "ConversationErrorEvent"
       )
 

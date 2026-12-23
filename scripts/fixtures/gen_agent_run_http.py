@@ -90,7 +90,7 @@ HEADERS = [
     "x-litellm-session-id",
 ]
 
-NAMES = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
+NAMES = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "empty"]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -99,6 +99,9 @@ FIXED = set(IDS.values()) | {UNKNOWN}
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 HEX32 = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
+# The SDK puts LiteLLM's ModelResponse repr in an LLMNoResponseError's
+# detail; actor-box has no such object, so the repr is not compared.
+NO_RESPONSE = re.compile(r'(or reasoning\. Response: )[^"\\]*')
 LATENCY = re.compile(r'"(latency|timestamp)": ?[0-9][0-9.e\-]*')
 
 
@@ -110,6 +113,7 @@ class Norm:
         self.hexes = {}
 
     def __call__(self, text):
+        text = NO_RESPONSE.sub(r"\1{response}", text)
         text = text.replace(self.root, "{root}").replace(self.llm_url, "{llm}")
         text = UUID.sub(self._uuid, text)
         text = HEX32.sub(self._hex, text)
@@ -333,13 +337,16 @@ ATTEMPTS = 8
 
 
 def ordered(root):
-    """Whether every stats update in the log comes right before an agent message."""
+    """Whether every stats update comes right before the agent's reply (or a failed call's error status)."""
     for events in (root / "conversations").glob("*/events"):
         log = [json.loads(p.read_text()) for p in sorted(events.glob("event-*.json"))]
         for i, event in enumerate(log):
             if event.get("key") == "stats":
                 after = log[i + 1] if i + 1 < len(log) else {}
-                if after.get("kind") != "MessageEvent" or after.get("source") != "agent":
+                reply = after.get("kind") == "MessageEvent" and after.get("source") == "agent"
+                # A failed call (no reply) records its stats, then the error status.
+                failed = after.get("key") == "execution_status" and after.get("value") == "error"
+                if not (reply or failed):
                     return False
     return True
 
@@ -479,11 +486,20 @@ SCENARIOS = [
         ],
     },
     {
+        "name": "an empty reply is no response",
+        "llm": [completion("", 1, 900, 0)],
+        "steps": [
+            create("create with an initial message", "empty", "Say nothing.", llm_extra={"num_retries": 0}),
+            wait("empty"),
+            http("get it", A + "/{empty}"),
+        ],
+    },
+    {
         "name": "a message without running, then run, with a socket listening",
         "config": {"enable_browser": True},
         "llm": [completion("Ran after /run.", 1, 800, 12)],
         "steps": [
-            create("create", "second", llm_extra={"temperature": 0.3, "top_p": 0.9}),
+            create("create", "second", llm_extra={"temperature": 0.3, "top_p": 0.9, "seed": 42}),
             {"op": "ws_open", "name": "events socket", "socket": "events", "path": "/sockets/events/{second}"},
             {"op": "ws_open", "name": "session socket", "socket": "session", "path": "/sockets/session/{second}?after_seq=-1"},
             {"op": "ws_recv", "name": "events snapshot", "socket": "events"},

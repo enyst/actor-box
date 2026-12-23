@@ -138,7 +138,13 @@ defmodule ActorBox.LLM.ChatCompletions do
         _ -> []
       end
 
-    sampling_params ++ max_tokens ++ effort
+    seed =
+      case Object.get(llm, "seed") do
+        nil -> []
+        seed -> [{"seed", seed}]
+      end
+
+    sampling_params ++ max_tokens ++ seed ++ effort
   end
 
   defp max_tokens_key(llm) do

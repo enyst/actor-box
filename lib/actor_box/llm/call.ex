@@ -33,16 +33,19 @@ end
 defmodule ActorBox.LLM.Error do
   @moduledoc """
   A failed call: `kind` (`:not_implemented`, `:bad_request`, `:auth`,
-  `:rate_limit`, `:server`, `:timeout`, `:connection`, `:malformed`), the
+  `:rate_limit`, `:server`, `:timeout`, `:connection`, `:malformed`,
+  `:no_response`), the
   HTTP `status` if any, and a `message`. `code/1` names it as the SDK's
-  exception classes do (`ConversationErrorEvent.code`).
+  exception classes do (`ConversationErrorEvent.code`). `answered` lists
+  the `{response, info}` of attempts the model did answer (an empty
+  answer is still metered, as the SDK's telemetry does).
   """
 
-  defexception [:kind, :status, :message]
+  defexception [:kind, :status, :message, answered: []]
 
   @doc "Whether the SDK's retry policy retries it."
   def retryable?(%__MODULE__{kind: kind}),
-    do: kind in [:rate_limit, :server, :timeout, :connection]
+    do: kind in [:rate_limit, :server, :timeout, :connection, :no_response]
 
   @doc "The SDK exception class name for the error."
   def code(%__MODULE__{kind: kind}) do
@@ -55,6 +58,7 @@ defmodule ActorBox.LLM.Error do
       :timeout -> "LLMTimeoutError"
       :connection -> "LLMServiceUnavailableError"
       :malformed -> "LLMResponseError"
+      :no_response -> "LLMNoResponseError"
     end
   end
 end
