@@ -15,6 +15,7 @@ A pass count includes Preconditions when they pass.
 | F01 Server status | Under the harness: doctor passes every check; 7 of 13 entries pass (Preconditions, liveness, health, readiness, root alias, uptime across a restart, the OpenAPI document). Fail: `server_info` capabilities and usable tools (empty on purpose until the features exist), idle time (file routes), idle time in a run (conversations), static files (every static check passes; the bullet then checks a capability), DEBUG tracebacks (`/api/workspaces`), the tool-preload log line | `launch --server-command --server-env`, `doctor`, `map run --file F01 --keep-going` |
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
+| F17 Workspace registry | Not run under the harness yet. Against recorded Python answers (225 requests, 29 scenarios): list, add and add parents (dedupe by `path` against the file and within one body, `parentPath` present, absent, `null`, empty or sent as `parent_path`, unknown fields dropped, non-ASCII), delete from either list (404 per list, 422 without `path`, the last of a repeated `path` wins, encoded queries), every body refusal (empty, too long, wrong types, missing fields, lengths counted in characters), a no-op that writes no `workspaces.json`, eleven kinds of unloadable file (409 on every route, the file left alone, a newer `schema_version` included), ten loadable variants (rewritten by alias with `None` left out), `workspaces.json` as a folder (500 `OperationFailed`), no key, signed tokens (a reader lists but cannot write), an open server | see below |
 | F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
 | F20 LLM profiles | Under the harness, with no provider key in the sandbox (a placeholder `DEEPSEEK_API_KEY`, so the DeepSeek preset fails on both servers): 11 of 38 entries pass, against 14 for the Python server on a fresh run, `F20.store-busy` and `F20.store-busy-responsive` included (another process holding the store lock; see "Store locks" below). The three that pass only on Python are deferrals: three validations against the recipe's local stub endpoint (`F20.validate-provider-errors`, `F20.validate-quota-exhausted`, `F20.validate-unreachable-bounded`), which need the LLM client. Against recorded Python answers (578 requests, 22 scenarios, shared with F23): list, get in every exposure mode, save, validate, delete, rename and activate, with `.json` aliases, name and body refusals, the 50-profile limit, linked provider connections, agent profiles that name a profile, the active pointer, unreadable and corrupt files, a rename whose citation rewrite fails (500 with the `OSError`, the pointer left alone; an inline test makes the folder immutable with `chattr +i`), lost and previous keys, no cipher, signed tokens; `PATCH /api/settings` `active_profile` loads and applies a stored profile. Deferred (501): validating against a live provider, a subscription profile with a stored ChatGPT login | see below |
 | F21 Agent profiles | Under the harness, same conditions: 15 of 36 pass, against 21 for Python, `F21.store-busy` included. The six Python-only passes are deferrals: five materialize a profile that loads (`F21.materialize-dangling`, `F21.sandbox-metadata`, `F21.sandbox-grouping-strategy`, `F21.dangling-llm-report`, `F21.ts-payload-types`), and `F21.launch-store-busy` starts a conversation from a profile while the store is locked: `POST /api/conversations` is not ported (501), so it never reaches the lock (Phase 2). Against recorded Python answers (341 requests, 25 scenarios, shared with F22): list (with the lazy `default` seed from live settings, an active LLM profile, a custom endpoint, a stored null or explicit reasoning effort, a blank key, ACP settings and a meta-profile, and the active-pointer repair), get, save (create and overwrite with identity kept, every body refusal, schema migrations v1 to v4, the 50-profile limit), rename, activate by id, delete (the pointer moves on, an ACP agent resets to OpenHands), materialize refusals, broken and unreadable files, unreadable settings, signed tokens (a reader seeds nothing), no key, no cipher; `PATCH /api/settings` `active_agent_profile_id` and `GET /api/settings/secrets?agent_profile_id=` naming a stored profile. Deferred (501): materializing a profile that loads (the launch preview) | see below |
@@ -57,6 +58,32 @@ Differences, on purpose or not yet:
 - A JSON string with a lone surrogate escape (`"\ud83d"`) decodes to
   U+FFFD; Python keeps the surrogate. Bodies in UTF-16 or UTF-32 (which
   Python's `json` detects) are refused as not UTF-8.
+
+## F17, how it was run
+
+Recorded at `enyst/openhands-agent-server@637b267`, like F18.
+`scripts/fixtures/gen_workspaces_http.py` drives the Python server in
+process through 29 scenarios (225 requests), each on a fresh persistence
+directory, optionally seeded with a `workspaces.json` (or a folder of that
+name); `test/actor_box/workspaces_http_test.exs` replays them and requires
+the same status, content type and body (key order included), and
+afterwards the same `workspaces.json` (mode and exact bytes, `indent=2`
+with ASCII escapes) and entries under the persistence directory,
+`.workspaces.lock` included. The request bodies and the file are
+validated with the pydantic models as data (`WorkspaceItem`,
+`WorkspaceParentItem`, `PersistedWorkspaces` and the two request models in
+`priv/python/settings_models.json`), including `populate_by_name`: a field
+is read under its alias first, then under its own name.
+
+The store's directory is `OH_PERSISTENCE_DIR` when set, otherwise
+`.openhands` next to the conversations directory (Python's
+`ServerStores.workspace_dir`), not `~/.openhands` as for settings.
+
+Not matched: a query string Plug cannot decode (a malformed `%` escape, or
+escapes that are not UTF-8) is refused by the router's
+`fetch_query_params` before any route runs, where Starlette decodes it
+with replacement characters; this holds for every route, not only
+`DELETE /api/workspaces`.
 
 ## F18, how it was run
 
@@ -255,16 +282,19 @@ Where `flock` is not on `PATH` (macOS, minimal images), it falls back to
 serializing callers inside the VM with no timeout, and another process is
 not excluded.
 
-The settings and secrets stores (`.settings.lock`, `.secrets.lock`, mode
-0600) take the same lock with `wait: :infinity`: Python's `_file_lock` is a
-bare `fcntl.flock(LOCK_EX)` with no timeout, so a write waits for another
-process as long as it holds the lock, and never answers 503.
+The settings, secrets and workspaces stores (`.settings.lock`,
+`.secrets.lock`, `.workspaces.lock`, mode 0600) take the same lock with
+`wait: :infinity`: Python's `_file_lock` is a bare `fcntl.flock(LOCK_EX)`
+with no timeout, so a write waits for another process as long as it holds
+the lock, and never answers 503. A lock file that cannot be opened is an
+`OSError` there, which the workspaces routes answer as `OperationFailed`
+(500).
 
 `test/actor_box/file_lock_test.exs` covers two holders in the VM, a waiter
 woken on release, a holder killed while holding, re-entry, an external
 `flock` holder against each store's route (503 body byte for byte, `/alive`
-answered during the wait), settings and secrets writes that wait past the
-profile timeout and then go through, and, tagged `:python`, a Python
+answered during the wait), settings, secrets and workspaces writes that
+wait past the profile timeout and then go through, and, tagged `:python`, a Python
 `filelock.FileLock` holder against the route and actor-box's lock against
 each SDK store's own `_acquire_lock` (`LockTimeout` with the same detail,
 and the same lock-file mode). The tests shorten the timeout with the

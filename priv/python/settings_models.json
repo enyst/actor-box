@@ -103,7 +103,8 @@
   "agent_profile_schema_version": 4,
   "builtin_tools_with_params": [
    "ClassifyAndSwitchLLMTool"
-  ]
+  ],
+  "workspaces_schema_version": 1
  },
  "models": {
   "ACPAgentProfile": {
@@ -137,7 +138,8 @@
      "$factory": "uuid4"
     }
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ACPAgentSettings": {
    "fields": [
@@ -202,7 +204,8 @@
     ],
     "verification": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ACPFileSecretSpec": {
    "fields": [
@@ -219,7 +222,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ACPVerificationSettings": {
    "fields": [
@@ -241,7 +245,34 @@
     }
    },
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
+  },
+  "AddWorkspaceParentsRequest": {
+   "fields": [
+    "parents"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "AddWorkspacesRequest": {
+   "fields": [
+    "workspaces"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
   },
   "AgentContext": {
    "fields": [
@@ -285,7 +316,8 @@
      "$factory": "now"
     }
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "AgentDefinition": {
    "fields": [
@@ -319,7 +351,8 @@
     "when_to_use_examples": [],
     "metadata": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "AgentProfileInfo": {
    "fields": [
@@ -337,7 +370,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "AgentResetCondenser": {
    "fields": [
@@ -352,7 +386,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "AgentResetCondenserSettings": {
    "fields": [
@@ -374,7 +409,8 @@
      0.9
     ]
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "CondenserBase": {
    "fields": [],
@@ -386,7 +422,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ConversationSettings": {
    "fields": [
@@ -437,7 +474,8 @@
     "tool_module_qualnames": {},
     "agent_definitions": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "CustomSecret": {
    "fields": [
@@ -461,7 +499,8 @@
     }
    },
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "FallbackStrategy": {
    "fields": [
@@ -474,7 +513,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "HookConfig": {
    "fields": [
@@ -498,7 +538,8 @@
     "session_end": [],
     "stop": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "HookDefinition": {
    "fields": [
@@ -523,7 +564,8 @@
    "factories": {
     "tools": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": true
   },
   "HookMatcher": {
    "fields": [
@@ -538,7 +580,8 @@
    "factories": {
     "hooks": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ImageContent": {
    "fields": [
@@ -552,7 +595,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "InputMetadata": {
    "fields": [
@@ -565,7 +609,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "IntelligentUISettings": {
    "fields": [
@@ -578,7 +623,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "KeywordTrigger": {
    "fields": [
@@ -591,7 +637,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "LLM": {
    "fields": [
@@ -705,7 +752,8 @@
     "capability_overrides": {},
     "litellm_extra_body": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "LLMAgentSettings": {
    "fields": [
@@ -742,7 +790,8 @@
     "condenser": {},
     "verification": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "LLMSummarizingCondenser": {
    "fields": [
@@ -762,7 +811,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "LLMSummarizingCondenserSettings": {
    "fields": [
@@ -781,7 +831,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "LocalWorkspace": {
    "fields": [
@@ -795,7 +846,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "LookupSecret": {
    "fields": [
@@ -825,7 +877,8 @@
    "factories": {
     "headers": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "MCPApiKeyAuthCredential": {
    "fields": [
@@ -849,7 +902,8 @@
     }
    },
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPBasicAuthCredential": {
    "fields": [
@@ -873,7 +927,8 @@
     }
    },
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPBearerAuthCredential": {
    "fields": [
@@ -896,7 +951,8 @@
     }
    },
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPHeaderAuthCredential": {
    "fields": [
@@ -921,7 +977,8 @@
    "factories": {
     "headers": {}
    },
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPNoneAuthCredential": {
    "fields": [
@@ -933,7 +990,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPOAuthAuthCredential": {
    "fields": [
@@ -947,7 +1005,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPOAuthAuthentication": {
    "fields": [
@@ -976,7 +1035,8 @@
     }
    },
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPOAuthClientInfoState": {
    "fields": [
@@ -998,7 +1058,8 @@
     }
    },
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPOAuthState": {
    "fields": [
@@ -1012,7 +1073,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPOAuthTokenState": {
    "fields": [
@@ -1044,7 +1106,8 @@
     }
    },
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPServer": {
    "fields": [
@@ -1088,7 +1151,8 @@
     }
    },
    "factories": {},
-   "compact": true
+   "compact": true,
+   "by_name": false
   },
   "MCPServerPatch": {
    "fields": [
@@ -1113,7 +1177,8 @@
    "extra": "forbid",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "MarketplaceRegistration": {
    "fields": [
@@ -1129,7 +1194,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "MarketplaceSourceSettings": {
    "fields": [
@@ -1147,7 +1213,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "MetaProfile": {
    "fields": [
@@ -1164,7 +1231,8 @@
    "factories": {
     "classes": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "MetaProfileClass": {
    "fields": [
@@ -1177,7 +1245,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "MetaProfileInfo": {
    "fields": [
@@ -1191,7 +1260,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "NoOpCondenser": {
    "fields": [],
@@ -1203,7 +1273,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "NoOpCondenserSettings": {
    "fields": [
@@ -1216,7 +1287,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "OpenHandsAgentProfile": {
    "fields": [
@@ -1257,7 +1329,8 @@
     "condenser": {},
     "verification": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "OpenHandsAgentSettings": {
    "fields": [
@@ -1294,7 +1367,8 @@
     "condenser": {},
     "verification": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "PathTrigger": {
    "fields": [
@@ -1307,7 +1381,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "PersistedProviderConnections": {
    "fields": [
@@ -1322,7 +1397,8 @@
    "factories": {
     "connections": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": true
   },
   "PersistedSettings": {
    "fields": [
@@ -1350,7 +1426,28 @@
     "misc_settings": {},
     "marketplaces": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": true
+  },
+  "PersistedWorkspaces": {
+   "fields": [
+    "schema_version",
+    "workspaces",
+    "workspace_parents"
+   ],
+   "aliases": {
+    "workspace_parents": "workspaceParents"
+   },
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "workspaces": [],
+    "workspace_parents": []
+   },
+   "compact": false,
+   "by_name": true
   },
   "PipelineCondenser": {
    "fields": [
@@ -1364,7 +1461,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "PluginSource": {
    "fields": [
@@ -1378,7 +1476,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ProfileSandboxSettings": {
    "fields": [
@@ -1390,7 +1489,8 @@
    "extra": "forbid",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ProfileVerificationSettings": {
    "fields": [
@@ -1408,7 +1508,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ProviderConnection": {
    "fields": [
@@ -1436,7 +1537,8 @@
     }
    },
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": true
   },
   "ProviderConnectionCreateRequest": {
    "fields": [
@@ -1461,7 +1563,8 @@
     }
    },
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ProviderConnectionUpdateRequest": {
    "fields": [
@@ -1486,7 +1589,8 @@
     }
    },
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "RenameAgentProfileRequest": {
    "fields": [
@@ -1498,7 +1602,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "RenameProfileRequest": {
    "fields": [
@@ -1510,7 +1615,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "SaveProfileRequest": {
    "fields": [
@@ -1523,7 +1629,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "SecretCreateRequest": {
    "fields": [
@@ -1547,7 +1654,8 @@
     }
    },
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "SecretSource": {
    "fields": [
@@ -1563,7 +1671,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "Secrets": {
    "fields": [
@@ -1577,7 +1686,8 @@
    "factories": {
     "custom_secrets": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "SendMessageRequest": {
    "fields": [
@@ -1594,7 +1704,8 @@
    "factories": {
     "content": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "Skill": {
    "fields": [
@@ -1622,7 +1733,8 @@
    "factories": {
     "inputs": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "SkillResources": {
    "fields": [
@@ -1641,7 +1753,8 @@
     "references": [],
     "assets": []
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "StaticSecret": {
    "fields": [
@@ -1668,7 +1781,8 @@
     }
    },
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "SubscriptionDevicePollRequest": {
    "fields": [
@@ -1680,7 +1794,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "TaskTrigger": {
    "fields": [
@@ -1693,7 +1808,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "TextContent": {
    "fields": [
@@ -1707,7 +1823,8 @@
    "extra": "forbid",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": true
   },
   "Tool": {
    "fields": [
@@ -1722,7 +1839,8 @@
    "factories": {
     "params": {}
    },
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "ValidateProfileRequest": {
    "fields": [
@@ -1734,7 +1852,8 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
   },
   "VerificationSettings": {
    "fields": [
@@ -1763,7 +1882,41 @@
     }
    },
    "factories": {},
-   "compact": false
+   "compact": false,
+   "by_name": false
+  },
+  "WorkspaceItem": {
+   "fields": [
+    "id",
+    "name",
+    "path",
+    "parent_path"
+   ],
+   "aliases": {
+    "parent_path": "parentPath"
+   },
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": true
+  },
+  "WorkspaceParentItem": {
+   "fields": [
+    "id",
+    "name",
+    "path"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
   }
  },
  "schema": {
@@ -6180,6 +6333,117 @@
     },
     "required": [
      "name"
+    ],
+    "type": "object"
+   },
+   "WorkspaceItem": {
+    "properties": {
+     "id": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "parentPath": {
+      "anyOf": [
+       {
+        "maxLength": 4096,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "path"
+    ],
+    "type": "object"
+   },
+   "WorkspaceParentItem": {
+    "properties": {
+     "id": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "name",
+     "path"
+    ],
+    "type": "object"
+   },
+   "PersistedWorkspaces": {
+    "properties": {
+     "schema_version": {
+      "default": 1,
+      "type": "integer"
+     },
+     "workspaces": {
+      "items": {
+       "$ref": "#/$defs/WorkspaceItem"
+      },
+      "type": "array"
+     },
+     "workspaceParents": {
+      "items": {
+       "$ref": "#/$defs/WorkspaceParentItem"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "AddWorkspacesRequest": {
+    "properties": {
+     "workspaces": {
+      "items": {
+       "$ref": "#/$defs/WorkspaceItem"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "workspaces"
+    ],
+    "type": "object"
+   },
+   "AddWorkspaceParentsRequest": {
+    "properties": {
+     "parents": {
+      "items": {
+       "$ref": "#/$defs/WorkspaceParentItem"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "parents"
     ],
     "type": "object"
    }
