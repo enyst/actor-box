@@ -13,6 +13,8 @@ defmodule ActorBox.Router do
   import Plug.Conn
 
   alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
+  alias ActorBox.LLM.{ConnectionsAPI, Subscription}
+  alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Settings.API, as: SettingsAPI
   alias ActorBox.Sockets.Socket
 
@@ -60,7 +62,26 @@ defmodule ActorBox.Router do
     {"GET", "/api/settings/secrets/{name}"} => :secret_get,
     {"DELETE", "/api/settings/secrets/{name}"} => :secret_delete,
     {"GET", "/api/settings/experimental"} => :experimental_list,
-    {"PATCH", "/api/settings/experimental/{key}"} => :experimental_update
+    {"PATCH", "/api/settings/experimental/{key}"} => :experimental_update,
+    {"GET", "/api/llm/providers"} => :llm_providers,
+    {"GET", "/api/llm/models"} => :llm_models,
+    {"GET", "/api/llm/models/verified"} => :llm_verified,
+    {"GET", "/api/llm/subscription/openai/models"} => :subscription_models,
+    {"GET", "/api/llm/subscription/openai/status"} => :subscription_status,
+    {"POST", "/api/llm/subscription/openai/device/start"} => :subscription_start,
+    {"POST", "/api/llm/subscription/openai/device/poll"} => :subscription_poll,
+    {"POST", "/api/llm/subscription/openai/logout"} => :subscription_logout,
+    {"GET", "/api/llm/provider-connections"} => :connections_list,
+    {"POST", "/api/llm/provider-connections"} => :connection_create,
+    {"PATCH", "/api/llm/provider-connections/{connection_id}"} => :connection_update,
+    {"DELETE", "/api/llm/provider-connections/{connection_id}"} => :connection_delete,
+    {"GET", "/api/profiles"} => :profiles_list,
+    {"GET", "/api/profiles/{name}"} => :profile_get,
+    {"POST", "/api/profiles/{name}"} => :profile_save,
+    {"POST", "/api/profiles/{name}/validate"} => :profile_validate,
+    {"DELETE", "/api/profiles/{name}"} => :profile_delete,
+    {"POST", "/api/profiles/{name}/rename"} => :profile_rename,
+    {"POST", "/api/profiles/{name}/activate"} => :profile_activate
   }
 
   @impl true
@@ -382,6 +403,68 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:experimental_update, conn, %{"key" => key}),
     do: render(conn, ActorBox.Settings.Experimental.update(key, conn.private[:body]))
+
+  defp apply_handler(:llm_providers, conn, _params),
+    do: render(conn, ActorBox.LLM.Catalog.providers_response())
+
+  defp apply_handler(:llm_models, conn, _params),
+    do: render(conn, ActorBox.LLM.Catalog.models_response(conn.query_params["provider"]))
+
+  defp apply_handler(:llm_verified, conn, _params),
+    do: render(conn, ActorBox.LLM.Catalog.verified_response())
+
+  defp apply_handler(:subscription_models, conn, _params),
+    do: render(conn, Subscription.models())
+
+  defp apply_handler(:subscription_status, conn, _params),
+    do: render(conn, Subscription.status())
+
+  defp apply_handler(:subscription_start, conn, _params),
+    do: render(conn, Subscription.device_start())
+
+  defp apply_handler(:subscription_poll, conn, _params) do
+    case ActorBox.Requests.body("SubscriptionDevicePollRequest", conn.private[:body]) do
+      {:ok, request} -> render(conn, Subscription.device_poll(request))
+      {:errors, errors} -> render(conn, ActorBox.Requests.unprocessable(errors))
+      {:error, response} -> render(conn, response)
+    end
+  end
+
+  defp apply_handler(:subscription_logout, conn, _params),
+    do: render(conn, Subscription.logout())
+
+  defp apply_handler(:connections_list, conn, _params), do: render(conn, ConnectionsAPI.list())
+
+  defp apply_handler(:connection_create, conn, _params),
+    do: render(conn, ConnectionsAPI.create(conn.private[:body]))
+
+  defp apply_handler(:connection_update, conn, %{"connection_id" => id}),
+    do: render(conn, ConnectionsAPI.update(id, conn.private[:body]))
+
+  defp apply_handler(:connection_delete, conn, %{"connection_id" => id}),
+    do: render(conn, ConnectionsAPI.delete(id))
+
+  defp apply_handler(:profiles_list, conn, _params), do: render(conn, ProfilesAPI.list())
+
+  defp apply_handler(:profile_get, conn, %{"name" => name}) do
+    expose = conn |> get_req_header("x-expose-secrets") |> List.first()
+    render(conn, ProfilesAPI.get(name, conn.private.principal, expose))
+  end
+
+  defp apply_handler(:profile_save, conn, %{"name" => name}),
+    do: render(conn, ProfilesAPI.save(name, conn.private[:body]))
+
+  defp apply_handler(:profile_validate, conn, %{"name" => name}),
+    do: render(conn, ProfilesAPI.validate(name, conn.private[:body]))
+
+  defp apply_handler(:profile_delete, conn, %{"name" => name}),
+    do: render(conn, ProfilesAPI.delete(name))
+
+  defp apply_handler(:profile_rename, conn, %{"name" => name}),
+    do: render(conn, ProfilesAPI.rename(name, conn.private[:body]))
+
+  defp apply_handler(:profile_activate, conn, %{"name" => name}),
+    do: render(conn, ProfilesAPI.activate(name))
 
   defp apply_handler(:openapi, conn, _params) do
     conn

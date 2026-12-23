@@ -431,6 +431,29 @@ stored_profile_steps = [
     step("secrets list by an unknown profile among stored ones", "GET", f"{SECRETS}?agent_profile_id={UUID}"),
 ]
 
+# A stored LLM profile that PATCH /api/settings activates (`active_profile`):
+# its LLM becomes agent_settings.llm unless the diff carries an llm, or the
+# agent settings are ACP; a profile under a lost key is refused (409).
+stored_llm_profiles = {
+    "profiles/qa-stored.json": json.dumps(
+        {"model": "openai/qa-stored", "api_key": "qa-stored-key", "temperature": 0.3, "schema_version": 1}
+    ),
+    "profiles/qa-lost.json": json.dumps(
+        {"model": "openai/qa-lost", "api_key": other_key.encrypt(SecretStr("lost")), "schema_version": 1}
+    ),
+}
+stored_llm_profile_steps = [
+    patch("activate a stored llm profile", {"active_profile": "qa-stored"}),
+    get("stored profile applied", **expose("plaintext")),
+    patch("an llm diff wins over the profile", {"active_profile": "qa-stored", "agent_settings_diff": {"llm": {"model": "openai/qa-diff"}}}),
+    patch("activate through the alias", {"active_profile": "qa-stored.json"}),
+    get("alias applied", **expose("plaintext")),
+    patch("a profile under a lost key", {"active_profile": "qa-lost"}),
+    patch("switch to acp", {"agent_settings_diff": {"agent_kind": "acp"}}),
+    patch("activate under acp", {"active_profile": "qa-stored"}),
+    get("acp keeps no llm", **expose("plaintext")),
+]
+
 scenarios = [
     {"name": "with cipher", "config": {"session_key": True, "secret_key": SECRET_KEY}, "steps": with_cipher},
     {"name": "no cipher, open", "config": {"session_key": False, "secret_key": None}, "steps": no_cipher},
@@ -470,6 +493,12 @@ scenarios = [
         "config": {"session_key": True, "secret_key": SECRET_KEY},
         "files": stored_profiles,
         "steps": stored_profile_steps,
+    },
+    {
+        "name": "stored LLM profiles",
+        "config": {"session_key": True, "secret_key": SECRET_KEY},
+        "files": stored_llm_profiles,
+        "steps": stored_llm_profile_steps,
     },
 ]
 

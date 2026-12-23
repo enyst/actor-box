@@ -44,6 +44,17 @@ class ValidationSchema(GenerateJsonSchema):
 from openhands.agent_server.persistence import models as persisted
 from openhands.agent_server.persistence.models import PersistedSettings, Secrets
 from openhands.sdk.settings.api_models import MCPServerPatch, SecretCreateRequest
+from openhands.agent_server.llm_router import SubscriptionDevicePollRequest
+from openhands.agent_server.profiles_router import (
+    RenameProfileRequest,
+    SaveProfileRequest,
+    ValidateProfileRequest,
+)
+from openhands.agent_server.provider_connections_router import (
+    ProviderConnectionCreateRequest,
+    ProviderConnectionUpdateRequest,
+)
+from openhands.sdk.llm.provider_connection_store import PersistedProviderConnections
 from openhands.sdk.llm.utils.verified_models import VERIFIED_MODELS
 from openhands.sdk.mcp.config import MCPServer, _MCPBaseModel
 from openhands.sdk.settings import model as settings_model
@@ -87,9 +98,22 @@ def clean(node):
 schema = PersistedSettings.model_json_schema(mode="validation", schema_generator=ValidationSchema)
 defs = schema["$defs"]
 
-# The request bodies of the settings routes and the secrets file, validated
-# with the same engine: their schemas join $defs under their class names.
-EXTRA_ROOTS = (MCPServerPatch, SecretCreateRequest, Secrets)
+# The request bodies of the settings, profile, provider-connection and
+# subscription routes, the secrets file and the provider-connections file,
+# validated with the same engine: their schemas join $defs under their class
+# names.
+EXTRA_ROOTS = (
+    MCPServerPatch,
+    SecretCreateRequest,
+    Secrets,
+    SaveProfileRequest,
+    ValidateProfileRequest,
+    RenameProfileRequest,
+    ProviderConnectionCreateRequest,
+    ProviderConnectionUpdateRequest,
+    PersistedProviderConnections,
+    SubscriptionDevicePollRequest,
+)
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)
     for name, sub in extra_schema.pop("$defs", {}).items():

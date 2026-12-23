@@ -76,8 +76,13 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 ```
 
 The same model data covers the bodies of the settings routes
-(`MCPServerPatch`, `SecretCreateRequest`) and `secrets.json` (`Secrets`,
-`CustomSecret`).
+(`MCPServerPatch`, `SecretCreateRequest`), `secrets.json` (`Secrets`,
+`CustomSecret`), the bodies of the profile, provider-connection and
+subscription routes (`SaveProfileRequest`, `ValidateProfileRequest`,
+`RenameProfileRequest`, `ProviderConnectionCreateRequest`,
+`ProviderConnectionUpdateRequest`, `SubscriptionDevicePollRequest`) and
+`llm-provider-connections/connections.json`
+(`PersistedProviderConnections`).
 
 The settings routes: `priv/python/agent_settings_schema.json` and
 `priv/python/conversation_settings_schema.json` are the bytes the Python
@@ -91,6 +96,27 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings_schemas.py $ACTOR_BOX/priv/python
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings_http.py $ACTOR_BOX > $ACTOR_BOX/test/fixtures/settings_http.json
 ```
+
+## LLM profiles, catalog and provider connections
+
+`priv/python/llm_catalog.json` is the LLM catalog the server serves: the
+providers, every supported model, the SDK's verified models and the ChatGPT
+subscription models, from LiteLLM's bundled model map (the script sets
+`LITELLM_LOCAL_MODEL_COST_MAP`, so the snapshot does not depend on the
+network). `test/fixtures/profiles_http.json` records the Python server's
+answers to the `/api/profiles` and `/api/llm` routes and the files they
+leave, scenario by scenario (see the script's docstring and
+docs/conformance.md); it checks each model list it records against the
+catalog snapshot, so regenerate the snapshot first. `QA_ONLY=<scenario
+name>` records one scenario, for debugging.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_llm_catalog.py > $ACTOR_BOX/priv/python/llm_catalog.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_profiles_http.py $ACTOR_BOX > $ACTOR_BOX/test/fixtures/profiles_http.json
+```
+
+## Cross-check
 
 The cross-check, the Python server's `FileSettingsStore` loading a
 `settings.json` that actor-box wrote (`check_settings_store.py`), runs as the

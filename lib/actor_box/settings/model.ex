@@ -134,7 +134,11 @@ defmodule ActorBox.Settings.Model do
   on load (`cipher_context`), `strict` makes an undecryptable token fail
   instead of reading as unset.
   """
-  @type context :: %{optional(:cipher) => Cipher.t() | nil, optional(:strict) => boolean}
+  @type context :: %{
+          optional(:cipher) => Cipher.t() | nil,
+          optional(:strict) => boolean,
+          optional(:from_attributes) => boolean
+        }
 
   ## Entry points
 
@@ -210,7 +214,8 @@ defmodule ActorBox.Settings.Model do
   defp validate_model(name, input, context),
     do: check(ref_schema(name), input, [], ctx(context))
 
-  defp ctx(context), do: Map.merge(%{cipher: nil, strict: false, mode: :lax}, context)
+  defp ctx(context),
+    do: Map.merge(%{cipher: nil, strict: false, mode: :lax, from_attributes: false}, context)
 
   defp ref_schema(name), do: PyJSON.object([{"$ref", "#/$defs/" <> name}])
 
@@ -852,6 +857,17 @@ defmodule ActorBox.Settings.Model do
     end
   end
 
+  # FastAPI validates request bodies with from_attributes=True, where a
+  # nested model given something else is model_attributes_type.
+  defp model_fields(_name, input, loc, %{from_attributes: true}),
+    do:
+      fail(
+        "model_attributes_type",
+        loc,
+        "Input should be a valid dictionary or object to extract fields from",
+        input
+      )
+
   defp model_fields(name, input, loc, _ctx), do: model_type_error(name, input, loc)
 
   defp model_type_error(name, input, loc) do
@@ -976,7 +992,14 @@ defmodule ActorBox.Settings.Model do
   end
 
   defp secret_input(%{map: true}, value, _loc, _ctx), do: {:ok, value}
-  defp secret_input(opts, value, _loc, ctx), do: {:ok, plaintext(opts, value, ctx)}
+
+  # SecretField(undecryptable="raise") raises a ValueError in the field's
+  # validator: pydantic's value_error at the field, next to the others.
+  defp secret_input(opts, value, loc, ctx) do
+    {:ok, plaintext(opts, value, ctx)}
+  catch
+    {:secret_value_error, message} -> value_error(loc, message, value)
+  end
 
   defp secret_entry?(%{secret_keys: "is_secret_key"}, key, entry),
     do: is_binary(entry) and ActorBox.Redact.secret_key?(key)
@@ -1017,9 +1040,8 @@ defmodule ActorBox.Settings.Model do
     cond do
       opts.undecryptable == "raise" ->
         throw(
-          {:abort,
-           {:exception, "ValueError",
-            "The secret is encrypted but no configured key can decrypt it. " <> @hint}}
+          {:secret_value_error,
+           "The secret is encrypted but no configured key can decrypt it. " <> @hint}
         )
 
       ctx.strict ->

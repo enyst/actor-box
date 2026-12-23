@@ -1199,6 +1199,21 @@
    "factories": {},
    "compact": false
   },
+  "PersistedProviderConnections": {
+   "fields": [
+    "schema_version",
+    "connections"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "connections": []
+   },
+   "compact": false
+  },
   "PersistedSettings": {
    "fields": [
     "schema_version",
@@ -1246,6 +1261,109 @@
     "source",
     "ref",
     "repo_path"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "ProviderConnection": {
+   "fields": [
+    "id",
+    "display_name",
+    "provider",
+    "api_key",
+    "base_url",
+    "created_at",
+    "updated_at"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "api_key": {
+     "undecryptable": "raise",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
+  "ProviderConnectionCreateRequest": {
+   "fields": [
+    "display_name",
+    "provider",
+    "api_key",
+    "base_url"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {
+    "api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": true,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
+  "ProviderConnectionUpdateRequest": {
+   "fields": [
+    "display_name",
+    "provider",
+    "api_key",
+    "base_url"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {
+    "api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": true,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
+  "RenameProfileRequest": {
+   "fields": [
+    "new_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "SaveProfileRequest": {
+   "fields": [
+    "llm",
+    "include_secrets"
    ],
    "aliases": {},
    "exclude": [],
@@ -1400,6 +1518,18 @@
    "factories": {},
    "compact": false
   },
+  "SubscriptionDevicePollRequest": {
+   "fields": [
+    "device_code"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
   "TaskTrigger": {
    "fields": [
     "type",
@@ -1440,6 +1570,18 @@
    "factories": {
     "params": {}
    },
+   "compact": false
+  },
+  "ValidateProfileRequest": {
+   "fields": [
+    "llm"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false
   },
   "VerificationSettings": {
@@ -5077,6 +5219,226 @@
       "type": "object"
      }
     },
+    "type": "object"
+   },
+   "SaveProfileRequest": {
+    "properties": {
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     },
+     "include_secrets": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "llm"
+    ],
+    "type": "object"
+   },
+   "ValidateProfileRequest": {
+    "properties": {
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     }
+    },
+    "required": [
+     "llm"
+    ],
+    "type": "object"
+   },
+   "RenameProfileRequest": {
+    "properties": {
+     "new_name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "new_name"
+    ],
+    "type": "object"
+   },
+   "ProviderConnectionCreateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "display_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "provider": {
+      "default": "custom",
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "api_key": {
+      "format": "password",
+      "minLength": 1,
+      "type": "string",
+      "writeOnly": true
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "maxLength": 2048,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "display_name",
+     "api_key"
+    ],
+    "type": "object"
+   },
+   "ProviderConnectionUpdateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "display_name": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "maxLength": 2048,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "ProviderConnection": {
+    "properties": {
+     "id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "display_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "provider": {
+      "default": "custom",
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "maxLength": 2048,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "created_at": {
+      "type": "integer"
+     },
+     "updated_at": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "created_at",
+     "updated_at"
+    ],
+    "type": "object"
+   },
+   "PersistedProviderConnections": {
+    "properties": {
+     "schema_version": {
+      "default": 1,
+      "type": "integer"
+     },
+     "connections": {
+      "items": {
+       "$ref": "#/$defs/ProviderConnection"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SubscriptionDevicePollRequest": {
+    "properties": {
+     "device_code": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_code"
+    ],
     "type": "object"
    }
   },

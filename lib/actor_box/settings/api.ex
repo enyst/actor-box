@@ -21,10 +21,12 @@ defmodule ActorBox.Settings.API do
   `{"detail": ...}`), `Unavailable` 503 and `OperationFailed` 500 (both hidden
   behind `Internal Server Error`).
 
-  What is not ported yet: loading an LLM, agent or meta profile that exists.
-  Python's answers when the profile does not exist (404) are reproduced; when
-  one does exist, the route answers 501 until the profile stores (F20, F21,
-  F22) are ported. A meta-profile that exists and validates is applied.
+  `active_profile` activates a stored LLM profile (`ActorBox.Profiles.LLMStore`)
+  as Python does. What is not ported yet: loading an agent or meta profile
+  that exists. Python's answers when the profile does not exist (404) are
+  reproduced; when one does exist, the route answers 501 until the profile
+  stores (F21, F22) are ported. A meta-profile that exists and validates is
+  applied.
   """
 
   require Logger
@@ -32,6 +34,7 @@ defmodule ActorBox.Settings.API do
   alias ActorBox.{Body, Cipher, Config, PyJSON, Redact}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Secrets.Store, as: SecretsStore
+  alias ActorBox.Profiles.LLMStore
   alias ActorBox.Settings.{Migrations, Model, Store, Validators}
 
   # The form schemas, as the Python server serves them
@@ -89,9 +92,10 @@ defmodule ActorBox.Settings.API do
 
   # parse_expose_secrets_header: "" absent, "true" the legacy alias of
   # "encrypted", anything else but the two modes a 400.
-  defp parse_expose(nil), do: {:ok, nil}
+  @doc false
+  def parse_expose(nil), do: {:ok, nil}
 
-  defp parse_expose(value) do
+  def parse_expose(value) do
     case value |> String.downcase() |> Validators.py_strip() do
       "" ->
         {:ok, nil}
@@ -356,19 +360,19 @@ defmodule ActorBox.Settings.API do
   # the store's lock, with `before` run on the loaded settings first.
   defp apply_update(update_data, client, status, before) do
     # Python builds the LLM profile store here, which creates its folders.
-    profile_dir = Store.default_dir()
-    File.mkdir_p(Path.join(profile_dir, "profiles"))
-    File.mkdir_p(Path.join(profile_dir, "provider-connections"))
+    profile_store = LLMStore.new(Store.default_dir())
 
-    with :ok <- load_active_profile_llm(update_data) do
+    with {:ok, profile_llm} <- load_active_profile_llm(profile_store, update_data) do
       context = if cipher(), do: %{cipher: cipher()}, else: %{}
 
       result =
         try do
           Store.update(settings_store(), fn settings ->
             if before, do: before.(settings)
+            applied = with_profile_llm(update_data, profile_llm, settings)
+            Process.put({__MODULE__, :applied}, applied)
 
-            case apply_payload(settings, update_data, context) do
+            case apply_payload(settings, applied, context) do
               {:ok, updated} -> updated
               :invalid -> throw({:update, :invalid})
             end
@@ -377,11 +381,13 @@ defmodule ActorBox.Settings.API do
           {:update, reason} -> {:error, reason}
         end
 
+      applied = Process.delete({__MODULE__, :applied}) || update_data
+
       case result do
         {:ok, settings} ->
           Logger.info("Settings updated",
             client_host: client,
-            agent_settings_modified: Map.has_key?(update_data, "agent_settings_diff"),
+            agent_settings_modified: Map.has_key?(applied, "agent_settings_diff"),
             conversation_settings_modified:
               Map.has_key?(update_data, "conversation_settings_diff"),
             misc_settings_modified: Map.has_key?(update_data, "misc_settings_diff")
@@ -411,24 +417,47 @@ defmodule ActorBox.Settings.API do
   end
 
   # _load_active_profile_llm: only when a profile is named and the diff has
-  # no `llm` of its own.
-  defp load_active_profile_llm(update_data) do
+  # no `llm` of its own. Loaded strictly, the provider connection resolved.
+  defp load_active_profile_llm(profile_store, update_data) do
     name = update_data["active_profile"]
     agent_diff = update_data["agent_settings_diff"]
     explicit_llm? = match?(%Object{}, agent_diff) and Object.has_key?(agent_diff, "llm")
 
     if Validators.truthy?(name) and not explicit_llm? do
-      dir = Path.join(Store.default_dir(), "profiles")
-      # LLMProfileStore.load takes its lock (a file it leaves) before looking.
-      File.touch(Path.join(dir, ".profiles.lock"))
-      path = Path.join(dir, String.replace_suffix(name, ".json", "") <> ".json")
-
-      if File.exists?(path),
-        do: {:error, deferred("activating a stored LLM profile")},
-        else: {:error, {:json, 404, %{detail: "Profile '#{name}' not found"}}}
+      profile_store
+      |> LLMStore.load(name, cipher(), strict: true)
+      |> ActorBox.Profiles.API.load_error(name)
     else
-      :ok
+      {:ok, nil}
     end
+  end
+
+  # _with_profile_llm: the profile's LLM, dumped in plaintext, as the
+  # diff's `llm`, unless the agent settings (after the diff) are ACP.
+  defp with_profile_llm(update_data, nil, _settings), do: update_data
+
+  defp with_profile_llm(update_data, llm, settings) do
+    agent_diff =
+      case update_data["agent_settings_diff"] do
+        %Object{} = diff -> diff
+        _ -> %Object{}
+      end
+
+    kind = Object.get(agent_diff, "agent_kind")
+
+    kind =
+      if Validators.truthy?(kind),
+        do: kind,
+        else: Model.get(Model.get(settings, "agent_settings"), "agent_kind")
+
+    if kind == "acp",
+      do: update_data,
+      else:
+        Map.put(
+          update_data,
+          "agent_settings_diff",
+          Object.put(agent_diff, "llm", Model.dump(llm, :plaintext))
+        )
   end
 
   @doc """

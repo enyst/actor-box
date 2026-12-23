@@ -204,15 +204,24 @@ and misc settings), agent-kind switches, meta-profile pointers and the
 reader's header stripping; both form schemas (served as recorded from the
 SDK); the MCP server routes; the secrets store (`secrets.json`, as
 `FileSecretsStore` keeps it) and its four routes; the experimental-feature
-switches. A differential suite replays 148 requests recorded from the
+switches. A differential suite replays 159 requests recorded from the
 Python server and matches every status, content type, body and the files
 left on disk. Under the harness 27 of the 40 F18 entries pass; the rest
 need the LLM, agent and meta-profile routes (F20, F21, F22),
 conversations or projects, apart from two recipe problems (see
-docs/conformance.md). Activating a stored LLM or agent profile through
-`PATCH /api/settings` answers 501 until those stores are ported. Next:
-the LLM and agent profiles (F20, F21) and the verified-models list
-(F23), which the UI's first screen waits for.
+docs/conformance.md); that run predates F20.
+
+Also done: the LLM profiles (F20: `/api/profiles` list, get, save,
+validate, delete, rename, activate, and `active_profile` through
+`PATCH /api/settings`), the LLM catalog served from a LiteLLM snapshot
+(`priv/python/llm_catalog.json`), the provider connections and the
+ChatGPT subscription routes (F23), matched against 578 recorded requests
+in 22 scenarios. Deferred, answering 501: anything that needs a live
+provider (validating a profile against its model, starting or refreshing
+a device login, an LLM built from a stored ChatGPT login), and ACP model
+discovery (`POST /api/acp/models`). Naming a stored agent profile through
+`PATCH /api/settings` still answers 501. Next: the agent profiles (F21),
+then F20 and F23 under the harness.
 
 These are deterministic and independent, so they suit parallel work and
 differential tests. Cross-compatibility check: the Python server reads
@@ -243,7 +252,7 @@ F34).
 
 MCP settings, tests, OAuth, tools (F19); skills, plugins, hooks, sub-agents,
 marketplaces (F25, F26, F27, F41); LLM catalog and provider connections
-(F23); meta-profiles (F22); projects, reactions, mentions, message edits,
+(F23, but for ACP discovery, done in Phase 1); meta-profiles (F22); projects, reactions, mentions, message edits,
 ask_user, inbox, the interface helper (F36 to F40, F42, F43).
 
 ### Stage 2: The edges

@@ -268,6 +268,15 @@ defmodule ActorBox.Settings.Validators do
     end
   end
 
+  # ProviderConnectionUpdateRequest._reject_null_required_fields: only
+  # base_url may be sent as null.
+  def after_model("ProviderConnectionUpdateRequest", model, %Object{} = data, loc, _ctx) do
+    case Enum.find(~w(display_name provider), &(Object.fetch(data, &1) == {:ok, nil})) do
+      nil -> ok(model)
+      field -> Model.value_error(loc, "#{field} cannot be set to null", data)
+    end
+  end
+
   def after_model(_name, model, _data, _loc, _ctx), do: ok(model)
 
   ## Field validators

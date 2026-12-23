@@ -16,6 +16,8 @@ A pass count includes Preconditions when they pass.
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
+| F20 LLM profiles | Not run under the harness yet. Against recorded Python answers (578 requests, 22 scenarios, shared with F23): list, get in every exposure mode, save, validate, delete, rename and activate, with `.json` aliases, name and body refusals, the 64-profile limit, linked provider connections, agent profiles that name a profile, the active pointer, unreadable and corrupt files, lost and previous keys, no cipher, signed tokens; `PATCH /api/settings` `active_profile` loads and applies a stored profile. Deferred (501): validating against a live provider, a subscription profile with a stored ChatGPT login | see below |
+| F23 LLM catalog and connections | Not run under the harness yet. Providers, models (every provider filter) and verified models served from a snapshot of the pinned LiteLLM's bundled map; provider-connection CRUD with its refusals, the 64-connection limit, the reference guard, encryption at rest, seven kinds of broken file; the ChatGPT subscription status, models, logout and device poll. Not ported: `POST /api/acp/models` (ACP discovery, 501). Deferred (501): starting a device login and refreshing an expired one, which need the provider | see below |
 
 ## F02, how it was run
 
@@ -67,7 +69,7 @@ and the "Queue messages" experimental feature became client-only, with the
 description that says so.
 
 `scripts/fixtures/gen_settings_http.py` drives the Python server in process
-(FastAPI's TestClient, the server's own `create_app`) through nine
+(FastAPI's TestClient, the server's own `create_app`) through ten
 scenarios, each on a fresh persistence directory: a session key with a
 cipher (95 requests: GET in every `X-Expose-Secrets` mode, bad and blank
 headers, sparse and invalid diffs, nested null deletes, misc merges, the
@@ -79,7 +81,10 @@ is refused exposure, writes and secret values), corrupted files, files of
 the wrong shape, an empty file, files under a lost key, and plaintext
 files read under a cipher, and stored agent profiles that the id lookup
 must pass over (another id, an invalid file name, corrupt JSON, a list, a
-byte-order mark, an upper-case copy of the id). `test/actor_box/settings_http_test.exs` replays
+byte-order mark, an upper-case copy of the id), and stored LLM profiles
+that `active_profile` activates (a plaintext key, a `.json` alias, a key
+the cipher cannot read, the switch to an ACP agent).
+`test/actor_box/settings_http_test.exs` replays
 them against actor-box and requires the same status, content type and body
 (key order included) for every request, and at the end the same
 `settings.json` and `secrets.json` (mode 0600) and the same entries in the
@@ -95,9 +100,10 @@ becomes `<error_id>`. The form schemas are compared byte for byte.
 Then `launch --server-command` (see below), `doctor` (every check passes)
 and `map run --file F18 --keep-going`.
 
-What actor-box does not do yet: activating a stored LLM profile, or naming
-a stored agent profile, through `PATCH /api/settings` or `?agent_profile_id=`
-answers 501, since the profile stores are not ported. The id lookup itself
+What actor-box does not do yet: naming a stored agent profile through
+`PATCH /api/settings` or `?agent_profile_id=` answers 501, since the agent
+profile store (F21) is not ported. Activating a stored LLM profile works
+(see F20 below); the F18 harness run above predates it. The id lookup itself
 is Python's (`str(data.get("id"))` over the well-named, readable JSON objects
 in `agent-profiles/`), so only an id that a stored profile carries answers
 501; a name or id that matches nothing gets Python's 404, as does a missing meta-profile, and a
@@ -105,6 +111,73 @@ stored meta-profile that validates is applied. Python's experimental-feature
 cache (keyed on the file's time and size) is not needed: actor-box reads the
 file on every call. The telemetry consent refresh after a misc-settings
 change is a no-op, as actor-box sends no telemetry.
+
+## F20 and F23, how it was run
+
+Recorded at `enyst/openhands-agent-server@637b267`, like F18. Not run under
+the harness yet: the counts above are the differential suite's.
+
+`scripts/fixtures/gen_llm_catalog.py` writes `priv/python/llm_catalog.json`
+from the installed LiteLLM (1.108.3) with `LITELLM_LOCAL_MODEL_COST_MAP=True`,
+so the catalog is LiteLLM's bundled model map, not the live one it fetches
+by default (4255 entries bundled against 7722 live on 2026-12-23): the
+providers, every supported model (3807), the SDK's verified models in order
+and the ChatGPT subscription models. actor-box serves those lists; the
+`provider` filter is a port of `extract_model_and_provider`. A Python
+server with network access answers from the live map and lists more models.
+
+`scripts/fixtures/gen_profiles_http.py` drives the Python server in
+process, as for F18, through 22 scenarios (578 requests), each on a fresh
+persistence directory: the catalog (every provider's filter, each list
+checked against the snapshot and recorded as length, first entries and
+SHA-256); the subscription routes with no login, a stored login and a
+corrupt credentials file; provider connections (create, update, rotate,
+the null and empty-body refusals, delete with the profile and settings
+guards, the limit); connections under a lost key, a previous key, and
+plaintext under a new cipher; seven kinds of broken connections file;
+profiles (every exposure mode, `.json` aliases, bad names and bodies,
+`null` fields, linked connections, agent profiles that reference a profile
+through rename and delete, the active pointer through activate, rename and
+delete); corrupt profile files; the 64-profile limit; profiles under a
+lost and a previous key; no cipher; signed tokens (a reader loses
+`extra_headers` and secrets, writes are refused). `test/actor_box/profiles_http_test.exs`
+replays them and requires the same status, content type and body (key
+order included), and afterwards the same files (content and mode) and
+entries under the persistence directory, lock files included.
+
+Normalized on both sides, besides the F18 ones: minted connection ids
+become `<conn:N>` (the order they were minted in), `created_at` and
+`updated_at` within a day of now become `<now>`, as does the `time` of an
+`auth_log.jsonl` line, and a token that pydantic's error report cut short
+becomes `<fernet:truncated>`.
+
+Deferred, with a test each that pins the 501: validating a profile against
+its provider (the Python server calls the model; the network is blocked
+here, so only the answers that come before the call are recorded), starting
+a ChatGPT device login, the status of an expired login (Python refreshes it
+with the provider), and an LLM built from a stored ChatGPT login (get,
+activate and validate of a subscription profile once logged in). Also not
+done: the store-busy answers (Python's file locks time out; actor-box
+serializes in the VM), and the start-up pass that re-encrypts files under
+the current key (the replay creates the lock files that pass leaves).
+
+Python behaviours worth knowing, all reproduced:
+
+- `GET /api/profiles/{name}` with no exposure header nulls `api_key` but
+  shows the other secrets as `**********`.
+- A profile file whose `provider_connection_id` is a number makes
+  `GET /api/profiles` a 500 (its summary fails `ProfileInfo`).
+- A file that fails validation is reported with pydantic's message, which
+  quotes the input, plaintext secrets included, in the 400's detail.
+- `GET /api/profiles/x.json` answers with the name `x.json`; activating it
+  stores the canonical `x`. Renaming an alias to its own name rewrites the
+  agent profiles' references.
+- Saving a profile whose fields hold a Fernet token for another key is
+  refused, whichever top-level field holds it.
+- Switching the agent kind from ACP back to OpenHands resets the LLM to the
+  default model.
+- A device login's pending state lives in the process's memory, so any
+  poll that did not follow a start answers 404.
 
 ## Workspace-session cookie
 
