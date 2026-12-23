@@ -42,3 +42,14 @@ $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_pyjson.py > $A
 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_validation.py \
   $ACTOR_BOX/scripts/fixtures/init_request_cases.json > $ACTOR_BOX/test/fixtures/init_request_fastapi.json
 ```
+
+## Cipher
+
+`test/fixtures/cipher_sdk.json` holds Fernet tokens the SDK's `Cipher` made
+under a current and a previous key, one made from fixed parts (timestamp and
+IV) that actor-box must reproduce byte for byte, and tokens it must refuse:
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_cipher.py > $ACTOR_BOX/test/fixtures/cipher_sdk.json
+```

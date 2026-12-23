@@ -169,8 +169,12 @@ with roles and the write log, socket authentication, CORS, bind rules, CI,
 deferred init (`/api/init`), and request bodies read and validated as
 FastAPI and pydantic do, the harness launches actor-box itself, static
 files, and the workspace-session cookie (minted and cleared; the workspace
-file routes that honor it come with conversations in Phase 2). Next: the
-UI launcher option, so `verify-openhands` can drive actor-box.
+file routes that honor it come with conversations in Phase 2). The UI
+launchers start actor-box through `OH_AGENT_SERVER_COMMAND`
+(enyst/openhands-experimental#104), and `verify-openhands launch
+--server-command` drives it (enyst/openhands-experimental#108). Under the UI
+stack, actor-box accepts the front's tokens and stops at `/api/settings`,
+the first Phase 1 route.
 
 `server_info.capabilities` stays empty until the features behind each
 capability exist: clients read it to decide which routes to call, so it
@@ -184,6 +188,10 @@ need conversations, which move to Phase 2.
 Settings with redacted, plaintext and encrypted exposure and sparse PATCH;
 the settings schemas; the secrets store with Fernet; experimental feature
 switches; LLM profiles, agent profiles, workspaces registry.
+
+Done: the SDK's `Cipher` (Fernet under `OH_SECRET_KEY`, previous keys
+decrypt), byte-compatible with the Python server's tokens. Next: the
+settings models and `settings.json`, then `GET`/`PATCH /api/settings`.
 
 These are deterministic and independent, so they suit parallel work and
 differential tests. Cross-compatibility check: the Python server reads
