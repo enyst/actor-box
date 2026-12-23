@@ -99,9 +99,46 @@
    "headers",
    "auth",
    "enabled"
+  ],
+  "agent_profile_schema_version": 4,
+  "builtin_tools_with_params": [
+   "ClassifyAndSwitchLLMTool"
   ]
  },
  "models": {
+  "ACPAgentProfile": {
+   "fields": [
+    "schema_version",
+    "agent_kind",
+    "id",
+    "name",
+    "revision",
+    "mcp_server_refs",
+    "secret_refs",
+    "integration_refs",
+    "sandbox",
+    "sandbox_grouping_strategy",
+    "acp_server",
+    "acp_model",
+    "acp_effort",
+    "acp_session_mode",
+    "acp_prompt_timeout",
+    "acp_startup_timeout",
+    "acp_command",
+    "acp_args"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {
+    "id": {
+     "$factory": "uuid4"
+    }
+   },
+   "compact": false
+  },
   "ACPAgentSettings": {
    "fields": [
     "schema_version",
@@ -282,6 +319,24 @@
     "when_to_use_examples": [],
     "metadata": {}
    },
+   "compact": false
+  },
+  "AgentProfileInfo": {
+   "fields": [
+    "id",
+    "name",
+    "agent_kind",
+    "revision",
+    "llm_profile_ref",
+    "available_llm_profile_refs",
+    "mcp_server_refs"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false
   },
   "AgentResetCondenser": {
@@ -1124,6 +1179,20 @@
    "factories": {},
    "compact": false
   },
+  "MetaProfileInfo": {
+   "fields": [
+    "name",
+    "classifier_model",
+    "num_classes"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
   "NoOpCondenser": {
    "fields": [],
    "aliases": {},
@@ -1147,6 +1216,47 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
+   "compact": false
+  },
+  "OpenHandsAgentProfile": {
+   "fields": [
+    "schema_version",
+    "agent_kind",
+    "id",
+    "name",
+    "revision",
+    "mcp_server_refs",
+    "secret_refs",
+    "integration_refs",
+    "sandbox",
+    "sandbox_grouping_strategy",
+    "llm_profile_ref",
+    "available_llm_profile_refs",
+    "agent",
+    "tools",
+    "persona",
+    "system_message_suffix",
+    "disabled_skills",
+    "public_skills",
+    "condenser",
+    "verification",
+    "enable_classify_and_switch_llm_tool",
+    "meta_profile_ref",
+    "tool_concurrency_limit"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {
+    "id": {
+     "$factory": "uuid4"
+    },
+    "disabled_skills": [],
+    "condenser": {},
+    "verification": {}
+   },
    "compact": false
   },
   "OpenHandsAgentSettings": {
@@ -1199,6 +1309,21 @@
    "factories": {},
    "compact": false
   },
+  "PersistedProviderConnections": {
+   "fields": [
+    "schema_version",
+    "connections"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "connections": []
+   },
+   "compact": false
+  },
   "PersistedSettings": {
    "fields": [
     "schema_version",
@@ -1246,6 +1371,151 @@
     "source",
     "ref",
     "repo_path"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "ProfileSandboxSettings": {
+   "fields": [
+    "spec_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "ProfileVerificationSettings": {
+   "fields": [
+    "critic_enabled",
+    "critic_mode",
+    "enable_iterative_refinement",
+    "critic_threshold",
+    "max_refinement_iterations",
+    "critic_server_url",
+    "critic_model_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "ProviderConnection": {
+   "fields": [
+    "id",
+    "display_name",
+    "provider",
+    "api_key",
+    "base_url",
+    "created_at",
+    "updated_at"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "api_key": {
+     "undecryptable": "raise",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
+  "ProviderConnectionCreateRequest": {
+   "fields": [
+    "display_name",
+    "provider",
+    "api_key",
+    "base_url"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {
+    "api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": true,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
+  "ProviderConnectionUpdateRequest": {
+   "fields": [
+    "display_name",
+    "provider",
+    "api_key",
+    "base_url"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {
+    "api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": true,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
+  "RenameAgentProfileRequest": {
+   "fields": [
+    "new_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "RenameProfileRequest": {
+   "fields": [
+    "new_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
+  "SaveProfileRequest": {
+   "fields": [
+    "llm",
+    "include_secrets"
    ],
    "aliases": {},
    "exclude": [],
@@ -1400,6 +1670,18 @@
    "factories": {},
    "compact": false
   },
+  "SubscriptionDevicePollRequest": {
+   "fields": [
+    "device_code"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
   "TaskTrigger": {
    "fields": [
     "type",
@@ -1440,6 +1722,18 @@
    "factories": {
     "params": {}
    },
+   "compact": false
+  },
+  "ValidateProfileRequest": {
+   "fields": [
+    "llm"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false
   },
   "VerificationSettings": {
@@ -5077,6 +5371,816 @@
       "type": "object"
      }
     },
+    "type": "object"
+   },
+   "SaveProfileRequest": {
+    "properties": {
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     },
+     "include_secrets": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "llm"
+    ],
+    "type": "object"
+   },
+   "ValidateProfileRequest": {
+    "properties": {
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     }
+    },
+    "required": [
+     "llm"
+    ],
+    "type": "object"
+   },
+   "RenameProfileRequest": {
+    "properties": {
+     "new_name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "new_name"
+    ],
+    "type": "object"
+   },
+   "ProviderConnectionCreateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "display_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "provider": {
+      "default": "custom",
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "api_key": {
+      "format": "password",
+      "minLength": 1,
+      "type": "string",
+      "writeOnly": true
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "maxLength": 2048,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "display_name",
+     "api_key"
+    ],
+    "type": "object"
+   },
+   "ProviderConnectionUpdateRequest": {
+    "additionalProperties": false,
+    "properties": {
+     "display_name": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "provider": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "maxLength": 2048,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "ProviderConnection": {
+    "properties": {
+     "id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "display_name": {
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "provider": {
+      "default": "custom",
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "maxLength": 2048,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "created_at": {
+      "type": "integer"
+     },
+     "updated_at": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "created_at",
+     "updated_at"
+    ],
+    "type": "object"
+   },
+   "PersistedProviderConnections": {
+    "properties": {
+     "schema_version": {
+      "default": 1,
+      "type": "integer"
+     },
+     "connections": {
+      "items": {
+       "$ref": "#/$defs/ProviderConnection"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "SubscriptionDevicePollRequest": {
+    "properties": {
+     "device_code": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "device_code"
+    ],
+    "type": "object"
+   },
+   "ProfileSandboxSettings": {
+    "additionalProperties": false,
+    "properties": {
+     "spec_id": {
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "spec_id"
+    ],
+    "type": "object"
+   },
+   "ProfileVerificationSettings": {
+    "properties": {
+     "critic_enabled": {
+      "default": false,
+      "type": "boolean"
+     },
+     "critic_mode": {
+      "default": "finish_and_message",
+      "enum": [
+       "finish_and_message",
+       "all_actions"
+      ],
+      "type": "string"
+     },
+     "enable_iterative_refinement": {
+      "default": false,
+      "type": "boolean"
+     },
+     "critic_threshold": {
+      "default": 0.6,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+     },
+     "max_refinement_iterations": {
+      "default": 3,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "critic_server_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "critic_model_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "OpenHandsAgentProfile": {
+    "additionalProperties": false,
+    "properties": {
+     "schema_version": {
+      "default": 4,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "agent_kind": {
+      "const": "openhands",
+      "default": "openhands",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "revision": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "mcp_server_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "secret_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "integration_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sandbox": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ProfileSandboxSettings"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sandbox_grouping_strategy": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "llm_profile_ref": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "available_llm_profile_refs": {
+      "anyOf": [
+       {
+        "anyOf": [
+         {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         },
+         {
+          "const": "all",
+          "type": "string"
+         }
+        ],
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent": {
+      "default": "CodeActAgent",
+      "type": "string"
+     },
+     "tools": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/$defs/Tool"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "persona": {
+      "anyOf": [
+       {
+        "maxLength": 65536,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "system_message_suffix": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "disabled_skills": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "public_skills": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "condenser": {
+      "oneOf": [
+       {
+        "$ref": "#/$defs/LLMSummarizingCondenserSettings"
+       },
+       {
+        "$ref": "#/$defs/NoOpCondenserSettings"
+       },
+       {
+        "$ref": "#/$defs/AgentResetCondenserSettings"
+       }
+      ]
+     },
+     "verification": {
+      "$ref": "#/$defs/ProfileVerificationSettings"
+     },
+     "enable_classify_and_switch_llm_tool": {
+      "default": false,
+      "type": "boolean"
+     },
+     "meta_profile_ref": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tool_concurrency_limit": {
+      "default": 1,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "llm_profile_ref"
+    ],
+    "type": "object"
+   },
+   "ACPAgentProfile": {
+    "additionalProperties": false,
+    "properties": {
+     "schema_version": {
+      "default": 4,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "agent_kind": {
+      "const": "acp",
+      "default": "acp",
+      "type": "string"
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "revision": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "mcp_server_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "secret_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "integration_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sandbox": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ProfileSandboxSettings"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sandbox_grouping_strategy": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_server": {
+      "default": "claude-code",
+      "enum": [
+       "claude-code",
+       "codex",
+       "gemini-cli",
+       "antigravity",
+       "kimi-code",
+       "pi",
+       "opencode",
+       "custom"
+      ],
+      "type": "string"
+     },
+     "acp_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_effort": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_session_mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_prompt_timeout": {
+      "default": 1800.0,
+      "exclusiveMinimum": 0,
+      "type": "number"
+     },
+     "acp_startup_timeout": {
+      "default": 90.0,
+      "exclusiveMinimum": 0,
+      "type": "number"
+     },
+     "acp_command": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_args": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "RenameAgentProfileRequest": {
+    "properties": {
+     "new_name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "new_name"
+    ],
+    "type": "object"
+   },
+   "AgentProfileInfo": {
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "name": {
+      "type": "string"
+     },
+     "agent_kind": {
+      "default": "openhands",
+      "type": "string"
+     },
+     "revision": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "llm_profile_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "available_llm_profile_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "const": "all",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "mcp_server_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "MetaProfileInfo": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "classifier_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "num_classes": {
+      "default": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name"
+    ],
     "type": "object"
    }
   },

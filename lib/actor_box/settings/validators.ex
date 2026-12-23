@@ -15,6 +15,8 @@ defmodule ActorBox.Settings.Validators do
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.{Migrations, Model}
 
+  @removed_switches ~w(enable_sub_agents enable_switch_llm_tool)
+
   ## Model before-validators
 
   @doc false
@@ -46,6 +48,14 @@ defmodule ActorBox.Settings.Validators do
   # LLM._coerce_inputs (LLM._capture_serialized_is_subscription is read back
   # in the after hook, from the same input).
   def before_model("LLM", %Object{} = data, loc, _ctx), do: coerce_llm(data, loc)
+
+  # OpenHandsAgentProfile._reject_removed_tool_switches.
+  def before_model("OpenHandsAgentProfile", %Object{} = data, loc, _ctx) do
+    if Enum.any?(@removed_switches, &Object.has_key?(data, &1)),
+      do:
+        Model.value_error(loc, "Retired tool switches were removed; select tools instead.", data),
+      else: {:ok, data}
+  end
 
   def before_model(_name, data, _loc, _ctx), do: {:ok, data}
 
@@ -83,8 +93,6 @@ defmodule ActorBox.Settings.Validators do
         {:ok, data}
     end
   end
-
-  @removed_switches ~w(enable_sub_agents enable_switch_llm_tool)
 
   # _reject_removed_settings_input.
   defp reject_removed(data, loc) do
@@ -268,6 +276,28 @@ defmodule ActorBox.Settings.Validators do
     end
   end
 
+  # ProviderConnectionUpdateRequest._reject_null_required_fields: only
+  # base_url may be sent as null.
+  def after_model("ProviderConnectionUpdateRequest", model, %Object{} = data, loc, _ctx) do
+    case Enum.find(~w(display_name provider), &(Object.fetch(data, &1) == {:ok, nil})) do
+      nil -> ok(model)
+      field -> Model.value_error(loc, "#{field} cannot be set to null", data)
+    end
+  end
+
+  # OpenHandsAgentProfile._normalize_available_llm_profile_refs: the
+  # default route first, duplicates dropped.
+  def after_model("OpenHandsAgentProfile", model, _data, _loc, _ctx) do
+    case Model.get(model, "available_llm_profile_refs") do
+      refs when is_list(refs) ->
+        default = Model.get(model, "llm_profile_ref")
+        ok(Model.put(model, "available_llm_profile_refs", Enum.uniq([default | refs])))
+
+      _ ->
+        ok(model)
+    end
+  end
+
   def after_model(_name, model, _data, _loc, _ctx), do: ok(model)
 
   ## Field validators
@@ -382,7 +412,71 @@ defmodule ActorBox.Settings.Validators do
        else: ok(value)
   end
 
+  # Field(min_length=1) on `list[str] | Literal["all"] | None`: checked on
+  # the union's result.
+  def after_field("OpenHandsAgentProfile", "available_llm_profile_refs", [], input, loc),
+    do:
+      Model.fail(
+        "too_short",
+        loc,
+        "Value should have at least 1 item after validation, not 0",
+        input,
+        PyJSON.object(field_type: "Value", min_length: 1, actual_length: 0)
+      )
+
+  # OpenHandsAgentProfile._canonicalize_tools: reject_builtin_params, then
+  # merge_duplicate_tools.
+  def after_field("OpenHandsAgentProfile", "tools", tools, input, loc) when is_list(tools) do
+    with_params = Model.constants()["builtin_tools_with_params"]
+    builtins = Model.constants()["builtin_tools"].pairs
+
+    rejected =
+      Enum.find(tools, fn tool ->
+        class =
+          case List.keyfind(builtins, Model.get(tool, "name"), 0) ||
+                 Enum.find(builtins, fn {_, name} -> name == Model.get(tool, "name") end) do
+            {class, _} -> class
+            nil -> nil
+          end
+
+        params = Model.get(tool, "params")
+
+        class != nil and class not in with_params and
+          Object.keys(params) -- ["response_schema"] != []
+      end)
+
+    if rejected do
+      Model.value_error(
+        loc,
+        "Tool #{py_repr(Model.get(rejected, "name"))} does not accept parameters",
+        input
+      )
+    else
+      ok(merge_duplicate_tools(tools))
+    end
+  end
+
   def after_field(_model, _field, value, _input, _loc), do: ok(value)
+
+  @doc "`merge_duplicate_tools`: one spec per canonical name, the first with params kept."
+  def merge_duplicate_tools(tools) do
+    tools
+    |> Enum.reduce([], fn tool, acc ->
+      name = Migrations.canonical_tool_name(Model.get(tool, "name"))
+      params = Model.get(tool, "params")
+
+      case List.keyfind(acc, name, 0) do
+        nil ->
+          acc ++ [{name, Model.put(tool, "name", name)}]
+
+        {_, kept} ->
+          if truthy?(params) and not truthy?(Model.get(kept, "params")),
+            do: List.keyreplace(acc, name, 0, {name, Model.put(tool, "name", name)}),
+            else: acc
+      end
+    end)
+    |> Enum.map(&elem(&1, 1))
+  end
 
   defp first_duplicate(names, _dup) do
     Enum.reduce_while(names, MapSet.new(), fn name, seen ->

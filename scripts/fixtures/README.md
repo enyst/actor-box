@@ -76,8 +76,17 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 ```
 
 The same model data covers the bodies of the settings routes
-(`MCPServerPatch`, `SecretCreateRequest`) and `secrets.json` (`Secrets`,
-`CustomSecret`).
+(`MCPServerPatch`, `SecretCreateRequest`), `secrets.json` (`Secrets`,
+`CustomSecret`), the bodies of the profile, provider-connection and
+subscription routes (`SaveProfileRequest`, `ValidateProfileRequest`,
+`RenameProfileRequest`, `ProviderConnectionCreateRequest`,
+`ProviderConnectionUpdateRequest`, `SubscriptionDevicePollRequest`),
+`llm-provider-connections/connections.json`
+(`PersistedProviderConnections`), and the agent and meta-profiles
+(`OpenHandsAgentProfile`, `ACPAgentProfile`, `AgentProfileInfo`,
+`RenameAgentProfileRequest`, `MetaProfileInfo`; a `uuid4` default factory
+as a marker, plus the constants `agent_profile_schema_version` and
+`builtin_tools_with_params`).
 
 The settings routes: `priv/python/agent_settings_schema.json` and
 `priv/python/conversation_settings_schema.json` are the bytes the Python
@@ -91,6 +100,39 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings_schemas.py $ACTOR_BOX/priv/python
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings_http.py $ACTOR_BOX > $ACTOR_BOX/test/fixtures/settings_http.json
 ```
+
+## LLM profiles, catalog and provider connections
+
+`priv/python/llm_catalog.json` is the LLM catalog the server serves: the
+providers, every supported model, the SDK's verified models and the ChatGPT
+subscription models, from LiteLLM's bundled model map (the script sets
+`LITELLM_LOCAL_MODEL_COST_MAP`, so the snapshot does not depend on the
+network). `test/fixtures/profiles_http.json` records the Python server's
+answers to the `/api/profiles` and `/api/llm` routes and the files they
+leave, scenario by scenario (see the script's docstring and
+docs/conformance.md); it checks each model list it records against the
+catalog snapshot, so regenerate the snapshot first. `QA_ONLY=<scenario
+name>` records one scenario, for debugging.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_llm_catalog.py > $ACTOR_BOX/priv/python/llm_catalog.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_profiles_http.py $ACTOR_BOX > $ACTOR_BOX/test/fixtures/profiles_http.json
+```
+
+## Agent profiles and meta-profiles
+
+`test/fixtures/agent_profiles_http.json` records the Python server's
+answers to the `/api/agent-profiles` and `/api/meta-profiles` routes and
+the files they leave, scenario by scenario (see the script's docstring and
+docs/conformance.md). It takes about a minute; run it in the foreground.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_profiles_http.py > $ACTOR_BOX/test/fixtures/agent_profiles_http.json
+```
+
+## Cross-check
 
 The cross-check, the Python server's `FileSettingsStore` loading a
 `settings.json` that actor-box wrote (`check_settings_store.py`), runs as the
@@ -115,16 +157,17 @@ cache such as `PLAYWRIGHT_BROWSERS_PATH`): the server's tool preload starts the
 browser tool, and when that fails the server carries on with a smaller
 document (579 schemas instead of 636 at `637b267`). The script then exits 1
 and prints nothing. Write each file next to its destination and rename it
-only after the script succeeds, so a failed run leaves the old file alone:
+only after the script succeeds, so a failed run leaves the old file alone,
+stops there and returns its status:
 
 ```sh
 cd /tmp
 C=$ACTOR_BOX/priv/contract
-OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_contract.py > $C/openapi.json.new &&
-  mv $C/openapi.json.new $C/openapi.json || rm -f $C/openapi.json.new
-OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_routes.py > $C/routes.json.new &&
-  mv $C/routes.json.new $C/routes.json || rm -f $C/routes.json.new
-cp $AGENT_SERVER/tests/agent_server/reader_routes.txt $ACTOR_BOX/priv/contract/
+PY="env OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I"
+regen() { out=$1; shift; "$@" > "$out.new" || { rm -f "$out.new"; return 1; }; mv "$out.new" "$out"; }
+regen $C/openapi.json $PY $ACTOR_BOX/scripts/fixtures/gen_contract.py &&
+  regen $C/routes.json $PY $ACTOR_BOX/scripts/fixtures/gen_routes.py &&
+  cp $AGENT_SERVER/tests/agent_server/reader_routes.txt $C/
 ```
 
 Every other fixture in this folder regenerates unchanged at `637b267`.

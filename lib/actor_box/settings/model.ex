@@ -96,7 +96,8 @@ defmodule ActorBox.Settings.Model do
   @callable_discriminators %{
     "OpenHandsAgentSettings" => {"agent_kind", "openhands", "_agent_settings_discriminator()"},
     "LLMSummarizingCondenserSettings" =>
-      {"condenser_kind", "llm_summarizing", "_condenser_settings_discriminator()"}
+      {"condenser_kind", "llm_summarizing", "_condenser_settings_discriminator()"},
+    "OpenHandsAgentProfile" => {"agent_kind", "openhands", "_agent_profile_discriminator()"}
   }
 
   # DiscriminatedUnionMixin bases reachable from the settings, with the
@@ -134,7 +135,11 @@ defmodule ActorBox.Settings.Model do
   on load (`cipher_context`), `strict` makes an undecryptable token fail
   instead of reading as unset.
   """
-  @type context :: %{optional(:cipher) => Cipher.t() | nil, optional(:strict) => boolean}
+  @type context :: %{
+          optional(:cipher) => Cipher.t() | nil,
+          optional(:strict) => boolean,
+          optional(:from_attributes) => boolean
+        }
 
   ## Entry points
 
@@ -191,6 +196,15 @@ defmodule ActorBox.Settings.Model do
     run(fn -> agent_settings(data, context, Keyword.get(opts, :persisted, false), []) end)
   end
 
+  @doc """
+  Validate `input` as a union of the models `names` (`TypeAdapter(A | B)`),
+  which needs a known discriminator (see `@callable_discriminators`).
+  """
+  def validate_union(names, input, context \\ %{}) do
+    union = PyJSON.object(oneOf: Enum.map(names, &ref_schema/1))
+    run(fn -> check(union, input, [], ctx(context)) end)
+  end
+
   @doc "`PersistedSettings()`: every default, with the clock read now."
   def default, do: {:ok, _} = validate(@root_name, %Object{})
 
@@ -210,7 +224,8 @@ defmodule ActorBox.Settings.Model do
   defp validate_model(name, input, context),
     do: check(ref_schema(name), input, [], ctx(context))
 
-  defp ctx(context), do: Map.merge(%{cipher: nil, strict: false, mode: :lax}, context)
+  defp ctx(context),
+    do: Map.merge(%{cipher: nil, strict: false, mode: :lax, from_attributes: false}, context)
 
   defp ref_schema(name), do: PyJSON.object([{"$ref", "#/$defs/" <> name}])
 
@@ -529,6 +544,16 @@ defmodule ActorBox.Settings.Model do
       {_, ref} ->
         model(ref, input, loc ++ [tag], ctx)
 
+      # The function answered None: pydantic finds no tag.
+      nil when tag == nil ->
+        fail(
+          "union_tag_not_found",
+          loc,
+          "Unable to extract tag using discriminator #{function}",
+          input,
+          PyJSON.object(discriminator: function)
+        )
+
       nil ->
         expected = Enum.map_join(tags, ", ", fn {t, _} -> Validators.py_repr(t) end)
 
@@ -699,24 +724,112 @@ defmodule ActorBox.Settings.Model do
     do: fail("datetime_type", loc, "Input should be a valid datetime", input)
 
   defp uuid(input, loc) when is_binary(input) do
-    hex = input |> String.replace("-", "") |> String.downcase()
+    case parse_uuid(input) do
+      {:ok, hex} ->
+        <<a::binary-8, b::binary-4, c::binary-4, d::binary-4, e::binary-12>> = hex
+        ok(Enum.join([a, b, c, d, e], "-"))
 
-    if hex =~ ~r/\A(urn:uuid:)?[0-9a-f]{32}\z/ do
-      hex = String.replace_prefix(hex, "urn:uuid:", "")
-      <<a::binary-8, b::binary-4, c::binary-4, d::binary-4, e::binary-12>> = hex
-      ok(Enum.join([a, b, c, d, e], "-"))
-    else
-      fail(
-        "uuid_parsing",
-        loc,
-        "Input should be a valid UUID, invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `#{String.first(input) || ""}` at 1",
-        input
-      )
+      {:error, reason} ->
+        fail("uuid_parsing", loc, "Input should be a valid UUID, " <> reason, input)
     end
   end
 
   defp uuid(input, loc),
     do: fail("uuid_type", loc, "UUID input should be a string, bytes or UUID object", input)
+
+  # The `uuid` crate's `Uuid::parse_str`, which pydantic-core calls: 32 hex
+  # digits, or the hyphenated form, bare, in braces or after `urn:uuid:`.
+  # A failed hyphenated shape is explained from its 36 inner characters;
+  # anything else from the whole input (`InvalidUuid::into_err`).
+  @doc false
+  def parse_uuid(input) do
+    hyphenated =
+      case input do
+        <<s::binary-36>> -> s
+        <<"{", s::binary-36, "}">> -> s
+        <<"urn:uuid:", s::binary-36>> -> s
+        _ -> nil
+      end
+
+    cond do
+      byte_size(input) == 32 and hex?(input) ->
+        {:ok, String.downcase(input)}
+
+      hyphenated != nil and hyphenated_uuid?(hyphenated) ->
+        {:ok, hyphenated |> String.replace("-", "") |> String.downcase()}
+
+      hyphenated != nil ->
+        {:error, uuid_error(hyphenated)}
+
+      true ->
+        {:error, uuid_error(input)}
+    end
+  end
+
+  defp hex?(s), do: s =~ ~r/\A[0-9a-fA-F]*\z/
+
+  defp hyphenated_uuid?(
+         <<a::binary-8, "-", b::binary-4, "-", c::binary-4, "-", d::binary-4, "-", e::binary-12>>
+       ),
+       do: hex?(a <> b <> c <> d <> e)
+
+  defp hyphenated_uuid?(_), do: false
+
+  defp uuid_error(text) do
+    {inner, offset, simple} =
+      case text do
+        <<"{", rest::binary>> when byte_size(rest) > 0 ->
+          if String.ends_with?(rest, "}"),
+            do: {binary_part(rest, 0, byte_size(rest) - 1), 1, false},
+            else: {text, 0, true}
+
+        <<"urn:uuid:", rest::binary>> ->
+          {rest, 9, false}
+
+        _ ->
+          {text, 0, true}
+      end
+
+    scan = scan_uuid(inner, 0, [])
+
+    case scan do
+      {:char, char, index} ->
+        "invalid character: found `#{char}` at #{index + offset}"
+
+      {:hyphens, []} when simple ->
+        "invalid length: found #{byte_size(text)}"
+
+      {:hyphens, bounds} when length(bounds) != 4 ->
+        "invalid group count: expected 5, found #{length(bounds) + 1}"
+
+      {:hyphens, bounds} ->
+        starts = [0, 9, 14, 19, 24]
+        expected = [8, 4, 4, 4, 12]
+
+        bad =
+          Enum.find(0..3, fn i -> Enum.at(bounds, i) != Enum.at(starts, i + 1) - 1 end)
+
+        {group, len} =
+          if bad,
+            do: {bad, Enum.at(bounds, bad) - Enum.at(starts, bad)},
+            else: {4, byte_size(text) - 24}
+
+        "invalid group length in group #{group}: expected #{Enum.at(expected, group)}, found #{len}"
+    end
+  end
+
+  # Byte offsets of the hyphens, or the first character that is neither a
+  # hex digit nor a hyphen.
+  defp scan_uuid(<<>>, _index, bounds), do: {:hyphens, Enum.reverse(bounds)}
+
+  defp scan_uuid(<<?-, rest::binary>>, index, bounds),
+    do: scan_uuid(rest, index + 1, [index | bounds])
+
+  defp scan_uuid(<<c::utf8, rest::binary>>, index, bounds) do
+    if c in ?0..?9 or c in ?a..?f or c in ?A..?F,
+      do: scan_uuid(rest, index + 1, bounds),
+      else: {:char, <<c::utf8>>, index}
+  end
 
   defp scalar({:ok, value}, schema, input, loc), do: bounds(value, schema, input, loc)
   defp scalar({:error, type, msg}, _schema, input, loc), do: fail(type, loc, msg, input)
@@ -852,6 +965,17 @@ defmodule ActorBox.Settings.Model do
     end
   end
 
+  # FastAPI validates request bodies with from_attributes=True, where a
+  # nested model given something else is model_attributes_type.
+  defp model_fields(_name, input, loc, %{from_attributes: true}),
+    do:
+      fail(
+        "model_attributes_type",
+        loc,
+        "Input should be a valid dictionary or object to extract fields from",
+        input
+      )
+
   defp model_fields(name, input, loc, _ctx), do: model_type_error(name, input, loc)
 
   defp model_type_error(name, input, loc) do
@@ -881,6 +1005,9 @@ defmodule ActorBox.Settings.Model do
     case Map.fetch(meta.factories, field) do
       {:ok, %Object{pairs: [{"$factory", "now"}]}} ->
         now_iso()
+
+      {:ok, %Object{pairs: [{"$factory", "uuid4"}]}} ->
+        ActorBox.Wire.uuid4()
 
       {:ok, value} ->
         # A factory's value, recorded as the input that validates to it.
@@ -976,7 +1103,14 @@ defmodule ActorBox.Settings.Model do
   end
 
   defp secret_input(%{map: true}, value, _loc, _ctx), do: {:ok, value}
-  defp secret_input(opts, value, _loc, ctx), do: {:ok, plaintext(opts, value, ctx)}
+
+  # SecretField(undecryptable="raise") raises a ValueError in the field's
+  # validator: pydantic's value_error at the field, next to the others.
+  defp secret_input(opts, value, loc, ctx) do
+    {:ok, plaintext(opts, value, ctx)}
+  catch
+    {:secret_value_error, message} -> value_error(loc, message, value)
+  end
 
   defp secret_entry?(%{secret_keys: "is_secret_key"}, key, entry),
     do: is_binary(entry) and ActorBox.Redact.secret_key?(key)
@@ -1017,9 +1151,8 @@ defmodule ActorBox.Settings.Model do
     cond do
       opts.undecryptable == "raise" ->
         throw(
-          {:abort,
-           {:exception, "ValueError",
-            "The secret is encrypted but no configured key can decrypt it. " <> @hint}}
+          {:secret_value_error,
+           "The secret is encrypted but no configured key can decrypt it. " <> @hint}
         )
 
       ctx.strict ->

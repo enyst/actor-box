@@ -21,10 +21,11 @@ defmodule ActorBox.Settings.API do
   `{"detail": ...}`), `Unavailable` 503 and `OperationFailed` 500 (both hidden
   behind `Internal Server Error`).
 
-  What is not ported yet: loading an LLM, agent or meta profile that exists.
-  Python's answers when the profile does not exist (404) are reproduced; when
-  one does exist, the route answers 501 until the profile stores (F20, F21,
-  F22) are ported. A meta-profile that exists and validates is applied.
+  `active_profile` activates a stored LLM profile (`ActorBox.Profiles.LLMStore`)
+  as Python does; `active_agent_profile_id` must name a stored agent profile
+  (`ActorBox.Profiles.AgentStore`) and `active_meta_profile` a meta-profile
+  that loads (`ActorBox.Profiles.MetaStore`). The secrets list can be scoped
+  by an agent profile's `secret_refs`.
   """
 
   require Logger
@@ -32,6 +33,7 @@ defmodule ActorBox.Settings.API do
   alias ActorBox.{Body, Cipher, Config, PyJSON, Redact}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Secrets.Store, as: SecretsStore
+  alias ActorBox.Profiles.{AgentStore, LLMStore, MetaStore}
   alias ActorBox.Settings.{Migrations, Model, Store, Validators}
 
   # The form schemas, as the Python server serves them
@@ -89,9 +91,10 @@ defmodule ActorBox.Settings.API do
 
   # parse_expose_secrets_header: "" absent, "true" the legacy alias of
   # "encrypted", anything else but the two modes a 400.
-  defp parse_expose(nil), do: {:ok, nil}
+  @doc false
+  def parse_expose(nil), do: {:ok, nil}
 
-  defp parse_expose(value) do
+  def parse_expose(value) do
     case value |> String.downcase() |> Validators.py_strip() do
       "" ->
         {:ok, nil}
@@ -274,101 +277,46 @@ defmodule ActorBox.Settings.API do
   defp agent_profile_target(nil), do: :ok
 
   defp agent_profile_target(id) do
-    case agent_profile_name_for_id(id) do
+    dir = AgentStore.dir(Store.default_dir())
+
+    case AgentStore.name_for_id(dir, id) do
       nil -> {:error, {:json, 404, %{detail: "Agent profile with id '#{id}' not found"}}}
-      :deferred -> {:error, deferred("agent profiles")}
+      _name -> :ok
     end
   end
 
   defp meta_profile_target(nil), do: :ok
 
   defp meta_profile_target(name) do
-    dir = Path.join(Store.default_dir(), "meta-profiles")
-    File.mkdir_p(dir)
-    path = Path.join(dir, String.replace_suffix(name, ".json", "") <> ".json")
+    case MetaStore.load(Store.default_dir(), name) do
+      {:ok, _} ->
+        :ok
 
-    with {:ok, bytes} <- File.read(path),
-         {:ok, data} <- PyJSON.decode(bytes),
-         {:ok, _} <- Model.validate("MetaProfile", data) do
-      :ok
-    else
-      {:error, :enoent} -> {:error, {:json, 404, %{detail: "Meta-profile '#{name}' not found"}}}
-      _ -> {:error, deferred("meta-profiles that do not load")}
+      {:error, :not_found} ->
+        {:error, {:json, 404, %{detail: "Meta-profile '#{name}' not found"}}}
+
+      {:error, {:invalid, message}} ->
+        {:error, {:json, 400, %{detail: message}}}
     end
   end
-
-  # PROFILE_NAME_PATTERN of the agent-profile store.
-  @profile_name ~r/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
-
-  # AgentProfileStore.name_for_id over list_summaries: the first stored
-  # profile, in file-name order, whose `str(data.get("id"))` is the asked id.
-  # Files with an invalid name, unreadable or corrupt JSON, or a non-object
-  # top level are skipped, as Python skips them. A match answers :deferred:
-  # loading the profile comes with the agent-profile store.
-  # The lookup takes the store's lock, whose file Python's FileLock leaves.
-  defp agent_profile_name_for_id(id) do
-    dir = Path.join(Store.default_dir(), "agent-profiles")
-    File.mkdir_p(dir)
-    File.touch(Path.join(dir, ".agent-profiles.lock"))
-
-    dir
-    |> File.ls!()
-    |> Enum.filter(&String.ends_with?(&1, ".json"))
-    |> Enum.sort()
-    |> Enum.find_value(fn file ->
-      name = String.replace_suffix(file, ".json", "")
-
-      if Regex.match?(@profile_name, name) and stored_id(Path.join(dir, file)) == id,
-        do: :deferred
-    end)
-  end
-
-  # `str(data.get("id"))` for a stored profile, or :skip. `read_text` keeps a
-  # byte-order mark, which `json.loads` then refuses.
-  defp stored_id(path) do
-    with {:ok, bytes} <- File.read(path),
-         false <- String.starts_with?(bytes, <<0xEF, 0xBB, 0xBF>>),
-         {:ok, %PyJSON.Object{} = data} <- PyJSON.decode(bytes) do
-      py_str(PyJSON.Object.get(data, "id"))
-    else
-      _ -> :skip
-    end
-  end
-
-  defp py_str(value) when is_binary(value), do: value
-  defp py_str(nil), do: "None"
-  defp py_str(true), do: "True"
-  defp py_str(false), do: "False"
-  defp py_str(value) when is_integer(value), do: Integer.to_string(value)
-
-  defp py_str(value) when is_float(value) or value in [:nan, :inf, :neg_inf],
-    do: PyJSON.float_repr(value)
-
-  # str() of a list or dict: never a stored id anyone asks for by name.
-  defp py_str(_value), do: :skip
-
-  defp deferred(what),
-    do:
-      {:json, 501,
-       %{detail: "Not implemented in actor-box yet: #{what} (the profile stores are not ported)"}}
 
   # _apply_settings_update: the active profile's LLM, then the update under
   # the store's lock, with `before` run on the loaded settings first.
   defp apply_update(update_data, client, status, before) do
     # Python builds the LLM profile store here, which creates its folders.
-    profile_dir = Store.default_dir()
-    File.mkdir_p(Path.join(profile_dir, "profiles"))
-    File.mkdir_p(Path.join(profile_dir, "provider-connections"))
+    profile_store = LLMStore.new(Store.default_dir())
 
-    with :ok <- load_active_profile_llm(update_data) do
+    with {:ok, profile_llm} <- load_active_profile_llm(profile_store, update_data) do
       context = if cipher(), do: %{cipher: cipher()}, else: %{}
 
       result =
         try do
           Store.update(settings_store(), fn settings ->
             if before, do: before.(settings)
+            applied = with_profile_llm(update_data, profile_llm, settings)
+            Process.put({__MODULE__, :applied}, applied)
 
-            case apply_payload(settings, update_data, context) do
+            case apply_payload(settings, applied, context) do
               {:ok, updated} -> updated
               :invalid -> throw({:update, :invalid})
             end
@@ -377,11 +325,13 @@ defmodule ActorBox.Settings.API do
           {:update, reason} -> {:error, reason}
         end
 
+      applied = Process.delete({__MODULE__, :applied}) || update_data
+
       case result do
         {:ok, settings} ->
           Logger.info("Settings updated",
             client_host: client,
-            agent_settings_modified: Map.has_key?(update_data, "agent_settings_diff"),
+            agent_settings_modified: Map.has_key?(applied, "agent_settings_diff"),
             conversation_settings_modified:
               Map.has_key?(update_data, "conversation_settings_diff"),
             misc_settings_modified: Map.has_key?(update_data, "misc_settings_diff")
@@ -411,24 +361,47 @@ defmodule ActorBox.Settings.API do
   end
 
   # _load_active_profile_llm: only when a profile is named and the diff has
-  # no `llm` of its own.
-  defp load_active_profile_llm(update_data) do
+  # no `llm` of its own. Loaded strictly, the provider connection resolved.
+  defp load_active_profile_llm(profile_store, update_data) do
     name = update_data["active_profile"]
     agent_diff = update_data["agent_settings_diff"]
     explicit_llm? = match?(%Object{}, agent_diff) and Object.has_key?(agent_diff, "llm")
 
     if Validators.truthy?(name) and not explicit_llm? do
-      dir = Path.join(Store.default_dir(), "profiles")
-      # LLMProfileStore.load takes its lock (a file it leaves) before looking.
-      File.touch(Path.join(dir, ".profiles.lock"))
-      path = Path.join(dir, String.replace_suffix(name, ".json", "") <> ".json")
-
-      if File.exists?(path),
-        do: {:error, deferred("activating a stored LLM profile")},
-        else: {:error, {:json, 404, %{detail: "Profile '#{name}' not found"}}}
+      profile_store
+      |> LLMStore.load(name, cipher(), strict: true)
+      |> ActorBox.Profiles.API.load_error(name)
     else
-      :ok
+      {:ok, nil}
     end
+  end
+
+  # _with_profile_llm: the profile's LLM, dumped in plaintext, as the
+  # diff's `llm`, unless the agent settings (after the diff) are ACP.
+  defp with_profile_llm(update_data, nil, _settings), do: update_data
+
+  defp with_profile_llm(update_data, llm, settings) do
+    agent_diff =
+      case update_data["agent_settings_diff"] do
+        %Object{} = diff -> diff
+        _ -> %Object{}
+      end
+
+    kind = Object.get(agent_diff, "agent_kind")
+
+    kind =
+      if Validators.truthy?(kind),
+        do: kind,
+        else: Model.get(Model.get(settings, "agent_settings"), "agent_kind")
+
+    if kind == "acp",
+      do: update_data,
+      else:
+        Map.put(
+          update_data,
+          "agent_settings_diff",
+          Object.put(agent_diff, "llm", Model.dump(llm, :plaintext))
+        )
   end
 
   @doc """
@@ -468,6 +441,15 @@ defmodule ActorBox.Settings.API do
 
   defp put_if(settings, _field, nil), do: settings
   defp put_if(settings, field, value), do: Model.put(settings, field, value)
+
+  @doc """
+  `apply_agent_settings_diff(settings.agent_settings, diff)`: `{:ok, agent}`
+  or `:invalid`.
+  """
+  def apply_agent_diff(settings, %Object{} = diff) do
+    context = if cipher(), do: %{cipher: cipher()}, else: %{}
+    agent_diff(settings, diff, context)
+  end
 
   # apply_agent_settings_diff.
   defp agent_diff(_settings, nil, _context), do: {:ok, nil}
@@ -654,10 +636,10 @@ defmodule ActorBox.Settings.API do
   @doc "`list_secrets`, optionally scoped by an agent profile."
   def list_secrets(agent_profile_id, client) do
     # Python builds the agent-profile store for this route, which creates its folder.
-    File.mkdir_p(Path.join(Store.default_dir(), "agent-profiles"))
+    AgentStore.dir(Store.default_dir())
 
     with {:ok, secrets} <- load_secrets(),
-         :ok <- secret_scope(agent_profile_id) do
+         {:ok, allowed} <- secret_scope(agent_profile_id) do
       Logger.info("Secrets list accessed",
         client_host: client,
         secret_count: length(secrets || [])
@@ -665,6 +647,7 @@ defmodule ActorBox.Settings.API do
 
       items =
         for {name, %{description: description}} <- secrets || [],
+            allowed == nil or name in allowed,
             do: secret_item(name, description)
 
       {:json, 200, PyJSON.object(secrets: items)}
@@ -681,12 +664,19 @@ defmodule ActorBox.Settings.API do
     end
   end
 
-  defp secret_scope(nil), do: :ok
+  # The profile's secret_refs (nil for every secret).
+  defp secret_scope(nil), do: {:ok, nil}
 
   defp secret_scope(id) do
-    case agent_profile_name_for_id(id) do
+    dir = AgentStore.dir(Store.default_dir())
+
+    with name when name != nil <- AgentStore.name_for_id(dir, id),
+         {:ok, profile} <- AgentStore.load(dir, name) do
+      {:ok, Model.get(profile, "secret_refs")}
+    else
       nil -> {:error, {:json, 404, %{detail: "Agent profile not found"}}}
-      :deferred -> {:error, deferred("agent profiles")}
+      {:error, {:invalid, message}} -> {:error, {:json, 400, %{detail: message}}}
+      {:error, :not_found} -> {:error, {:unhandled, "FileNotFoundError"}}
     end
   end
 
