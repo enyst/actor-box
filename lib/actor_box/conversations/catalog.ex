@@ -5,9 +5,10 @@ defmodule ActorBox.Conversations.Catalog do
   what the startup scan found, per conversations directory, in scan order.
 
   The directory is scanned once, on its first use (Python scans when the
-  service starts; actor-box has no conversation that could be created in
-  between, so the answers are the same). Like Python, later changes to a
-  folder's `meta.json` are not seen until the next start; changes to
+  service starts). After that the catalog changes only through this server:
+  a conversation created, updated, archived or deleted here (`put/2`,
+  `remove/2`). Like Python, a folder another process adds, or its
+  `meta.json` changed, is not seen until the next start; changes to
   `base_state.json` are, by its signature (mtime, size and a digest of
   its bytes, since Erlang's mtime has no nanoseconds): a status filter
   re-reads the status of changed states, and a composed `ConversationInfo`
@@ -56,6 +57,52 @@ defmodule ActorBox.Conversations.Catalog do
       case state do
         %{^dir => %{records: %{^id => record}} = catalog} ->
           Map.put(state, dir, put_in(catalog.records[id], fun.(record)))
+
+        _ ->
+          state
+      end
+    end)
+  end
+
+  @doc """
+  Add or replace the record `id` of `dir` (a created conversation, or new
+  metadata), keeping its place in the order; a new id goes last.
+  """
+  def put(dir, record) do
+    Agent.update(__MODULE__, fn state ->
+      case state do
+        %{^dir => catalog} ->
+          order =
+            if Map.has_key?(catalog.records, record.id),
+              do: catalog.order,
+              else: catalog.order ++ [record.id]
+
+          broken = Enum.reject(catalog.broken, &(&1.id == record.id))
+
+          Map.put(state, dir, %{
+            catalog
+            | order: order,
+              records: Map.put(catalog.records, record.id, record),
+              broken: broken
+          })
+
+        _ ->
+          state
+      end
+    end)
+  end
+
+  @doc "Forget the conversation `id` of `dir` (deleted)."
+  def remove(dir, id) do
+    Agent.update(__MODULE__, fn state ->
+      case state do
+        %{^dir => catalog} ->
+          Map.put(state, dir, %{
+            catalog
+            | order: List.delete(catalog.order, id),
+              records: Map.delete(catalog.records, id),
+              broken: Enum.reject(catalog.broken, &(&1.id == id))
+          })
 
         _ ->
           state

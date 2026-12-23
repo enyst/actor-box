@@ -55,7 +55,13 @@ from openhands.agent_server.profiles_router import (
 from openhands.agent_server.agent_profiles_router import RenameAgentProfileRequest
 from openhands.agent_server.meta_profiles_router import MetaProfileInfo
 from openhands.agent_server.persistence.models import PersistedWorkspaces
-from openhands.agent_server.models import ConversationInfo, ConversationPage, StoredConversation
+from openhands.agent_server.models import (
+    ConversationInfo,
+    ConversationPage,
+    StoredConversation,
+    UpdateConversationRequest,
+)
+from openhands.sdk.conversation.request import StartConversationRequest
 from openhands.sdk.conversation.state import ConversationState
 from openhands.sdk.utils import utc_now
 from openhands.agent_server.workspaces_router import (
@@ -118,7 +124,8 @@ defs = schema["$defs"]
 # the agent profiles and the agent- and meta-profile summaries, the
 # workspaces file and the workspaces routes' request bodies, a
 # conversation's meta.json (StoredConversation) and base_state.json
-# (ConversationState) and the conversation routes' answers, validated
+# (ConversationState), the conversation routes' request bodies
+# (StartConversationRequest, UpdateConversationRequest) and answers, validated
 # with the same engine: their schemas join $defs under their class
 # names.
 EXTRA_ROOTS = (
@@ -144,6 +151,8 @@ EXTRA_ROOTS = (
     ConversationState,
     ConversationInfo,
     ConversationPage,
+    StartConversationRequest,
+    UpdateConversationRequest,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)

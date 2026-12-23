@@ -1,0 +1,642 @@
+defmodule ActorBox.ConversationsLifecycleHTTPTest do
+  # test/fixtures/conversations_lifecycle_http.json is the Python server
+  # creating, patching, archiving and deleting conversations
+  # (scripts/fixtures/gen_conversations_lifecycle_http.py). Each step is sent
+  # here in order and must get the same status, content type and body; and
+  # after each step the conversations directory, normalized as the generator
+  # normalizes it (times, event ids and Fernet tokens), must hold exactly the
+  # files Python's held, with the same text and mode. `owner_lease.json` is
+  # left out on both sides: Python keeps it while a conversation is loaded,
+  # actor-box only while a write runs.
+  use ExUnit.Case, async: false
+
+  @moduletag :capture_log
+
+  import Plug.Test
+
+  alias ActorBox.PyJSON
+  alias ActorBox.PyJSON.Object
+  alias ActorBox.Test.TokenSigner
+
+  @fixture_path "test/fixtures/conversations_lifecycle_http.json"
+  @external_resource @fixture_path
+  {:ok, fixture} = PyJSON.decode(File.read!(@fixture_path))
+  @session_key Object.get(fixture, "session_key")
+  @secret_key Object.get(fixture, "secret_key")
+  @ids fixture |> Object.get("ids") |> Map.get(:pairs) |> Map.new()
+  @scenarios Object.get(fixture, "scenarios")
+
+  @time ~r/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?/
+  @uuid ~r/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
+  @fernet ~r/gAAAAA[A-Za-z0-9_\-]+=*/
+
+  setup do
+    previous = ActorBox.Config.current()
+    previous_dir = System.get_env("OH_PERSISTENCE_DIR")
+
+    on_exit(fn ->
+      ActorBox.Config.put(previous)
+
+      if previous_dir,
+        do: System.put_env("OH_PERSISTENCE_DIR", previous_dir),
+        else: System.delete_env("OH_PERSISTENCE_DIR")
+
+      ActorBox.Conversations.Catalog.reset()
+      ActorBox.Conversations.Loaded.reset()
+    end)
+
+    :ok
+  end
+
+  for scenario <- @scenarios do
+    @scenario scenario
+    test "the Python server's lifecycle: #{Object.get(scenario, "name")}" do
+      replay(@scenario)
+    end
+  end
+
+  test "a conversation that would run the agent is not created" do
+    root = start(PyJSON.object(session_key: true))
+
+    body =
+      create_body(root, "plain",
+        initial_message:
+          PyJSON.object(role: "user", content: [PyJSON.object(type: "text", text: "Hi")])
+      )
+
+    {501, answer} = send_json(:post, "/api/conversations", body)
+    assert Object.get(answer, "detail") =~ "initial_message"
+    assert File.ls!(Path.join(root, "conversations")) == []
+  end
+
+  test "ACP agents and agent profiles are not launched yet" do
+    root = start(PyJSON.object(session_key: true))
+
+    acp =
+      create_body(root, "plain",
+        agent_settings: PyJSON.object(agent_kind: "acp", acp_server: "claude-code")
+      )
+
+    assert {501, _} = send_json(:post, "/api/conversations", acp)
+
+    profile =
+      root
+      |> create_body("plain", [])
+      |> Object.delete("agent_settings")
+      |> Object.put("agent_profile_id", "ffffffff-ffff-4fff-bfff-ffffffffffff")
+
+    assert {501, _} = send_json(:post, "/api/conversations", profile)
+    assert File.ls!(Path.join(root, "conversations")) == []
+  end
+
+  test "a lease another live server holds keeps the conversation from this one" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    refute File.exists?(Path.join(dir, "owner_lease.json"))
+
+    # Another server on this host, alive (our own OS process), lease unexpired.
+    {:ok, host} = :inet.gethostname()
+
+    lease =
+      PyJSON.object(
+        owner_instance_id: "another",
+        generation: 3,
+        expires_at: System.os_time(:second) + 60.0,
+        owner_host: to_string(host),
+        owner_pid: String.to_integer(System.pid())
+      )
+
+    File.write!(Path.join(dir, "owner_lease.json"), PyJSON.encode!(lease))
+    ActorBox.Conversations.Loaded.reset()
+
+    assert {404, _} = send_json(:patch, "/api/conversations/#{hex}", PyJSON.object(title: "x"))
+    assert {409, _} = send_json(:post, "/api/conversations/#{hex}/archive", nil)
+    assert {404, _} = send_json(:delete, "/api/conversations/#{hex}", nil)
+
+    # Expired: taken over, generation one more, released after the write.
+    File.write!(
+      Path.join(dir, "owner_lease.json"),
+      PyJSON.encode!(Object.put(lease, "expires_at", System.os_time(:second) - 1.0))
+    )
+
+    assert {200, _} = send_json(:patch, "/api/conversations/#{hex}", PyJSON.object(title: "x"))
+    refute File.exists?(Path.join(dir, "owner_lease.json"))
+  end
+
+  test "a lease left by a dead process on this host is taken over" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    {:ok, host} = :inet.gethostname()
+
+    File.write!(
+      Path.join(dir, "owner_lease.json"),
+      PyJSON.encode!(
+        PyJSON.object(
+          owner_instance_id: "gone",
+          generation: 1,
+          expires_at: System.os_time(:second) + 60.0,
+          owner_host: to_string(host),
+          owner_pid: String.to_integer(System.pid()),
+          owner_started_at: "1"
+        )
+      )
+    )
+
+    assert {200, _} = send_json(:patch, "/api/conversations/#{hex}", PyJSON.object(title: "x"))
+  end
+
+  test "loading reads meta.json again, so a later write keeps another server's rename" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+
+    # Another server renames and retags, then lets go; this one had it loaded.
+    ActorBox.Conversations.Loaded.reset()
+    meta = Path.join(dir, "meta.json")
+    {:ok, stored} = PyJSON.decode(File.read!(meta))
+
+    stored =
+      stored
+      |> Object.put("title", "Renamed elsewhere")
+      |> Object.put("tags", PyJSON.object(team: "b"))
+
+    File.write!(meta, PyJSON.encode!(stored))
+
+    assert {200, _} =
+             send_json(
+               :patch,
+               "/api/conversations/#{hex}",
+               PyJSON.object(max_budget_per_run: 2.5)
+             )
+
+    {:ok, written} = PyJSON.decode(File.read!(meta))
+    assert Object.get(written, "title") == "Renamed elsewhere"
+    assert Object.get(written, "tags") == PyJSON.object(team: "b")
+    {:ok, state} = PyJSON.decode(File.read!(Path.join(dir, "base_state.json")))
+    assert Object.get(state, "max_budget_per_run") == 2.5
+  end
+
+  test "a loaded conversation reads meta.json again too: a title-only rename elsewhere survives" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    assert ActorBox.Conversations.Loaded.loaded?(Path.join(root, "conversations"), hex)
+
+    # Still loaded here; another server renames (meta.json only) and lets go.
+    meta = Path.join(dir, "meta.json")
+    {:ok, stored} = PyJSON.decode(File.read!(meta))
+    File.write!(meta, PyJSON.encode!(Object.put(stored, "title", "Renamed elsewhere")))
+
+    assert {200, _} =
+             send_json(
+               :patch,
+               "/api/conversations/#{hex}",
+               PyJSON.object(max_budget_per_run: 1.5)
+             )
+
+    {:ok, written} = PyJSON.decode(File.read!(meta))
+    assert Object.get(written, "title") == "Renamed elsewhere"
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/archive", nil)
+    {:ok, written} = PyJSON.decode(File.read!(meta))
+    assert Object.get(written, "title") == "Renamed elsewhere"
+  end
+
+  test "reordered tags are no change: no event is logged" do
+    root = start(PyJSON.object(session_key: true))
+    tags = PyJSON.object(a: "1", b: "2")
+
+    assert {201, _} =
+             send_json(:post, "/api/conversations", create_body(root, "plain", tags: tags))
+
+    hex = String.replace(@ids["plain"], "-", "")
+
+    events = fn ->
+      length(Path.wildcard(Path.join([root, "conversations", hex, "events", "event-*.json"])))
+    end
+
+    assert {200, _} = send_json(:patch, "/api/conversations/#{hex}", PyJSON.object(tags: tags))
+    before = events.()
+
+    assert {200, _} =
+             send_json(
+               :patch,
+               "/api/conversations/#{hex}",
+               PyJSON.object(tags: PyJSON.object(b: "2", a: "1"))
+             )
+
+    assert events.() == before
+  end
+
+  test "an explicit null idle TTL keeps conversations loaded; an omitted one is 20 minutes" do
+    root = start(PyJSON.object(session_key: true))
+    config = ActorBox.Config.current()
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    loaded = :sys.get_state(ActorBox.Conversations.Loaded)
+    aged = Map.new(loaded, fn {k, e} -> {k, %{e | touched: e.touched - 1_201_000}} end)
+
+    ActorBox.Config.put(%{
+      config
+      | extra: Map.put(config.extra, "conversation_idle_ttl_seconds", nil)
+    })
+
+    :sys.replace_state(ActorBox.Conversations.Loaded, fn _ -> aged end)
+    send(ActorBox.Conversations.Loaded, :sweep)
+    assert ActorBox.Conversations.Loaded.loaded?(dir, hex)
+
+    ActorBox.Config.put(%{
+      config
+      | extra: Map.delete(config.extra, "conversation_idle_ttl_seconds")
+    })
+
+    send(ActorBox.Conversations.Loaded, :sweep)
+    refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
+  end
+
+  test "an idle conversation is evicted by the sweep, without being asked for" do
+    root = start(PyJSON.object(session_key: true))
+    config = ActorBox.Config.current()
+
+    ActorBox.Config.put(%{
+      config
+      | extra: Map.put(config.extra, "conversation_idle_ttl_seconds", 1)
+    })
+
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    assert ActorBox.Conversations.Loaded.loaded?(dir, hex)
+    Process.sleep(1100)
+    send(ActorBox.Conversations.Loaded, :sweep)
+    refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
+  end
+
+  # Python and actor-box act on one directory in turn, each reading what
+  # the other wrote: actor-box creates and patches, Python patches, archives
+  # and answers; actor-box reads Python's events and deletes. Runs when
+  # ACTOR_BOX_PYTHON names the agent server's interpreter:
+  #   ACTOR_BOX_PYTHON=$AGENT_SERVER/.venv/bin/python mix test --only python
+  @tag :python
+  test "live: Python and actor-box take turns on one directory" do
+    python = System.fetch_env!("ACTOR_BOX_PYTHON")
+    root = start(PyJSON.object(session_key: true))
+    a = @ids["plain"]
+    b = @ids["tagged"]
+    c = @ids["child"]
+
+    assert {201, _} =
+             send_json(
+               :post,
+               "/api/conversations",
+               create_body(root, "plain", tags: PyJSON.object(env: "qa"))
+             )
+
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "tagged", []))
+
+    assert {201, _} =
+             send_json(
+               :post,
+               "/api/conversations",
+               create_body(root, "child",
+                 workspace: PyJSON.object(working_dir: Path.join(root, "ws/plain"))
+               )
+               |> Object.put("parent_conversation_id", a)
+             )
+
+    assert {200, _} =
+             send_json(:patch, "/api/conversations/#{a}", PyJSON.object(max_budget_per_run: 2))
+
+    {200, ours_a} = send_json(:get, "/api/conversations/#{a}", nil)
+
+    steps = [
+      %{method: "GET", path: "/api/conversations/#{a}"},
+      %{method: "GET", path: "/api/conversations/#{c}"},
+      %{method: "PATCH", path: "/api/conversations/#{a}", body: %{tags: %{env: "prod"}}},
+      %{method: "POST", path: "/api/conversations/#{b}/archive"},
+      %{method: "GET", path: "/api/conversations/#{a}/agent_final_response"},
+      %{method: "GET", path: "/api/conversations/#{b}"}
+    ]
+
+    theirs = run_python(python, root, steps)
+    [get_a, get_c, patch, archive, final, get_b] = theirs
+
+    assert Object.get(get_a, "status") == 200
+    {:ok, their_a} = PyJSON.decode(Object.get(get_a, "body"))
+    assert normalize_json(their_a, root) == normalize_json(ours_a, root)
+    assert Object.get(get_c, "status") == 200
+    assert Object.get(patch, "status") == 200
+    assert Object.get(archive, "status") == 200
+    assert Object.get(final, "status") == 200
+    assert Object.get(get_b, "status") == 200
+
+    # A restart here, then actor-box reads what Python wrote.
+    ActorBox.Conversations.Catalog.reset()
+    ActorBox.Conversations.Loaded.reset()
+
+    {200, info} = send_json(:get, "/api/conversations/#{a}", nil)
+    assert Object.get(info, "tags") == PyJSON.object(env: "prod")
+    {200, info} = send_json(:get, "/api/conversations/#{b}", nil)
+    assert Object.get(Object.get(info, "runtime_info"), "runtime_status") == "missing"
+    assert {410, _} = send_json(:patch, "/api/conversations/#{b}", PyJSON.object(title: "x"))
+    assert {200, _} = send_json(:get, "/api/conversations/#{b}/agent_final_response", nil)
+
+    assert {200, _} =
+             send_json(:patch, "/api/conversations/#{a}", PyJSON.object(max_budget_per_run: 4))
+
+    events = Path.join([root, "conversations", String.replace(a, "-", ""), "events"])
+    names = events |> File.ls!() |> Enum.filter(&String.starts_with?(&1, "event-")) |> Enum.sort()
+    # Ours (budget), Python's (tags), ours (budget).
+    assert length(names) == 3
+    assert File.exists?(Path.join(events, ".eventlog-len-3.marker"))
+
+    assert {200, _} = send_json(:delete, "/api/conversations/#{b}", nil)
+    assert {200, _} = send_json(:delete, "/api/conversations/#{a}", nil)
+
+    # And Python sees the orphaned child after the deletes.
+    [count, get_child] =
+      run_python(python, root, [
+        %{method: "GET", path: "/api/conversations/count"},
+        %{method: "GET", path: "/api/conversations/#{c}"}
+      ])
+
+    assert Object.get(count, "body") == "1"
+    {:ok, child} = PyJSON.decode(Object.get(get_child, "body"))
+    assert Object.get(child, "parent_conversation_id") == a
+  end
+
+  ## Replay
+
+  defp replay(scenario) do
+    config = Object.get(scenario, "config")
+    root = new_root()
+    expected = lay_down(root, Object.get(scenario, "store"))
+    signer = configure(root, config)
+
+    Enum.reduce(Object.get(scenario, "steps"), expected, fn step, expected ->
+      name = Object.get(step, "name")
+      conn = request(step, root, signer)
+
+      assert conn.status == Object.get(step, "status"),
+             "#{name}: status #{conn.status} #{conn.resp_body}"
+
+      assert content_type(conn) == Object.get(step, "content_type"), "#{name}: content type"
+
+      want = Object.get(step, "response")
+      got = answer(normalize(conn.resp_body, root))
+
+      assert got == want,
+             "#{name}: body differs\n#{diff(PyJSON.encode!(want), PyJSON.encode!(got))}"
+
+      expected =
+        Enum.reduce(Object.get(step, "changes").pairs, expected, fn
+          {file, nil}, acc ->
+            Map.delete(acc, file)
+
+          {file, entry}, acc ->
+            Map.put(acc, file, {Object.get(entry, "text"), Object.get(entry, "mode")})
+        end)
+
+      actual = tree(root)
+
+      for file <- Enum.uniq(Map.keys(expected) ++ Map.keys(actual)) |> Enum.sort() do
+        want = Map.get(expected, file)
+        got = Map.get(actual, file)
+
+        assert got == want,
+               "#{name}: #{file} differs\n" <>
+                 diff(inspect(want), inspect(got))
+      end
+
+      expected
+    end)
+  end
+
+  defp new_root do
+    Path.join(
+      System.tmp_dir!(),
+      "actor-box-life-#{Base.encode32(:crypto.strong_rand_bytes(5), case: :lower)}"
+    )
+  end
+
+  # The store as laid down, normalized: what the directory must hold first.
+  defp lay_down(root, store) do
+    File.mkdir_p!(Path.join(root, "conversations"))
+
+    for {name, file} <- (store && store.pairs) || [], into: %{} do
+      path = Path.join([root, "conversations", name])
+      File.mkdir_p!(Path.dirname(path))
+      text = String.replace(Object.get(file, "text"), "{root}", root)
+      File.write!(path, text)
+      "0o" <> mode = Object.get(file, "mode")
+      File.chmod!(path, String.to_integer(mode, 8))
+      {normalize(name, root), {normalize(text, root), Object.get(file, "mode")}}
+    end
+  end
+
+  defp tree(root) do
+    base = Path.join(root, "conversations")
+
+    for path <- Path.wildcard(Path.join(base, "**"), match_dot: true),
+        File.regular?(path),
+        Path.basename(path) != "owner_lease.json",
+        into: %{} do
+      mode = File.stat!(path).mode |> Bitwise.band(0o777) |> Integer.to_string(8)
+
+      {normalize(Path.relative_to(path, base), root),
+       {normalize(File.read!(path), root), "0o" <> mode}}
+    end
+  end
+
+  defp normalize(text, root) do
+    ids = Map.values(@ids)
+
+    text
+    |> String.replace(root, "{root}")
+    |> then(&Regex.replace(@time, &1, "{time}"))
+    |> then(&Regex.replace(@uuid, &1, fn id -> if id in ids, do: id, else: "{uuid}" end))
+    |> then(&Regex.replace(@fernet, &1, "{fernet}"))
+  end
+
+  defp normalize_json(value, root) do
+    {:ok, value} = value |> PyJSON.encode!() |> normalize(root) |> PyJSON.decode()
+    value
+  end
+
+  defp start(config) do
+    root = new_root()
+    lay_down(root, nil)
+    configure(root, config)
+    root
+  end
+
+  defp configure(root, config) do
+    signer = TokenSigner.new_key("qa-kid")
+    jwt? = Object.get(config, "jwt") == true
+    System.put_env("OH_PERSISTENCE_DIR", Path.join(root, "persist"))
+
+    # The session key goes in the config file, as the generator passes it
+    # to Config: from the environment it would double as the secret key.
+    keys = if Object.get(config, "session_key", true) and not jwt?, do: [@session_key], else: []
+    File.write!(root <> "-config.json", JSON.encode!(%{session_api_keys: keys}))
+
+    env =
+      %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")}
+      |> Map.merge(
+        if Object.get(config, "secret_key") || jwt?,
+          do: %{"OH_SECRET_KEY" => @secret_key},
+          else: %{}
+      )
+      |> Map.merge(
+        if jwt?,
+          do: %{
+            "OH_AUTH_PUBLIC_KEYS_0_KID" => signer.kid,
+            "OH_AUTH_PUBLIC_KEYS_0_PUBLIC_KEY" => signer.pem,
+            "OH_AUTH_PUBLIC_KEYS_0_ISSUER" => "https://canvas.test",
+            "OH_AUTH_PUBLIC_KEYS_0_AUDIENCE" => "agent-server"
+          },
+          else: %{}
+      )
+
+    ActorBox.Config.put(ActorBox.Config.load(env, root <> "-config.json"))
+    ActorBox.Conversations.Catalog.reset()
+    ActorBox.Conversations.Loaded.reset()
+    signer
+  end
+
+  defp resolve(text, root) do
+    Enum.reduce(@ids, String.replace(text, "{root}", root), fn {name, id}, acc ->
+      acc
+      |> String.replace("{dashed:#{name}}", id)
+      |> String.replace("{#{name}}", String.replace(id, "-", ""))
+    end)
+  end
+
+  defp request(step, root, signer) do
+    headers =
+      case Object.get(step, "auth", "key") do
+        "key" ->
+          [{"x-session-api-key", @session_key}]
+
+        "none" ->
+          []
+
+        "write" ->
+          [{"authorization", "Bearer " <> TokenSigner.sign(signer)}]
+
+        "read" ->
+          [{"authorization", "Bearer " <> TokenSigner.sign(signer, %{"scope" => "api:read"})}]
+      end
+
+    method = Object.get(step, "method") |> String.downcase() |> String.to_atom()
+    path = resolve(Object.get(step, "path"), root)
+
+    {body, headers} =
+      if Object.has_key?(step, "body"),
+        do:
+          {resolve(PyJSON.encode!(Object.get(step, "body")), root),
+           [{"content-type", "application/json"} | headers]},
+        else: {nil, headers}
+
+    headers
+    |> Enum.reduce(conn(method, path, body), fn {k, v}, c -> Plug.Conn.put_req_header(c, k, v) end)
+    |> ActorBox.Router.call([])
+  end
+
+  defp send_json(method, path, body) do
+    conn =
+      if body,
+        do:
+          conn(method, path, PyJSON.encode!(body))
+          |> Plug.Conn.put_req_header("content-type", "application/json"),
+        else: conn(method, path)
+
+    conn =
+      conn
+      |> Plug.Conn.put_req_header("x-session-api-key", @session_key)
+      |> ActorBox.Router.call([])
+
+    {:ok, answer} = PyJSON.decode(conn.resp_body)
+    {conn.status, answer}
+  end
+
+  defp create_body(root, name, extra) do
+    base =
+      PyJSON.object(
+        conversation_id: @ids[name],
+        workspace: PyJSON.object(working_dir: Path.join(root, "ws/#{name}")),
+        agent_settings:
+          PyJSON.object(llm: PyJSON.object(model: "placeholder/model", api_key: "sk-qa-key"))
+      )
+
+    Enum.reduce(extra, base, fn {k, v}, acc -> Object.put(acc, to_string(k), v) end)
+  end
+
+  defp run_python(python, root, steps) do
+    input = Path.join(root, "steps.json")
+    File.write!(input, JSON.encode!(steps))
+
+    {out, 0} =
+      System.cmd(
+        "sh",
+        [
+          "-c",
+          ~s("$0" -I "$1" "$2" "$3" "$4" 2>/dev/null),
+          python,
+          Path.expand("scripts/fixtures/check_conversations_lifecycle.py"),
+          Path.join(root, "conversations"),
+          input,
+          @session_key
+        ],
+        cd: System.tmp_dir!(),
+        env: [
+          {"OPENHANDS_SUPPRESS_BANNER", "1"},
+          {"OH_PERSISTENCE_DIR", Path.join(root, "persist")}
+        ]
+      )
+
+    {:ok, answers} = out |> String.split("\n", trim: true) |> List.last() |> PyJSON.decode()
+    answers
+  end
+
+  defp content_type(conn) do
+    case Plug.Conn.get_resp_header(conn, "content-type") do
+      [value] -> value
+      [] -> nil
+    end
+  end
+
+  defp answer(text) do
+    case PyJSON.decode(text) do
+      {:ok, value} ->
+        value =
+          if match?(%Object{}, value) and Object.has_key?(value, "error_id"),
+            do: Object.put(value, "error_id", "<error_id>"),
+            else: value
+
+        PyJSON.object(json: value)
+
+      {:error, _} ->
+        PyJSON.object(text: text)
+    end
+  end
+
+  defp diff(expected, actual) do
+    prefix =
+      Enum.zip(String.graphemes(expected), String.graphemes(actual))
+      |> Enum.take_while(fn {a, b} -> a == b end)
+      |> length()
+
+    from = max(prefix - 200, 0)
+
+    "expected: ..." <>
+      String.slice(expected, from, 400) <> "\n  actual: ..." <> String.slice(actual, from, 400)
+  end
+end

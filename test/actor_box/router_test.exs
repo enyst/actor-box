@@ -220,7 +220,7 @@ defmodule ActorBox.RouterTest do
       assert status(:get, "/api/conversations/count", bearer) == 200
       refute File.exists?(log)
 
-      assert status(:delete, "/api/conversations/0b3c4d5e6f708192a3b4c5d6e7f80910", bearer) == 501
+      assert status(:delete, "/api/conversations/0b3c4d5e6f708192a3b4c5d6e7f80910", bearer) == 404
       [line] = log |> File.read!() |> String.split("\n", trim: true)
 
       assert %{

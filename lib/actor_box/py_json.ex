@@ -344,6 +344,26 @@ defmodule ActorBox.PyJSON do
   @spec encode_indented!(term) :: binary
   def encode_indented!(value), do: value |> indented(0) |> IO.iodata_to_binary()
 
+  @doc """
+  Encode as `json.dumps(value)` does with its defaults: ASCII only,
+  `", "` between items and `": "` after keys, on one line.
+  """
+  @spec encode_spaced!(term) :: binary
+  def encode_spaced!(value), do: value |> spaced() |> IO.iodata_to_binary()
+
+  defp spaced(%Object{pairs: pairs}),
+    do: [
+      ?{,
+      Enum.map_intersperse(pairs, ", ", fn {k, v} ->
+        [ascii_string(to_string(k)), ": ", spaced(v)]
+      end),
+      ?}
+    ]
+
+  defp spaced(%{} = map) when not is_struct(map), do: spaced(%Object{pairs: Map.to_list(map)})
+  defp spaced(list) when is_list(list), do: [?[, Enum.map_intersperse(list, ", ", &spaced/1), ?]]
+  defp spaced(value), do: indented(value, 0)
+
   defp indented(%Object{pairs: []}, _level), do: "{}"
   defp indented(%Object{pairs: pairs}, level), do: indented_pairs(pairs, level)
 

@@ -1302,24 +1302,35 @@ defmodule ActorBox.Settings.Model do
   `model_dump(mode="json", context=...)`: fields in declaration order
   without the excluded ones, then extra keys, then computed fields; secrets
   written per `mode`. Raises `MissingCipherError` when `mode` must encrypt
-  without a cipher.
+  without a cipher. `exclude_none: true` leaves out every model field (at
+  any depth) whose value is None, as `model_dump(exclude_none=True)` does;
+  None values in dicts and lists stay.
   """
-  @spec dump(term, mode) :: term
-  def dump(%__MODULE__{name: name} = model, mode) do
+  @spec dump(term, mode, keyword) :: term
+  def dump(value, mode, opts \\ [])
+
+  def dump(%__MODULE__{name: name} = model, mode, opts) do
     meta = Map.fetch!(@models, name)
+    exclude_none = Keyword.get(opts, :exclude_none, false)
 
     fields =
       for {field, value} <- model.fields,
           field not in meta.exclude,
-          value != nil or field not in meta.exclude_if_none do
+          value != nil or (field not in meta.exclude_if_none and not exclude_none) do
         case Map.fetch(meta.secrets, field) do
-          {:ok, opts} -> {field, write_secret(opts, value, mode)}
-          :error -> {field, dump(value, mode)}
+          {:ok, opts_} -> {field, write_secret(opts_, value, mode, opts)}
+          :error -> {field, dump(value, mode, opts)}
         end
       end
 
-    extra = Enum.map(model.extra, fn {k, v} -> {k, dump(v, mode)} end)
-    computed = Enum.map(meta.computed, &{&1, computed(model, &1)})
+    extra =
+      for {k, v} <- model.extra, v != nil or not exclude_none, do: {k, dump(v, mode, opts)}
+
+    computed =
+      meta.computed
+      |> Enum.map(&{&1, computed(model, &1)})
+      |> Enum.reject(fn {_, value} -> value == nil and exclude_none end)
+
     pairs = fields ++ extra ++ computed
 
     pairs =
@@ -1330,31 +1341,31 @@ defmodule ActorBox.Settings.Model do
     %Object{pairs: pairs}
   end
 
-  def dump(%Object{pairs: pairs}, mode),
-    do: %Object{pairs: Enum.map(pairs, fn {k, v} -> {k, dump(v, mode)} end)}
+  def dump(%Object{pairs: pairs}, mode, opts),
+    do: %Object{pairs: Enum.map(pairs, fn {k, v} -> {k, dump(v, mode, opts)} end)}
 
-  def dump(list, mode) when is_list(list), do: Enum.map(list, &dump(&1, mode))
-  def dump(value, _mode), do: value
+  def dump(list, mode, opts) when is_list(list), do: Enum.map(list, &dump(&1, mode, opts))
+  def dump(value, _mode, _opts), do: value
 
   defp computed(%__MODULE__{name: name}, "kind"), do: name
   defp computed(%__MODULE__{computed: computed}, field), do: Map.get(computed, field, false)
 
-  defp write_secret(%{map: true}, nil, _mode), do: nil
+  defp write_secret(%{map: true}, nil, _mode, _dump_opts), do: nil
 
-  defp write_secret(%{map: true} = opts, %Object{pairs: pairs}, mode) do
+  defp write_secret(%{map: true} = opts, %Object{pairs: pairs}, mode, dump_opts) do
     %Object{
       pairs:
         Enum.map(pairs, fn {key, entry} ->
           cond do
-            match?(%__MODULE__{}, entry) -> {key, dump(entry, mode)}
+            match?(%__MODULE__{}, entry) -> {key, dump(entry, mode, dump_opts)}
             secret_entry?(opts, key, entry) -> {key, write(opts, entry, mode)}
-            true -> {key, dump(entry, mode)}
+            true -> {key, dump(entry, mode, dump_opts)}
           end
         end)
     }
   end
 
-  defp write_secret(opts, value, mode), do: write(opts, value, mode)
+  defp write_secret(opts, value, mode, _dump_opts), do: write(opts, value, mode)
 
   # SecretField.write: redact_as_text writes the placeholder; otherwise the
   # SecretStr is dumped, which pydantic writes as "**********", or "" for

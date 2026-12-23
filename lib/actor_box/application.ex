@@ -22,7 +22,8 @@ defmodule ActorBox.Application do
     children = [
       ActorBox.Init,
       ActorBox.WorkspaceSessions,
-      ActorBox.Conversations.Catalog | listener
+      ActorBox.Conversations.Catalog,
+      ActorBox.Conversations.Loaded | listener
     ]
 
     Supervisor.start_link(children, strategy: :one_for_one, name: ActorBox.Supervisor)

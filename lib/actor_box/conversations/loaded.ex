@@ -1,0 +1,119 @@
+defmodule ActorBox.Conversations.Loaded do
+  @moduledoc """
+  The conversations this server has loaded: created here, or woken by a
+  write (`PATCH`, a writer's `agent_final_response`, `DELETE`). Python
+  keeps each in an `EventService` with its `ConversationState` in memory
+  until it is archived, deleted, or idle for `conversation_idle_ttl_seconds`
+  (20 minutes by default), swept every max(60, ttl / 2) seconds; so does
+  actor-box, without a runtime.
+
+  What lives in memory matters on disk: the state's secrets keep their
+  values (a key redacted in `base_state.json` is unset only after a restart)
+  and the conversation's request secrets join its secret registry, so the
+  next save of the state writes them. A reader's `agent_final_response`
+  answers only for a loaded conversation, as Python's does.
+
+  An entry is `%{stored:, state:, signature:, touched:}`; `signature` is
+  the `base_state.json` this server last wrote or read. If the file has
+  changed since (another server took the conversation over), the entry is
+  stale and the state is read again.
+  """
+
+  use GenServer
+
+  alias ActorBox.Config
+  alias ActorBox.Conversations.Store
+
+  @default_idle_ttl 1200
+
+  def start_link(_opts), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
+
+  @doc "The live entry of `id` in `dir`, or nil (unknown, idle too long, or changed on disk)."
+  def get(dir, id) do
+    case GenServer.call(__MODULE__, {:get, {dir, id}}) do
+      nil ->
+        nil
+
+      entry ->
+        fresh =
+          not idle?(entry, idle_ttl(), now()) and
+            Store.state_signature(Path.join([dir, id, "base_state.json"])) == entry.signature
+
+        if fresh, do: entry, else: drop(dir, id)
+    end
+  end
+
+  @doc "Keep `entry` (its `touched` set to now)."
+  def put(dir, id, entry) do
+    entry = Map.put(entry, :touched, now())
+    GenServer.call(__MODULE__, {:put, {dir, id}, entry})
+    entry
+  end
+
+  @doc "Forget `id` (closed: archived, deleted or evicted). Returns nil."
+  def drop(dir, id) do
+    GenServer.call(__MODULE__, {:drop, {dir, id}})
+    nil
+  end
+
+  @doc "Forget everything (a restart)."
+  def reset, do: GenServer.call(__MODULE__, :reset)
+
+  @doc "Run one idle sweep now (tests)."
+  def sweep, do: GenServer.call(__MODULE__, :sweep)
+
+  @doc "Whether `id` of `dir` is held in memory, without touching or checking it."
+  def loaded?(dir, id), do: GenServer.call(__MODULE__, {:get, {dir, id}}) != nil
+
+  @impl true
+  def init(nil) do
+    schedule()
+    {:ok, %{}}
+  end
+
+  @impl true
+  def handle_call({:get, key}, _from, state), do: {:reply, Map.get(state, key), state}
+  def handle_call({:put, key, entry}, _from, state), do: {:reply, :ok, Map.put(state, key, entry)}
+  def handle_call({:drop, key}, _from, state), do: {:reply, :ok, Map.delete(state, key)}
+  def handle_call(:reset, _from, _state), do: {:reply, :ok, %{}}
+  def handle_call(:sweep, _from, state), do: {:reply, :ok, evict(state)}
+
+  # ConversationService._evict_idle_conversations_loop: every
+  # max(60, ttl / 2) seconds, conversations idle for the TTL are closed,
+  # whether or not anything asks for them.
+  @impl true
+  def handle_info(:sweep, state) do
+    schedule()
+    {:noreply, evict(state)}
+  end
+
+  defp evict(state) do
+    ttl = idle_ttl()
+    now = now()
+    Map.reject(state, fn {_key, entry} -> idle?(entry, ttl, now) end)
+  end
+
+  # `conversation_idle_ttl_seconds: null` keeps conversations loaded.
+  defp idle?(_entry, nil, _now), do: false
+  defp idle?(entry, ttl, now), do: now - entry.touched >= ttl * 1000
+
+  defp schedule do
+    interval =
+      Application.get_env(:actor_box, :loaded_sweep_ms) ||
+        round(max(60.0, (idle_ttl() || 0) / 2) * 1000)
+
+    Process.send_after(self(), :sweep, interval)
+  end
+
+  defp now, do: System.monotonic_time(:millisecond)
+
+  # The TTL in seconds, or nil when the config sets it to null (Python then
+  # starts no eviction task); an omitted value is the 20-minute default.
+  defp idle_ttl do
+    case Map.fetch(Config.current().extra, "conversation_idle_ttl_seconds") do
+      {:ok, nil} -> nil
+      {:ok, n} when is_number(n) and n > 0 -> n
+      _ -> @default_idle_ttl
+    end
+  end
+end

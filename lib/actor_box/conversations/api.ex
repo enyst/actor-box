@@ -128,7 +128,8 @@ defmodule ActorBox.Conversations.API do
 
   ## The service
 
-  defp catalog do
+  @doc false
+  def catalog do
     dir = Store.dir()
     cipher = Store.cipher()
     {dir, cipher, Catalog.get(dir, cipher)}
@@ -208,7 +209,8 @@ defmodule ActorBox.Conversations.API do
     do: Enum.filter(ids, &(Store.archived?(dir, &1) == archived))
 
   # _children_index: parent id -> child ids (dashed), in catalog order.
-  defp children_index(catalog) do
+  @doc false
+  def children_index(catalog) do
     Enum.reduce(Enum.reverse(catalog.order), %{}, fn id, index ->
       case Model.get(catalog.records[id].stored, "parent_conversation_id") do
         nil ->
@@ -236,7 +238,8 @@ defmodule ActorBox.Conversations.API do
   # _catalog_item / _conversation_info: the cached ConversationInfo while
   # the state's signature is unchanged, else composed again and cached; a
   # state that cannot be composed is a broken item.
-  defp catalog_item(dir, cipher, record, children) do
+  @doc false
+  def catalog_item(dir, cipher, record, children) do
     id = record.id
     children = Map.get(children, id, [])
     signature = Store.state_signature(Path.join([dir, id, "base_state.json"]))
@@ -331,7 +334,8 @@ defmodule ActorBox.Conversations.API do
 
   # Starlette's query parameters: parse_qsl(keep_blank_values=True), text
   # decoded with errors="replace"; a scalar parameter takes the last value.
-  defp query(query_string) do
+  @doc false
+  def query(query_string) do
     query_string
     |> URI.query_decoder(:www_form)
     |> Enum.map(fn {k, v} -> {String.replace_invalid(k), String.replace_invalid(v)} end)
@@ -341,7 +345,8 @@ defmodule ActorBox.Conversations.API do
     Enum.reduce(query, nil, fn {k, v}, found -> if k == name, do: v, else: found end)
   end
 
-  defp collect(params) do
+  @doc false
+  def collect(params) do
     case Enum.flat_map(params, fn {_, result} -> errors(result) end) do
       [] -> {:ok, Map.new(params, fn {k, {:ok, v}} -> {k, v} end)}
       errors -> {:error, Requests.unprocessable(errors)}
@@ -425,7 +430,8 @@ defmodule ActorBox.Conversations.API do
     end
   end
 
-  defp bool_param(query, name, default) do
+  @doc false
+  def bool_param(query, name, default) do
     case last(query, name) do
       nil ->
         {:ok, default}
@@ -477,7 +483,8 @@ defmodule ActorBox.Conversations.API do
   end
 
   # A UUID as pydantic parses it, as 32 lower-case hex digits.
-  defp uuid(raw, loc) do
+  @doc false
+  def uuid(raw, loc) do
     case Model.parse_uuid(raw) do
       {:ok, hex} ->
         {:ok, hex}

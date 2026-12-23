@@ -824,6 +824,22 @@
    "compact": false,
    "by_name": false
   },
+  "ConversationContainerOptions": {
+   "fields": [
+    "memory",
+    "cpus",
+    "browser"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "ConversationInfo": {
    "fields": [
     "id",
@@ -2821,6 +2837,60 @@
    "compact": false,
    "by_name": false
   },
+  "StartConversationRequest": {
+   "fields": [
+    "workspace",
+    "worktree",
+    "worktree_options",
+    "conversation_id",
+    "parent_conversation_id",
+    "confirmation_policy",
+    "security_analyzer",
+    "initial_message",
+    "max_iterations",
+    "stuck_detection",
+    "secrets",
+    "secrets_encrypted",
+    "tool_module_qualnames",
+    "client_tools",
+    "agent_launch_additions",
+    "agent_definitions",
+    "plugins",
+    "hook_config",
+    "tags",
+    "user_id",
+    "observability_metadata",
+    "observability_tags",
+    "observability_span_name",
+    "observability_parent_span_context",
+    "autotitle",
+    "title_llm_profile",
+    "prompt",
+    "agent_settings",
+    "agent_profile_id",
+    "agent",
+    "max_budget_per_run",
+    "conversation_runtime",
+    "container"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "secrets": {},
+    "tool_module_qualnames": {},
+    "client_tools": [],
+    "agent_definitions": [],
+    "tags": {},
+    "observability_metadata": {},
+    "observability_tags": []
+   },
+   "compact": false,
+   "by_name": false
+  },
   "StaticSecret": {
    "fields": [
     "description",
@@ -3031,6 +3101,22 @@
    "computed": [
     "kind"
    ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "UpdateConversationRequest": {
+   "fields": [
+    "title",
+    "tags",
+    "max_budget_per_run"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
    "extra": "ignore",
    "secrets": {},
    "factories": {},
@@ -10044,6 +10130,371 @@
     "required": [
      "items"
     ],
+    "type": "object"
+   },
+   "ConversationContainerOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "memory": {
+      "anyOf": [
+       {
+        "pattern": "^\\d+(\\.\\d+)? ?[kKmMgGtTpP]?[iI]?[bB]?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "cpus": {
+      "anyOf": [
+       {
+        "minimum": 0.01,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "browser": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "StartConversationRequest": {
+    "properties": {
+     "workspace": {
+      "$ref": "#/$defs/LocalWorkspace"
+     },
+     "worktree": {
+      "default": false,
+      "type": "boolean"
+     },
+     "worktree_options": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ConversationWorktreeOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "parent_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "confirmation_policy": {
+      "$ref": "#/$defs/ConfirmationPolicyBase",
+      "default": {
+       "kind": "NeverConfirm"
+      }
+     },
+     "security_analyzer": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SecurityAnalyzerBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "initial_message": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SendMessageRequest"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_iterations": {
+      "default": 500,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "stuck_detection": {
+      "default": true,
+      "type": "boolean"
+     },
+     "secrets": {
+      "additionalProperties": {
+       "$ref": "#/$defs/SecretSource"
+      },
+      "type": "object"
+     },
+     "secrets_encrypted": {
+      "default": false,
+      "type": "boolean"
+     },
+     "tool_module_qualnames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "client_tools": {
+      "items": {
+       "$ref": "#/$defs/ClientToolSpec"
+      },
+      "type": "array"
+     },
+     "agent_launch_additions": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/AgentLaunchAdditions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent_definitions": {
+      "items": {
+       "$ref": "#/$defs/AgentDefinition"
+      },
+      "type": "array"
+     },
+     "plugins": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/$defs/PluginSource"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "hook_config": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/HookConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "observability_metadata": {
+      "additionalProperties": {
+       "$ref": "#/$defs/TraceMetadataValue"
+      },
+      "type": "object"
+     },
+     "observability_tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "observability_span_name": {
+      "default": "conversation",
+      "type": "string"
+     },
+     "observability_parent_span_context": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "autotitle": {
+      "default": true,
+      "type": "boolean"
+     },
+     "title_llm_profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent_settings": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent_profile_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent": {
+      "$ref": "#/$defs/AgentBase",
+      "default": null
+     },
+     "max_budget_per_run": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "conversation_runtime": {
+      "anyOf": [
+       {
+        "enum": [
+         "local",
+         "docker"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "container": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ConversationContainerOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "workspace"
+    ],
+    "type": "object"
+   },
+   "UpdateConversationRequest": {
+    "properties": {
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_budget_per_run": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
     "type": "object"
    }
   },

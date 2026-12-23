@@ -47,8 +47,13 @@ Phase 0 (bootstrap) is under way. What runs today:
   `GET /api/conversations/{id}` list and show the conversations a Python
   server left in `conversations_path` (`meta.json`, `base_state.json`),
   broken ones included, with `ConversationInfo` validated and serialized
-  by the SDK's own models as data. Creating and running conversations
-  comes next.
+  by the SDK's own models as data.
+- The conversation lifecycle without a run (Phase 2, step 2):
+  `POST /api/conversations` (without an `initial_message`), `PATCH`,
+  `DELETE`, `POST .../archive` and `GET .../agent_final_response`, writing
+  `meta.json`, `base_state.json`, `archived.json`, the event log's state
+  updates and pauses, and the owner lease as the Python server does.
+  Running conversations comes next.
 - The workspace-session cookie (`POST`/`DELETE /api/auth/workspace-session`):
   a random, in-memory, hour-long session that never outlives the minting
   token, with Python's exact `Set-Cookie` per secure context and root path.
