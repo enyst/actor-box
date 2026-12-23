@@ -20,13 +20,11 @@ defmodule ActorBox.Settings.Store do
     configured key can decrypt instead of reading it as unset.
 
   Locking: Python holds an exclusive `flock` on `.settings.lock` around
-  `update` and `reencrypt`, against other processes. actor-box creates the
-  same lock file (0600) and serializes those read-modify-write cycles
-  inside the BEAM with `:global.trans/4` on the lock path, which is what
-  matters for one actor-box process. It takes no `flock` (Erlang has no
-  portable one), so it does not exclude a Python server writing the same
-  directory at the same moment; neither server is meant to share a
-  directory with a live other.
+  `update` and `reencrypt`, against other processes, waiting as long as it
+  takes. actor-box creates the same lock file (0600) and takes the same
+  `flock` through `ActorBox.FileLock` (`wait: :infinity`), so the two
+  servers, or a Python tool, exclude each other; without the `flock`
+  executable it serializes inside the BEAM only.
   """
 
   require Logger
@@ -275,12 +273,11 @@ defmodule ActorBox.Settings.Store do
 
   @doc false
   # The secure directory and the lock file (`lock_path`) made as
-  # `_file_lock` makes them, then `fun` run alone among the callers that
-  # lock the same path inside this BEAM.
+  # `_file_lock` makes them, then `fun` run holding its `flock`.
   def with_file_lock(dir, lock_path, fun) do
     with :ok <- ensure_secure_directory(dir),
          :ok <- touch_lock(lock_path) do
-      :global.trans({{__MODULE__, Path.expand(lock_path)}, self()}, fun, [node()], :infinity)
+      ActorBox.FileLock.with_lock(lock_path, fun, wait: :infinity)
     end
   end
 

@@ -28,7 +28,12 @@ defmodule ActorBox.Profiles.MetaStore do
     dir
   end
 
-  defp locked(dir, fun), do: FileLock.with_lock(Path.join(dir, ".meta-profiles.lock"), fun)
+  defp locked(dir, fun),
+    do:
+      FileLock.with_lock(Path.join(dir, ".meta-profiles.lock"), fun,
+        busy: "Meta-profile store is busy. Please retry.",
+        log: "[Meta-profile Store] Failed to acquire lock within"
+      )
 
   defp path(dir, name) do
     clean = String.replace_suffix(name, ".json", "")

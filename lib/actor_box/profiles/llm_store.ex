@@ -54,7 +54,12 @@ defmodule ActorBox.Profiles.LLMStore do
   @doc "Whether `name` is a valid profile name (`PROFILE_NAME_REGEX`)."
   def valid_name?(name), do: is_binary(name) and Regex.match?(@name, name)
 
-  defp locked(store, fun), do: FileLock.with_lock(Path.join(store.dir, ".profiles.lock"), fun)
+  defp locked(store, fun),
+    do:
+      FileLock.with_lock(Path.join(store.dir, ".profiles.lock"), fun,
+        busy: "Profile store is busy. Please retry.",
+        log: "[Profile Store] Failed to acquire lock within"
+      )
 
   defp path(store, name) do
     clean = canonical(name)

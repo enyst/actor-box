@@ -345,7 +345,14 @@ defmodule ActorBox.Router do
   defp handle(conn, route, params) do
     case Map.fetch(@handlers, {route.method, route.path}) do
       {:ok, handler} ->
-        apply_handler(handler, conn, params)
+        try do
+          apply_handler(handler, conn, params)
+        rescue
+          # A store's LockTimeout (a Busy domain error): 503 with its message.
+          error in ActorBox.FileLock.Busy -> server_error(conn, 503, error.message)
+          # The lock file's OSError, which no route catches.
+          error in ActorBox.FileLock.OpenError -> render(conn, {:unhandled, error.message})
+        end
 
       :error ->
         json(conn, 501, %{
