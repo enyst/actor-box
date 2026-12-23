@@ -230,6 +230,6 @@ defmodule ActorBox.InitTest do
     assert init(~S({"bogus":1}), "qa-key") == {404, not_available}
 
     assert {501, _} =
-             call(:get, "/api/agent-profiles", headers: [{"x-session-api-key", "qa-key"}])
+             call(:get, "/api/tools/catalog", headers: [{"x-session-api-key", "qa-key"}])
   end
 end

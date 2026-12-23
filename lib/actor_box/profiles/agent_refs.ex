@@ -10,8 +10,8 @@ defmodule ActorBox.Profiles.AgentRefs do
   Profiles are read as raw JSON, as `list_summaries` reads them: files with
   an invalid name, unreadable or corrupt JSON, or a non-object top level
   are skipped. Each operation holds the store's lock
-  (`agent-profiles/.agent-profiles.lock`). The agent-profile routes
-  themselves (F21) are not ported.
+  (`agent-profiles/.agent-profiles.lock`). The store itself, behind the
+  agent-profile routes, is `ActorBox.Profiles.AgentStore`.
   """
 
   alias ActorBox.{FileLock, PyJSON}

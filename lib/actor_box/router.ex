@@ -15,6 +15,7 @@ defmodule ActorBox.Router do
   alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
   alias ActorBox.LLM.{ConnectionsAPI, Subscription}
   alias ActorBox.Profiles.API, as: ProfilesAPI
+  alias ActorBox.Profiles.{AgentAPI, MetaAPI}
   alias ActorBox.Settings.API, as: SettingsAPI
   alias ActorBox.Sockets.Socket
 
@@ -81,7 +82,19 @@ defmodule ActorBox.Router do
     {"POST", "/api/profiles/{name}/validate"} => :profile_validate,
     {"DELETE", "/api/profiles/{name}"} => :profile_delete,
     {"POST", "/api/profiles/{name}/rename"} => :profile_rename,
-    {"POST", "/api/profiles/{name}/activate"} => :profile_activate
+    {"POST", "/api/profiles/{name}/activate"} => :profile_activate,
+    {"GET", "/api/agent-profiles"} => :agent_profiles_list,
+    {"GET", "/api/agent-profiles/{name}"} => :agent_profile_get,
+    {"POST", "/api/agent-profiles/{name}"} => :agent_profile_save,
+    {"DELETE", "/api/agent-profiles/{name}"} => :agent_profile_delete,
+    {"POST", "/api/agent-profiles/{name}/rename"} => :agent_profile_rename,
+    {"POST", "/api/agent-profiles/{profile_id}/activate"} => :agent_profile_activate,
+    {"POST", "/api/agent-profiles/{name}/materialize"} => :agent_profile_materialize,
+    {"GET", "/api/meta-profiles"} => :meta_profiles_list,
+    {"GET", "/api/meta-profiles/{name}"} => :meta_profile_get,
+    {"POST", "/api/meta-profiles/{name}"} => :meta_profile_save,
+    {"DELETE", "/api/meta-profiles/{name}"} => :meta_profile_delete,
+    {"POST", "/api/meta-profiles/{name}/activate"} => :meta_profile_activate
   }
 
   @impl true
@@ -465,6 +478,41 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:profile_activate, conn, %{"name" => name}),
     do: render(conn, ProfilesAPI.activate(name))
+
+  defp apply_handler(:agent_profiles_list, conn, _params),
+    do: render(conn, AgentAPI.list(conn.private.principal))
+
+  defp apply_handler(:agent_profile_get, conn, %{"name" => name}),
+    do: render(conn, AgentAPI.get(name))
+
+  defp apply_handler(:agent_profile_save, conn, %{"name" => name}),
+    do: render(conn, AgentAPI.save(name, conn.private[:body]))
+
+  defp apply_handler(:agent_profile_delete, conn, %{"name" => name}),
+    do: render(conn, AgentAPI.delete(name))
+
+  defp apply_handler(:agent_profile_rename, conn, %{"name" => name}),
+    do: render(conn, AgentAPI.rename(name, conn.private[:body]))
+
+  defp apply_handler(:agent_profile_activate, conn, %{"profile_id" => id}),
+    do: render(conn, AgentAPI.activate(id))
+
+  defp apply_handler(:agent_profile_materialize, conn, %{"name" => name}),
+    do: render(conn, AgentAPI.materialize(name, conn.private[:body]))
+
+  defp apply_handler(:meta_profiles_list, conn, _params), do: render(conn, MetaAPI.list())
+
+  defp apply_handler(:meta_profile_get, conn, %{"name" => name}),
+    do: render(conn, MetaAPI.get(name))
+
+  defp apply_handler(:meta_profile_save, conn, %{"name" => name}),
+    do: render(conn, MetaAPI.save(name, conn.private[:body]))
+
+  defp apply_handler(:meta_profile_delete, conn, %{"name" => name}),
+    do: render(conn, MetaAPI.delete(name))
+
+  defp apply_handler(:meta_profile_activate, conn, %{"name" => name}),
+    do: render(conn, MetaAPI.activate(name))
 
   defp apply_handler(:openapi, conn, _params) do
     conn

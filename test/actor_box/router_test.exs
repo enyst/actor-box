@@ -89,12 +89,12 @@ defmodule ActorBox.RouterTest do
     end
 
     test "auth comes before the not-ported answer, which says what is missing" do
-      assert status(:get, "/api/agent-profiles") == 401
+      assert status(:get, "/api/tools/catalog") == 401
 
       assert {501, %{"detail" => detail}, _} =
-               call(:get, "/api/agent-profiles", [{"x-session-api-key", @key}])
+               call(:get, "/api/tools/catalog", [{"x-session-api-key", @key}])
 
-      assert detail =~ "GET /api/agent-profiles"
+      assert detail =~ "GET /api/tools/catalog"
     end
 
     test "routes match the path percent-decoded once, as uvicorn passes it" do

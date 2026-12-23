@@ -176,7 +176,7 @@ launchers start actor-box through `OH_AGENT_SERVER_COMMAND`
 stack, actor-box accepts the front's tokens; since the settings routes,
 `verify-openhands doctor` passes every check, and the first screen waits on
 `/api/profiles`, `/api/agent-profiles` and `/api/llm/models/verified`
-(still 501).
+(all served since F20 and F21).
 
 `server_info.capabilities` stays empty until the features behind each
 capability exist: clients read it to decide which routes to call, so it
@@ -204,7 +204,7 @@ and misc settings), agent-kind switches, meta-profile pointers and the
 reader's header stripping; both form schemas (served as recorded from the
 SDK); the MCP server routes; the secrets store (`secrets.json`, as
 `FileSecretsStore` keeps it) and its four routes; the experimental-feature
-switches. A differential suite replays 159 requests recorded from the
+switches. A differential suite replays 166 requests recorded from the
 Python server and matches every status, content type, body and the files
 left on disk. Under the harness 27 of the 40 F18 entries pass; the rest
 need the LLM, agent and meta-profile routes (F20, F21, F22),
@@ -219,9 +219,17 @@ ChatGPT subscription routes (F23), matched against 578 recorded requests
 in 22 scenarios. Deferred, answering 501: anything that needs a live
 provider (validating a profile against its model, starting or refreshing
 a device login, an LLM built from a stored ChatGPT login), and ACP model
-discovery (`POST /api/acp/models`). Naming a stored agent profile through
-`PATCH /api/settings` still answers 501. Next: the agent profiles (F21),
-then F20 and F23 under the harness.
+discovery (`POST /api/acp/models`).
+
+Also done: the agent profiles (F21: `/api/agent-profiles` list with the
+lazy `default` seed, get, save, rename, activate, delete, and the
+materialize refusals; `active_agent_profile_id` through
+`PATCH /api/settings` and the secrets scoped by a profile's
+`secret_refs`) and the meta-profiles (F22: `/api/meta-profiles` list, get,
+save, delete, activate), matched against 334 recorded requests in 23
+scenarios. Deferred, answering 501: materializing a profile that loads
+(the launch preview needs the conversation runtime). Next: F18, F20, F21,
+F22 and F23 under the harness.
 
 These are deterministic and independent, so they suit parallel work and
 differential tests. Cross-compatibility check: the Python server reads

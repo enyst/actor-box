@@ -80,9 +80,13 @@ The same model data covers the bodies of the settings routes
 `CustomSecret`), the bodies of the profile, provider-connection and
 subscription routes (`SaveProfileRequest`, `ValidateProfileRequest`,
 `RenameProfileRequest`, `ProviderConnectionCreateRequest`,
-`ProviderConnectionUpdateRequest`, `SubscriptionDevicePollRequest`) and
+`ProviderConnectionUpdateRequest`, `SubscriptionDevicePollRequest`),
 `llm-provider-connections/connections.json`
-(`PersistedProviderConnections`).
+(`PersistedProviderConnections`), and the agent and meta-profiles
+(`OpenHandsAgentProfile`, `ACPAgentProfile`, `AgentProfileInfo`,
+`RenameAgentProfileRequest`, `MetaProfileInfo`; a `uuid4` default factory
+as a marker, plus the constants `agent_profile_schema_version` and
+`builtin_tools_with_params`).
 
 The settings routes: `priv/python/agent_settings_schema.json` and
 `priv/python/conversation_settings_schema.json` are the bytes the Python
@@ -114,6 +118,18 @@ name>` records one scenario, for debugging.
 cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_llm_catalog.py > $ACTOR_BOX/priv/python/llm_catalog.json
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_profiles_http.py $ACTOR_BOX > $ACTOR_BOX/test/fixtures/profiles_http.json
+```
+
+## Agent profiles and meta-profiles
+
+`test/fixtures/agent_profiles_http.json` records the Python server's
+answers to the `/api/agent-profiles` and `/api/meta-profiles` routes and
+the files they leave, scenario by scenario (see the script's docstring and
+docs/conformance.md). It takes about a minute; run it in the foreground.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_profiles_http.py > $ACTOR_BOX/test/fixtures/agent_profiles_http.json
 ```
 
 ## Cross-check

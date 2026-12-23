@@ -10,6 +10,12 @@ defmodule ActorBox.Wire do
     <<a::48, 4::4, b::12, 2::2, c::62>> |> Base.encode16(case: :lower)
   end
 
+  @doc "A random (version 4) UUID in its hyphenated form (`str(uuid4())`)."
+  def uuid4 do
+    <<a::binary-8, b::binary-4, c::binary-4, d::binary-4, e::binary-12>> = uuid_hex()
+    Enum.join([a, b, c, d, e], "-")
+  end
+
   @doc "Now, in UTC, as pydantic serializes an aware datetime (`...Z`, microseconds)."
   def now_iso do
     DateTime.utc_now() |> DateTime.to_iso8601()

@@ -236,10 +236,11 @@ defmodule ActorBox.Settings.Migrations do
 
   ## Retired tool switches (openhands/sdk/tool/defaults.py)
 
-  defp drop_retired(p), do: Enum.reduce(@retired, p, &Object.delete(&2, &1))
+  @doc "`drop_retired_tool_switches`."
+  def drop_retired(p), do: Enum.reduce(@retired, p, &Object.delete(&2, &1))
 
-  # fold_retired_tool_switches(payload), sparse=False, enable_browser=True.
-  defp fold_retired(payload) do
+  @doc "`fold_retired_tool_switches(payload)`, sparse=False, enable_browser=True."
+  def fold_retired(payload) do
     {sub_agents, folded} = pop_switch(payload, "enable_sub_agents", false)
     {switch_llm, folded} = pop_switch(folded, "enable_switch_llm_tool", true)
     tools = Object.get(folded, "tools")

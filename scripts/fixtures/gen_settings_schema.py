@@ -16,6 +16,7 @@ import inspect
 import json
 import sys
 import typing
+import uuid
 from importlib.metadata import version
 
 import pydantic
@@ -50,12 +51,17 @@ from openhands.agent_server.profiles_router import (
     SaveProfileRequest,
     ValidateProfileRequest,
 )
+from openhands.agent_server.agent_profiles_router import RenameAgentProfileRequest
+from openhands.agent_server.meta_profiles_router import MetaProfileInfo
 from openhands.agent_server.provider_connections_router import (
     ProviderConnectionCreateRequest,
     ProviderConnectionUpdateRequest,
 )
 from openhands.sdk.llm.provider_connection_store import PersistedProviderConnections
 from openhands.sdk.llm.utils.verified_models import VERIFIED_MODELS
+from openhands.sdk.profiles import ACPAgentProfile, AgentProfileInfo, OpenHandsAgentProfile
+from openhands.sdk.profiles.agent_profile import AGENT_PROFILE_SCHEMA_VERSION
+from openhands.sdk.tool.builtins import BUILT_IN_TOOLS_WITH_PARAMS
 from openhands.sdk.mcp.config import MCPServer, _MCPBaseModel
 from openhands.sdk.settings import model as settings_model
 from openhands.sdk.tool import defaults as tool_defaults
@@ -100,7 +106,8 @@ defs = schema["$defs"]
 
 # The request bodies of the settings, profile, provider-connection and
 # subscription routes, the secrets file and the provider-connections file,
-# validated with the same engine: their schemas join $defs under their class
+# the agent profiles and the agent- and meta-profile summaries, validated
+# with the same engine: their schemas join $defs under their class
 # names.
 EXTRA_ROOTS = (
     MCPServerPatch,
@@ -113,6 +120,11 @@ EXTRA_ROOTS = (
     ProviderConnectionUpdateRequest,
     PersistedProviderConnections,
     SubscriptionDevicePollRequest,
+    OpenHandsAgentProfile,
+    ACPAgentProfile,
+    RenameAgentProfileRequest,
+    AgentProfileInfo,
+    MetaProfileInfo,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)
@@ -158,8 +170,10 @@ PLAINTEXT = client_context("plaintext")
 def factory_value(cls, name, field):
     """A default_factory's value as the input that validates to it (models
     dumped with only the fields set explicitly, so their own factories run
-    again), or a marker for a clock factory."""
+    again), or a marker for a clock or uuid4 factory."""
     adapter = TypeAdapter(field.annotation)
+    if field.default_factory is uuid.uuid4:
+        return {"$factory": "uuid4"}
     first = field.default_factory()
     if isinstance(first, datetime.datetime):
         return {"$factory": "now"}
@@ -235,6 +249,8 @@ constants = {
     "switch_llm_tool_name": tool_defaults.SWITCH_LLM_TOOL_NAME,
     "browser_tool_name": tool_defaults.BROWSER_TOOL_NAME,
     "mcp_server_fields": list(MCPServer.model_fields),
+    "agent_profile_schema_version": AGENT_PROFILE_SCHEMA_VERSION,
+    "builtin_tools_with_params": sorted(BUILT_IN_TOOLS_WITH_PARAMS),
 }
 
 json.dump(

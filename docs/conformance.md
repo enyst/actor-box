@@ -17,6 +17,8 @@ A pass count includes Preconditions when they pass.
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
 | F20 LLM profiles | Not run under the harness yet. Against recorded Python answers (578 requests, 22 scenarios, shared with F23): list, get in every exposure mode, save, validate, delete, rename and activate, with `.json` aliases, name and body refusals, the 64-profile limit, linked provider connections, agent profiles that name a profile, the active pointer, unreadable and corrupt files, lost and previous keys, no cipher, signed tokens; `PATCH /api/settings` `active_profile` loads and applies a stored profile. Deferred (501): validating against a live provider, a subscription profile with a stored ChatGPT login | see below |
+| F21 Agent profiles | Not run under the harness yet. Against recorded Python answers (334 requests, 23 scenarios, shared with F22): list (with the lazy `default` seed from live settings, an active LLM profile, a custom endpoint, a blank key, ACP settings and a meta-profile, and the active-pointer repair), get, save (create and overwrite with identity kept, every body refusal, schema migrations v1 to v4, the 50-profile limit), rename, activate by id, delete (the pointer moves on, an ACP agent resets to OpenHands), materialize refusals, broken and unreadable files, unreadable settings, signed tokens (a reader seeds nothing), no key, no cipher; `PATCH /api/settings` `active_agent_profile_id` and `GET /api/settings/secrets?agent_profile_id=` naming a stored profile. Deferred (501): materializing a profile that loads (the launch preview) | see below |
+| F22 Meta-profiles | Not run under the harness yet. Against the same recording: list, get, save (the routing requirement, the 50-profile limit, `.json` aliases), delete (the active pointer cleared on an exact match), activate (applied, and not applied under ACP), broken files, unreadable settings, signed tokens | see below |
 | F23 LLM catalog and connections | Not run under the harness yet. Providers, models (every provider filter) and verified models served from a snapshot of the pinned LiteLLM's bundled map; provider-connection CRUD with its refusals, the 64-connection limit, the reference guard, encryption at rest, seven kinds of broken file; the ChatGPT subscription status, models, logout and device poll. Not ported: `POST /api/acp/models` (ACP discovery, 501). Deferred (501): starting a device login and refreshing an expired one, which need the provider | see below |
 
 ## F02, how it was run
@@ -100,14 +102,9 @@ becomes `<error_id>`. The form schemas are compared byte for byte.
 Then `launch --server-command` (see below), `doctor` (every check passes)
 and `map run --file F18 --keep-going`.
 
-What actor-box does not do yet: naming a stored agent profile through
-`PATCH /api/settings` or `?agent_profile_id=` answers 501, since the agent
-profile store (F21) is not ported. Activating a stored LLM profile works
-(see F20 below); the F18 harness run above predates it. The id lookup itself
-is Python's (`str(data.get("id"))` over the well-named, readable JSON objects
-in `agent-profiles/`), so only an id that a stored profile carries answers
-501; a name or id that matches nothing gets Python's 404, as does a missing meta-profile, and a
-stored meta-profile that validates is applied. Python's experimental-feature
+Naming a stored agent profile through `PATCH /api/settings` or
+`?agent_profile_id=` works since F21 (see below); the F18 harness run above
+predates it, as it does F20. Python's experimental-feature
 cache (keyed on the file's time and size) is not needed: actor-box reads the
 file on every call. The telemetry consent refresh after a misc-settings
 change is a no-op, as actor-box sends no telemetry.
@@ -178,6 +175,64 @@ Python behaviours worth knowing, all reproduced:
   default model.
 - A device login's pending state lives in the process's memory, so any
   poll that did not follow a start answers 404.
+
+## F21 and F22, how it was run
+
+Recorded at `enyst/openhands-agent-server@637b267`, like F18. Not run under
+the harness yet: the counts above are the differential suite's.
+
+`scripts/fixtures/gen_agent_profiles_http.py` drives the Python server in
+process through 23 scenarios (334 requests), each on a fresh persistence
+directory: the basics (seed, save, overwrite, rename, activate, delete,
+secrets scoped by `secret_refs`, the settings pointer); body and path
+refusals (bad UUIDs as the Rust `uuid` crate reports them, retired tool
+switches, tools that take no parameters, unknown schema versions, empty
+`available_llm_profile_refs`); six seed variants; the pointer repair; broken
+profile files; unreadable settings; the limit; the ACP reset on delete;
+signed tokens; no key; no cipher; meta-profiles, broken meta-profile files
+and their limit. `test/actor_box/agent_profiles_http_test.exs` replays them
+and requires the same status, content type and body (key order included),
+and afterwards the same files (content and mode) and entries, lock files
+included. `scripts/fixtures/gen_settings_http.py` now also names stored
+agent profiles through `PATCH /api/settings` and the secrets query.
+
+Normalized on both sides, besides the F18 ones: every UUID becomes `<id:N>`
+(in the order it first shows in an answer, then in the files afterwards),
+and the `time` of an `auth_log.jsonl` line becomes `<now>`. A step's
+`$PROFILE_ID(name)` is the id stored in `agent-profiles/<name>.json` when
+the step runs.
+
+Deferred, with a test each that pins the 501: materializing a stored
+profile or a valid draft. Python builds the conversation's launch request
+from it, which needs the conversation runtime (Phase 2); the refusals that
+come first (bad names, bad bodies, missing or broken profiles, unreadable
+settings) are recorded and replayed. Also not done: the store-busy answers
+(file-lock timeouts).
+
+Python behaviours worth knowing, all reproduced:
+
+- Creating a profile mints its id but keeps the client's `revision` (a
+  client revision of 9 stays 9); an overwrite keeps the stored id and
+  bumps the stored revision. An overwrite replaces the whole profile, so
+  fields the body leaves out (`secret_refs`) are reset.
+- The seeded `default` agent profile names the LLM profile `default`, which
+  is created only when the live LLM is really configured (a non-blank API
+  key or base URL, or a subscription login), so the reference can dangle.
+- `GET /api/agent-profiles` writes (it seeds and repairs the pointer) for a
+  writer, never for a reader.
+- A profile file whose `id` is a number makes the list a 500 (its summary
+  fails `AgentProfileInfo`); a meta-profile whose `classifier_model` is
+  not a string does the same to the meta list (`MetaProfileInfo`).
+- Renaming a corrupt profile is a 400 carrying the bare JSON error.
+- Activating an agent profile over unreadable settings is a 500 (`Failed to
+  activate agent profile`); activating a meta-profile there is a 409.
+- Deleting a meta-profile clears the active pointer only on an exact
+  string match: deleting `qa` while `qa.json` is active leaves the pointer,
+  and deleting `x.json` never clears it.
+- Activating a meta-profile under ACP answers 200 with `applied: false`.
+- Saving a meta-profile ignores unknown fields; one with neither classes nor
+  a `prompt_template` is a 422 at `["body"]`.
+- `DELETE /api/agent-profiles/{unknown}` is 200.
 
 ## Workspace-session cookie
 

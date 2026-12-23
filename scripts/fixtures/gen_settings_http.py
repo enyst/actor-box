@@ -429,6 +429,13 @@ stored_profiles = {
 stored_profile_steps = [
     patch("unknown agent profile among stored ones", {"active_agent_profile_id": UUID}),
     step("secrets list by an unknown profile among stored ones", "GET", f"{SECRETS}?agent_profile_id={UUID}"),
+    step("a secret", "PUT", SECRETS, {"name": "QA_F18_SCOPED", "value": "v"}),
+    patch("a stored agent profile", {"active_agent_profile_id": OTHER_UUID}),
+    get("the pointer is set"),
+    step("secrets list by a profile that does not load", "GET", f"{SECRETS}?agent_profile_id={OTHER_UUID}"),
+    step("secrets list by a number id", "GET", f"{SECRETS}?agent_profile_id=7"),
+    patch("an upper-case id", {"active_agent_profile_id": UUID.upper()}),
+    patch("clear the pointer", {"active_agent_profile_id": None}),
 ]
 
 # A stored LLM profile that PATCH /api/settings activates (`active_profile`):
