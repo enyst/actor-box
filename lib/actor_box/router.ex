@@ -13,6 +13,7 @@ defmodule ActorBox.Router do
   import Plug.Conn
 
   alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
+  alias ActorBox.Settings.API, as: SettingsAPI
   alias ActorBox.Sockets.Socket
 
   # FastAPI sets no limit; this bounds memory for one request.
@@ -46,7 +47,20 @@ defmodule ActorBox.Router do
     {"HEAD", "/openapi.json"} => :openapi,
     {"GET", "/api/conversations/count"} => :conversation_count,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
-    {"DELETE", "/api/auth/workspace-session"} => :workspace_session_clear
+    {"DELETE", "/api/auth/workspace-session"} => :workspace_session_clear,
+    {"GET", "/api/settings"} => :settings_get,
+    {"PATCH", "/api/settings"} => :settings_patch,
+    {"GET", "/api/settings/agent-schema"} => :settings_agent_schema,
+    {"GET", "/api/settings/conversation-schema"} => :settings_conversation_schema,
+    {"POST", "/api/settings/mcp/{settings_key}"} => :mcp_create,
+    {"PATCH", "/api/settings/mcp/{settings_key}"} => :mcp_patch,
+    {"DELETE", "/api/settings/mcp/{settings_key}"} => :mcp_delete,
+    {"GET", "/api/settings/secrets"} => :secrets_list,
+    {"PUT", "/api/settings/secrets"} => :secret_put,
+    {"GET", "/api/settings/secrets/{name}"} => :secret_get,
+    {"DELETE", "/api/settings/secrets/{name}"} => :secret_delete,
+    {"GET", "/api/settings/experimental"} => :experimental_list,
+    {"PATCH", "/api/settings/experimental/{key}"} => :experimental_update
   }
 
   @impl true
@@ -324,6 +338,51 @@ defmodule ActorBox.Router do
   defp apply_handler(:workspace_session_clear, conn, _params),
     do: ActorBox.WorkspaceCookie.clear(conn)
 
+  defp apply_handler(:settings_get, conn, _params) do
+    expose = conn |> get_req_header("x-expose-secrets") |> List.first()
+    render(conn, SettingsAPI.get_settings(conn.private.principal, expose, client(conn)))
+  end
+
+  defp apply_handler(:settings_patch, conn, _params),
+    do: render(conn, SettingsAPI.update_settings(conn.private[:body], client(conn)))
+
+  defp apply_handler(:settings_agent_schema, conn, _params),
+    do: render(conn, SettingsAPI.agent_schema())
+
+  defp apply_handler(:settings_conversation_schema, conn, _params),
+    do: render(conn, SettingsAPI.conversation_schema())
+
+  defp apply_handler(:mcp_create, conn, %{"settings_key" => key}),
+    do: render(conn, SettingsAPI.create_mcp_server(key, conn.private[:body], client(conn)))
+
+  defp apply_handler(:mcp_patch, conn, %{"settings_key" => key}),
+    do: render(conn, SettingsAPI.patch_mcp_server(key, conn.private[:body], client(conn)))
+
+  defp apply_handler(:mcp_delete, conn, %{"settings_key" => key}),
+    do: render(conn, SettingsAPI.delete_mcp_server(key, client(conn)))
+
+  defp apply_handler(:secrets_list, conn, _params),
+    do:
+      render(
+        conn,
+        SettingsAPI.list_secrets(conn.query_params["agent_profile_id"], client(conn))
+      )
+
+  defp apply_handler(:secret_put, conn, _params),
+    do: render(conn, SettingsAPI.create_secret(conn.private[:body], client(conn)))
+
+  defp apply_handler(:secret_get, conn, %{"name" => name}),
+    do: render(conn, SettingsAPI.get_secret_value(name, client(conn)))
+
+  defp apply_handler(:secret_delete, conn, %{"name" => name}),
+    do: render(conn, SettingsAPI.delete_secret(name, client(conn)))
+
+  defp apply_handler(:experimental_list, conn, _params),
+    do: render(conn, ActorBox.Settings.Experimental.list())
+
+  defp apply_handler(:experimental_update, conn, %{"key" => key}),
+    do: render(conn, ActorBox.Settings.Experimental.update(key, conn.private[:body]))
+
   defp apply_handler(:openapi, conn, _params) do
     conn
     |> put_resp_header("content-type", "application/json")
@@ -420,6 +479,41 @@ defmodule ActorBox.Router do
   defp websocket_upgrade?(conn) do
     conn |> get_req_header("upgrade") |> Enum.any?(&(String.downcase(&1) == "websocket"))
   end
+
+  # What a ported handler answers (see ActorBox.Settings.API).
+  defp render(conn, {:error, response}), do: render(conn, response)
+  defp render(conn, {:json, status, body}), do: json(conn, status, body)
+
+  defp render(conn, {:raw_json, status, bytes}) do
+    conn
+    |> put_resp_header("content-type", "application/json")
+    |> send_resp(status, bytes)
+  end
+
+  defp render(conn, {:text, status, text}) do
+    conn
+    |> put_resp_header("content-type", "text/plain; charset=utf-8")
+    |> send_resp(status, text)
+  end
+
+  defp render(conn, {:server_error, status, detail}), do: server_error(conn, status, detail)
+
+  # An exception the Python server does not catch: its handler's 500, with
+  # a fresh error id.
+  defp render(conn, {:unhandled, message}) do
+    json(
+      conn,
+      500,
+      PyJSON.object(
+        detail: "Internal Server Error",
+        exception: message,
+        error_id: Wire.uuid_hex()
+      )
+    )
+  end
+
+  # request.client.host
+  defp client(conn), do: conn.remote_ip |> :inet.ntoa() |> to_string()
 
   defp json(conn, status, body) do
     conn

@@ -173,8 +173,10 @@ file routes that honor it come with conversations in Phase 2). The UI
 launchers start actor-box through `OH_AGENT_SERVER_COMMAND`
 (enyst/openhands-experimental#104), and `verify-openhands launch
 --server-command` drives it (enyst/openhands-experimental#108). Under the UI
-stack, actor-box accepts the front's tokens and stops at `/api/settings`,
-the first Phase 1 route.
+stack, actor-box accepts the front's tokens; since the settings routes,
+`verify-openhands doctor` passes every check, and the first screen waits on
+`/api/profiles`, `/api/agent-profiles` and `/api/llm/models/verified`
+(still 501).
 
 `server_info.capabilities` stays empty until the features behind each
 capability exist: clients read it to decide which routes to call, so it
@@ -195,7 +197,22 @@ models (`ActorBox.Settings.Model`, generated from pydantic, with the
 validators and migrations ported) and `settings.json`
 (`ActorBox.Settings.Store`), read and written as `FileSettingsStore` does:
 the Python server loads actor-box's file, and actor-box loads files from
-every older schema version. Next: `GET`/`PATCH /api/settings`.
+every older schema version. The settings routes (`settings_router.py`):
+`GET`/`PATCH /api/settings` with the three exposure modes, sparse diffs
+(RFC 7386 for agent settings, the nested-null deep merge for conversation
+and misc settings), agent-kind switches, meta-profile pointers and the
+reader's header stripping; both form schemas (served as recorded from the
+SDK); the MCP server routes; the secrets store (`secrets.json`, as
+`FileSecretsStore` keeps it) and its four routes; the experimental-feature
+switches. A differential suite replays 148 requests recorded from the
+Python server and matches every status, content type, body and the files
+left on disk. Under the harness 27 of the 40 F18 entries pass; the rest
+need the LLM, agent and meta-profile routes (F20, F21, F22),
+conversations or projects, apart from two recipe problems (see
+docs/conformance.md). Activating a stored LLM or agent profile through
+`PATCH /api/settings` answers 501 until those stores are ported. Next:
+the LLM and agent profiles (F20, F21) and the verified-models list
+(F23), which the UI's first screen waits for.
 
 These are deterministic and independent, so they suit parallel work and
 differential tests. Cross-compatibility check: the Python server reads

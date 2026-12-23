@@ -42,7 +42,8 @@ class ValidationSchema(GenerateJsonSchema):
 
 
 from openhands.agent_server.persistence import models as persisted
-from openhands.agent_server.persistence.models import PersistedSettings
+from openhands.agent_server.persistence.models import PersistedSettings, Secrets
+from openhands.sdk.settings.api_models import MCPServerPatch, SecretCreateRequest
 from openhands.sdk.llm.utils.verified_models import VERIFIED_MODELS
 from openhands.sdk.mcp.config import MCPServer, _MCPBaseModel
 from openhands.sdk.settings import model as settings_model
@@ -86,6 +87,18 @@ def clean(node):
 schema = PersistedSettings.model_json_schema(mode="validation", schema_generator=ValidationSchema)
 defs = schema["$defs"]
 
+# The request bodies of the settings routes and the secrets file, validated
+# with the same engine: their schemas join $defs under their class names.
+EXTRA_ROOTS = (MCPServerPatch, SecretCreateRequest, Secrets)
+for extra in EXTRA_ROOTS:
+    extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)
+    for name, sub in extra_schema.pop("$defs", {}).items():
+        if defs.setdefault(name, sub) != sub:
+            raise SystemExit(f"{extra.__name__}: $defs {name} differs from PersistedSettings'")
+    if extra.__name__ in defs:
+        raise SystemExit(f"{extra.__name__} is already in $defs")
+    defs[extra.__name__] = extra_schema
+
 # Every model class reachable from PersistedSettings, by its $defs name.
 classes: dict[str, type[BaseModel]] = {}
 
@@ -108,6 +121,8 @@ def visit(cls):
 
 
 visit(PersistedSettings)
+for extra in EXTRA_ROOTS:
+    visit(extra)
 
 missing = sorted(set(defs) - set(classes) - {"HookType", "SecretSource", "CondenserBase", "TraceMetadataValue"})
 if missing:
