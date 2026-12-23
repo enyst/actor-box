@@ -68,7 +68,8 @@ defmodule ActorBox.Settings.Model do
                    {f, Map.new(o.pairs, fn {k, v} -> {String.to_atom(k), v} end)}
                  end),
                factories: Map.new(Object.get(meta, "factories").pairs),
-               compact: Object.get(meta, "compact")
+               compact: Object.get(meta, "compact"),
+               by_name: Object.get(meta, "by_name")
              }}
           end)
   @constants Object.get(data, "constants").pairs |> Map.new()
@@ -910,8 +911,14 @@ defmodule ActorBox.Settings.Model do
 
     fields =
       Enum.map(meta.fields, fn field ->
-        key = Map.get(meta.aliases, field, field)
-        field_schema = Object.get(properties, key)
+        wire = Map.get(meta.aliases, field, field)
+        field_schema = Object.get(properties, wire)
+        # populate_by_name: the alias first, then the field's own name.
+        key =
+          if meta.by_name and not Object.has_key?(data, wire) and Object.has_key?(data, field),
+            do: field,
+            else: wire
+
         floc = loc ++ [key]
 
         result =
@@ -925,7 +932,7 @@ defmodule ActorBox.Settings.Model do
               field_value(name, field, field_schema, value, floc, ctx, meta)
 
             :error ->
-              if key in required,
+              if wire in required,
                 do: fail("missing", floc, "Field required", data),
                 else: ok(default(meta, field, field_schema))
           end
@@ -933,7 +940,10 @@ defmodule ActorBox.Settings.Model do
         {field, result}
       end)
 
-    known = MapSet.new(meta.fields, &Map.get(meta.aliases, &1, &1))
+    known =
+      MapSet.new(meta.fields, &Map.get(meta.aliases, &1, &1))
+      |> MapSet.union(if meta.by_name, do: MapSet.new(meta.fields), else: MapSet.new())
+
     extras = Enum.reject(data.pairs, fn {k, _} -> MapSet.member?(known, k) end)
 
     extra_errors =

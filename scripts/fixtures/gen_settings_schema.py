@@ -53,6 +53,11 @@ from openhands.agent_server.profiles_router import (
 )
 from openhands.agent_server.agent_profiles_router import RenameAgentProfileRequest
 from openhands.agent_server.meta_profiles_router import MetaProfileInfo
+from openhands.agent_server.persistence.models import PersistedWorkspaces
+from openhands.agent_server.workspaces_router import (
+    AddWorkspaceParentsRequest,
+    AddWorkspacesRequest,
+)
 from openhands.agent_server.provider_connections_router import (
     ProviderConnectionCreateRequest,
     ProviderConnectionUpdateRequest,
@@ -106,7 +111,8 @@ defs = schema["$defs"]
 
 # The request bodies of the settings, profile, provider-connection and
 # subscription routes, the secrets file and the provider-connections file,
-# the agent profiles and the agent- and meta-profile summaries, validated
+# the agent profiles and the agent- and meta-profile summaries, the
+# workspaces file and the workspaces routes' request bodies, validated
 # with the same engine: their schemas join $defs under their class
 # names.
 EXTRA_ROOTS = (
@@ -125,6 +131,9 @@ EXTRA_ROOTS = (
     RenameAgentProfileRequest,
     AgentProfileInfo,
     MetaProfileInfo,
+    PersistedWorkspaces,
+    AddWorkspacesRequest,
+    AddWorkspaceParentsRequest,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)
@@ -234,6 +243,11 @@ for name in sorted(classes):
         "secrets": secrets,
         "factories": factories,
         "compact": issubclass(cls, _MCPBaseModel),
+        # populate_by_name: a field is also read under its own name when its
+        # alias is absent.
+        "by_name": bool(
+            cls.model_config.get("validate_by_name") or cls.model_config.get("populate_by_name")
+        ),
     }
 
 constants = {
@@ -251,6 +265,7 @@ constants = {
     "mcp_server_fields": list(MCPServer.model_fields),
     "agent_profile_schema_version": AGENT_PROFILE_SCHEMA_VERSION,
     "builtin_tools_with_params": sorted(BUILT_IN_TOOLS_WITH_PARAMS),
+    "workspaces_schema_version": persisted.WORKSPACES_SCHEMA_VERSION,
 }
 
 json.dump(

@@ -39,6 +39,9 @@ Phase 0 (bootstrap) is under way. What runs today:
   `X-Expose-Secrets` mode and sparse diffs, the two form schemas, the MCP
   server routes, the secrets store and its routes, and the experimental
   switches, matching the Python server's answers and files.
+- The workspace registry (`GET`/`POST`/`DELETE /api/workspaces`,
+  `POST`/`DELETE /api/workspaces/parents`), with `workspaces.json` kept as
+  the Python server keeps it.
 - The workspace-session cookie (`POST`/`DELETE /api/auth/workspace-session`):
   a random, in-memory, hour-long session that never outlives the minting
   token, with Python's exact `Set-Cookie` per secure context and root path.

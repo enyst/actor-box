@@ -86,7 +86,10 @@ subscription routes (`SaveProfileRequest`, `ValidateProfileRequest`,
 (`OpenHandsAgentProfile`, `ACPAgentProfile`, `AgentProfileInfo`,
 `RenameAgentProfileRequest`, `MetaProfileInfo`; a `uuid4` default factory
 as a marker, plus the constants `agent_profile_schema_version` and
-`builtin_tools_with_params`).
+`builtin_tools_with_params`), and `workspaces.json` with the workspaces
+routes' bodies (`PersistedWorkspaces`, `AddWorkspacesRequest`,
+`AddWorkspaceParentsRequest`, and the constant `workspaces_schema_version`).
+Each model also records `by_name` (`populate_by_name`).
 
 The settings routes: `priv/python/agent_settings_schema.json` and
 `priv/python/conversation_settings_schema.json` are the bytes the Python
@@ -130,6 +133,17 @@ docs/conformance.md). It takes about a minute; run it in the foreground.
 ```sh
 cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_profiles_http.py > $ACTOR_BOX/test/fixtures/agent_profiles_http.json
+```
+
+## Workspaces
+
+`test/fixtures/workspaces_http.json` records the Python server's answers
+to the `/api/workspaces` routes and the `workspaces.json` they leave,
+scenario by scenario (see the script's docstring and docs/conformance.md):
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_workspaces_http.py > $ACTOR_BOX/test/fixtures/workspaces_http.json
 ```
 
 ## Cross-check

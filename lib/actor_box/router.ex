@@ -18,6 +18,7 @@ defmodule ActorBox.Router do
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
   alias ActorBox.Settings.API, as: SettingsAPI
   alias ActorBox.Sockets.Socket
+  alias ActorBox.Workspaces.API, as: WorkspacesAPI
 
   # FastAPI sets no limit; this bounds memory for one request.
   @max_body 64 * 1024 * 1024
@@ -94,7 +95,12 @@ defmodule ActorBox.Router do
     {"GET", "/api/meta-profiles/{name}"} => :meta_profile_get,
     {"POST", "/api/meta-profiles/{name}"} => :meta_profile_save,
     {"DELETE", "/api/meta-profiles/{name}"} => :meta_profile_delete,
-    {"POST", "/api/meta-profiles/{name}/activate"} => :meta_profile_activate
+    {"POST", "/api/meta-profiles/{name}/activate"} => :meta_profile_activate,
+    {"GET", "/api/workspaces"} => :workspaces_list,
+    {"POST", "/api/workspaces"} => :workspaces_add,
+    {"DELETE", "/api/workspaces"} => :workspace_delete,
+    {"POST", "/api/workspaces/parents"} => :workspace_parents_add,
+    {"DELETE", "/api/workspaces/parents"} => :workspace_parent_delete
   }
 
   @impl true
@@ -520,6 +526,20 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:meta_profile_activate, conn, %{"name" => name}),
     do: render(conn, MetaAPI.activate(name))
+
+  defp apply_handler(:workspaces_list, conn, _params), do: render(conn, WorkspacesAPI.list())
+
+  defp apply_handler(:workspaces_add, conn, _params),
+    do: render(conn, WorkspacesAPI.add(conn.private[:body]))
+
+  defp apply_handler(:workspace_delete, conn, _params),
+    do: render(conn, WorkspacesAPI.delete(conn.query_string))
+
+  defp apply_handler(:workspace_parents_add, conn, _params),
+    do: render(conn, WorkspacesAPI.add_parents(conn.private[:body]))
+
+  defp apply_handler(:workspace_parent_delete, conn, _params),
+    do: render(conn, WorkspacesAPI.delete_parent(conn.query_string))
 
   defp apply_handler(:openapi, conn, _params) do
     conn

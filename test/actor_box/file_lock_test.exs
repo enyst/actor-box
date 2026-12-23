@@ -170,10 +170,11 @@ defmodule ActorBox.FileLockTest do
     end
   end
 
-  # Python's settings and secrets stores take a bare `fcntl.flock(LOCK_EX)`
-  # on `.settings.lock` / `.secrets.lock`: no timeout, so a request waits
-  # for the other process as long as it holds the lock, then goes through.
-  describe "the settings and secrets locks" do
+  # Python's settings, secrets and workspaces stores take a bare
+  # `fcntl.flock(LOCK_EX)` on `.settings.lock` / `.secrets.lock` /
+  # `.workspaces.lock`: no timeout, so a request waits for the other
+  # process as long as it holds the lock, then goes through.
+  describe "the settings, secrets and workspaces locks" do
     setup %{tmp_dir: dir} do
       System.put_env("OH_PERSISTENCE_DIR", dir)
 
@@ -191,7 +192,9 @@ defmodule ActorBox.FileLockTest do
           {"settings", ".settings.lock", :patch, "/api/settings",
            ~s({"misc_settings_diff": {"qa": 1}})},
           {"secrets", ".secrets.lock", :put, "/api/settings/secrets",
-           ~s({"name": "QA_LOCK", "value": "v"})}
+           ~s({"name": "QA_LOCK", "value": "v"})},
+          {"workspaces", ".workspaces.lock", :post, "/api/workspaces",
+           ~s({"workspaces": [{"id": "/qa/lock", "name": "lock", "path": "/qa/lock"}]})}
         ] do
       @lock lock
       @request {method, path, body}

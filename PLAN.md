@@ -241,6 +241,12 @@ directory exclude each other; six of the seven store-busy harness entries
 now pass. The seventh, `F21.launch-store-busy`, needs
 `POST /api/conversations` (Phase 2). Next: Phase 2.
 
+Also done: the workspace registry (F17: `/api/workspaces` list, add and
+delete, and `/api/workspaces/parents` add and delete, with
+`workspaces.json` and its `.workspaces.lock` as `FileWorkspacesStore`
+keeps them), matched against 225 recorded requests in 29 scenarios. Not
+yet run under the harness.
+
 These are deterministic and independent, so they suit parallel work and
 differential tests. Cross-compatibility check: the Python server reads
 files actor-box wrote, and the reverse.
