@@ -537,7 +537,8 @@ defmodule ActorBox.Conversations.Lifecycle do
                 stored =
                   if entry do
                     entry = pause(conv_dir, entry, cipher)
-                    stored = Model.put(entry.stored, "updated_at", utc_now())
+                    current = refreshed_metadata(dir, hex, entry.stored, cipher)
+                    stored = Model.put(current, "updated_at", utc_now())
                     write_meta(conv_dir, stored, cipher)
                     Loaded.drop(dir, hex)
                     stored
@@ -711,7 +712,9 @@ defmodule ActorBox.Conversations.Lifecycle do
         end
 
       entry ->
-        {:ok, entry}
+        # A rename elsewhere leaves base_state.json as it was, so a loaded
+        # entry reads meta.json again too, under the same lease.
+        {:ok, %{entry | stored: refreshed_metadata(dir, hex, entry.stored, cipher)}}
     end
   end
 
@@ -726,6 +729,25 @@ defmodule ActorBox.Conversations.Lifecycle do
 
       :error ->
         record.stored
+    end
+  end
+
+  # A loaded entry keeps its in-memory stored conversation (secret values
+  # a redacted meta.json no longer has), with the metadata another server
+  # can change by PATCH, title and tags, taken from meta.json.
+  defp refreshed_metadata(dir, hex, stored, cipher) do
+    case Store.read_stored(dir, hex, cipher) do
+      {:ok, on_disk} ->
+        stored =
+          Enum.reduce(~w(title tags), stored, fn field, acc ->
+            Model.put(acc, field, Model.get(on_disk, field))
+          end)
+
+        Catalog.update(dir, hex, &%{&1 | stored: stored, cache: nil})
+        stored
+
+      :error ->
+        stored
     end
   end
 

@@ -181,6 +181,33 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert Object.get(state, "max_budget_per_run") == 2.5
   end
 
+  test "a loaded conversation reads meta.json again too: a title-only rename elsewhere survives" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    assert ActorBox.Conversations.Loaded.loaded?(Path.join(root, "conversations"), hex)
+
+    # Still loaded here; another server renames (meta.json only) and lets go.
+    meta = Path.join(dir, "meta.json")
+    {:ok, stored} = PyJSON.decode(File.read!(meta))
+    File.write!(meta, PyJSON.encode!(Object.put(stored, "title", "Renamed elsewhere")))
+
+    assert {200, _} =
+             send_json(
+               :patch,
+               "/api/conversations/#{hex}",
+               PyJSON.object(max_budget_per_run: 1.5)
+             )
+
+    {:ok, written} = PyJSON.decode(File.read!(meta))
+    assert Object.get(written, "title") == "Renamed elsewhere"
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/archive", nil)
+    {:ok, written} = PyJSON.decode(File.read!(meta))
+    assert Object.get(written, "title") == "Renamed elsewhere"
+  end
+
   test "reordered tags are no change: no event is logged" do
     root = start(PyJSON.object(session_key: true))
     tags = PyJSON.object(a: "1", b: "2")
@@ -205,6 +232,33 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
              )
 
     assert events.() == before
+  end
+
+  test "an explicit null idle TTL keeps conversations loaded; an omitted one is 20 minutes" do
+    root = start(PyJSON.object(session_key: true))
+    config = ActorBox.Config.current()
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    loaded = :sys.get_state(ActorBox.Conversations.Loaded)
+    aged = Map.new(loaded, fn {k, e} -> {k, %{e | touched: e.touched - 1_201_000}} end)
+
+    ActorBox.Config.put(%{
+      config
+      | extra: Map.put(config.extra, "conversation_idle_ttl_seconds", nil)
+    })
+
+    :sys.replace_state(ActorBox.Conversations.Loaded, fn _ -> aged end)
+    send(ActorBox.Conversations.Loaded, :sweep)
+    assert ActorBox.Conversations.Loaded.loaded?(dir, hex)
+
+    ActorBox.Config.put(%{
+      config
+      | extra: Map.delete(config.extra, "conversation_idle_ttl_seconds")
+    })
+
+    send(ActorBox.Conversations.Loaded, :sweep)
+    refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
   end
 
   test "an idle conversation is evicted by the sweep, without being asked for" do

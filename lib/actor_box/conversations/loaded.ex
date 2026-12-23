@@ -36,7 +36,7 @@ defmodule ActorBox.Conversations.Loaded do
 
       entry ->
         fresh =
-          now() - entry.touched <= idle_ttl() * 1000 and
+          not idle?(entry, idle_ttl(), now()) and
             Store.state_signature(Path.join([dir, id, "base_state.json"])) == entry.signature
 
         if fresh, do: entry, else: drop(dir, id)
@@ -88,24 +88,31 @@ defmodule ActorBox.Conversations.Loaded do
   end
 
   defp evict(state) do
-    ttl_ms = idle_ttl() * 1000
+    ttl = idle_ttl()
     now = now()
-    Map.reject(state, fn {_key, entry} -> now - entry.touched >= ttl_ms end)
+    Map.reject(state, fn {_key, entry} -> idle?(entry, ttl, now) end)
   end
+
+  # `conversation_idle_ttl_seconds: null` keeps conversations loaded.
+  defp idle?(_entry, nil, _now), do: false
+  defp idle?(entry, ttl, now), do: now - entry.touched >= ttl * 1000
 
   defp schedule do
     interval =
       Application.get_env(:actor_box, :loaded_sweep_ms) ||
-        round(max(60.0, idle_ttl() / 2) * 1000)
+        round(max(60.0, (idle_ttl() || 0) / 2) * 1000)
 
     Process.send_after(self(), :sweep, interval)
   end
 
   defp now, do: System.monotonic_time(:millisecond)
 
+  # The TTL in seconds, or nil when the config sets it to null (Python then
+  # starts no eviction task); an omitted value is the 20-minute default.
   defp idle_ttl do
-    case Config.current().extra["conversation_idle_ttl_seconds"] do
-      n when is_number(n) and n > 0 -> n
+    case Map.fetch(Config.current().extra, "conversation_idle_ttl_seconds") do
+      {:ok, nil} -> nil
+      {:ok, n} when is_number(n) and n > 0 -> n
       _ -> @default_idle_ttl
     end
   end
