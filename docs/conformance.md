@@ -60,7 +60,7 @@ Recorded at `enyst/openhands-agent-server@637b267`, the commit OpenHands
 Experimental pins since 2026-12-23 (`config/defaults.json`,
 `agentServerSource.ref`). The settings models, both form schemas and every
 answer below are the same at `d4fef85`, the pin before it. They differ from
-`d4ad53b`, where the contract files below were taken: between the two, the
+`d4ad53b`, where the contract files were first taken: between the two, the
 server message queue was removed (`SendMessageRequest` has no `delivery`
 field, so a conversation diff's `initial_message` takes no delivery value),
 and the "Queue messages" experimental feature became client-only, with the

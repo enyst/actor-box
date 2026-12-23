@@ -107,7 +107,14 @@ serves (FastAPI builds it on the first request; the script waits for the
 tool preload first), without its `servers` entry. `priv/contract/routes.json`
 is the local-mode route table in registration order. `reader_routes.txt`
 is copied from the checkout. Check out the commit OpenHands Experimental
-pins (`config/defaults.json`, `agentServerSource.ref`) first:
+pins (`config/defaults.json`, `agentServerSource.ref`) first.
+
+`gen_contract.py` needs Chromium where the Python browser tool finds it (on
+the `PATH`, in the standard install locations, or in a Playwright browser
+cache such as `PLAYWRIGHT_BROWSERS_PATH`): the server's tool preload starts the
+browser tool, and when that fails the server carries on with a smaller
+document (579 schemas instead of 636 at `637b267`). The script then exits 1
+and prints nothing.
 
 ```sh
 cd /tmp
