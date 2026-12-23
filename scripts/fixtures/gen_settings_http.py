@@ -104,6 +104,7 @@ def run(scenario):
     persistence = Path(tempfile.mkdtemp(prefix="qa-f18-"))
     os.environ["OH_PERSISTENCE_DIR"] = str(persistence)
     for name, content in scenario.get("files", {}).items():
+        (persistence / name).parent.mkdir(parents=True, exist_ok=True)
         (persistence / name).write_text(content, encoding="utf-8")
         (persistence / name).chmod(0o600)
 
@@ -413,6 +414,23 @@ plain_secrets = json.dumps(
     {"custom_secrets": {"QA_F18_PLAIN": {"secret": "plain-value", "description": "kept"}, "QA_F18_EMPTY": {"secret": ""}}}
 )
 
+# Stored agent profiles the id lookup must skip or pass over: name_for_id
+# answers None unless a well-named, readable JSON object carries the id.
+OTHER_UUID = "5d1f0b7e-2c3a-4e8b-9f6d-7a1b2c3d4e5f"
+stored_profiles = {
+    "agent-profiles/qa-other.json": json.dumps({"id": OTHER_UUID, "name": "qa-other", "agent_kind": "openhands"}),
+    "agent-profiles/-bad-name.json": json.dumps({"id": UUID}),
+    "agent-profiles/qa-corrupt.json": "{not json",
+    "agent-profiles/qa-list.json": json.dumps([UUID]),
+    "agent-profiles/qa-bom.json": "\ufeff" + json.dumps({"id": UUID}),
+    "agent-profiles/qa-upper.json": json.dumps({"id": UUID.upper()}),
+    "agent-profiles/qa-number.json": json.dumps({"id": 7}),
+}
+stored_profile_steps = [
+    patch("unknown agent profile among stored ones", {"active_agent_profile_id": UUID}),
+    step("secrets list by an unknown profile among stored ones", "GET", f"{SECRETS}?agent_profile_id={UUID}"),
+]
+
 scenarios = [
     {"name": "with cipher", "config": {"session_key": True, "secret_key": SECRET_KEY}, "steps": with_cipher},
     {"name": "no cipher, open", "config": {"session_key": False, "secret_key": None}, "steps": no_cipher},
@@ -446,6 +464,12 @@ scenarios = [
         "config": {"session_key": True, "secret_key": SECRET_KEY},
         "files": {"settings.json": plain_settings, "secrets.json": plain_secrets},
         "steps": plain_files,
+    },
+    {
+        "name": "stored agent profiles",
+        "config": {"session_key": True, "secret_key": SECRET_KEY},
+        "files": stored_profiles,
+        "steps": stored_profile_steps,
     },
 ]
 

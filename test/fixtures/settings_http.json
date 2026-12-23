@@ -8725,8 +8725,8 @@
     "secret_key": "qa-f18-secret-key"
    },
    "files": {
-    "settings.json": "{\"schema_version\": 8, \"agent_settings\": {\"schema_version\": 11, \"agent_kind\": \"openhands\", \"llm\": {\"model\": \"openai/qa\", \"api_key\": \"gAAAAABrK-b6zZNsc7PgUx4dbX7WkUXgNiuCKwg80rtaQ0GwE5Bk7Ili1YNbbJMMrR6zLoe2Z3rZIcPje1trX8B3fH1ddjtSGw==\"}}, \"misc_settings\": {\"kept\": true}}",
-    "secrets.json": "{\"custom_secrets\": {\"QA_F18_TOKEN\": {\"name\": \"QA_F18_TOKEN\", \"secret\": \"gAAAAABrK-b6AfnTcSgBZtxLDnpQjI3w5-XlnqH9ekiFBRhaMvF_Cmsd7_7qPXFS_IPQ2zsAhkr9Gx4-LvwnaGCJQaxIX4GQrQ==\", \"description\": \"d\"}, \"QA_F18_PLAIN\": {\"name\": \"QA_F18_PLAIN\", \"secret\": \"plain-value\", \"description\": null}, \"QA_F18_STR\": \"bare-string\"}}"
+    "settings.json": "{\"schema_version\": 8, \"agent_settings\": {\"schema_version\": 11, \"agent_kind\": \"openhands\", \"llm\": {\"model\": \"openai/qa\", \"api_key\": \"gAAAAABrK-qCuvWiQJ7wPaALd4GgZekVevRMANcg5OYjaH96Ggw4RccEJg0-LS_7GkrU8IhFFbU9P4pMiy3TuYFgwfDyp_r1lg==\"}}, \"misc_settings\": {\"kept\": true}}",
+    "secrets.json": "{\"custom_secrets\": {\"QA_F18_TOKEN\": {\"name\": \"QA_F18_TOKEN\", \"secret\": \"gAAAAABrK-qC31E_OVUR3WZWnVeBq6C7Aq_0Weja1PvUElYYaG1YkOYMCXNAqMbzXfshNtJafQUlYTHaDqKG-3V5buDoTy9f0g==\", \"description\": \"d\"}, \"QA_F18_PLAIN\": {\"name\": \"QA_F18_PLAIN\", \"secret\": \"plain-value\", \"description\": null}, \"QA_F18_STR\": \"bare-string\"}}"
    },
    "steps": [
     {
@@ -9527,6 +9527,64 @@
     "provider-connections/",
     "secrets.json",
     "settings.json"
+   ]
+  },
+  {
+   "name": "stored agent profiles",
+   "config": {
+    "session_key": true,
+    "secret_key": "qa-f18-secret-key"
+   },
+   "files": {
+    "agent-profiles/qa-other.json": "{\"id\": \"5d1f0b7e-2c3a-4e8b-9f6d-7a1b2c3d4e5f\", \"name\": \"qa-other\", \"agent_kind\": \"openhands\"}",
+    "agent-profiles/-bad-name.json": "{\"id\": \"0b0e1c4e-6d55-4a0f-9a59-3c7a4c1f2b10\"}",
+    "agent-profiles/qa-corrupt.json": "{not json",
+    "agent-profiles/qa-list.json": "[\"0b0e1c4e-6d55-4a0f-9a59-3c7a4c1f2b10\"]",
+    "agent-profiles/qa-bom.json": "﻿{\"id\": \"0b0e1c4e-6d55-4a0f-9a59-3c7a4c1f2b10\"}",
+    "agent-profiles/qa-upper.json": "{\"id\": \"0B0E1C4E-6D55-4A0F-9A59-3C7A4C1F2B10\"}",
+    "agent-profiles/qa-number.json": "{\"id\": 7}"
+   },
+   "steps": [
+    {
+     "name": "unknown agent profile among stored ones",
+     "method": "PATCH",
+     "path": "/api/settings",
+     "body": "{\"active_agent_profile_id\": \"0b0e1c4e-6d55-4a0f-9a59-3c7a4c1f2b10\"}",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Agent profile with id '0b0e1c4e-6d55-4a0f-9a59-3c7a4c1f2b10' not found"
+      }
+     }
+    },
+    {
+     "name": "secrets list by an unknown profile among stored ones",
+     "method": "GET",
+     "path": "/api/settings/secrets?agent_profile_id=0b0e1c4e-6d55-4a0f-9a59-3c7a4c1f2b10",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Agent profile not found"
+      }
+     }
+    }
+   ],
+   "after": {
+    "settings.json": null,
+    "secrets.json": null
+   },
+   "entries": [
+    "agent-profiles/",
+    "agent-profiles/-bad-name.json",
+    "agent-profiles/.agent-profiles.lock",
+    "agent-profiles/qa-bom.json",
+    "agent-profiles/qa-corrupt.json",
+    "agent-profiles/qa-list.json",
+    "agent-profiles/qa-number.json",
+    "agent-profiles/qa-other.json",
+    "agent-profiles/qa-upper.json"
    ]
   }
  ]

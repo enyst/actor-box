@@ -46,6 +46,54 @@ defmodule ActorBox.SettingsHTTPTest do
     end
   end
 
+  # A stored profile that carries the id is where Python goes on to load it;
+  # actor-box answers 501 there until the agent-profile store is ported. The
+  # match is on `str(data.get("id"))`, so a stored 7 matches "7" in the
+  # secrets query.
+  test "an agent profile id that a stored profile carries is deferred" do
+    dir =
+      Path.join(System.tmp_dir!(), "actor-box-f18-#{Base.encode16(:crypto.strong_rand_bytes(6))}")
+
+    profiles = Path.join(dir, "agent-profiles")
+    File.mkdir_p!(profiles)
+    other = "5d1f0b7e-2c3a-4e8b-9f6d-7a1b2c3d4e5f"
+    File.write!(Path.join(profiles, "qa-other.json"), ~s({"id": "#{other}"}))
+    File.write!(Path.join(profiles, "qa-number.json"), ~s({"id": 7}))
+    System.put_env("OH_PERSISTENCE_DIR", dir)
+
+    ActorBox.Config.put(
+      ActorBox.Config.load(%{"OH_SESSION_API_KEYS_0" => @session_key}, dir <> "-config.json")
+    )
+
+    signer = TokenSigner.new_key("qa-kid")
+
+    for id <- [other, "7"] do
+      patch =
+        PyJSON.object(
+          name: "match",
+          method: "PATCH",
+          path: "/api/settings",
+          body: PyJSON.encode!(PyJSON.object(active_agent_profile_id: id))
+        )
+
+      list =
+        PyJSON.object(
+          name: "match",
+          method: "GET",
+          path: "/api/settings/secrets?agent_profile_id=#{id}"
+        )
+
+      # The PATCH body only takes a UUID; the secrets query takes any text.
+      steps = if id == other, do: [patch, list], else: [list]
+
+      for step <- steps do
+        conn = request(step, nil, signer)
+        assert conn.status == 501, "#{id}: #{conn.status} #{conn.resp_body}"
+        assert conn.resp_body =~ "agent profiles"
+      end
+    end
+  end
+
   defp replay(scenario) do
     dir =
       Path.join(System.tmp_dir!(), "actor-box-f18-#{Base.encode16(:crypto.strong_rand_bytes(6))}")
@@ -54,6 +102,7 @@ defmodule ActorBox.SettingsHTTPTest do
     System.put_env("OH_PERSISTENCE_DIR", dir)
 
     for {name, content} <- Object.get(scenario, "files").pairs do
+      File.mkdir_p!(Path.dirname(Path.join(dir, name)))
       File.write!(Path.join(dir, name), content)
       File.chmod!(Path.join(dir, name), 0o600)
     end

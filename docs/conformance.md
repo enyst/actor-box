@@ -56,8 +56,18 @@ Differences, on purpose or not yet:
 
 ## F18, how it was run
 
+Recorded at `enyst/openhands-agent-server@637b267`, the commit OpenHands
+Experimental pins since 2026-12-23 (`config/defaults.json`,
+`agentServerSource.ref`). The settings models, both form schemas and every
+answer below are the same at `d4fef85`, the pin before it. They differ from
+`d4ad53b`, where the contract files below were taken: between the two, the
+server message queue was removed (`SendMessageRequest` has no `delivery`
+field, so a conversation diff's `initial_message` takes no delivery value),
+and the "Queue messages" experimental feature became client-only, with the
+description that says so.
+
 `scripts/fixtures/gen_settings_http.py` drives the Python server in process
-(FastAPI's TestClient, the server's own `create_app`) through eight
+(FastAPI's TestClient, the server's own `create_app`) through nine
 scenarios, each on a fresh persistence directory: a session key with a
 cipher (95 requests: GET in every `X-Expose-Secrets` mode, bad and blank
 headers, sparse and invalid diffs, nested null deletes, misc merges, the
@@ -67,7 +77,9 @@ with every name and value refusal, the experimental switches), no cipher
 and no key, signed tokens (a reader loses the LLMs' `extra_headers`, and
 is refused exposure, writes and secret values), corrupted files, files of
 the wrong shape, an empty file, files under a lost key, and plaintext
-files read under a cipher. `test/actor_box/settings_http_test.exs` replays
+files read under a cipher, and stored agent profiles that the id lookup
+must pass over (another id, an invalid file name, corrupt JSON, a list, a
+byte-order mark, an upper-case copy of the id). `test/actor_box/settings_http_test.exs` replays
 them against actor-box and requires the same status, content type and body
 (key order included) for every request, and at the end the same
 `settings.json` and `secrets.json` (mode 0600) and the same entries in the
@@ -85,8 +97,10 @@ and `map run --file F18 --keep-going`.
 
 What actor-box does not do yet: activating a stored LLM profile, or naming
 a stored agent profile, through `PATCH /api/settings` or `?agent_profile_id=`
-answers 501, since the profile stores are not ported; a name or id that
-matches nothing gets Python's 404, as does a missing meta-profile, and a
+answers 501, since the profile stores are not ported. The id lookup itself
+is Python's (`str(data.get("id"))` over the well-named, readable JSON objects
+in `agent-profiles/`), so only an id that a stored profile carries answers
+501; a name or id that matches nothing gets Python's 404, as does a missing meta-profile, and a
 stored meta-profile that validates is applied. Python's experimental-feature
 cache (keyed on the file's time and size) is not needed: actor-box reads the
 file on every call. The telemetry consent refresh after a misc-settings
@@ -185,7 +199,9 @@ life, also across `restart --reset-config`, which drops `--env`.
 ## Contract files
 
 Taken from the Python server at `enyst/openhands-agent-server@d4ad53b`
-(version 1.67.0), the commit OpenHands Experimental pins:
+(version 1.67.0), the commit OpenHands Experimental pinned when they were
+taken. The UI now pins `637b267`; the contract files move there in their own
+change, since every route's schema comes with them:
 
 - `priv/contract/openapi.json`: the bytes a running Python server serves at
   `/openapi.json` (168 paths, 624 schemas, status and `/v1` routes

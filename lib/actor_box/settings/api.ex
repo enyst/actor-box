@@ -297,15 +297,55 @@ defmodule ActorBox.Settings.API do
     end
   end
 
-  # AgentProfileStore.name_for_id over its summaries: no stored profile means
-  # no match; reading stored ones comes with the agent-profile store.
+  # PROFILE_NAME_PATTERN of the agent-profile store.
+  @profile_name ~r/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+
+  # AgentProfileStore.name_for_id over list_summaries: the first stored
+  # profile, in file-name order, whose `str(data.get("id"))` is the asked id.
+  # Files with an invalid name, unreadable or corrupt JSON, or a non-object
+  # top level are skipped, as Python skips them. A match answers :deferred:
+  # loading the profile comes with the agent-profile store.
   # The lookup takes the store's lock, whose file Python's FileLock leaves.
-  defp agent_profile_name_for_id(_id) do
+  defp agent_profile_name_for_id(id) do
     dir = Path.join(Store.default_dir(), "agent-profiles")
     File.mkdir_p(dir)
     File.touch(Path.join(dir, ".agent-profiles.lock"))
-    if Path.wildcard(Path.join(dir, "*.json")) == [], do: nil, else: :deferred
+
+    dir
+    |> File.ls!()
+    |> Enum.filter(&String.ends_with?(&1, ".json"))
+    |> Enum.sort()
+    |> Enum.find_value(fn file ->
+      name = String.replace_suffix(file, ".json", "")
+
+      if Regex.match?(@profile_name, name) and stored_id(Path.join(dir, file)) == id,
+        do: :deferred
+    end)
   end
+
+  # `str(data.get("id"))` for a stored profile, or :skip. `read_text` keeps a
+  # byte-order mark, which `json.loads` then refuses.
+  defp stored_id(path) do
+    with {:ok, bytes} <- File.read(path),
+         false <- String.starts_with?(bytes, <<0xEF, 0xBB, 0xBF>>),
+         {:ok, %PyJSON.Object{} = data} <- PyJSON.decode(bytes) do
+      py_str(PyJSON.Object.get(data, "id"))
+    else
+      _ -> :skip
+    end
+  end
+
+  defp py_str(value) when is_binary(value), do: value
+  defp py_str(nil), do: "None"
+  defp py_str(true), do: "True"
+  defp py_str(false), do: "False"
+  defp py_str(value) when is_integer(value), do: Integer.to_string(value)
+
+  defp py_str(value) when is_float(value) or value in [:nan, :inf, :neg_inf],
+    do: PyJSON.float_repr(value)
+
+  # str() of a list or dict: never a stored id anyone asks for by name.
+  defp py_str(_value), do: :skip
 
   defp deferred(what),
     do:
