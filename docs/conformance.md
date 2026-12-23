@@ -253,10 +253,16 @@ Where `flock` is not on `PATH` (macOS, minimal images), it falls back to
 serializing callers inside the VM with no timeout, and another process is
 not excluded.
 
+The settings and secrets stores (`.settings.lock`, `.secrets.lock`, mode
+0600) take the same lock with `wait: :infinity`: Python's `_file_lock` is a
+bare `fcntl.flock(LOCK_EX)` with no timeout, so a write waits for another
+process as long as it holds the lock, and never answers 503.
+
 `test/actor_box/file_lock_test.exs` covers two holders in the VM, a waiter
 woken on release, a holder killed while holding, re-entry, an external
 `flock` holder against each store's route (503 body byte for byte, `/alive`
-answered during the wait), and, tagged `:python`, a Python
+answered during the wait), settings and secrets writes that wait past the
+profile timeout and then go through, and, tagged `:python`, a Python
 `filelock.FileLock` holder against the route and actor-box's lock against
 each SDK store's own `_acquire_lock` (`LockTimeout` with the same detail,
 and the same lock-file mode). The tests shorten the timeout with the

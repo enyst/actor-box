@@ -79,8 +79,10 @@ defmodule ActorBox.FileLock do
   Run `fun` holding the lock at `path` (its directory must exist).
 
   Options: `:busy`, the message of the `Busy` raised when the wait runs
-  out (default Python's `Profile store is busy. Please retry.`), and `:log`,
-  the logged line's prefix (`"[Profile Store] Failed to acquire lock within"`).
+  out (default Python's `Profile store is busy. Please retry.`), `:log`,
+  the logged line's prefix (`"[Profile Store] Failed to acquire lock within"`),
+  and `wait: :infinity` for a lock taken as a bare `fcntl.flock(LOCK_EX)`
+  takes it, with no timeout (the settings and secrets stores' `_file_lock`).
   """
   def with_lock(path, fun, opts \\ []) do
     path = Path.expand(path)
@@ -156,8 +158,13 @@ defmodule ActorBox.FileLock do
   end
 
   defp acquire(flock, path, opts) do
-    timeout = timeout_ms()
-    seconds = :erlang.float_to_binary(timeout / 1000, decimals: 3)
+    infinite? = Keyword.get(opts, :wait) == :infinity
+    timeout = if infinite?, do: :infinity, else: timeout_ms()
+
+    wait =
+      if infinite?,
+        do: [],
+        else: ["--wait", :erlang.float_to_binary(timeout / 1000, decimals: 3)]
 
     port =
       Port.open({:spawn_executable, flock}, [
@@ -166,20 +173,22 @@ defmodule ActorBox.FileLock do
         :use_stdio,
         :stderr_to_stdout,
         :hide,
-        args: [
-          "--exclusive",
-          "--wait",
-          seconds,
-          "--conflict-exit-code",
-          Integer.to_string(@conflict),
-          path,
-          "/bin/sh",
-          "-c",
-          "echo locked; read -r line"
-        ]
+        args:
+          ["--exclusive"] ++
+            wait ++
+            [
+              "--conflict-exit-code",
+              Integer.to_string(@conflict),
+              path,
+              "/bin/sh",
+              "-c",
+              "echo locked; read -r line"
+            ]
       ])
 
-    case await(port, "", timeout + 5_000) do
+    grace = if infinite?, do: :infinity, else: timeout + 5_000
+
+    case await(port, "", grace) do
       :locked ->
         port
 

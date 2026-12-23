@@ -170,6 +170,49 @@ defmodule ActorBox.FileLockTest do
     end
   end
 
+  # Python's settings and secrets stores take a bare `fcntl.flock(LOCK_EX)`
+  # on `.settings.lock` / `.secrets.lock`: no timeout, so a request waits
+  # for the other process as long as it holds the lock, then goes through.
+  describe "the settings and secrets locks" do
+    setup %{tmp_dir: dir} do
+      System.put_env("OH_PERSISTENCE_DIR", dir)
+
+      ActorBox.Config.put(
+        ActorBox.Config.load(
+          %{"OH_SESSION_API_KEYS_0" => @session_key},
+          Path.join(dir, "config.json")
+        )
+      )
+
+      :ok
+    end
+
+    for {name, lock, method, path, body} <- [
+          {"settings", ".settings.lock", :patch, "/api/settings",
+           ~s({"misc_settings_diff": {"qa": 1}})},
+          {"secrets", ".secrets.lock", :put, "/api/settings/secrets",
+           ~s({"name": "QA_LOCK", "value": "v"})}
+        ] do
+      @lock lock
+      @request {method, path, body}
+      test "#{name}: another process holding the lock makes the write wait, with no timeout",
+           %{tmp_dir: dir} do
+        lock = Path.join(dir, @lock)
+        port = external_hold(lock)
+        {method, path, body} = @request
+
+        write = Task.async(fn -> call(method, path, body) end)
+        # Past the profile stores' (shortened) timeout, and still waiting.
+        Process.sleep(FileLock.timeout_ms() + 300)
+        assert call(:get, "/alive", nil).status == 200
+        assert Task.yield(write, 0) == nil
+
+        Port.close(port)
+        assert Task.await(write).status == 200
+      end
+    end
+  end
+
   ## Python's FileLock
 
   # ACTOR_BOX_PYTHON names the agent server's interpreter:
