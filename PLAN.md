@@ -226,10 +226,12 @@ lazy `default` seed, get, save, rename, activate, delete, and the
 materialize refusals; `active_agent_profile_id` through
 `PATCH /api/settings` and the secrets scoped by a profile's
 `secret_refs`) and the meta-profiles (F22: `/api/meta-profiles` list, get,
-save, delete, activate), matched against 334 recorded requests in 23
+save, delete, activate), matched against 341 recorded requests in 25
 scenarios. Deferred, answering 501: materializing a profile that loads
-(the launch preview needs the conversation runtime). Next: F18, F20, F21,
-F22 and F23 under the harness.
+(the launch preview needs the conversation runtime). Under the harness,
+with no provider key, every F20-F23 entry that passes on Python passes on
+actor-box except the deferrals in docs/conformance.md. Next: the stores'
+cross-process lock (seven harness entries), then Phase 2.
 
 These are deterministic and independent, so they suit parallel work and
 differential tests. Cross-compatibility check: the Python server reads

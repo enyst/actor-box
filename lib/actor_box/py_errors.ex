@@ -85,4 +85,32 @@ defmodule ActorBox.PyErrors do
   defp type_name(value) when is_float(value) or value in [:nan, :inf, :neg_inf], do: "float"
   defp type_name(value) when is_list(value), do: "list"
   defp type_name(%PyJSON.Object{}), do: "dict"
+
+  @errno %{
+    eperm: {1, "Operation not permitted"},
+    enoent: {2, "No such file or directory"},
+    eio: {5, "Input/output error"},
+    eacces: {13, "Permission denied"},
+    eexist: {17, "File exists"},
+    exdev: {18, "Invalid cross-device link"},
+    enotdir: {20, "Not a directory"},
+    eisdir: {21, "Is a directory"},
+    enospc: {28, "No space left on device"},
+    erofs: {30, "Read-only file system"},
+    enametoolong: {36, "File name too long"},
+    enotempty: {39, "Directory not empty"},
+    edquot: {122, "Disk quota exceeded"}
+  }
+
+  @doc """
+  `str(OSError)` on Linux: `[Errno N] strerror: <names>`, where `names` is
+  the quoted path (or `'src' -> 'dst'`). A reason with no errno here reads
+  as Erlang names it.
+  """
+  def os_error(reason, names) do
+    case Map.fetch(@errno, reason) do
+      {:ok, {n, text}} -> "[Errno #{n}] #{text}: #{names}"
+      :error -> "#{:file.format_error(reason)}: #{names}"
+    end
+  end
 end

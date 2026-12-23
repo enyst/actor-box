@@ -191,7 +191,8 @@ defmodule ActorBox.Profiles.AgentAPI do
           case LLMStore.save(store, name, llm,
                  include_secrets: true,
                  cipher: cipher(),
-                 max_profiles: @max_llm_profiles
+                 max_profiles: @max_llm_profiles,
+                 explicit_null_effort: persisted_effort?()
                ) do
             :ok ->
               Logger.info("Seeded default LLM profile '#{name}'")
@@ -210,6 +211,20 @@ defmodule ActorBox.Profiles.AgentAPI do
 
       _ ->
         name
+    end
+  end
+
+  # Whether the live LLM has `reasoning_effort` among its set fields, as
+  # pydantic counts them: the persisted settings name it (a stored null
+  # stays null in the profile; an omitted one would load as the default).
+  defp persisted_effort? do
+    with {:ok, bytes} <- File.read(Store.path(settings_store())),
+         {:ok, %Object{} = data} <- PyJSON.decode(bytes),
+         %Object{} = agent <- Object.get(data, "agent_settings"),
+         %Object{} = llm <- Object.get(agent, "llm") do
+      Object.has_key?(llm, "reasoning_effort")
+    else
+      _ -> false
     end
   end
 

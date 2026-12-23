@@ -38,6 +38,18 @@ defmodule ActorBox.FileLock do
   directory, then `Path.replace` onto `path`.
   """
   def atomic_write(path, bytes) do
+    case write_replace(path, bytes) do
+      :ok -> :ok
+      {:error, reason, _message} -> {:error, reason}
+    end
+  end
+
+  @doc """
+  `atomic_write/2`, failing as Python's `OSError` reads: `{:error, reason,
+  str(error)}`, naming the temporary file (or `'tmp' -> 'path'` when the
+  replace fails).
+  """
+  def write_replace(path, bytes) do
     tmp =
       Path.join(
         Path.dirname(path),
@@ -46,11 +58,18 @@ defmodule ActorBox.FileLock do
       )
 
     result =
-      with {:ok, io} <- File.open(tmp, [:write, :exclusive, :binary]),
-           :ok <- File.chmod(tmp, 0o600),
-           :ok <- IO.binwrite(io, bytes),
-           :ok <- File.close(io) do
-        File.rename(tmp, path)
+      with {:open, {:ok, io}} <- {:open, File.open(tmp, [:write, :exclusive, :binary])},
+           {:open, :ok} <- {:open, File.chmod(tmp, 0o600)},
+           {:open, :ok} <- {:open, IO.binwrite(io, bytes)},
+           {:open, :ok} <- {:open, File.close(io)},
+           {:replace, :ok} <- {:replace, File.rename(tmp, path)} do
+        :ok
+      else
+        {:open, {:error, reason}} ->
+          {:error, reason, ActorBox.PyErrors.os_error(reason, "'#{tmp}'")}
+
+        {:replace, {:error, reason}} ->
+          {:error, reason, ActorBox.PyErrors.os_error(reason, "'#{tmp}' -> '#{path}'")}
       end
 
     if result != :ok, do: File.rm(tmp)

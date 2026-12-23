@@ -293,6 +293,7 @@ defmodule ActorBox.Profiles.API do
   defp profile_result(:ok), do: :ok
   defp profile_result({:error, {:json, _, _}} = error), do: error
   defp profile_result({:error, {:os, reason}}), do: {:error, {:unhandled, inspect(reason)}}
+  defp profile_result({:error, {:unhandled, _}} = error), do: error
   defp profile_result(error), do: ConnectionsAPI.domain(error)
 
   # _set_active_profile_if_matches: compared as store keys.

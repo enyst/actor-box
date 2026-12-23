@@ -110,6 +110,63 @@ defmodule ActorBox.ProfilesHTTPTest do
     end
   end
 
+  # Python, with the agent-profile folder made immutable (chattr +i, which
+  # stops root too) before a rename: 500 with the OSError, the LLM file
+  # already moved, the agent profile still citing the old name, and the
+  # active pointer left alone.
+  describe "a rename whose citation rewrite fails" do
+    setup do
+      dir = fresh_dir()
+
+      config(dir, %{
+        "OH_SESSION_API_KEYS_0" => @session_key,
+        "OH_SECRET_KEY" => String.duplicate("x", 32)
+      })
+
+      %{dir: dir}
+    end
+
+    test "answers 500 and leaves the pointer", %{dir: dir} do
+      assert call(:post, "/api/profiles/qa-llm", ~s({"llm": {"model": "openai/qa"}})).status ==
+               201
+
+      assert call(:post, "/api/agent-profiles/qa-agent", ~s({"llm_profile_ref": "qa-llm"})).status ==
+               201
+
+      assert call(:post, "/api/profiles/qa-llm/activate", nil).status == 200
+      agents = Path.join(dir, "agent-profiles")
+
+      case System.cmd("chattr", ["+i", agents], stderr_to_stdout: true) do
+        {_, 0} ->
+          try do
+            conn = call(:post, "/api/profiles/qa-llm/rename", ~s({"new_name": "qa-new"}))
+            assert conn.status == 500
+            body = JSON.decode!(conn.resp_body)
+            assert body["detail"] == "Internal Server Error"
+
+            assert body["exception"] =~
+                     ~r/^\[Errno 1\] Operation not permitted: '#{Regex.escape(agents)}\/tmp[a-z0-9]+\.tmp'$/
+          after
+            System.cmd("chattr", ["-i", agents])
+          end
+
+          assert File.ls!(Path.join(dir, "profiles")) |> Enum.sort() == [
+                   ".profiles.lock",
+                   "qa-new.json"
+                 ]
+
+          assert JSON.decode!(File.read!(Path.join(agents, "qa-agent.json")))["llm_profile_ref"] ==
+                   "qa-llm"
+
+          settings = JSON.decode!(call(:get, "/api/settings", nil).resp_body)
+          assert settings["active_profile"] == "qa-llm"
+
+        {out, _} ->
+          IO.puts("skipped: chattr is not available here (#{String.trim(out)})")
+      end
+    end
+  end
+
   defp write_login(dir, expires_at) do
     File.mkdir_p!(Path.join(dir, "auth"))
 

@@ -85,9 +85,18 @@ defmodule ActorBox.Profiles.AgentRefs do
   (`set_llm_profile_ref`, a raw-JSON rewrite of each citing file). Hold the
   lock.
   """
+  # A file that cannot be read is skipped, as Python skips it; a write that
+  # fails stops the cascade with the files before it rewritten, as Python's
+  # raise does.
   def rewrite(dir, old_name, new_key) do
-    for name <- referrers(dir, old_name), do: set_ref(dir, name, new_key, old_name)
-    :ok
+    dir
+    |> referrers(old_name)
+    |> Enum.reduce_while(:ok, fn name, :ok ->
+      case set_ref(dir, name, new_key, old_name) do
+        {:error, {:unhandled, _}} = error -> {:halt, error}
+        _ -> {:cont, :ok}
+      end
+    end)
   end
 
   # set_llm_profile_ref(name, new_ref, old_ref=...).
@@ -120,7 +129,10 @@ defmodule ActorBox.Profiles.AgentRefs do
             data
         end
 
-      FileLock.atomic_write(path, PyJSON.encode_indented!(data))
+      case FileLock.write_replace(path, PyJSON.encode_indented!(data)) do
+        :ok -> :ok
+        {:error, _reason, message} -> {:error, {:unhandled, message}}
+      end
     end
   end
 

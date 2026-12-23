@@ -412,6 +412,26 @@ seed_base_url = [
     get("the mirrored LLM profile", "/api/profiles/default", headers={"X-Expose-Secrets": "plaintext"}),
 ]
 
+# A null effort stored in settings.json stays null in the seeded LLM profile,
+# and so in the live settings once that profile is activated ("low" is the
+# control). A PATCH cannot store one: a null in a diff deletes the key.
+def effort_settings(effort):
+    llm = {"model": "openai/qa", "base_url": "http://qa.test/v1", "reasoning_effort": effort}
+    return {"settings.json": json.dumps({"schema_version": 8, "agent_settings": {"schema_version": 11, "agent_kind": "openhands", "llm": llm}})}
+
+
+seed_effort = [
+    get("settings with a null effort", S),
+    get("seed with a null effort", A),
+    get("the seeded profile keeps the null", "/api/profiles/default", headers={"X-Expose-Secrets": "plaintext"}),
+    step("activate the seeded profile", "POST", "/api/profiles/default/activate"),
+    get("settings keep the null", S),
+]
+seed_effort_low = [
+    get("seed with a low effort", A),
+    get("the seeded profile keeps low", "/api/profiles/default", headers={"X-Expose-Secrets": "plaintext"}),
+]
+
 seed_blank_key = [
     patch("a blank key", S, {"agent_settings_diff": {"llm": {"api_key": "   "}}}),
     get("a blank key is no config", A),
@@ -710,6 +730,8 @@ scenarios = [
     {"name": "seed from live settings", "config": KEYED, "steps": seed_from_settings},
     {"name": "seed names the active LLM profile", "config": KEYED, "steps": seed_active_llm},
     {"name": "seed with a custom endpoint", "config": KEYED, "steps": seed_base_url},
+    {"name": "seed keeps a null effort", "config": KEYED, "files": effort_settings(None), "steps": seed_effort},
+    {"name": "seed keeps a low effort", "config": KEYED, "files": effort_settings("low"), "steps": seed_effort_low},
     {"name": "seed with a blank key", "config": KEYED, "steps": seed_blank_key},
     {"name": "seed from ACP settings", "config": KEYED, "steps": seed_acp},
     {"name": "seed with a meta-profile", "config": KEYED, "steps": seed_meta},
