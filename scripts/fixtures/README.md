@@ -75,6 +75,23 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings.py > $ACTOR_BOX/test/fixtures/settings_pydantic.json
 ```
 
+The same model data covers the bodies of the settings routes
+(`MCPServerPatch`, `SecretCreateRequest`) and `secrets.json` (`Secrets`,
+`CustomSecret`).
+
+The settings routes: `priv/python/agent_settings_schema.json` and
+`priv/python/conversation_settings_schema.json` are the bytes the Python
+server serves for the two form schemas (the generator checks that two
+exports agree); `test/fixtures/settings_http.json` records the Python
+server's answers to the settings, secrets and experimental-feature routes,
+scenario by scenario (see the script's docstring and docs/conformance.md):
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings_schemas.py $ACTOR_BOX/priv/python
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_settings_http.py $ACTOR_BOX > $ACTOR_BOX/test/fixtures/settings_http.json
+```
+
 The cross-check, the Python server's `FileSettingsStore` loading a
 `settings.json` that actor-box wrote (`check_settings_store.py`), runs as the
 test tagged `:python`:

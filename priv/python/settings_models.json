@@ -384,6 +384,30 @@
    },
    "compact": false
   },
+  "CustomSecret": {
+   "fields": [
+    "name",
+    "secret",
+    "description"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "secret": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
   "FallbackStrategy": {
    "fields": [
     "fallback_llms",
@@ -1011,6 +1035,31 @@
    "factories": {},
    "compact": true
   },
+  "MCPServerPatch": {
+   "fields": [
+    "url",
+    "transport",
+    "command",
+    "args",
+    "env",
+    "cwd",
+    "description",
+    "icon",
+    "timeout",
+    "sse_read_timeout",
+    "keep_alive",
+    "headers",
+    "auth",
+    "enabled"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {},
+   "compact": false
+  },
   "MarketplaceRegistration": {
    "fields": [
     "name",
@@ -1206,6 +1255,30 @@
    "factories": {},
    "compact": false
   },
+  "SecretCreateRequest": {
+   "fields": [
+    "name",
+    "value",
+    "description"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {
+    "value": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": true,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false
+  },
   "SecretSource": {
    "fields": [
     "description",
@@ -1220,6 +1293,20 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
+   "compact": false
+  },
+  "Secrets": {
+   "fields": [
+    "custom_secrets"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "custom_secrets": {}
+   },
    "compact": false
   },
   "SendMessageRequest": {
@@ -4689,6 +4776,305 @@
        }
       ],
       "default": null
+     }
+    },
+    "type": "object"
+   },
+   "MCPServerPatch": {
+    "additionalProperties": false,
+    "properties": {
+     "url": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "transport": {
+      "anyOf": [
+       {
+        "enum": [
+         "stdio",
+         "http",
+         "streamable-http",
+         "sse"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "command": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "args": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "env": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "password",
+           "type": "string",
+           "writeOnly": true
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "cwd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "icon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "timeout": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sse_read_timeout": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "keep_alive": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "headers": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "format": "password",
+           "type": "string",
+           "writeOnly": true
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "auth": {
+      "anyOf": [
+       {
+        "discriminator": {
+         "mapping": {
+          "api_key": "#/$defs/MCPApiKeyAuthCredential",
+          "basic": "#/$defs/MCPBasicAuthCredential",
+          "bearer": "#/$defs/MCPBearerAuthCredential",
+          "header": "#/$defs/MCPHeaderAuthCredential",
+          "none": "#/$defs/MCPNoneAuthCredential",
+          "oauth2": "#/$defs/MCPOAuthAuthCredential"
+         },
+         "propertyName": "strategy"
+        },
+        "oneOf": [
+         {
+          "$ref": "#/$defs/MCPNoneAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPApiKeyAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPBearerAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPBasicAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPHeaderAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPOAuthAuthCredential"
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "SecretCreateRequest": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "value": {
+      "format": "password",
+      "type": "string",
+      "writeOnly": true
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name",
+     "value"
+    ],
+    "type": "object"
+   },
+   "CustomSecret": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "secret": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name",
+     "secret"
+    ],
+    "type": "object"
+   },
+   "Secrets": {
+    "properties": {
+     "custom_secrets": {
+      "additionalProperties": {
+       "$ref": "#/$defs/CustomSecret"
+      },
+      "type": "object"
      }
     },
     "type": "object"

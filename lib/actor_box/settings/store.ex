@@ -142,8 +142,9 @@ defmodule ActorBox.Settings.Store do
 
   # json.load on a file opened as UTF-8: a BOM is not skipped (Python
   # refuses it), and invalid UTF-8 is a UnicodeDecodeError.
-  defp decode(<<0xEF, 0xBB, 0xBF, _::binary>>), do: {:error, :bom}
-  defp decode(bytes), do: PyJSON.decode(bytes)
+  @doc false
+  def decode(<<0xEF, 0xBB, 0xBF, _::binary>>), do: {:error, :bom}
+  def decode(bytes), do: PyJSON.decode(bytes)
 
   @doc """
   `FileSettingsStore.save`: encrypted secrets with a cipher, plaintext
@@ -270,15 +271,16 @@ defmodule ActorBox.Settings.Store do
 
   ## Files
 
-  defp with_lock(store, fun) do
-    with :ok <- ensure_secure_directory(store.dir),
-         :ok <- touch_lock(lock_path(store)) do
-      :global.trans(
-        {{__MODULE__, Path.expand(lock_path(store))}, self()},
-        fun,
-        [node()],
-        :infinity
-      )
+  defp with_lock(store, fun), do: with_file_lock(store.dir, lock_path(store), fun)
+
+  @doc false
+  # The secure directory and the lock file (`lock_path`) made as
+  # `_file_lock` makes them, then `fun` run alone among the callers that
+  # lock the same path inside this BEAM.
+  def with_file_lock(dir, lock_path, fun) do
+    with :ok <- ensure_secure_directory(dir),
+         :ok <- touch_lock(lock_path) do
+      :global.trans({{__MODULE__, Path.expand(lock_path)}, self()}, fun, [node()], :infinity)
     end
   end
 
@@ -332,9 +334,10 @@ defmodule ActorBox.Settings.Store do
     end
   end
 
+  @doc false
   # _atomic_write_json: an exclusive temporary file, owner-only before any
   # byte is written, renamed over the target.
-  defp atomic_write(path, bytes) do
+  def atomic_write(path, bytes) do
     suffix = ".tmp.#{System.pid()}.#{Base.encode16(:crypto.strong_rand_bytes(4), case: :lower)}"
     tmp = with_suffix(path, suffix)
 

@@ -15,6 +15,7 @@ A pass count includes Preconditions when they pass.
 | F01 Server status | Under the harness: doctor passes every check; 7 of 13 entries pass (Preconditions, liveness, health, readiness, root alias, uptime across a restart, the OpenAPI document). Fail: `server_info` capabilities and usable tools (empty on purpose until the features exist), idle time (file routes), idle time in a run (conversations), static files (every static check passes; the bullet then checks a capability), DEBUG tracebacks (`/api/workspaces`), the tool-preload log line | `launch --server-command --server-env`, `doctor`, `map run --file F01 --keep-going` |
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
+| F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
 
 ## F02, how it was run
 
@@ -52,6 +53,44 @@ Differences, on purpose or not yet:
 - A JSON string with a lone surrogate escape (`"\ud83d"`) decodes to
   U+FFFD; Python keeps the surrogate. Bodies in UTF-16 or UTF-32 (which
   Python's `json` detects) are refused as not UTF-8.
+
+## F18, how it was run
+
+`scripts/fixtures/gen_settings_http.py` drives the Python server in process
+(FastAPI's TestClient, the server's own `create_app`) through eight
+scenarios, each on a fresh persistence directory: a session key with a
+cipher (95 requests: GET in every `X-Expose-Secrets` mode, bad and blank
+headers, sparse and invalid diffs, nested null deletes, misc merges, the
+conversation diff, pointers that name nothing and pointer clears, the
+agent-kind switch both ways, MCP create, patch and delete, secrets CRUD
+with every name and value refusal, the experimental switches), no cipher
+and no key, signed tokens (a reader loses the LLMs' `extra_headers`, and
+is refused exposure, writes and secret values), corrupted files, files of
+the wrong shape, an empty file, files under a lost key, and plaintext
+files read under a cipher. `test/actor_box/settings_http_test.exs` replays
+them against actor-box and requires the same status, content type and body
+(key order included) for every request, and at the end the same
+`settings.json` and `secrets.json` (mode 0600) and the same entries in the
+persistence directory (lock files, and the empty profile folders Python's
+stores create when a route touches them).
+
+Normalized on both sides, because they differ from run to run: Fernet
+tokens (random IV and time) become `<fernet:PLAINTEXT>` after decryption
+with the scenario's key, the clock default
+`agent_context.current_datetime` becomes `<now>`, and a 500's `error_id`
+becomes `<error_id>`. The form schemas are compared byte for byte.
+
+Then `launch --server-command` (see below), `doctor` (every check passes)
+and `map run --file F18 --keep-going`.
+
+What actor-box does not do yet: activating a stored LLM profile, or naming
+a stored agent profile, through `PATCH /api/settings` or `?agent_profile_id=`
+answers 501, since the profile stores are not ported; a name or id that
+matches nothing gets Python's 404, as does a missing meta-profile, and a
+stored meta-profile that validates is applied. Python's experimental-feature
+cache (keyed on the file's time and size) is not needed: actor-box reads the
+file on every call. The telemetry consent refresh after a misc-settings
+change is a no-op, as actor-box sends no telemetry.
 
 ## Workspace-session cookie
 

@@ -866,7 +866,7 @@ defmodule ActorBox.Settings.Model do
 
   defp field_value(model, field, schema, value, loc, ctx, meta) do
     with {:ok, value} <- Validators.before_field(model, field, value, loc),
-         {:ok, value} <- secret_input(Map.get(meta.secrets, field), value, ctx),
+         {:ok, value} <- secret_input(Map.get(meta.secrets, field), value, loc, ctx),
          {:ok, checked, []} <- check(schema, value, loc, ctx) do
       model |> Validators.after_field(field, checked, value, loc) |> hook_result()
     else
@@ -944,9 +944,17 @@ defmodule ActorBox.Settings.Model do
 
   ## Secrets on load (SecretField's validator)
 
-  defp secret_input(nil, value, _ctx), do: {:ok, value}
+  defp secret_input(nil, value, _loc, _ctx), do: {:ok, value}
 
-  defp secret_input(%{map: true} = opts, %Object{pairs: pairs}, ctx) do
+  # SecretField(from_client=True): a blank or redacted value is a ValueError
+  # in the field's validator, so pydantic's value_error at the field.
+  defp secret_input(%{map: false, from_client: true}, value, loc, _ctx) when is_binary(value) do
+    if unusable?(value),
+      do: value_error(loc, "The secret must be a real value, not blank or redacted", value),
+      else: {:ok, value}
+  end
+
+  defp secret_input(%{map: true} = opts, %Object{pairs: pairs}, _loc, ctx) do
     pairs =
       Enum.flat_map(pairs, fn {key, entry} ->
         cond do
@@ -967,8 +975,8 @@ defmodule ActorBox.Settings.Model do
     {:ok, %Object{pairs: pairs}}
   end
 
-  defp secret_input(%{map: true}, value, _ctx), do: {:ok, value}
-  defp secret_input(opts, value, ctx), do: {:ok, plaintext(opts, value, ctx)}
+  defp secret_input(%{map: true}, value, _loc, _ctx), do: {:ok, value}
+  defp secret_input(opts, value, _loc, ctx), do: {:ok, plaintext(opts, value, ctx)}
 
   defp secret_entry?(%{secret_keys: "is_secret_key"}, key, entry),
     do: is_binary(entry) and ActorBox.Redact.secret_key?(key)
