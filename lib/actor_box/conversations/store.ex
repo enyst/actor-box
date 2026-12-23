@@ -127,6 +127,14 @@ defmodule ActorBox.Conversations.Store do
     end
   end
 
+  @doc """
+  The folder's `meta.json` read again: `{:ok, stored}` or `:error`. Used
+  when a conversation is loaded, since another server may have rewritten
+  it since the catalog was read.
+  """
+  def read_stored(dir, id, cipher),
+    do: stored(File.read(Path.join([dir, id, "meta.json"])), id, cipher)
+
   # StoredConversation.model_validate_json(raw, context=cipher_context(...)),
   # and its id must be the folder's.
   defp stored({:ok, raw}, id, cipher) do

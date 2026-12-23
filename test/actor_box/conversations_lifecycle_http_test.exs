@@ -149,6 +149,82 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {200, _} = send_json(:patch, "/api/conversations/#{hex}", PyJSON.object(title: "x"))
   end
 
+  test "loading reads meta.json again, so a later write keeps another server's rename" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+
+    # Another server renames and retags, then lets go; this one had it loaded.
+    ActorBox.Conversations.Loaded.reset()
+    meta = Path.join(dir, "meta.json")
+    {:ok, stored} = PyJSON.decode(File.read!(meta))
+
+    stored =
+      stored
+      |> Object.put("title", "Renamed elsewhere")
+      |> Object.put("tags", PyJSON.object(team: "b"))
+
+    File.write!(meta, PyJSON.encode!(stored))
+
+    assert {200, _} =
+             send_json(
+               :patch,
+               "/api/conversations/#{hex}",
+               PyJSON.object(max_budget_per_run: 2.5)
+             )
+
+    {:ok, written} = PyJSON.decode(File.read!(meta))
+    assert Object.get(written, "title") == "Renamed elsewhere"
+    assert Object.get(written, "tags") == PyJSON.object(team: "b")
+    {:ok, state} = PyJSON.decode(File.read!(Path.join(dir, "base_state.json")))
+    assert Object.get(state, "max_budget_per_run") == 2.5
+  end
+
+  test "reordered tags are no change: no event is logged" do
+    root = start(PyJSON.object(session_key: true))
+    tags = PyJSON.object(a: "1", b: "2")
+
+    assert {201, _} =
+             send_json(:post, "/api/conversations", create_body(root, "plain", tags: tags))
+
+    hex = String.replace(@ids["plain"], "-", "")
+
+    events = fn ->
+      length(Path.wildcard(Path.join([root, "conversations", hex, "events", "event-*.json"])))
+    end
+
+    assert {200, _} = send_json(:patch, "/api/conversations/#{hex}", PyJSON.object(tags: tags))
+    before = events.()
+
+    assert {200, _} =
+             send_json(
+               :patch,
+               "/api/conversations/#{hex}",
+               PyJSON.object(tags: PyJSON.object(b: "2", a: "1"))
+             )
+
+    assert events.() == before
+  end
+
+  test "an idle conversation is evicted by the sweep, without being asked for" do
+    root = start(PyJSON.object(session_key: true))
+    config = ActorBox.Config.current()
+
+    ActorBox.Config.put(%{
+      config
+      | extra: Map.put(config.extra, "conversation_idle_ttl_seconds", 1)
+    })
+
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    assert ActorBox.Conversations.Loaded.loaded?(dir, hex)
+    Process.sleep(1100)
+    send(ActorBox.Conversations.Loaded, :sweep)
+    refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
+  end
+
   # Python and actor-box act on one directory in turn, each reading what
   # the other wrote: actor-box creates and patches, Python patches, archives
   # and answers; actor-box reads Python's events and deletes. Runs when

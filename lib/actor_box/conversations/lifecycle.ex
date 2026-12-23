@@ -694,9 +694,10 @@ defmodule ActorBox.Conversations.Lifecycle do
         with {:ok, raw} <- File.read(Path.join(conv_dir, "base_state.json")),
              {:ok, data} <- PyJSON.decode(raw),
              {:ok, state} <- Model.validate("ConversationState", data, %{cipher: cipher}) do
-          prepare_workspace(record.stored)
-          state = with_secrets(state, record.stored)
-          entry = %{stored: record.stored, state: state, signature: signature(conv_dir)}
+          stored = fresh_stored(dir, hex, record, cipher)
+          prepare_workspace(stored)
+          state = with_secrets(state, stored)
+          entry = %{stored: stored, state: state, signature: signature(conv_dir)}
           {:ok, Loaded.put(dir, hex, entry)}
         else
           {:error, :enoent} ->
@@ -711,6 +712,20 @@ defmodule ActorBox.Conversations.Lifecycle do
 
       entry ->
         {:ok, entry}
+    end
+  end
+
+  # Loading reads meta.json again: another server may have renamed or
+  # retagged the conversation since the catalog was read, and a later
+  # write of meta.json must not put the old values back.
+  defp fresh_stored(dir, hex, record, cipher) do
+    case Store.read_stored(dir, hex, cipher) do
+      {:ok, stored} ->
+        Catalog.update(dir, hex, &%{&1 | stored: stored, cache: nil})
+        stored
+
+      :error ->
+        record.stored
     end
   end
 
@@ -740,7 +755,10 @@ defmodule ActorBox.Conversations.Lifecycle do
   # ConversationState.__setattr__: a changed field saves the state and logs
   # a ConversationStateUpdateEvent.
   defp set_field(conv_dir, entry, field, value, cipher) do
-    if Model.dump(Model.get(entry.state, field), :plaintext) == Model.dump(value, :plaintext) do
+    if py_equal(
+         Model.dump(Model.get(entry.state, field), :plaintext),
+         Model.dump(value, :plaintext)
+       ) do
       entry
     else
       state = Model.put(entry.state, field, value)
@@ -756,6 +774,16 @@ defmodule ActorBox.Conversations.Lifecycle do
       %{entry | state: state, signature: signature(conv_dir)}
     end
   end
+
+  # Python's `==` on dumped values: dicts compare by key and value, in any
+  # order (reordered tags are no change).
+  defp py_equal(a, b), do: unordered(a) == unordered(b)
+
+  defp unordered(%PyJSON.Object{pairs: pairs}),
+    do: {:dict, Map.new(pairs, fn {k, v} -> {k, unordered(v)} end)}
+
+  defp unordered(list) when is_list(list), do: Enum.map(list, &unordered/1)
+  defp unordered(other), do: other
 
   defp mode(nil), do: :redact
   defp mode(cipher), do: {:encrypted, cipher}

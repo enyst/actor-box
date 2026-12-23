@@ -4,7 +4,8 @@ defmodule ActorBox.Conversations.Loaded do
   write (`PATCH`, a writer's `agent_final_response`, `DELETE`). Python
   keeps each in an `EventService` with its `ConversationState` in memory
   until it is archived, deleted, or idle for `conversation_idle_ttl_seconds`
-  (20 minutes by default); so does actor-box, without a runtime.
+  (20 minutes by default), swept every max(60, ttl / 2) seconds; so does
+  actor-box, without a runtime.
 
   What lives in memory matters on disk: the state's secrets keep their
   values (a key redacted in `base_state.json` is unset only after a restart)
@@ -18,18 +19,18 @@ defmodule ActorBox.Conversations.Loaded do
   stale and the state is read again.
   """
 
-  use Agent
+  use GenServer
 
   alias ActorBox.Config
   alias ActorBox.Conversations.Store
 
   @default_idle_ttl 1200
 
-  def start_link(_opts), do: Agent.start_link(fn -> %{} end, name: __MODULE__)
+  def start_link(_opts), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
   @doc "The live entry of `id` in `dir`, or nil (unknown, idle too long, or changed on disk)."
   def get(dir, id) do
-    case Agent.get(__MODULE__, &Map.get(&1, {dir, id})) do
+    case GenServer.call(__MODULE__, {:get, {dir, id}}) do
       nil ->
         nil
 
@@ -45,18 +46,60 @@ defmodule ActorBox.Conversations.Loaded do
   @doc "Keep `entry` (its `touched` set to now)."
   def put(dir, id, entry) do
     entry = Map.put(entry, :touched, now())
-    Agent.update(__MODULE__, &Map.put(&1, {dir, id}, entry))
+    GenServer.call(__MODULE__, {:put, {dir, id}, entry})
     entry
   end
 
   @doc "Forget `id` (closed: archived, deleted or evicted). Returns nil."
   def drop(dir, id) do
-    Agent.update(__MODULE__, &Map.delete(&1, {dir, id}))
+    GenServer.call(__MODULE__, {:drop, {dir, id}})
     nil
   end
 
   @doc "Forget everything (a restart)."
-  def reset, do: Agent.update(__MODULE__, fn _ -> %{} end)
+  def reset, do: GenServer.call(__MODULE__, :reset)
+
+  @doc "Run one idle sweep now (tests)."
+  def sweep, do: GenServer.call(__MODULE__, :sweep)
+
+  @doc "Whether `id` of `dir` is held in memory, without touching or checking it."
+  def loaded?(dir, id), do: GenServer.call(__MODULE__, {:get, {dir, id}}) != nil
+
+  @impl true
+  def init(nil) do
+    schedule()
+    {:ok, %{}}
+  end
+
+  @impl true
+  def handle_call({:get, key}, _from, state), do: {:reply, Map.get(state, key), state}
+  def handle_call({:put, key, entry}, _from, state), do: {:reply, :ok, Map.put(state, key, entry)}
+  def handle_call({:drop, key}, _from, state), do: {:reply, :ok, Map.delete(state, key)}
+  def handle_call(:reset, _from, _state), do: {:reply, :ok, %{}}
+  def handle_call(:sweep, _from, state), do: {:reply, :ok, evict(state)}
+
+  # ConversationService._evict_idle_conversations_loop: every
+  # max(60, ttl / 2) seconds, conversations idle for the TTL are closed,
+  # whether or not anything asks for them.
+  @impl true
+  def handle_info(:sweep, state) do
+    schedule()
+    {:noreply, evict(state)}
+  end
+
+  defp evict(state) do
+    ttl_ms = idle_ttl() * 1000
+    now = now()
+    Map.reject(state, fn {_key, entry} -> now - entry.touched >= ttl_ms end)
+  end
+
+  defp schedule do
+    interval =
+      Application.get_env(:actor_box, :loaded_sweep_ms) ||
+        round(max(60.0, idle_ttl() / 2) * 1000)
+
+    Process.send_after(self(), :sweep, interval)
+  end
 
   defp now, do: System.monotonic_time(:millisecond)
 
