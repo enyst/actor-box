@@ -18,9 +18,52 @@ defmodule ActorBox.PyJSON do
   """
 
   defmodule Object do
-    @moduledoc "A JSON object with its keys in document order."
+    @moduledoc """
+    A JSON object with its keys in document order. The helpers behave as a
+    Python dict does: `put/3` replaces a value in place or appends a new key.
+    """
     defstruct pairs: []
     @type t :: %__MODULE__{pairs: [{String.t(), term}]}
+
+    @doc "The value under `key`, or `default`."
+    def get(%__MODULE__{pairs: pairs}, key, default \\ nil) do
+      case List.keyfind(pairs, key, 0) do
+        {_, value} -> value
+        nil -> default
+      end
+    end
+
+    @doc "`{:ok, value}` or `:error`."
+    def fetch(%__MODULE__{pairs: pairs}, key) do
+      case List.keyfind(pairs, key, 0) do
+        {_, value} -> {:ok, value}
+        nil -> :error
+      end
+    end
+
+    def has_key?(%__MODULE__{pairs: pairs}, key), do: List.keymember?(pairs, key, 0)
+
+    @doc "`d[key] = value`: in place when present, appended otherwise."
+    def put(%__MODULE__{pairs: pairs} = object, key, value) do
+      if List.keymember?(pairs, key, 0),
+        do: %{object | pairs: List.keyreplace(pairs, key, 0, {key, value})},
+        else: %{object | pairs: pairs ++ [{key, value}]}
+    end
+
+    @doc "`d.setdefault(key, value)`."
+    def put_new(object, key, value),
+      do: if(has_key?(object, key), do: object, else: put(object, key, value))
+
+    @doc "`d.pop(key, None)`: `{value, object}`."
+    def pop(%__MODULE__{pairs: pairs} = object, key, default \\ nil) do
+      case List.keytake(pairs, key, 0) do
+        {{_, value}, rest} -> {value, %{object | pairs: rest}}
+        nil -> {default, object}
+      end
+    end
+
+    def delete(object, key), do: object |> pop(key) |> elem(1)
+    def keys(%__MODULE__{pairs: pairs}), do: Enum.map(pairs, &elem(&1, 0))
   end
 
   defmodule DecodeError do
@@ -290,6 +333,74 @@ defmodule ActorBox.PyJSON do
   """
   @spec encode!(term) :: binary
   def encode!(value), do: value |> encode_iodata() |> IO.iodata_to_binary()
+
+  @doc """
+  Encode as `json.dump(value, f, indent=2)` does, the way the Python server
+  writes its state files: ASCII only (`\\uXXXX` escapes, surrogate pairs
+  above U+FFFF), `": "` after keys, two-space indents, `{}` and `[]` for
+  empty containers, no trailing newline. NaN and the infinities are written
+  as Python writes them (`NaN`, `Infinity`, `-Infinity`).
+  """
+  @spec encode_indented!(term) :: binary
+  def encode_indented!(value), do: value |> indented(0) |> IO.iodata_to_binary()
+
+  defp indented(%Object{pairs: []}, _level), do: "{}"
+  defp indented(%Object{pairs: pairs}, level), do: indented_pairs(pairs, level)
+
+  defp indented(%{} = map, level) when not is_struct(map),
+    do: indented(%Object{pairs: Map.to_list(map)}, level)
+
+  defp indented([], _level), do: "[]"
+
+  defp indented(list, level) when is_list(list) do
+    pad = newline(level + 1)
+
+    [?[, Enum.map_intersperse(list, ?,, &[pad, indented(&1, level + 1)]), newline(level), ?]]
+  end
+
+  defp indented(:nan, _), do: "NaN"
+  defp indented(:inf, _), do: "Infinity"
+  defp indented(:neg_inf, _), do: "-Infinity"
+  defp indented(string, _) when is_binary(string), do: ascii_string(string)
+
+  defp indented(atom, _) when is_atom(atom) and atom not in [nil, true, false],
+    do: ascii_string(Atom.to_string(atom))
+
+  defp indented(other, _), do: encode_iodata(other)
+
+  defp indented_pairs(pairs, level) do
+    pad = newline(level + 1)
+
+    [
+      ?{,
+      Enum.map_intersperse(pairs, ?,, fn {k, v} ->
+        [pad, ascii_string(to_string(k)), ": ", indented(v, level + 1)]
+      end),
+      newline(level),
+      ?}
+    ]
+  end
+
+  defp newline(level), do: [?\n | :binary.copy("  ", level)]
+
+  # Python's ensure_ascii encoder: quote, backslash and the usual control
+  # escapes; everything outside printable ASCII as \\uXXXX.
+  defp ascii_string(string) do
+    [?", for(<<c::utf8 <- string>>, do: ascii_char(c)), ?"]
+  end
+
+  defp ascii_char(c) when c in [?", ?\\, ?\n, ?\r, ?\t, ?\b, ?\f], do: escaped(c)
+  defp ascii_char(c) when c >= 0x20 and c <= 0x7E, do: <<c>>
+
+  defp ascii_char(c) when c > 0xFFFF do
+    v = c - 0x10000
+    [u4(0xD800 + Bitwise.bsr(v, 10)), u4(0xDC00 + Bitwise.band(v, 0x3FF))]
+  end
+
+  defp ascii_char(c), do: u4(c)
+
+  defp u4(c),
+    do: "\\u" <> String.pad_leading(Integer.to_string(c, 16) |> String.downcase(), 4, "0")
 
   @doc "An `Object` from ordered pairs; atom keys become strings."
   def object(pairs), do: %Object{pairs: Enum.map(pairs, fn {k, v} -> {to_string(k), v} end)}

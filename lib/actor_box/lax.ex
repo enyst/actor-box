@@ -119,6 +119,11 @@ defmodule ActorBox.Lax do
     end
   end
 
+  # A whole number other than 0 and 1 cannot be interpreted; a fraction is
+  # not a boolean at all.
+  def bool(v) when is_float(v) and v != trunc(v),
+    do: {:error, "bool_type", "Input should be a valid boolean"}
+
   def bool(v) when is_integer(v) or is_float(v),
     do: {:error, "bool_parsing", "Input should be a valid boolean, unable to interpret input"}
 
