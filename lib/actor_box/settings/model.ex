@@ -638,7 +638,8 @@ defmodule ActorBox.Settings.Model do
   end
 
   defp length_ok(schema, value, input, loc) do
-    length = String.length(value)
+    # pydantic counts code points, not grapheme clusters.
+    length = value |> String.codepoints() |> length()
     min = Object.get(schema, "minLength")
     max = Object.get(schema, "maxLength")
 

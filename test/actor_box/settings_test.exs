@@ -160,6 +160,26 @@ defmodule ActorBox.SettingsTest do
     assert Model.dump(elem(Model.default(), 1), {:encrypted, nil})
   end
 
+  test "string lengths count code points, as pydantic does" do
+    # "e" + U+0301 is one grapheme and two code points. persona's limit is
+    # 65,536 (pydantic 2: 32,768 pairs load, 32,769 give string_too_long),
+    # so a grapheme count would save a file the Python server refuses.
+    persona = fn pairs ->
+      {:ok, doc} =
+        PyJSON.decode(
+          JSON.encode!(%{"agent_settings" => %{"persona" => String.duplicate("e\u0301", pairs)}})
+        )
+
+      Model.from_persisted(doc)
+    end
+
+    assert {:ok, _} = persona.(32_768)
+    assert {:error, {:validation, [error]}} = persona.(32_769)
+    assert error.type == "string_too_long"
+    assert error.loc == ["openhands", "persona"]
+    assert Object.get(error.ctx, "max_length") == 65_536
+  end
+
   test "defaults fill every field, current_datetime from the clock" do
     {:ok, settings} = Model.default()
     dump = Model.dump(settings, :plaintext)
