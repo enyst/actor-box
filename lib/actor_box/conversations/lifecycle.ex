@@ -1,0 +1,816 @@
+defmodule ActorBox.Conversations.Lifecycle do
+  @moduledoc """
+  The write routes of a conversation's life, as the Python server's
+  `conversation_router.py` and `ConversationService` answer them, without
+  running an agent:
+
+  - `POST /api/conversations`: create one (201), or answer for the
+    existing one with that id (200; 410 once archived). The agent is
+    launched as `ActorBox.Conversations.Launch` builds it; `meta.json`
+    (the `StoredConversation`) and `base_state.json` (the
+    `ConversationState`) are written, the workspace made and `git init`ed.
+    A request with an `initial_message` answers 501: it would run the agent.
+  - `PATCH /api/conversations/{id}`: title, tags, budget. `meta.json` is
+    saved with a new `updated_at` every time; a tag or budget change saves
+    the state and logs a `ConversationStateUpdateEvent`.
+  - `DELETE /api/conversations/{id}`: the folder removed; children keep
+    their dangling `parent_conversation_id`.
+  - `POST /api/conversations/{id}/archive`: a loaded conversation is paused
+    first (state update and `PauseEvent`), then `archived.json` written.
+  - `GET /api/conversations/{id}/agent_final_response`: the agent's last
+    finish message or reply on the active branch.
+
+  A conversation is loaded (`ActorBox.Conversations.Loaded`) once created
+  here or woken by a write, as Python's `EventService` is. Each write owns
+  the folder's lease (`ActorBox.Conversations.Lease`) while it runs; a
+  folder another live server owns is not found (409 for an archive).
+  """
+
+  require Logger
+
+  alias ActorBox.{Config, FileLock, PyDatetime, PyJSON, Requests}
+  alias ActorBox.Conversations.{API, Catalog, EventLog, Launch, Lease, Loaded, Store}
+  alias ActorBox.PyJSON.Object
+  alias ActorBox.Settings.Model
+  alias ActorBox.Settings.Store, as: SettingsStore
+
+  @archived "Conversation is archived; its history is read-only"
+  @not_running "This conversation is not running. Its history can still be read."
+  @board_tags ~w(resolved resolvenote turn ask)
+  @not_stored ~w(agent agent_settings agent_profile_id agent_launch_additions max_budget_per_run conversation_runtime container)
+
+  ## POST /api/conversations
+
+  @doc "`start_conversation`. `headers` are the request's, lower-cased names."
+  def create(body, query_string, headers) do
+    query = API.query(query_string)
+    include = API.bool_param(query, "include_skills", false)
+
+    case {include, Requests.body("StartConversationRequest", body)} do
+      {_, {:error, response}} ->
+        response
+
+      {{:ok, include}, {:ok, request}} ->
+        start(request, body, include, headers)
+
+      {include, request} ->
+        query_errors = with {:error, errors} <- include, do: errors
+        body_errors = with {:errors, errors} <- request, do: errors
+        Requests.unprocessable(only_errors(query_errors) ++ only_errors(body_errors))
+    end
+  end
+
+  defp only_errors(errors) when is_list(errors), do: errors
+  defp only_errors(_), do: []
+
+  defp start(request, body, include, headers) do
+    with :ok <- local_runtime(request),
+         :ok <- refuse_server_owned_tags(Model.get(request, "tags")),
+         {:ok, request} <- observability_headers(request, body, headers) do
+      {dir, cipher, catalog} = API.catalog()
+      hex = conversation_hex(request)
+
+      if Map.has_key?(catalog.records, hex) do
+        reuse(dir, cipher, catalog, hex, include)
+      else
+        create_new(request, hex, dir, cipher, catalog, include)
+      end
+    end
+  end
+
+  defp local_runtime(request) do
+    if Model.get(request, "conversation_runtime") in [nil, "local"],
+      do: :ok,
+      else: detail(422, "This server only runs local conversations")
+  end
+
+  defp refuse_server_owned_tags(tags) do
+    owned = tags |> Object.keys() |> Enum.filter(&(&1 in @board_tags)) |> Enum.sort()
+
+    if owned != [] and inbox_enabled?() do
+      detail(
+        422,
+        "The server keeps these tags while the inbox is on; leave out " <>
+          Enum.map_join(owned, ", ", &"'#{&1}'")
+      )
+    else
+      :ok
+    end
+  end
+
+  # _request_with_observability_headers: header values for the fields the
+  # body did not set; header metadata under the body's.
+  defp observability_headers(request, body, headers) do
+    span = blank_to_nil(headers["x-openhands-observability-span-name"])
+    tags = blank_to_nil(headers["x-openhands-observability-tags"])
+    metadata = blank_to_nil(headers["x-openhands-observability-metadata"])
+    parent = blank_to_nil(headers["x-openhands-observability-parent-span-context"])
+    sent = Object.keys(body)
+
+    updates =
+      []
+      |> add_if(span && "observability_span_name" not in sent, "observability_span_name", span)
+      |> add_if(
+        tags && "observability_tags" not in sent,
+        "observability_tags",
+        tags && for(t <- String.split(tags, ","), String.trim(t) != "", do: String.trim(t))
+      )
+
+    with {:ok, updates} <- header_metadata(updates, metadata, request) do
+      updates =
+        add_if(
+          updates,
+          parent && Model.get(request, "observability_parent_span_context") in [nil, ""],
+          "observability_parent_span_context",
+          parent
+        )
+
+      if updates == [] do
+        {:ok, request}
+      else
+        input = Enum.reduce(updates, body, fn {k, v}, acc -> Object.put(acc, k, v) end)
+
+        case Requests.body("StartConversationRequest", input) do
+          {:ok, request} -> {:ok, request}
+          {:errors, errors} -> Requests.unprocessable(errors)
+          {:error, response} -> response
+        end
+      end
+    end
+  end
+
+  defp header_metadata(updates, nil, _request), do: {:ok, updates}
+
+  defp header_metadata(updates, metadata, request) do
+    case PyJSON.decode(metadata) do
+      {:ok, %Object{} = header} ->
+        merged =
+          Enum.reduce(Model.get(request, "observability_metadata").pairs, header, fn {k, v},
+                                                                                     acc ->
+            Object.put(acc, k, v)
+          end)
+
+        {:ok, updates ++ [{"observability_metadata", merged}]}
+
+      {:ok, other} ->
+        # Not a dict: the TypeAdapter's error, as the body's would read.
+        {:ok, updates ++ [{"observability_metadata", other}]}
+
+      {:error, _} ->
+        detail(422, "X-OpenHands-Observability-Metadata must be a JSON object")
+    end
+  end
+
+  defp add_if(updates, condition, key, value),
+    do: if(condition, do: updates ++ [{key, value}], else: updates)
+
+  defp blank_to_nil(value) when value in [nil, ""], do: nil
+  defp blank_to_nil(value), do: value
+
+  defp conversation_hex(request) do
+    case Model.get(request, "conversation_id") do
+      nil -> ActorBox.Wire.uuid4() |> Store.hex()
+      id -> id |> to_string() |> String.downcase() |> Store.hex()
+    end
+  end
+
+  # _reuse_existing_conversation_locked.
+  defp reuse(dir, cipher, catalog, hex, include) do
+    if Store.archived?(dir, hex) do
+      detail(410, @archived)
+    else
+      children = Map.get(API.children_index(catalog), hex, [])
+
+      info =
+        case Loaded.get(dir, hex) do
+          nil -> Store.info(dir, catalog.records[hex], children, cipher)
+          entry -> compose!(entry.stored, entry.state, children)
+        end
+
+      case info do
+        %Model{} = info ->
+          {:json, 200, render(info, include)}
+
+        _ ->
+          {:unhandled,
+           "ValueError: Persisted conversation #{Store.dashed(hex)} has no base state"}
+      end
+    end
+  end
+
+  defp create_new(request, hex, dir, cipher, catalog, include) do
+    settings = load_settings(cipher)
+
+    with :ok <- check_parent(request, hex, catalog),
+         {:ok, agent} <- Launch.agent(request, cipher, settings),
+         :ok <- no_initial_message(request) do
+      qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
+      stored = stored_conversation(request, hex, qualnames, cipher)
+      conv_dir = Path.join(dir, hex)
+
+      initial = initial_state(request, stored, agent, hex)
+      state = initial |> with_policies(stored) |> with_secrets(stored)
+
+      File.mkdir_p!(conv_dir)
+
+      {:ok, entry} =
+        Lease.with_lease(conv_dir, fn ->
+          write_state(conv_dir, initial, cipher)
+
+          if Model.dump(state, :redact) |> policies() !=
+               Model.dump(initial, :redact) |> policies(),
+             do: write_state(conv_dir, state, cipher)
+
+          prepare_workspace(stored)
+          write_meta(conv_dir, stored, cipher)
+          %{stored: stored, state: state, signature: signature(conv_dir)}
+        end)
+
+      Loaded.put(dir, hex, entry)
+      Catalog.put(dir, record(hex, stored))
+      {:json, 201, render(compose!(stored, state, []), include)}
+    end
+  end
+
+  defp no_initial_message(request) do
+    if Model.get(request, "initial_message") == nil,
+      do: :ok,
+      else:
+        detail(
+          501,
+          "Not implemented in actor-box yet: starting a conversation with an initial_message (it runs the agent)"
+        )
+  end
+
+  defp check_parent(request, hex, catalog) do
+    case Model.get(request, "parent_conversation_id") do
+      nil ->
+        :ok
+
+      parent ->
+        parent_hex = parent |> to_string() |> String.downcase() |> Store.hex()
+        dashed = Store.dashed(parent_hex)
+
+        cond do
+          parent_hex == hex ->
+            detail(422, "A conversation cannot be its own parent")
+
+          not Map.has_key?(catalog.records, parent_hex) ->
+            detail(422, "Parent conversation #{dashed} not found")
+
+          not same_workspace?(catalog.records[parent_hex].stored, request) ->
+            detail(422, "Parent conversation #{dashed} belongs to a different workspace")
+
+          true ->
+            :ok
+        end
+    end
+  end
+
+  defp same_workspace?(a, b), do: resolved(working_dir(a)) == resolved(working_dir(b))
+
+  defp working_dir(model), do: model |> Model.get("workspace") |> Model.get("working_dir")
+
+  # Path.resolve(): absolute, symlinks followed where they exist.
+  defp resolved(path) do
+    path = Path.expand(path)
+
+    case :file.read_link_all(path) do
+      {:ok, target} -> Path.expand(to_string(target), Path.dirname(path))
+      _ -> path
+    end
+  end
+
+  # The request, dumped in plaintext without the launch-only fields, as a
+  # StoredConversation (its secrets decrypted when the request says they
+  # are encrypted).
+  defp stored_conversation(request, hex, qualnames, cipher) do
+    data = Model.dump(request, :plaintext)
+    data = Enum.reduce(@not_stored, data, &Object.delete(&2, &1))
+    data = Object.put(data, "tool_module_qualnames", qualnames)
+    input = %Object{pairs: [{"id", hex} | data.pairs] ++ [{"launched_agent_profile", nil}]}
+    context = if Model.get(request, "secrets_encrypted"), do: %{cipher: cipher}, else: %{}
+    {:ok, stored} = Model.validate("StoredConversation", input, context)
+    stored
+  end
+
+  # ConversationState.create: the policies at their defaults (set after);
+  # LocalConversation records no ambient plugin skills or MCP servers yet.
+  defp initial_state(request, stored, agent, hex) do
+    config = Config.current()
+    base = config.extra["conversations_path"] || "workspace/conversations"
+
+    input =
+      PyJSON.object(
+        id: Store.dashed(hex),
+        agent: Model.dump(agent, :plaintext),
+        workspace: Model.dump(Model.get(stored, "workspace"), :plaintext),
+        persistence_dir: Path.join(base, hex),
+        max_iterations: Model.get(stored, "max_iterations"),
+        max_budget_per_run: Model.get(request, "max_budget_per_run"),
+        stuck_detection: Model.get(stored, "stuck_detection"),
+        tags: Model.get(stored, "tags"),
+        ambient_plugin_skills: [],
+        ambient_plugin_mcp_servers: []
+      )
+
+    {:ok, state} = Model.validate("ConversationState", input)
+    state
+  end
+
+  defp with_policies(state, stored) do
+    state
+    |> Model.put("confirmation_policy", Model.get(stored, "confirmation_policy"))
+    |> Model.put("security_analyzer", Model.get(stored, "security_analyzer"))
+  end
+
+  defp policies(%Object{} = dump),
+    do: {Object.get(dump, "confirmation_policy"), Object.get(dump, "security_analyzer")}
+
+  # LocalConversation's secret seeding: the agent context's secrets where
+  # the registry has none (or a StaticSecret without its value), then the
+  # conversation's own secrets over them. In memory only, until the next save.
+  defp with_secrets(state, stored) do
+    agent = Model.get(state, "agent")
+    context = Model.get(agent, "agent_context")
+    ctx_secrets = (match?(%Model{}, context) && Model.get(context, "secrets")) || %Object{}
+    stored_secrets = Model.dump(Model.get(stored, "secrets"), :plaintext)
+
+    if ctx_secrets.pairs == [] and stored_secrets.pairs == [] do
+      state
+    else
+      plain = Model.dump(state, :plaintext)
+      registry = Object.get(plain, "secret_registry")
+      sources = Object.get(registry, "secret_sources")
+
+      sources =
+        Enum.reduce(Model.dump(ctx_secrets, :plaintext).pairs, sources, fn {name, secret}, acc ->
+          existing = Object.get(acc, name)
+
+          if existing == nil or
+               (Object.get(existing, "kind") == "StaticSecret" and
+                  Object.get(existing, "value") == nil),
+             do: Object.put(acc, name, wrap_secret(secret)),
+             else: acc
+        end)
+
+      sources =
+        Enum.reduce(stored_secrets.pairs, sources, fn {name, secret}, acc ->
+          Object.put(acc, name, wrap_secret(secret))
+        end)
+
+      plain =
+        Object.put(plain, "secret_registry", Object.put(registry, "secret_sources", sources))
+
+      {:ok, state} = Model.validate("ConversationState", plain)
+      state
+    end
+  end
+
+  defp wrap_secret(value) when is_binary(value),
+    do: PyJSON.object(value: value, kind: "StaticSecret")
+
+  defp wrap_secret(value), do: value
+
+  defp load_settings(cipher) do
+    case SettingsStore.load(SettingsStore.new(SettingsStore.default_dir(), cipher)) do
+      {:ok, settings} -> settings
+      _ -> nil
+    end
+  end
+
+  defp inbox_enabled? do
+    case load_settings(Store.cipher()) do
+      %Model{} = settings ->
+        settings |> Model.get("experimental_features") |> Object.get("inbox") == true
+
+      _ ->
+        false
+    end
+  end
+
+  ## PATCH /api/conversations/{conversation_id}
+
+  @doc "`update_conversation`."
+  def update(conversation_id, body) do
+    path = API.uuid(conversation_id, ["path", "conversation_id"])
+    request = Requests.body("UpdateConversationRequest", body)
+
+    case {path, request} do
+      {_, {:error, response}} ->
+        response
+
+      {{:ok, hex}, {:ok, request}} ->
+        do_update(hex, request, Object.has_key?(body, "max_budget_per_run"))
+
+      {path, request} ->
+        path_errors = with {:error, errors} <- path, do: errors
+        body_errors = with {:errors, errors} <- request, do: errors
+        Requests.unprocessable(only_errors(path_errors) ++ only_errors(body_errors))
+    end
+  end
+
+  defp do_update(hex, request, budget_sent) do
+    with_woken(hex, fn dir, cipher, entry ->
+      conv_dir = Path.join(dir, hex)
+      title = Model.get(request, "title")
+      tags = client_tags(Model.get(entry.stored, "tags"), Model.get(request, "tags"))
+
+      stored =
+        entry.stored
+        |> Model.put("updated_at", utc_now())
+        |> then(&if(title, do: Model.put(&1, "title", String.trim(title)), else: &1))
+        |> then(&if(tags, do: Model.put(&1, "tags", tags), else: &1))
+
+      write_meta(conv_dir, stored, cipher)
+      entry = %{entry | stored: stored}
+      entry = if tags, do: set_field(conv_dir, entry, "tags", tags, cipher), else: entry
+
+      entry =
+        if budget_sent,
+          do:
+            set_field(
+              conv_dir,
+              entry,
+              "max_budget_per_run",
+              Model.get(request, "max_budget_per_run"),
+              cipher
+            ),
+          else: entry
+
+      Loaded.put(dir, hex, entry)
+      Catalog.put(dir, record(hex, stored))
+      {:json, 200, PyJSON.object(success: true)}
+    end)
+  end
+
+  # _client_tags: with the inbox on, the attention tags keep their values.
+  defp client_tags(_current, nil), do: nil
+
+  defp client_tags(current, requested) do
+    if inbox_enabled?() do
+      kept = Enum.reject(requested.pairs, fn {k, _} -> k in @board_tags end)
+
+      owned =
+        for key <- @board_tags, Object.has_key?(current, key), do: {key, Object.get(current, key)}
+
+      %Object{pairs: kept ++ owned}
+    else
+      requested
+    end
+  end
+
+  ## DELETE /api/conversations/{conversation_id}
+
+  @doc "`delete_conversation`."
+  def delete(conversation_id) do
+    with {:ok, hex} <- path_id(conversation_id) do
+      {dir, cipher, catalog} = API.catalog()
+      record = catalog.records[hex]
+      conv_dir = Path.join(dir, hex)
+
+      if Loaded.get(dir, hex) == nil and inactive_history?(dir, cipher, catalog, hex, record) do
+        if remove_history(conv_dir) do
+          Catalog.remove(dir, hex)
+          {:json, 200, PyJSON.object(success: true)}
+        else
+          not_found()
+        end
+      else
+        with_woken(hex, fn dir, _cipher, _entry ->
+          File.rm_rf(conv_dir)
+          Loaded.drop(dir, hex)
+          Catalog.remove(dir, hex)
+          {:json, 200, PyJSON.object(success: true)}
+        end)
+      end
+    end
+  end
+
+  # A conversation that is not loaded and is broken or archived is removed
+  # without waking it.
+  defp inactive_history?(dir, cipher, catalog, hex, record) do
+    broken =
+      if record,
+        do: match?({:broken, _}, API.catalog_item(dir, cipher, record, %{})),
+        else: Enum.any?(catalog.broken, &(&1.id == hex))
+
+    broken or (record != nil and Store.archived?(dir, hex))
+  end
+
+  # _remove_history: under the lease, unless another server owns it.
+  defp remove_history(conv_dir) do
+    cond do
+      not File.dir?(conv_dir) or symlink?(conv_dir) ->
+        false
+
+      true ->
+        case Lease.with_lease(conv_dir, fn -> File.rm_rf(conv_dir) end) do
+          {:ok, {:ok, _}} -> true
+          _ -> false
+        end
+    end
+  end
+
+  defp symlink?(path), do: match?({:ok, %File.Stat{type: :symlink}}, File.lstat(path))
+
+  ## POST /api/conversations/{conversation_id}/archive
+
+  @doc "`archive_conversation`."
+  def archive(conversation_id) do
+    with {:ok, hex} <- path_id(conversation_id) do
+      {dir, cipher, catalog} = API.catalog()
+      conv_dir = Path.join(dir, hex)
+
+      case catalog.records[hex] do
+        nil ->
+          not_found()
+
+        record ->
+          if Store.archived?(dir, hex) do
+            {:json, 200, PyJSON.object(success: true)}
+          else
+            entry = Loaded.get(dir, hex)
+
+            result =
+              Lease.with_lease(conv_dir, fn ->
+                stored =
+                  if entry do
+                    entry = pause(conv_dir, entry, cipher)
+                    stored = Model.put(entry.stored, "updated_at", utc_now())
+                    write_meta(conv_dir, stored, cipher)
+                    Loaded.drop(dir, hex)
+                    stored
+                  else
+                    record.stored
+                  end
+
+                archived_at =
+                  PyDatetime.from_ns(System.os_time(:nanosecond))
+                  |> String.replace_suffix("Z", "+00:00")
+
+                FileLock.atomic_write(
+                  Path.join(conv_dir, "archived.json"),
+                  PyJSON.encode_spaced!(PyJSON.object(archived_at: archived_at))
+                )
+
+                stored
+              end)
+
+            case result do
+              {:ok, stored} ->
+                Catalog.put(dir, record(hex, stored))
+                {:json, 200, PyJSON.object(success: true)}
+
+              :held ->
+                detail(409, "Another server owns this conversation")
+            end
+          end
+      end
+    end
+  end
+
+  # LocalConversation.pause: idle or running becomes paused, then a
+  # PauseEvent, which becomes the active leaf.
+  defp pause(conv_dir, entry, cipher) do
+    if Model.get(entry.state, "execution_status") in ["idle", "running"] do
+      entry = set_field(conv_dir, entry, "execution_status", "paused", cipher)
+      state = entry.state
+
+      event =
+        EventLog.append(
+          conv_dir,
+          EventLog.pause_event(),
+          Model.get(state, "leaf_event_id"),
+          Model.get(state, "head_is_empty")
+        )
+
+      state =
+        state
+        |> Model.put("leaf_event_id", Object.get(event, "id"))
+        |> Model.put("head_is_empty", false)
+
+      write_state(conv_dir, state, cipher)
+      %{entry | state: state, signature: signature(conv_dir)}
+    else
+      entry
+    end
+  end
+
+  ## GET /api/conversations/{conversation_id}/agent_final_response
+
+  @doc "`get_conversation_agent_final_response`; a reader does not wake a conversation."
+  def final_response(conversation_id, principal) do
+    with {:ok, hex} <- path_id(conversation_id) do
+      {dir, _cipher, catalog} = API.catalog()
+      reader = principal != nil and principal.role == :read
+
+      case {reader, Loaded.get(dir, hex), Map.has_key?(catalog.records, hex)} do
+        {true, %{} = entry, _} ->
+          answer(Path.join(dir, hex), entry.state)
+
+        {true, nil, true} ->
+          if Store.archived?(dir, hex),
+            do: archived_answer(dir, hex),
+            else: detail(409, @not_running)
+
+        {true, nil, false} ->
+          not_found()
+
+        {false, _, _} ->
+          if Map.has_key?(catalog.records, hex) and Store.archived?(dir, hex),
+            do: archived_answer(dir, hex),
+            else:
+              with_woken(hex, fn dir, _cipher, entry ->
+                answer(Path.join(dir, hex), entry.state)
+              end)
+      end
+    end
+  end
+
+  defp answer(conv_dir, %Model{} = state) do
+    answer_from(conv_dir, Model.get(state, "leaf_event_id"), Model.get(state, "head_is_empty"))
+  end
+
+  defp archived_answer(dir, hex) do
+    conv_dir = Path.join(dir, hex)
+
+    with {:ok, raw} <- File.read(Path.join(conv_dir, "base_state.json")),
+         {:ok, %Object{} = state} <- PyJSON.decode(raw) do
+      answer_from(
+        conv_dir,
+        Object.get(state, "leaf_event_id"),
+        Object.get(state, "head_is_empty") == true
+      )
+    else
+      _ -> not_found()
+    end
+  end
+
+  defp answer_from(conv_dir, leaf_event_id, head_is_empty) do
+    events = EventLog.read(conv_dir)
+    leaf = EventLog.active_leaf(events, leaf_event_id, head_is_empty)
+    text = events |> EventLog.active_branch(leaf) |> EventLog.final_response()
+    {:json, 200, PyJSON.object(response: text)}
+  end
+
+  ## Waking a conversation
+
+  # _get_or_load_event_service: unknown is 404, archived 410, a folder
+  # another server owns 404; else `fun.(dir, cipher, entry)` under the lease.
+  defp with_woken(hex, fun) do
+    {dir, cipher, catalog} = API.catalog()
+    conv_dir = Path.join(dir, hex)
+
+    case catalog.records[hex] do
+      nil ->
+        not_found()
+
+      record ->
+        if Store.archived?(dir, hex) do
+          detail(410, @archived)
+        else
+          result =
+            Lease.with_lease(conv_dir, fn ->
+              case wake(dir, hex, record, cipher) do
+                {:ok, entry} -> fun.(dir, cipher, entry)
+                {:error, response} -> response
+              end
+            end)
+
+          case result do
+            {:ok, response} -> response
+            :held -> not_found()
+          end
+        end
+    end
+  end
+
+  defp wake(dir, hex, record, cipher) do
+    case Loaded.get(dir, hex) do
+      nil ->
+        conv_dir = Path.join(dir, hex)
+
+        with {:ok, raw} <- File.read(Path.join(conv_dir, "base_state.json")),
+             {:ok, data} <- PyJSON.decode(raw),
+             {:ok, state} <- Model.validate("ConversationState", data, %{cipher: cipher}) do
+          prepare_workspace(record.stored)
+          state = with_secrets(state, record.stored)
+          entry = %{stored: record.stored, state: state, signature: signature(conv_dir)}
+          {:ok, Loaded.put(dir, hex, entry)}
+        else
+          {:error, :enoent} ->
+            {:error,
+             {:unhandled,
+              "ValueError: Cannot start a new conversation without an agent: no base_state.json to resume and no agent was provided."}}
+
+          other ->
+            {:error,
+             {:unhandled, "Cannot resume conversation #{Store.dashed(hex)}: #{inspect(other)}"}}
+        end
+
+      entry ->
+        {:ok, entry}
+    end
+  end
+
+  # EventService._prepare_workspace_dir: the working directory made, and a
+  # git repository unless it already is one (git failing is only logged).
+  defp prepare_workspace(stored) do
+    dir = working_dir(stored)
+    File.mkdir_p(dir)
+
+    try do
+      case System.cmd("git", ["rev-parse", "--git-dir"], cd: dir, stderr_to_stdout: true) do
+        {_, 0} -> :ok
+        _ -> System.cmd("git", ["init"], cd: dir, stderr_to_stdout: true)
+      end
+    rescue
+      error ->
+        Logger.warning(
+          "Failed to initialize git repository at #{dir}: #{Exception.message(error)}"
+        )
+    end
+
+    :ok
+  end
+
+  ## The state and its files
+
+  # ConversationState.__setattr__: a changed field saves the state and logs
+  # a ConversationStateUpdateEvent.
+  defp set_field(conv_dir, entry, field, value, cipher) do
+    if Model.dump(Model.get(entry.state, field), :plaintext) == Model.dump(value, :plaintext) do
+      entry
+    else
+      state = Model.put(entry.state, field, value)
+      write_state(conv_dir, state, cipher)
+
+      EventLog.append(
+        conv_dir,
+        EventLog.state_update(field, Model.dump(value, :redact)),
+        Model.get(state, "leaf_event_id"),
+        Model.get(state, "head_is_empty")
+      )
+
+      %{entry | state: state, signature: signature(conv_dir)}
+    end
+  end
+
+  defp mode(nil), do: :redact
+  defp mode(cipher), do: {:encrypted, cipher}
+
+  defp write_state(conv_dir, state, cipher) do
+    text = state |> Model.dump(mode(cipher), exclude_none: true) |> PyJSON.encode!()
+    :ok = FileLock.atomic_write(Path.join(conv_dir, "base_state.json"), text)
+  end
+
+  # StoredConversation's `id` and `forked_from_conversation_id` are
+  # `OpenHandsUUID`s, written in JSON as 32 hex digits; the generated schema
+  # only says "uuid", which the model engine writes dashed.
+  defp write_meta(conv_dir, stored, cipher) do
+    data = Model.dump(stored, mode(cipher))
+
+    data =
+      Enum.reduce(["id", "forked_from_conversation_id"], data, fn key, acc ->
+        case Object.get(acc, key) do
+          id when is_binary(id) -> Object.put(acc, key, Store.hex(id))
+          _ -> acc
+        end
+      end)
+
+    text = PyJSON.encode!(data)
+    :ok = FileLock.atomic_write(Path.join(conv_dir, "meta.json"), text)
+  end
+
+  defp signature(conv_dir), do: Store.state_signature(Path.join(conv_dir, "base_state.json"))
+
+  defp record(hex, stored),
+    do: %{id: hex, stored: stored, status: "idle", signature: nil, cache: nil}
+
+  defp utc_now, do: PyDatetime.from_ns(System.os_time(:nanosecond))
+
+  ## Answers
+
+  defp compose!(stored, state, children) do
+    {:ok, info} = Store.compose(stored, state, children)
+    info
+  end
+
+  # The create route's answer: no runtime_info, skills trimmed unless asked.
+  defp render(info, include) do
+    info = if include, do: info, else: Store.trim_skills(info)
+    Model.dump(info, :redact)
+  end
+
+  defp path_id(conversation_id) do
+    case API.uuid(conversation_id, ["path", "conversation_id"]) do
+      {:ok, hex} -> {:ok, hex}
+      {:error, errors} -> Requests.unprocessable(errors)
+    end
+  end
+
+  defp not_found, do: detail(404, "Not Found")
+
+  defp detail(status, message), do: {:json, status, PyJSON.object(detail: message)}
+end

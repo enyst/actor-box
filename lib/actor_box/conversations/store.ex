@@ -242,7 +242,8 @@ defmodule ActorBox.Conversations.Store do
     {:abort, _} -> :error
   end
 
-  defp compose(stored, state, children) do
+  @doc "`_compose_conversation_info(stored, state, children)`: `{:ok, info}` or an error."
+  def compose(stored, state, children) do
     agent = Model.get(state, "agent")
     agent_state = Model.get(state, "agent_state")
     hint = fn key -> Object.get(agent_state, key) end

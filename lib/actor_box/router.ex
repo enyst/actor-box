@@ -14,6 +14,7 @@ defmodule ActorBox.Router do
 
   alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
   alias ActorBox.Conversations.API, as: ConversationsAPI
+  alias ActorBox.Conversations.Lifecycle
   alias ActorBox.LLM.{ConnectionsAPI, Subscription}
   alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
@@ -54,6 +55,12 @@ defmodule ActorBox.Router do
     {"GET", "/api/conversations/count"} => :conversation_count,
     {"GET", "/api/conversations"} => :conversation_batch,
     {"GET", "/api/conversations/{conversation_id}"} => :conversation_get,
+    {"POST", "/api/conversations"} => :conversation_create,
+    {"PATCH", "/api/conversations/{conversation_id}"} => :conversation_update,
+    {"DELETE", "/api/conversations/{conversation_id}"} => :conversation_delete,
+    {"POST", "/api/conversations/{conversation_id}/archive"} => :conversation_archive,
+    {"GET", "/api/conversations/{conversation_id}/agent_final_response"} =>
+      :conversation_final_response,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
     {"DELETE", "/api/auth/workspace-session"} => :workspace_session_clear,
     {"GET", "/api/settings"} => :settings_get,
@@ -393,6 +400,25 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:conversation_get, conn, %{"conversation_id" => id}),
     do: render(conn, ConversationsAPI.get(id, conn.query_string, conn.private.principal))
+
+  defp apply_handler(:conversation_create, conn, _params),
+    do:
+      render(
+        conn,
+        Lifecycle.create(conn.private[:body], conn.query_string, Map.new(conn.req_headers))
+      )
+
+  defp apply_handler(:conversation_update, conn, %{"conversation_id" => id}),
+    do: render(conn, Lifecycle.update(id, conn.private[:body]))
+
+  defp apply_handler(:conversation_delete, conn, %{"conversation_id" => id}),
+    do: render(conn, Lifecycle.delete(id))
+
+  defp apply_handler(:conversation_archive, conn, %{"conversation_id" => id}),
+    do: render(conn, Lifecycle.archive(id))
+
+  defp apply_handler(:conversation_final_response, conn, %{"conversation_id" => id}),
+    do: render(conn, Lifecycle.final_response(id, conn.private.principal))
 
   defp apply_handler(:workspace_session_mint, conn, _params),
     do: ActorBox.WorkspaceCookie.mint(conn, conn.private.principal)

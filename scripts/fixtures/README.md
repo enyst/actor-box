@@ -169,12 +169,27 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversations_http.py > $ACTOR_BOX/test/fixtures/conversations_http.json
 ```
 
+`test/fixtures/conversations_lifecycle_http.json` records the Python
+server creating, patching, archiving and deleting conversations, with its
+answers and every file change (see the script's docstring and
+docs/conformance.md). `priv/python/launch.json` records what launching an
+agent needs from the SDK's registries: the module of each registered tool
+and each known model's context window.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_launch_data.py $ACTOR_BOX/priv/python/llm_catalog.json > $ACTOR_BOX/priv/python/launch.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversations_lifecycle_http.py > $ACTOR_BOX/test/fixtures/conversations_lifecycle_http.json
+```
+
 ## Cross-check
 
 The cross-checks, the Python server's `FileSettingsStore` loading a
 `settings.json` that actor-box wrote (`check_settings_store.py`), and the
 Python server answering the conversation reads on the same directory as
-actor-box (`check_conversations_reads.py`), run as the tests tagged
+actor-box (`check_conversations_reads.py`), and the Python server taking
+turns with actor-box creating, patching, archiving and deleting on one
+directory (`check_conversations_lifecycle.py`), run as the tests tagged
 `:python`:
 
 ```sh

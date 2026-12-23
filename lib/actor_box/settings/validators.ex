@@ -17,6 +17,14 @@ defmodule ActorBox.Settings.Validators do
 
   @removed_switches ~w(enable_sub_agents enable_switch_llm_tool)
 
+  @agent_settings_union "tagged-union[OpenHandsAgentSettings,LLMAgentSettings,ACPAgentSettings]"
+
+  # The models whose `tags` are `ConversationTags` (and, in the request
+  # models, the observability fields their annotated types validate).
+  @tagged ~w(StartConversationRequest StoredConversation ConversationState UpdateConversationRequest)
+  @observed ~w(StartConversationRequest StoredConversation)
+  @span_name ~r/\A[A-Za-z0-9._:\/-]+\z/
+
   ## Model before-validators
 
   @doc false
@@ -111,6 +119,61 @@ defmodule ActorBox.Settings.Validators do
     if not Object.has_key?(data, "cost_by_currency") and is_number(cost) and cost > 0,
       do: {:ok, Object.put(data, "cost_by_currency", PyJSON.object(USD: cost))},
       else: {:ok, data}
+  end
+
+  # StartConversationRequest._normalize_agent_source.
+  def before_model("StartConversationRequest", %Object{} = data, loc, ctx) do
+    payload = %Object{
+      pairs:
+        Enum.reject(data.pairs, fn {k, v} -> v == nil and k in ["agent", "agent_settings"] end)
+    }
+
+    others = Enum.filter(["agent", "agent_settings"], &(Object.get(payload, &1) != nil))
+
+    cond do
+      Object.get(payload, "agent_profile_id") != nil and others != [] ->
+        Model.value_error(
+          loc,
+          "`agent_profile_id` is mutually exclusive with " <>
+            Enum.map_join(others, ", ", &"`#{&1}`"),
+          data
+        )
+
+      Object.get(payload, "agent") != nil ->
+        payload = Object.put(payload, "agent_settings", nil)
+
+        case Object.get(payload, "agent") do
+          %Object{} = agent ->
+            agent =
+              if not Object.has_key?(agent, "kind") and Object.has_key?(agent, "llm"),
+                do: Object.put(agent, "kind", "Agent"),
+                else: agent
+
+            {:ok, Object.put(payload, "agent", agent)}
+
+          _ ->
+            {:ok, payload}
+        end
+
+      Object.get(payload, "agent_settings") != nil ->
+        case Model.agent_settings(Object.get(payload, "agent_settings"), ctx, false, []) do
+          {:ok, _value, []} ->
+            {:ok, payload}
+
+          {:error, _, errors} ->
+            Model.value_error(
+              loc,
+              ActorBox.PyErrors.validation_error(@agent_settings_union, errors),
+              data
+            )
+
+          {:value_error, message} ->
+            Model.value_error(loc, message, data)
+        end
+
+      true ->
+        {:ok, payload}
+    end
   end
 
   def before_model(_name, data, _loc, _ctx), do: {:ok, data}
@@ -448,6 +511,44 @@ defmodule ActorBox.Settings.Validators do
       else: ok(model)
   end
 
+  # StartConversationRequest._require_agent.
+  def after_model("StartConversationRequest", model, data, loc, _ctx) do
+    has_profile = Model.get(model, "agent_profile_id") != nil
+    additions = Model.get(model, "agent_launch_additions")
+
+    cond do
+      not has_profile and Model.get(model, "agent") == nil and
+          Model.get(model, "agent_settings") == nil ->
+        Model.value_error(
+          loc,
+          "One of `agent`, `agent_settings`, or `agent_profile_id` must be provided",
+          data
+        )
+
+      additions != nil and not has_profile and
+          truthy?(
+            Model.get(additions, "selected_llm_profile_ref") ||
+                Model.get(additions, "llm_profile_ref")
+          ) ->
+        Model.value_error(
+          loc,
+          "`agent_launch_additions.selected_llm_profile_ref` requires `agent_profile_id`",
+          data
+        )
+
+      additions != nil and not has_profile and
+          truthy?(Model.get(additions, "selected_reasoning_effort")) ->
+        Model.value_error(
+          loc,
+          "`agent_launch_additions.selected_reasoning_effort` requires `agent_profile_id`",
+          data
+        )
+
+      true ->
+        ok(model)
+    end
+  end
+
   def after_model(_name, model, _data, _loc, _ctx), do: ok(model)
 
   ## Field validators
@@ -455,7 +556,121 @@ defmodule ActorBox.Settings.Validators do
   @doc false
   # Tool.validate_params (mode="before"): None becomes {}.
   def before_field("Tool", "params", nil, _loc), do: {:ok, %Object{}}
+  # ConversationTags: _validate_tags (`ConversationTags | None` keeps None).
+  def before_field("UpdateConversationRequest", "tags", nil, _loc), do: {:ok, nil}
+  def before_field(model, "tags", nil, _loc) when model in @tagged, do: {:ok, %Object{}}
+
+  def before_field(model, "tags", %Object{pairs: pairs} = value, loc) when model in @tagged do
+    Enum.find_value(pairs, {:ok, value}, fn {key, tag} ->
+      cond do
+        not Regex.match?(~r/\A[a-z0-9]+\z/, key) ->
+          Model.value_error(
+            loc,
+            "Tag key '#{key}' is invalid: keys must be lowercase alphanumeric only",
+            value
+          )
+
+        is_binary(tag) and String.length(tag) > 256 ->
+          Model.value_error(
+            loc,
+            "Tag value for '#{key}' exceeds maximum length of 256 characters",
+            value
+          )
+
+        true ->
+          nil
+      end
+    end)
+  end
+
+  # ConversationObservabilityMetadata: _validate_observability_metadata.
+  def before_field(model, "observability_metadata", value, loc) when model in @observed do
+    case value do
+      nil ->
+        {:ok, %Object{}}
+
+      %Object{pairs: pairs} ->
+        Enum.find_value(pairs, {:ok, value}, fn {key, item} ->
+          cond do
+            key == "" ->
+              Model.value_error(
+                loc,
+                "Observability metadata keys must be non-empty strings",
+                value
+              )
+
+            trace_value?(item) ->
+              nil
+
+            true ->
+              Model.value_error(
+                loc,
+                "Observability metadata value for '#{key}' must be a scalar or a homogeneous sequence of strings, booleans, integers, or floats (mixed numeric types such as [1, 1.5] are not supported by OpenTelemetry)",
+                value
+              )
+          end
+        end)
+
+      _ ->
+        Model.value_error(loc, "Observability metadata must be a dictionary", value)
+    end
+  end
+
+  # ConversationObservabilityTags: _validate_observability_tags.
+  def before_field(model, "observability_tags", value, loc) when model in @observed do
+    cond do
+      value == nil ->
+        {:ok, []}
+
+      not is_list(value) ->
+        Model.value_error(loc, "Observability tags must be a list", value)
+
+      Enum.all?(value, &(is_binary(&1) and &1 != "")) ->
+        {:ok, value}
+
+      true ->
+        Model.value_error(loc, "Observability tags must be non-empty strings", value)
+    end
+  end
+
+  # ConversationObservabilitySpanName: _validate_observability_span_name.
+  def before_field(model, "observability_span_name", value, loc) when model in @observed do
+    cond do
+      value == nil ->
+        {:ok, "conversation"}
+
+      not is_binary(value) or value == "" ->
+        Model.value_error(loc, "Observability span name must be a non-empty string", value)
+
+      String.length(value) > 128 ->
+        Model.value_error(
+          loc,
+          "Observability span name exceeds maximum length of 128 characters",
+          value
+        )
+
+      not Regex.match?(@span_name, value) ->
+        Model.value_error(
+          loc,
+          "Observability span name may only contain letters, numbers, dots, underscores, colons, slashes, and hyphens",
+          value
+        )
+
+      true ->
+        {:ok, value}
+    end
+  end
+
   def before_field(_model, _field, value, _loc), do: {:ok, value}
+
+  defp trace_value?(v) when is_binary(v) or is_boolean(v) or is_number(v), do: true
+
+  defp trace_value?(list) when is_list(list) do
+    Enum.all?(list, &is_binary/1) or Enum.all?(list, &is_boolean/1) or
+      Enum.all?(list, &is_integer/1) or Enum.all?(list, &is_float/1)
+  end
+
+  defp trace_value?(_), do: false
 
   @doc false
   # Tool.validate_name.
@@ -653,6 +868,14 @@ defmodule ActorBox.Settings.Validators do
           "history_window must be >= 1, got #{value}. Use 1 to disable history while keeping the analyzer functional.",
           input
         )
+
+  # UpdateConversationRequest._reject_blank_title.
+  def after_field("UpdateConversationRequest", "title", value, input, loc)
+      when is_binary(value) do
+    if blank?(value),
+      do: Model.value_error(loc, "title must not be blank", input),
+      else: ok(value)
+  end
 
   def after_field(_model, _field, value, _input, _loc), do: ok(value)
 

@@ -239,7 +239,7 @@ same `flock(2)` as the SDK's `filelock.FileLock` (through a util-linux
 answers, so actor-box and a Python process on the same persistence
 directory exclude each other; six of the seven store-busy harness entries
 now pass. The seventh, `F21.launch-store-busy`, needs
-`POST /api/conversations` (Phase 2). Next: Phase 2.
+`POST /api/conversations` from a profile (501 until Agent Profiles launch). Next: Phase 2.
 
 Also done: the workspace registry (F17: `/api/workspaces` list, add and
 delete, and `/api/workspaces/parents` add and delete, with
@@ -273,7 +273,22 @@ filters, the four sort orders, paging, the read-role and skill trims.
 `StoredConversation`, `ConversationState` and `ConversationInfo` trees in
 `settings_models.json`). Matched against 100 recorded requests in 8
 scenarios, plus a live check against the Python server on the same
-directory (see docs/conformance.md). Next: create, then run.
+directory (see docs/conformance.md).
+
+Step 2 done: the lifecycle without a run. `POST /api/conversations`
+launches the agent as Python does (`create_agent`, `finalize`) and writes
+`meta.json`, `base_state.json` and the lease lock; `PATCH` (title, tags,
+budget), `DELETE`, `POST .../archive` (a loaded conversation paused first)
+and `GET .../agent_final_response` follow `ConversationService`, with the
+event log's `ConversationStateUpdateEvent` and `PauseEvent` appends, the
+owner lease (claimed per write) and the loaded-conversation registry.
+Matched against 95 recorded requests in 5 scenarios, answers and every
+file after each request, plus a live check where both servers take turns
+on one directory. An `initial_message`, Agent Profiles, ACP agents, client
+tools and worktrees answer 501. Next: run (the system prompt event,
+messages, the agent loop), on the event log, the loaded registry and the
+lease this step added; the lease must then be held and renewed while a
+conversation is loaded.
 
 ### Phase 3: The agent features
 
