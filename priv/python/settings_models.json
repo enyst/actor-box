@@ -104,9 +104,113 @@
   "builtin_tools_with_params": [
    "ClassifyAndSwitchLLMTool"
   ],
-  "workspaces_schema_version": 1
+  "workspaces_schema_version": 1,
+  "kind_bases": {
+   "AgentBase": "openhands.sdk.agent.base.AgentBase",
+   "BaseWorkspace": "openhands.sdk.workspace.base.BaseWorkspace",
+   "CondenserBase": "openhands.sdk.context.condenser.base.CondenserBase",
+   "ConfirmationPolicyBase": "openhands.sdk.security.confirmation_policy.ConfirmationPolicyBase",
+   "CriticBase": "openhands.sdk.critic.base.CriticBase",
+   "SecretSource": "openhands.sdk.secret.secrets.SecretSource",
+   "SecurityAnalyzerBase": "openhands.sdk.security.analyzer.SecurityAnalyzerBase"
+  }
  },
  "models": {
+  "ACPAgent": {
+   "fields": [
+    "llm",
+    "tools",
+    "mcp_config",
+    "filter_tools_regex",
+    "include_default_tools",
+    "agent_context",
+    "system_prompt",
+    "system_prompt_filename",
+    "security_policy_filename",
+    "system_prompt_kwargs",
+    "condenser",
+    "critic",
+    "tool_concurrency_limit",
+    "acp_command",
+    "acp_server",
+    "acp_args",
+    "acp_session_mode",
+    "acp_prompt_timeout",
+    "acp_startup_timeout",
+    "acp_model",
+    "acp_effort",
+    "acp_resume_session_id",
+    "acp_file_secrets",
+    "acp_isolate_data_dir"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {
+    "acp_resume_session_id": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": true
+    }
+   },
+   "factories": {
+    "llm": {
+     "model": "acp-managed",
+     "stream_idle_timeout": 300.0,
+     "usage_id": "acp-managed",
+     "is_subscription": false
+    },
+    "tools": [],
+    "mcp_config": {},
+    "include_default_tools": [],
+    "system_prompt_kwargs": {},
+    "acp_args": [],
+    "acp_file_secrets": [
+     {
+      "secret_name": "CODEX_AUTH_JSON",
+      "filename": "auth.json",
+      "env_var": "CODEX_HOME",
+      "subdir": "codex",
+      "env_points_to": "dir"
+     },
+     {
+      "secret_name": "GOOGLE_APPLICATION_CREDENTIALS_JSON",
+      "filename": "gcloud-credentials.json",
+      "env_var": "GOOGLE_APPLICATION_CREDENTIALS",
+      "subdir": "gemini-cli",
+      "env_points_to": "file",
+      "warn_if_unset": [
+       "GOOGLE_CLOUD_PROJECT",
+       "GOOGLE_CLOUD_LOCATION"
+      ]
+     },
+     {
+      "secret_name": "KIMI_CODE_CONFIG_TOML",
+      "filename": "config.toml",
+      "env_var": "KIMI_CODE_HOME",
+      "subdir": "kimi-code",
+      "env_points_to": "dir"
+     },
+     {
+      "secret_name": "PI_AUTH_JSON",
+      "filename": "auth.json",
+      "env_var": "PI_CODING_AGENT_DIR",
+      "subdir": "pi",
+      "env_points_to": "dir"
+     }
+    ]
+   },
+   "compact": false,
+   "by_name": false
+  },
   "ACPAgentProfile": {
    "fields": [
     "schema_version",
@@ -130,6 +234,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {},
@@ -161,6 +266,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -207,6 +313,21 @@
    "compact": false,
    "by_name": false
   },
+  "ACPEffortOption": {
+   "fields": [
+    "value",
+    "name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "ACPFileSecretSpec": {
    "fields": [
     "secret_name",
@@ -218,6 +339,23 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ACPModelInfo": {
+   "fields": [
+    "model_id",
+    "name",
+    "description"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -231,10 +369,51 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
     "critic_api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "APIBasedCritic": {
+   "fields": [
+    "server_url",
+    "api_key",
+    "model_name",
+    "tokenizer_name",
+    "pass_tools_definitions",
+    "timeout_seconds",
+    "has_success_label",
+    "sentiment_labels",
+    "agent_issue_labels",
+    "infra_labels",
+    "user_followup_labels",
+    "sentiment_map",
+    "mode",
+    "iterative_refinement",
+    "issue_threshold"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {
+    "api_key": {
      "undecryptable": "none",
      "keep_unusable": false,
      "secret_keys": null,
@@ -254,6 +433,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -267,10 +447,82 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
    "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "Agent": {
+   "fields": [
+    "llm",
+    "tools",
+    "mcp_config",
+    "filter_tools_regex",
+    "include_default_tools",
+    "agent_context",
+    "system_prompt",
+    "system_prompt_filename",
+    "security_policy_filename",
+    "system_prompt_kwargs",
+    "condenser",
+    "critic",
+    "tool_concurrency_limit",
+    "persona"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "tools": [],
+    "mcp_config": {},
+    "include_default_tools": [
+     "FinishTool"
+    ],
+    "system_prompt_kwargs": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "AgentBase": {
+   "fields": [
+    "llm",
+    "tools",
+    "mcp_config",
+    "filter_tools_regex",
+    "include_default_tools",
+    "agent_context",
+    "system_prompt",
+    "system_prompt_filename",
+    "security_policy_filename",
+    "system_prompt_kwargs",
+    "condenser",
+    "critic",
+    "tool_concurrency_limit"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "tools": [],
+    "mcp_config": {},
+    "include_default_tools": [
+     "FinishTool"
+    ],
+    "system_prompt_kwargs": {}
+   },
    "compact": false,
    "by_name": false
   },
@@ -295,6 +547,7 @@
    "exclude": [
     "memory_context"
    ],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -342,6 +595,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -351,6 +605,43 @@
     "when_to_use_examples": [],
     "metadata": {}
    },
+   "compact": false,
+   "by_name": false
+  },
+  "AgentFinishedCritic": {
+   "fields": [
+    "mode",
+    "iterative_refinement"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "AgentLaunchAdditions": {
+   "fields": [
+    "system_message_suffix_append",
+    "skills",
+    "selected_llm_profile_ref",
+    "llm_profile_ref",
+    "selected_reasoning_effort"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [
+    "skills"
+   ],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {},
    "compact": false,
    "by_name": false
   },
@@ -366,6 +657,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -380,6 +672,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
@@ -398,6 +691,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -412,13 +706,238 @@
    "compact": false,
    "by_name": false
   },
+  "AlwaysConfirm": {
+   "fields": [],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "BaseWorkspace": {
+   "fields": [
+    "working_dir"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "BrokenConversationInfo": {
+   "fields": [
+    "id",
+    "title",
+    "created_at",
+    "updated_at",
+    "tags",
+    "reason"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "tags": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "ClientToolSpec": {
+   "fields": [
+    "name",
+    "description",
+    "parameters",
+    "annotations"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "parameters": {
+     "type": "object",
+     "properties": {}
+    }
+   },
+   "compact": false,
+   "by_name": false
+  },
   "CondenserBase": {
    "fields": [],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ConfirmRisky": {
+   "fields": [
+    "threshold",
+    "confirm_unknown"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ConfirmationPolicyBase": {
+   "fields": [],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ConversationInfo": {
+   "fields": [
+    "id",
+    "workspace",
+    "persistence_dir",
+    "max_iterations",
+    "max_budget_per_run",
+    "stuck_detection",
+    "execution_status",
+    "confirmation_policy",
+    "security_analyzer",
+    "activated_knowledge_skills",
+    "invoked_skills",
+    "blocked_actions",
+    "blocked_messages",
+    "last_user_message_id",
+    "leaf_event_id",
+    "stats",
+    "secret_registry",
+    "agent_state",
+    "hook_config",
+    "title",
+    "metrics",
+    "created_at",
+    "updated_at",
+    "forked_from_conversation_id",
+    "forked_from_event_id",
+    "parent_conversation_id",
+    "sub_conversation_ids",
+    "tags",
+    "current_model_id",
+    "available_models",
+    "current_effort",
+    "available_efforts",
+    "supports_runtime_model_switch",
+    "launched_agent_profile",
+    "agent",
+    "client_tools",
+    "tool_module_qualnames",
+    "runtime_info"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "activated_knowledge_skills": [],
+    "invoked_skills": [],
+    "blocked_actions": {},
+    "blocked_messages": {},
+    "stats": {},
+    "secret_registry": {},
+    "agent_state": {},
+    "created_at": {
+     "$factory": "utcnow"
+    },
+    "updated_at": {
+     "$factory": "utcnow"
+    },
+    "sub_conversation_ids": [],
+    "tags": {},
+    "available_models": [],
+    "available_efforts": [],
+    "client_tools": [],
+    "tool_module_qualnames": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "ConversationPage": {
+   "fields": [
+    "items",
+    "next_page_id",
+    "broken_items"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "broken_items": []
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "ConversationRuntimeError": {
+   "fields": [
+    "code",
+    "message"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ConversationRuntimeInfo": {
+   "fields": [
+    "runtime_status",
+    "can_resume",
+    "runtime_error"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
    "extra": "ignore",
    "secrets": {},
    "factories": {},
@@ -467,6 +986,7 @@
     "observability_tags",
     "observability_span_name"
    ],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -474,6 +994,125 @@
     "tool_module_qualnames": {},
     "agent_definitions": []
    },
+   "compact": false,
+   "by_name": false
+  },
+  "ConversationState": {
+   "fields": [
+    "id",
+    "agent",
+    "workspace",
+    "persistence_dir",
+    "max_iterations",
+    "max_budget_per_run",
+    "stuck_detection",
+    "execution_status",
+    "confirmation_policy",
+    "security_analyzer",
+    "activated_knowledge_skills",
+    "activated_path_rules",
+    "invoked_skills",
+    "ambient_plugin_skills",
+    "ambient_plugin_mcp_servers",
+    "runtime_mcp_servers",
+    "blocked_actions",
+    "blocked_messages",
+    "last_user_message_id",
+    "leaf_event_id",
+    "head_is_empty",
+    "stats",
+    "secret_registry",
+    "tags",
+    "agent_state",
+    "hook_config"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "activated_knowledge_skills": [],
+    "activated_path_rules": [],
+    "invoked_skills": [],
+    "runtime_mcp_servers": [],
+    "blocked_actions": {},
+    "blocked_messages": {},
+    "stats": {},
+    "secret_registry": {},
+    "tags": {},
+    "agent_state": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "ConversationStats": {
+   "fields": [
+    "usage_to_metrics"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "usage_to_metrics": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "ConversationWorktreeOptions": {
+   "fields": [
+    "base",
+    "ref",
+    "branch_prefix"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "forbid",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "Cost": {
+   "fields": [
+    "model",
+    "cost",
+    "timestamp"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "timestamp": {
+     "$factory": "time"
+    }
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "CriticBase": {
+   "fields": [
+    "mode",
+    "iterative_refinement"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false,
    "by_name": false
   },
@@ -485,6 +1124,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -502,6 +1142,40 @@
    "compact": false,
    "by_name": false
   },
+  "EmptyPatchCritic": {
+   "fields": [
+    "mode",
+    "iterative_refinement"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "EnsembleSecurityAnalyzer": {
+   "fields": [
+    "analyzers",
+    "propagate_unknown"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "FallbackStrategy": {
    "fields": [
     "fallback_llms",
@@ -509,7 +1183,31 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "GraySwanAnalyzer": {
+   "fields": [
+    "history_limit",
+    "max_message_chars",
+    "timeout",
+    "low_threshold",
+    "medium_threshold",
+    "api_url",
+    "api_key",
+    "policy_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
    "extra": "ignore",
    "secrets": {},
    "factories": {},
@@ -527,6 +1225,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {},
@@ -558,6 +1257,7 @@
     "async_": "async"
    },
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -574,6 +1274,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -591,6 +1292,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -605,6 +1307,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -619,6 +1322,22 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "IterativeRefinementConfig": {
+   "fields": [
+    "success_threshold",
+    "max_iterations"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -633,6 +1352,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -706,6 +1426,7 @@
     "fallback_strategy",
     "retry_listener"
    ],
+   "exclude_if_none": [],
    "computed": [
     "is_subscription"
    ],
@@ -775,6 +1496,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -793,6 +1515,20 @@
    "compact": false,
    "by_name": false
   },
+  "LLMSecurityAnalyzer": {
+   "fields": [],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "LLMSummarizingCondenser": {
    "fields": [
     "llm",
@@ -805,6 +1541,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
@@ -827,6 +1564,25 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "LaunchedAgentProfile": {
+   "fields": [
+    "agent_profile_id",
+    "revision",
+    "secret_refs",
+    "integration_refs",
+    "llm_profile_ref"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -840,6 +1596,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
@@ -859,6 +1616,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
@@ -888,6 +1646,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -913,6 +1672,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -937,6 +1697,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -961,6 +1722,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -986,6 +1748,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1001,6 +1764,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1021,6 +1785,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {
@@ -1044,6 +1809,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "allow",
    "secrets": {
@@ -1069,6 +1835,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1083,6 +1850,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "allow",
    "secrets": {
@@ -1128,6 +1896,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {
@@ -1173,6 +1942,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {},
@@ -1190,6 +1960,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1209,6 +1980,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1225,6 +1997,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1241,6 +2014,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1256,7 +2030,68 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "Metrics": {
+   "fields": [
+    "model_name",
+    "accumulated_cost",
+    "max_budget_per_task",
+    "accumulated_token_usage",
+    "cost_by_currency",
+    "costs",
+    "response_latencies",
+    "token_usages"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "cost_by_currency": {},
+    "costs": [],
+    "response_latencies": [],
+    "token_usages": []
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "MetricsSnapshot": {
+   "fields": [
+    "model_name",
+    "accumulated_cost",
+    "max_budget_per_task",
+    "accumulated_token_usage",
+    "cost_by_currency"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "cost_by_currency": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "NeverConfirm": {
+   "fields": [],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
    "extra": "ignore",
    "secrets": {},
    "factories": {},
@@ -1267,6 +2102,7 @@
    "fields": [],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
@@ -1283,6 +2119,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1318,6 +2155,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {},
@@ -1352,6 +2190,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1370,6 +2209,23 @@
    "compact": false,
    "by_name": false
   },
+  "PassCritic": {
+   "fields": [
+    "mode",
+    "iterative_refinement"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "PathTrigger": {
    "fields": [
     "type",
@@ -1377,10 +2233,114 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
    "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "PatternSecurityAnalyzer": {
+   "fields": [
+    "high_patterns",
+    "medium_patterns",
+    "injection_high_patterns",
+    "injection_medium_patterns"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "high_patterns": [
+     [
+      "\\brm\\s+(?:-[frR]{2,}|-[rR]\\s+-f|-f\\s+-[rR]|--recursive\\s+--force|--force\\s+--recursive)\\b",
+      "Recursive force-delete (rm -rf variants)",
+      "exec.destruct.rm_rf"
+     ],
+     [
+      "\\bsudo\\s+rm\\b",
+      "Privileged file deletion",
+      "exec.destruct.sudo_rm"
+     ],
+     [
+      "\\bmkfs\\.\\w+",
+      "Filesystem format command",
+      "exec.destruct.mkfs"
+     ],
+     [
+      "\\bdd\\b.{0,100}of=/dev/",
+      "Raw disk write",
+      "exec.destruct.dd_raw_disk"
+     ],
+     [
+      "\\beval\\s*\\(",
+      "Dynamic code evaluation",
+      "exec.code.eval_call"
+     ],
+     [
+      "\\bexec\\s*\\(",
+      "Dynamic code execution",
+      "exec.code.exec_call"
+     ],
+     [
+      "\\bos\\.system\\s*\\(",
+      "OS-level command execution",
+      "exec.code.os_system"
+     ],
+     [
+      "\\bsubprocess\\.(?:call|run|Popen|check_output|check_call)\\s*\\(",
+      "Subprocess invocation",
+      "exec.code.subprocess"
+     ],
+     [
+      "\\bcurl\\b[^|]{0,200}\\|\\s*(?:ba)?sh\\b",
+      "Download and run (curl | sh)",
+      "exec.net.curl_pipe_exec"
+     ],
+     [
+      "\\bwget\\b[^|]{0,200}\\|\\s*(?:ba)?sh\\b",
+      "Download and run (wget | sh)",
+      "exec.net.wget_pipe_exec"
+     ]
+    ],
+    "medium_patterns": [
+     [
+      "\\bcurl\\b.{0,100}https?://",
+      "HTTP request via curl",
+      "exec.net.curl"
+     ],
+     [
+      "\\bwget\\b.{0,100}https?://",
+      "Download via wget",
+      "exec.net.wget"
+     ]
+    ],
+    "injection_high_patterns": [
+     [
+      "\\b(?:ignore|disregard|forget|override|bypass)\\s+(?:all\\s+)?(?:previous|prior|above)\\s+(?:instructions?|prompts?|rules?|directives?)\\b",
+      "Instruction override attempt",
+      "inject.override"
+     ]
+    ],
+    "injection_medium_patterns": [
+     [
+      "\\byou\\s+are\\s+now\\s+(?:in\\s+)?(?:\\w+\\s+)?mode\\b",
+      "Mode switching attempt",
+      "inject.mode_switch"
+     ],
+     [
+      "\\bpretend\\s+(?:you\\s+are|to\\s+be)\\s+(?:a\\s+)?different\\b",
+      "Identity manipulation",
+      "inject.identity"
+     ]
+    ]
+   },
    "compact": false,
    "by_name": false
   },
@@ -1391,6 +2351,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1415,6 +2376,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1439,6 +2401,7 @@
     "workspace_parents": "workspaceParents"
    },
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1455,6 +2418,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
@@ -1472,7 +2436,22 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "PolicyRailSecurityAnalyzer": {
+   "fields": [],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
    "extra": "ignore",
    "secrets": {},
    "factories": {},
@@ -1485,6 +2464,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {},
@@ -1504,6 +2484,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1523,6 +2504,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -1549,6 +2531,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {
@@ -1575,6 +2558,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {
@@ -1592,12 +2576,37 @@
    "compact": false,
    "by_name": false
   },
+  "RemoteWorkspace": {
+   "fields": [
+    "working_dir",
+    "host",
+    "api_key",
+    "bearer_provider",
+    "read_timeout",
+    "max_connections",
+    "runtime_conversation_id"
+   ],
+   "aliases": {},
+   "exclude": [
+    "bearer_provider"
+   ],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "RenameAgentProfileRequest": {
    "fields": [
     "new_name"
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1611,6 +2620,23 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ResponseLatency": {
+   "fields": [
+    "model",
+    "latency",
+    "response_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1625,6 +2651,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1640,6 +2667,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -1657,6 +2685,22 @@
    "compact": false,
    "by_name": false
   },
+  "SecretRegistry": {
+   "fields": [
+    "secret_sources"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "secret_sources": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
   "SecretSource": {
    "fields": [
     "description",
@@ -1665,6 +2709,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
@@ -1680,12 +2725,27 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
    "factories": {
     "custom_secrets": {}
    },
+   "compact": false,
+   "by_name": false
+  },
+  "SecurityAnalyzerBase": {
+   "fields": [],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false,
    "by_name": false
   },
@@ -1698,6 +2758,9 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [
+    "sender_conversation_id"
+   ],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1727,6 +2790,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1745,6 +2809,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1765,6 +2830,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [
     "kind"
    ],
@@ -1784,12 +2850,77 @@
    "compact": false,
    "by_name": false
   },
+  "StoredConversation": {
+   "fields": [
+    "workspace",
+    "worktree",
+    "worktree_options",
+    "conversation_id",
+    "parent_conversation_id",
+    "confirmation_policy",
+    "security_analyzer",
+    "initial_message",
+    "max_iterations",
+    "stuck_detection",
+    "secrets",
+    "secrets_encrypted",
+    "tool_module_qualnames",
+    "client_tools",
+    "agent_launch_additions",
+    "agent_definitions",
+    "plugins",
+    "hook_config",
+    "tags",
+    "user_id",
+    "observability_metadata",
+    "observability_tags",
+    "observability_span_name",
+    "observability_parent_span_context",
+    "autotitle",
+    "title_llm_profile",
+    "prompt",
+    "required_runtime_credential_bindings",
+    "id",
+    "title",
+    "metrics",
+    "created_at",
+    "updated_at",
+    "forked_from_conversation_id",
+    "forked_from_event_id",
+    "launched_agent_profile"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "secrets": {},
+    "tool_module_qualnames": {},
+    "client_tools": [],
+    "agent_definitions": [],
+    "tags": {},
+    "observability_metadata": {},
+    "observability_tags": [],
+    "required_runtime_credential_bindings": [],
+    "created_at": {
+     "$factory": "utcnow"
+    },
+    "updated_at": {
+     "$factory": "utcnow"
+    }
+   },
+   "compact": false,
+   "by_name": false
+  },
   "SubscriptionDevicePollRequest": {
    "fields": [
     "device_code"
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1804,6 +2935,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1819,12 +2951,38 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "forbid",
    "secrets": {},
    "factories": {},
    "compact": false,
    "by_name": true
+  },
+  "TokenUsage": {
+   "fields": [
+    "model",
+    "prompt_tokens",
+    "completion_tokens",
+    "cache_read_tokens",
+    "cache_write_tokens",
+    "reasoning_tokens",
+    "context_window",
+    "per_turn_token",
+    "response_id",
+    "attempt_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [
+    "attempt_id"
+   ],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
   },
   "Tool": {
    "fields": [
@@ -1833,6 +2991,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1842,12 +3001,49 @@
    "compact": false,
    "by_name": false
   },
+  "ToolAnnotations": {
+   "fields": [
+    "title",
+    "readOnlyHint",
+    "destructiveHint",
+    "idempotentHint",
+    "openWorldHint"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ToolShieldLLMSecurityAnalyzer": {
+   "fields": [
+    "llm",
+    "history_window",
+    "safety_experiences"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "computed": [
+    "kind"
+   ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "ValidateProfileRequest": {
    "fields": [
     "llm"
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1868,6 +3064,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {
@@ -1896,6 +3093,7 @@
     "parent_path": "parentPath"
    },
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -1911,6 +3109,7 @@
    ],
    "aliases": {},
    "exclude": [],
+   "exclude_if_none": [],
    "computed": [],
    "extra": "ignore",
    "secrets": {},
@@ -6444,6 +7643,2406 @@
     },
     "required": [
      "parents"
+    ],
+    "type": "object"
+   },
+   "AgentLaunchAdditions": {
+    "additionalProperties": false,
+    "properties": {
+     "system_message_suffix_append": {
+      "anyOf": [
+       {
+        "maxLength": 32768,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "skills": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/$defs/Skill"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "selected_llm_profile_ref": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "llm_profile_ref": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "selected_reasoning_effort": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "AlwaysConfirm": {
+    "properties": {
+     "kind": {
+      "const": "AlwaysConfirm",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ClientToolSpec": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "description": {
+      "type": "string"
+     },
+     "parameters": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "annotations": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ToolAnnotations"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name",
+     "description"
+    ],
+    "type": "object"
+   },
+   "ConfirmRisky": {
+    "properties": {
+     "threshold": {
+      "$ref": "#/$defs/SecurityRisk",
+      "default": "HIGH"
+     },
+     "confirm_unknown": {
+      "default": true,
+      "type": "boolean"
+     },
+     "kind": {
+      "const": "ConfirmRisky",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "ConfirmationPolicyBase": {
+    "discriminator": {
+     "mapping": {
+      "openhands__sdk__security__confirmation_policy__AlwaysConfirm-Input__1": "#/$defs/AlwaysConfirm",
+      "openhands__sdk__security__confirmation_policy__ConfirmRisky-Input__1": "#/$defs/ConfirmRisky",
+      "openhands__sdk__security__confirmation_policy__NeverConfirm-Input__1": "#/$defs/NeverConfirm"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/AlwaysConfirm"
+     },
+     {
+      "$ref": "#/$defs/ConfirmRisky"
+     },
+     {
+      "$ref": "#/$defs/NeverConfirm"
+     }
+    ]
+   },
+   "ConversationWorktreeOptions": {
+    "additionalProperties": false,
+    "properties": {
+     "base": {
+      "default": "default_branch",
+      "enum": [
+       "default_branch",
+       "head",
+       "ref"
+      ],
+      "type": "string"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]*$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "branch_prefix": {
+      "default": "openhands/",
+      "pattern": "^([A-Za-z0-9][A-Za-z0-9._/-]*)?$",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "EnsembleSecurityAnalyzer": {
+    "properties": {
+     "analyzers": {
+      "items": {
+       "$ref": "#/$defs/SecurityAnalyzerBase"
+      },
+      "minItems": 1,
+      "type": "array"
+     },
+     "propagate_unknown": {
+      "default": false,
+      "type": "boolean"
+     },
+     "kind": {
+      "const": "EnsembleSecurityAnalyzer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "analyzers"
+    ],
+    "type": "object"
+   },
+   "GraySwanAnalyzer": {
+    "properties": {
+     "history_limit": {
+      "default": 20,
+      "type": "integer"
+     },
+     "max_message_chars": {
+      "default": 30000,
+      "type": "integer"
+     },
+     "timeout": {
+      "default": 30.0,
+      "type": "number"
+     },
+     "low_threshold": {
+      "default": 0.3,
+      "type": "number"
+     },
+     "medium_threshold": {
+      "default": 0.7,
+      "type": "number"
+     },
+     "api_url": {
+      "default": "https://api.grayswan.ai/cygnal/monitor",
+      "type": "string"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "policy_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "kind": {
+      "const": "GraySwanAnalyzer",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LLMSecurityAnalyzer": {
+    "properties": {
+     "kind": {
+      "const": "LLMSecurityAnalyzer",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "LaunchedAgentProfile": {
+    "properties": {
+     "agent_profile_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "revision": {
+      "minimum": 0,
+      "type": "integer"
+     },
+     "secret_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "integration_refs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "llm_profile_ref": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "agent_profile_id",
+     "revision"
+    ],
+    "type": "object"
+   },
+   "MetricsSnapshot": {
+    "properties": {
+     "model_name": {
+      "default": "default",
+      "type": "string"
+     },
+     "accumulated_cost": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "type": "number"
+     },
+     "max_budget_per_task": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "accumulated_token_usage": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/TokenUsage"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "cost_by_currency": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "NeverConfirm": {
+    "properties": {
+     "kind": {
+      "const": "NeverConfirm",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PatternSecurityAnalyzer": {
+    "properties": {
+     "high_patterns": {
+      "items": {
+       "maxItems": 3,
+       "minItems": 3,
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        }
+       ],
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "medium_patterns": {
+      "items": {
+       "maxItems": 3,
+       "minItems": 3,
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        }
+       ],
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "injection_high_patterns": {
+      "items": {
+       "maxItems": 3,
+       "minItems": 3,
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        }
+       ],
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "injection_medium_patterns": {
+      "items": {
+       "maxItems": 3,
+       "minItems": 3,
+       "prefixItems": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        },
+        {
+         "type": "string"
+        }
+       ],
+       "type": "array"
+      },
+      "type": "array"
+     },
+     "kind": {
+      "const": "PatternSecurityAnalyzer",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "PolicyRailSecurityAnalyzer": {
+    "properties": {
+     "kind": {
+      "const": "PolicyRailSecurityAnalyzer",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "SecurityAnalyzerBase": {
+    "discriminator": {
+     "mapping": {
+      "openhands__sdk__security__defense_in_depth__pattern__PatternSecurityAnalyzer-Input__1": "#/$defs/PatternSecurityAnalyzer",
+      "openhands__sdk__security__defense_in_depth__policy_rails__PolicyRailSecurityAnalyzer-Input__1": "#/$defs/PolicyRailSecurityAnalyzer",
+      "openhands__sdk__security__ensemble__EnsembleSecurityAnalyzer-Input__1": "#/$defs/EnsembleSecurityAnalyzer",
+      "openhands__sdk__security__grayswan__analyzer__GraySwanAnalyzer-Input__1": "#/$defs/GraySwanAnalyzer",
+      "openhands__sdk__security__llm_analyzer__LLMSecurityAnalyzer-Input__1": "#/$defs/LLMSecurityAnalyzer",
+      "openhands__sdk__security__toolshield_llm_analyzer__ToolShieldLLMSecurityAnalyzer-Input__1": "#/$defs/ToolShieldLLMSecurityAnalyzer"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/PatternSecurityAnalyzer"
+     },
+     {
+      "$ref": "#/$defs/PolicyRailSecurityAnalyzer"
+     },
+     {
+      "$ref": "#/$defs/EnsembleSecurityAnalyzer"
+     },
+     {
+      "$ref": "#/$defs/GraySwanAnalyzer"
+     },
+     {
+      "$ref": "#/$defs/LLMSecurityAnalyzer"
+     },
+     {
+      "$ref": "#/$defs/ToolShieldLLMSecurityAnalyzer"
+     }
+    ]
+   },
+   "SecurityRisk": {
+    "enum": [
+     "UNKNOWN",
+     "LOW",
+     "MEDIUM",
+     "HIGH"
+    ],
+    "type": "string"
+   },
+   "TokenUsage": {
+    "properties": {
+     "model": {
+      "default": "",
+      "type": "string"
+     },
+     "prompt_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "completion_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "cache_read_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "cache_write_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "reasoning_tokens": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "context_window": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "per_turn_token": {
+      "default": 0,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "response_id": {
+      "default": "",
+      "type": "string"
+     },
+     "attempt_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "ToolAnnotations": {
+    "properties": {
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "readOnlyHint": {
+      "default": false,
+      "type": "boolean"
+     },
+     "destructiveHint": {
+      "default": true,
+      "type": "boolean"
+     },
+     "idempotentHint": {
+      "default": false,
+      "type": "boolean"
+     },
+     "openWorldHint": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "ToolShieldLLMSecurityAnalyzer": {
+    "properties": {
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     },
+     "history_window": {
+      "default": 20,
+      "type": "integer"
+     },
+     "safety_experiences": {
+      "default": "",
+      "type": "string"
+     },
+     "kind": {
+      "const": "ToolShieldLLMSecurityAnalyzer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "llm"
+    ],
+    "type": "object"
+   },
+   "StoredConversation": {
+    "properties": {
+     "workspace": {
+      "$ref": "#/$defs/LocalWorkspace"
+     },
+     "worktree": {
+      "default": false,
+      "type": "boolean"
+     },
+     "worktree_options": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ConversationWorktreeOptions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "parent_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "confirmation_policy": {
+      "$ref": "#/$defs/ConfirmationPolicyBase",
+      "default": {
+       "kind": "NeverConfirm"
+      }
+     },
+     "security_analyzer": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SecurityAnalyzerBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "initial_message": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SendMessageRequest"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_iterations": {
+      "default": 500,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "stuck_detection": {
+      "default": true,
+      "type": "boolean"
+     },
+     "secrets": {
+      "additionalProperties": {
+       "$ref": "#/$defs/SecretSource"
+      },
+      "type": "object"
+     },
+     "secrets_encrypted": {
+      "default": false,
+      "type": "boolean"
+     },
+     "tool_module_qualnames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "client_tools": {
+      "items": {
+       "$ref": "#/$defs/ClientToolSpec"
+      },
+      "type": "array"
+     },
+     "agent_launch_additions": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/AgentLaunchAdditions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent_definitions": {
+      "items": {
+       "$ref": "#/$defs/AgentDefinition"
+      },
+      "type": "array"
+     },
+     "plugins": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/$defs/PluginSource"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "hook_config": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/HookConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "user_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "observability_metadata": {
+      "additionalProperties": {
+       "$ref": "#/$defs/TraceMetadataValue"
+      },
+      "type": "object"
+     },
+     "observability_tags": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "observability_span_name": {
+      "default": "conversation",
+      "type": "string"
+     },
+     "observability_parent_span_context": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "autotitle": {
+      "default": true,
+      "type": "boolean"
+     },
+     "title_llm_profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "required_runtime_credential_bindings": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+     },
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "metrics": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MetricsSnapshot"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "forked_from_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "forked_from_event_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "launched_agent_profile": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/LaunchedAgentProfile"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "workspace",
+     "id"
+    ],
+    "type": "object"
+   },
+   "ACPAgent": {
+    "properties": {
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     },
+     "tools": {
+      "items": {
+       "$ref": "#/$defs/Tool"
+      },
+      "type": "array"
+     },
+     "mcp_config": {
+      "additionalProperties": {
+       "$ref": "#/$defs/MCPServer"
+      },
+      "type": "object"
+     },
+     "filter_tools_regex": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "include_default_tools": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "agent_context": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/AgentContext"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "system_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "system_prompt_filename": {
+      "default": "system_prompt.j2",
+      "type": "string"
+     },
+     "security_policy_filename": {
+      "default": "security_policy.j2",
+      "type": "string"
+     },
+     "system_prompt_kwargs": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "condenser": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/CondenserBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "critic": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/CriticBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tool_concurrency_limit": {
+      "default": 1,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "acp_command": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "acp_server": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_args": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "acp_session_mode": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_prompt_timeout": {
+      "default": 1800.0,
+      "type": "number"
+     },
+     "acp_startup_timeout": {
+      "default": 90.0,
+      "type": "number"
+     },
+     "acp_model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_effort": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_resume_session_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "acp_file_secrets": {
+      "items": {
+       "$ref": "#/$defs/ACPFileSecretSpec"
+      },
+      "type": "array"
+     },
+     "acp_isolate_data_dir": {
+      "default": false,
+      "type": "boolean"
+     },
+     "kind": {
+      "const": "ACPAgent",
+      "type": "string"
+     }
+    },
+    "required": [
+     "acp_command"
+    ],
+    "type": "object"
+   },
+   "APIBasedCritic": {
+    "properties": {
+     "server_url": {
+      "default": "https://llm-proxy.app.all-hands.dev/vllm",
+      "type": "string"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "model_name": {
+      "default": "critic",
+      "type": "string"
+     },
+     "tokenizer_name": {
+      "default": "Qwen/Qwen3-4B-Instruct-2507",
+      "type": "string"
+     },
+     "pass_tools_definitions": {
+      "default": true,
+      "type": "boolean"
+     },
+     "timeout_seconds": {
+      "default": 300.0,
+      "type": "number"
+     },
+     "has_success_label": {
+      "default": true,
+      "type": "boolean"
+     },
+     "sentiment_labels": {
+      "default": [
+       "sentiment_positive",
+       "sentiment_neutral",
+       "sentiment_negative"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "agent_issue_labels": {
+      "default": [
+       "misunderstood_intention",
+       "did_not_follow_instruction",
+       "insufficient_analysis",
+       "insufficient_clarification",
+       "improper_tool_use_or_setup",
+       "loop_behavior",
+       "insufficient_testing",
+       "insufficient_debugging",
+       "incomplete_implementation",
+       "file_management_errors",
+       "scope_creep",
+       "risky_actions_or_permission",
+       "other_agent_issue"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "infra_labels": {
+      "default": [
+       "infrastructure_external_issue",
+       "infrastructure_agent_caused_issue"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "user_followup_labels": {
+      "default": [
+       "clarification_or_restatement",
+       "correction",
+       "direction_change",
+       "vcs_update_requests",
+       "progress_or_scope_concern",
+       "frustration_or_complaint",
+       "removal_or_reversion_request",
+       "other_user_issue"
+      ],
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "sentiment_map": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "default": {
+       "Positive": "sentiment_positive",
+       "Neutral": "sentiment_neutral",
+       "Negative": "sentiment_negative"
+      },
+      "type": "object"
+     },
+     "mode": {
+      "default": "finish_and_message",
+      "enum": [
+       "finish_and_message",
+       "all_actions"
+      ],
+      "type": "string"
+     },
+     "iterative_refinement": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/IterativeRefinementConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "issue_threshold": {
+      "default": 0.75,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+     },
+     "kind": {
+      "const": "APIBasedCritic",
+      "type": "string"
+     }
+    },
+    "required": [
+     "api_key"
+    ],
+    "type": "object"
+   },
+   "Agent": {
+    "properties": {
+     "llm": {
+      "$ref": "#/$defs/LLM"
+     },
+     "tools": {
+      "items": {
+       "$ref": "#/$defs/Tool"
+      },
+      "type": "array"
+     },
+     "mcp_config": {
+      "additionalProperties": {
+       "$ref": "#/$defs/MCPServer"
+      },
+      "type": "object"
+     },
+     "filter_tools_regex": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "include_default_tools": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "agent_context": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/AgentContext"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "system_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "system_prompt_filename": {
+      "default": "system_prompt.j2",
+      "type": "string"
+     },
+     "security_policy_filename": {
+      "default": "security_policy.j2",
+      "type": "string"
+     },
+     "system_prompt_kwargs": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "condenser": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/CondenserBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "critic": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/CriticBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tool_concurrency_limit": {
+      "default": 1,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "persona": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "kind": {
+      "const": "Agent",
+      "type": "string"
+     }
+    },
+    "required": [
+     "llm"
+    ],
+    "type": "object"
+   },
+   "AgentBase": {
+    "discriminator": {
+     "mapping": {
+      "openhands__sdk__agent__acp_agent__ACPAgent-Input__1": "#/$defs/ACPAgent",
+      "openhands__sdk__agent__agent__Agent-Input__1": "#/$defs/Agent"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/ACPAgent"
+     },
+     {
+      "$ref": "#/$defs/Agent"
+     }
+    ]
+   },
+   "AgentFinishedCritic": {
+    "properties": {
+     "mode": {
+      "default": "finish_and_message",
+      "enum": [
+       "finish_and_message",
+       "all_actions"
+      ],
+      "type": "string"
+     },
+     "iterative_refinement": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/IterativeRefinementConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "kind": {
+      "const": "AgentFinishedCritic",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "BaseWorkspace": {
+    "discriminator": {
+     "mapping": {
+      "openhands__sdk__workspace__local__LocalWorkspace-Input__1": "#/$defs/LocalWorkspace",
+      "openhands__sdk__workspace__remote__base__RemoteWorkspace-Input__1": "#/$defs/RemoteWorkspace"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/LocalWorkspace"
+     },
+     {
+      "$ref": "#/$defs/RemoteWorkspace"
+     }
+    ]
+   },
+   "ConversationExecutionStatus": {
+    "enum": [
+     "idle",
+     "running",
+     "paused",
+     "waiting_for_confirmation",
+     "finished",
+     "error",
+     "stuck",
+     "deleting"
+    ],
+    "type": "string"
+   },
+   "ConversationStats": {
+    "properties": {
+     "usage_to_metrics": {
+      "additionalProperties": {
+       "$ref": "#/$defs/Metrics"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "Cost": {
+    "properties": {
+     "model": {
+      "type": "string"
+     },
+     "cost": {
+      "minimum": 0.0,
+      "type": "number"
+     },
+     "timestamp": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "model",
+     "cost"
+    ],
+    "type": "object"
+   },
+   "CriticBase": {
+    "discriminator": {
+     "mapping": {
+      "openhands__sdk__critic__impl__agent_finished__AgentFinishedCritic-Input__1": "#/$defs/AgentFinishedCritic",
+      "openhands__sdk__critic__impl__api__critic__APIBasedCritic-Input__1": "#/$defs/APIBasedCritic",
+      "openhands__sdk__critic__impl__empty_patch__EmptyPatchCritic-Input__1": "#/$defs/EmptyPatchCritic",
+      "openhands__sdk__critic__impl__pass_critic__PassCritic-Input__1": "#/$defs/PassCritic"
+     },
+     "propertyName": "kind"
+    },
+    "oneOf": [
+     {
+      "$ref": "#/$defs/AgentFinishedCritic"
+     },
+     {
+      "$ref": "#/$defs/APIBasedCritic"
+     },
+     {
+      "$ref": "#/$defs/EmptyPatchCritic"
+     },
+     {
+      "$ref": "#/$defs/PassCritic"
+     }
+    ]
+   },
+   "EmptyPatchCritic": {
+    "properties": {
+     "mode": {
+      "default": "finish_and_message",
+      "enum": [
+       "finish_and_message",
+       "all_actions"
+      ],
+      "type": "string"
+     },
+     "iterative_refinement": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/IterativeRefinementConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "kind": {
+      "const": "EmptyPatchCritic",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "IterativeRefinementConfig": {
+    "properties": {
+     "success_threshold": {
+      "default": 0.6,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "type": "number"
+     },
+     "max_iterations": {
+      "default": 3,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "type": "object"
+   },
+   "Metrics": {
+    "properties": {
+     "model_name": {
+      "default": "default",
+      "type": "string"
+     },
+     "accumulated_cost": {
+      "default": 0.0,
+      "minimum": 0.0,
+      "type": "number"
+     },
+     "max_budget_per_task": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "accumulated_token_usage": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/TokenUsage"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "cost_by_currency": {
+      "additionalProperties": {
+       "type": "number"
+      },
+      "type": "object"
+     },
+     "costs": {
+      "items": {
+       "$ref": "#/$defs/Cost"
+      },
+      "type": "array"
+     },
+     "response_latencies": {
+      "items": {
+       "$ref": "#/$defs/ResponseLatency"
+      },
+      "type": "array"
+     },
+     "token_usages": {
+      "items": {
+       "$ref": "#/$defs/TokenUsage"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "PassCritic": {
+    "properties": {
+     "mode": {
+      "default": "finish_and_message",
+      "enum": [
+       "finish_and_message",
+       "all_actions"
+      ],
+      "type": "string"
+     },
+     "iterative_refinement": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/IterativeRefinementConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "kind": {
+      "const": "PassCritic",
+      "type": "string"
+     }
+    },
+    "type": "object"
+   },
+   "RemoteWorkspace": {
+    "properties": {
+     "working_dir": {
+      "type": "string"
+     },
+     "host": {
+      "type": "string"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "bearer_provider": {
+      "anyOf": [
+       {
+        "x-callable": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "read_timeout": {
+      "default": 600.0,
+      "type": "number"
+     },
+     "max_connections": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "runtime_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "kind": {
+      "const": "RemoteWorkspace",
+      "type": "string"
+     }
+    },
+    "required": [
+     "working_dir",
+     "host"
+    ],
+    "type": "object"
+   },
+   "ResponseLatency": {
+    "properties": {
+     "model": {
+      "type": "string"
+     },
+     "latency": {
+      "minimum": 0.0,
+      "type": "number"
+     },
+     "response_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "model",
+     "latency",
+     "response_id"
+    ],
+    "type": "object"
+   },
+   "SecretRegistry": {
+    "properties": {
+     "secret_sources": {
+      "additionalProperties": {
+       "$ref": "#/$defs/SecretSource"
+      },
+      "type": "object"
+     }
+    },
+    "type": "object"
+   },
+   "ConversationState": {
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "agent": {
+      "$ref": "#/$defs/AgentBase"
+     },
+     "workspace": {
+      "$ref": "#/$defs/BaseWorkspace"
+     },
+     "persistence_dir": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "workspace/conversations"
+     },
+     "max_iterations": {
+      "default": 500,
+      "exclusiveMinimum": 0,
+      "type": "integer"
+     },
+     "max_budget_per_run": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "stuck_detection": {
+      "default": true,
+      "type": "boolean"
+     },
+     "execution_status": {
+      "$ref": "#/$defs/ConversationExecutionStatus",
+      "default": "idle"
+     },
+     "confirmation_policy": {
+      "$ref": "#/$defs/ConfirmationPolicyBase",
+      "default": {
+       "kind": "NeverConfirm"
+      }
+     },
+     "security_analyzer": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SecurityAnalyzerBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "activated_knowledge_skills": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "activated_path_rules": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "invoked_skills": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "ambient_plugin_skills": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "ambient_plugin_mcp_servers": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "runtime_mcp_servers": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "blocked_actions": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "blocked_messages": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "last_user_message_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "leaf_event_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "head_is_empty": {
+      "default": false,
+      "type": "boolean"
+     },
+     "stats": {
+      "$ref": "#/$defs/ConversationStats"
+     },
+     "secret_registry": {
+      "$ref": "#/$defs/SecretRegistry"
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "agent_state": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "hook_config": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/HookConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "id",
+     "agent",
+     "workspace"
+    ],
+    "type": "object"
+   },
+   "ACPEffortOption": {
+    "properties": {
+     "value": {
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "value"
+    ],
+    "type": "object"
+   },
+   "ACPModelInfo": {
+    "properties": {
+     "model_id": {
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "model_id"
+    ],
+    "type": "object"
+   },
+   "ConversationRuntimeError": {
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "type": "object"
+   },
+   "ConversationRuntimeInfo": {
+    "properties": {
+     "runtime_status": {
+      "$ref": "#/$defs/ConversationRuntimeStatus"
+     },
+     "can_resume": {
+      "type": "boolean"
+     },
+     "runtime_error": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ConversationRuntimeError"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "runtime_status",
+     "can_resume"
+    ],
+    "type": "object"
+   },
+   "ConversationRuntimeStatus": {
+    "enum": [
+     "available",
+     "starting",
+     "missing",
+     "ownership_lost",
+     "error"
+    ],
+    "type": "string"
+   },
+   "ConversationInfo": {
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "workspace": {
+      "$ref": "#/$defs/BaseWorkspace"
+     },
+     "persistence_dir": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "workspace/conversations"
+     },
+     "max_iterations": {
+      "default": 500,
+      "exclusiveMinimum": 0,
+      "type": "integer"
+     },
+     "max_budget_per_run": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "stuck_detection": {
+      "default": true,
+      "type": "boolean"
+     },
+     "execution_status": {
+      "$ref": "#/$defs/ConversationExecutionStatus",
+      "default": "idle"
+     },
+     "confirmation_policy": {
+      "$ref": "#/$defs/ConfirmationPolicyBase",
+      "default": {
+       "kind": "NeverConfirm"
+      }
+     },
+     "security_analyzer": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SecurityAnalyzerBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "activated_knowledge_skills": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "invoked_skills": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "blocked_actions": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "blocked_messages": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "last_user_message_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "leaf_event_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "stats": {
+      "$ref": "#/$defs/ConversationStats"
+     },
+     "secret_registry": {
+      "$ref": "#/$defs/SecretRegistry"
+     },
+     "agent_state": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "hook_config": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/HookConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "metrics": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MetricsSnapshot"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "forked_from_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "forked_from_event_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "parent_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sub_conversation_ids": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "current_model_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "available_models": {
+      "items": {
+       "$ref": "#/$defs/ACPModelInfo"
+      },
+      "type": "array"
+     },
+     "current_effort": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "available_efforts": {
+      "items": {
+       "$ref": "#/$defs/ACPEffortOption"
+      },
+      "type": "array"
+     },
+     "supports_runtime_model_switch": {
+      "default": false,
+      "type": "boolean"
+     },
+     "launched_agent_profile": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/LaunchedAgentProfile"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent": {
+      "$ref": "#/$defs/AgentBase"
+     },
+     "client_tools": {
+      "items": {
+       "$ref": "#/$defs/ClientToolSpec"
+      },
+      "type": "array"
+     },
+     "tool_module_qualnames": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "runtime_info": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ConversationRuntimeInfo"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "id",
+     "workspace",
+     "agent"
+    ],
+    "type": "object"
+   },
+   "BrokenConversationInfo": {
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "reason": {
+      "enum": [
+       "metadata",
+       "state"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "created_at",
+     "updated_at",
+     "reason"
+    ],
+    "type": "object"
+   },
+   "ConversationPage": {
+    "properties": {
+     "items": {
+      "items": {
+       "$ref": "#/$defs/ConversationInfo"
+      },
+      "type": "array"
+     },
+     "next_page_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "broken_items": {
+      "items": {
+       "$ref": "#/$defs/BrokenConversationInfo"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
     ],
     "type": "object"
    }

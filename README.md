@@ -42,6 +42,13 @@ Phase 0 (bootstrap) is under way. What runs today:
 - The workspace registry (`GET`/`POST`/`DELETE /api/workspaces`,
   `POST`/`DELETE /api/workspaces/parents`), with `workspaces.json` kept as
   the Python server keeps it.
+- Conversation reads (Phase 2, step 1): `GET /api/conversations/search`,
+  `/count`, the batch `GET /api/conversations?ids=` and
+  `GET /api/conversations/{id}` list and show the conversations a Python
+  server left in `conversations_path` (`meta.json`, `base_state.json`),
+  broken ones included, with `ConversationInfo` validated and serialized
+  by the SDK's own models as data. Creating and running conversations
+  comes next.
 - The workspace-session cookie (`POST`/`DELETE /api/auth/workspace-session`):
   a random, in-memory, hour-long session that never outlives the minting
   token, with Python's exact `Set-Cookie` per secure context and root path.

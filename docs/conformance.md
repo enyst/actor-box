@@ -15,6 +15,7 @@ A pass count includes Preconditions when they pass.
 | F01 Server status | Under the harness: doctor passes every check; 7 of 13 entries pass (Preconditions, liveness, health, readiness, root alias, uptime across a restart, the OpenAPI document). Fail: `server_info` capabilities and usable tools (empty on purpose until the features exist), idle time (file routes), idle time in a run (conversations), static files (every static check passes; the bullet then checks a capability), DEBUG tracebacks (`/api/workspaces`), the tool-preload log line | `launch --server-command --server-env`, `doctor`, `map run --file F01 --keep-going` |
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
+| F04 Conversation lifecycle | Reads only so far (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}` over conversations a Python server left on disk. Not run under the harness yet: every F04 bullet starts by creating a conversation (`POST /api/conversations`, 501). Against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. A live check (`:python`) has both servers answer the same requests on the same directory | see below |
 | F17 Workspace registry | Not run under the harness yet. Against recorded Python answers (225 requests, 29 scenarios): list, add and add parents (dedupe by `path` against the file and within one body, `parentPath` present, absent, `null`, empty or sent as `parent_path`, unknown fields dropped, non-ASCII), delete from either list (404 per list, 422 without `path`, the last of a repeated `path` wins, encoded queries), every body refusal (empty, too long, wrong types, missing fields, lengths counted in characters), a no-op that writes no `workspaces.json`, eleven kinds of unloadable file (409 on every route, the file left alone, a newer `schema_version` included), ten loadable variants (rewritten by alias with `None` left out), `workspaces.json` as a folder (500 `OperationFailed`), no key, signed tokens (a reader lists but cannot write), an open server | see below |
 | F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
 | F20 LLM profiles | Under the harness, with no provider key in the sandbox (a placeholder `DEEPSEEK_API_KEY`, so the DeepSeek preset fails on both servers): 11 of 38 entries pass, against 14 for the Python server on a fresh run, `F20.store-busy` and `F20.store-busy-responsive` included (another process holding the store lock; see "Store locks" below). The three that pass only on Python are deferrals: three validations against the recipe's local stub endpoint (`F20.validate-provider-errors`, `F20.validate-quota-exhausted`, `F20.validate-unreachable-bounded`), which need the LLM client. Against recorded Python answers (578 requests, 22 scenarios, shared with F23): list, get in every exposure mode, save, validate, delete, rename and activate, with `.json` aliases, name and body refusals, the 50-profile limit, linked provider connections, agent profiles that name a profile, the active pointer, unreadable and corrupt files, a rename whose citation rewrite fails (500 with the `OSError`, the pointer left alone; an inline test makes the folder immutable with `chattr +i`), lost and previous keys, no cipher, signed tokens; `PATCH /api/settings` `active_profile` loads and applies a stored profile. Deferred (501): validating against a live provider, a subscription profile with a stored ChatGPT login | see below |
@@ -58,6 +59,76 @@ Differences, on purpose or not yet:
 - A JSON string with a lone surrogate escape (`"\ud83d"`) decodes to
   U+FFFD; Python keeps the surrogate. Bodies in UTF-16 or UTF-32 (which
   Python's `json` detects) are refused as not UTF-8.
+
+## F04 reads, how it was run
+
+Recorded at `enyst/openhands-agent-server@637b267`.
+`scripts/fixtures/gen_conversations_http.py` builds each scenario's
+conversations directory with a real Python server in process: conversations
+are created through `POST /api/conversations` with a placeholder model and
+no initial message (no LLM is called), renamed, tagged and archived through
+the API, then changed on disk the ways a later run or damage changes them
+(statuses, a run's `Metrics` built with the SDK, a `Skill`, MCP servers,
+unparsable or invalid `meta.json`, a missing or unparsable
+`base_state.json`, an unknown status, stray folders, files and symlinks).
+Every entry's mtime is set to a distinct whole second, the directory is
+recorded byte for byte, and a second server, started on it (its startup
+scan), answers the read requests. `test/actor_box/conversations_http_test.exs`
+lays the directory down again (bytes, modes, mtimes, symlinks) and requires
+the same status, content type and body, key order included. The `:python`
+test has the Python server (`check_conversations_reads.py`) and actor-box
+read the same freshly laid-down directory and compares every answer.
+
+`ConversationInfo` is not hand-written: `StoredConversation`,
+`ConversationState`, `ConversationInfo`, `ConversationPage` and every model
+under them (agents, LLMs, condensers, critics, confirmation policies,
+security analyzers, workspaces, metrics, secret sources, ...) are in
+`priv/python/settings_models.json`, generated by `gen_settings_schema.py`,
+and validated and dumped by the same engine as the settings. The custom
+validators they carry are ported in `ActorBox.Settings.Validators` (agent
+system-prompt fields, the security-analyzer prompt flag, retired
+`enable_browser`, ACP project skills, endpoint-less stored MCP servers,
+pre-currency metrics, the accumulated token usage, condenser bounds and
+streaming, cost and threshold checks). An item is composed as Python does:
+the state validated (secrets decrypted with `OH_SECRET_KEY`), dumped with
+`use_snapshot` (each usage's metrics as a snapshot, secrets redacted), the
+metadata's fields laid over it, validated again as `ConversationInfo`
+(so a redacted LLM key reads as `null`), then trimmed of skills, stripped
+of `extra_headers` for a reader, and given its `runtime_info`.
+
+The catalog follows `ConversationService`: folders named other than 32
+lower-case hex digits, and symlinks, are skipped; an unreadable
+`meta.json` (or one naming another id) is a broken-metadata item dated by
+its file's mtime (or the state's), titled when the text still has a string
+`title`, and logged; a state that cannot be composed is a broken-state
+item, shown only without a status filter, and 404 or `null` when asked for
+by id. `meta.json` is read once per start; `base_state.json` changes are
+seen through its signature (Python's mtime in nanoseconds and size;
+actor-box adds a SHA-256 of the bytes, as Erlang's mtime has whole
+seconds, so a same-size rewrite within a second is still seen; a status filter re-reads changed statuses, and
+a composed item is cached until its state changes).
+
+Not matched:
+
+- Python resumes a conversation whose stored status is `running` at
+  startup (crash recovery: it becomes `error` and gets a recovery event).
+  That needs the agent loop; actor-box lists it as `running`.
+- `current_effort` and `available_efforts` come from the SDK's model
+  features (LiteLLM metadata plus the SDK's rules), which are not ported:
+  `priv/python/reasoning_effort.json` records the SDK's answer for every
+  model name the catalog and LiteLLM know (`gen_reasoning_effort.py`, no
+  base URL, no network). An explicit `supports_reasoning_effort` capability
+  override wins; a model name it does not list offers no effort, and a
+  custom `base_url` or a proxy's own model info is not consulted.
+- A router LLM (`llms_for_routing`) and its `extra_headers` are not ported;
+  it reads as a plain LLM. `AgentContext` does not load user or public
+  skills on validation (the response trims skills by default anyway).
+- A broken entry's timestamp comes from the file's mtime in whole seconds
+  (Erlang's file information has no nanoseconds); Python shows its
+  microseconds.
+- The scan runs on the first request for a conversations directory rather
+  than at startup; with no way to create a conversation yet, nothing can
+  appear in between.
 
 ## F17, how it was run
 

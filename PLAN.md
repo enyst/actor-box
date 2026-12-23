@@ -263,6 +263,18 @@ model adapters; the first tools; files and bash routes the UI calls.
 Exit: **F04, F05, F06, F07, F13, F14** pass, and the UI can start a
 conversation, chat, and show tool calls through `verify-openhands`.
 
+Step 1 done: the read side of the catalog. `GET /api/conversations/search`,
+`/count`, the batch get and `GET /api/conversations/{id}` serve the
+conversations already on disk (a Python server's, in the same
+`conversations_path`), as `ConversationService` does: the startup scan with
+its skip and broken-metadata rules, broken states, status and archive
+filters, the four sort orders, paging, the read-role and skill trims.
+`ConversationInfo` is composed from the SDK's models as data (the
+`StoredConversation`, `ConversationState` and `ConversationInfo` trees in
+`settings_models.json`). Matched against 100 recorded requests in 8
+scenarios, plus a live check against the Python server on the same
+directory (see docs/conformance.md). Next: create, then run.
+
 ### Phase 3: The agent features
 
 Confirmation policies and the security analyzer, conversation secrets (F08);

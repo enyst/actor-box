@@ -61,6 +61,7 @@ defmodule ActorBox.Settings.Model do
                fields: Object.get(meta, "fields"),
                aliases: Map.new(Object.get(meta, "aliases").pairs),
                exclude: Object.get(meta, "exclude"),
+               exclude_if_none: Object.get(meta, "exclude_if_none"),
                computed: Object.get(meta, "computed"),
                extra: Object.get(meta, "extra"),
                secrets:
@@ -80,7 +81,8 @@ defmodule ActorBox.Settings.Model do
 
   @known_keywords ~w(type properties required additionalProperties items anyOf oneOf discriminator
                      enum const default format minimum exclusiveMinimum maximum exclusiveMaximum
-                     minLength maxLength pattern writeOnly $ref x-callable)
+                     minLength maxLength pattern writeOnly $ref x-callable prefixItems
+                     minItems maxItems uniqueItems)
 
   @bounds [
     {"minimum", "ge", "greater_than_equal", "greater than or equal to"},
@@ -101,12 +103,9 @@ defmodule ActorBox.Settings.Model do
     "OpenHandsAgentProfile" => {"agent_kind", "openhands", "_agent_profile_discriminator()"}
   }
 
-  # DiscriminatedUnionMixin bases reachable from the settings, with the
+  # DiscriminatedUnionMixin bases reachable from the models, with the
   # qualified name their errors print.
-  @kind_bases %{
-    "SecretSource" => "openhands.sdk.secret.secrets.SecretSource",
-    "CondenserBase" => "openhands.sdk.context.condenser.base.CondenserBase"
-  }
+  @kind_bases Map.new(@constants["kind_bases"].pairs)
 
   @doc "The constants the generator recorded (schema versions, tool names, ...)."
   def constants, do: @constants
@@ -580,24 +579,31 @@ defmodule ActorBox.Settings.Model do
   end
 
   defp typed("array", schema, input, loc, ctx) do
-    if is_list(input) do
-      items = Object.get(schema, "items")
+    cond do
+      not is_list(input) ->
+        fail("list_type", loc, "Input should be a valid list", input)
 
-      input
-      |> Enum.with_index()
-      |> Enum.map(fn {item, i} ->
-        if items, do: check(items, item, loc ++ [i], ctx), else: ok(any(item))
-      end)
-      |> collect(&Enum.map(&1, fn {_, v, _} -> v end))
-    else
-      fail("list_type", loc, "Input should be a valid list", input)
+      Object.has_key?(schema, "prefixItems") ->
+        tuple(Object.get(schema, "prefixItems"), input, loc, ctx)
+
+      true ->
+        items = Object.get(schema, "items")
+
+        input
+        |> Enum.with_index()
+        |> Enum.map(fn {item, i} ->
+          if items, do: check(items, item, loc ++ [i], ctx), else: ok(any(item))
+        end)
+        |> collect(&Enum.map(&1, fn {_, v, _} -> v end))
+        |> unique(Object.get(schema, "uniqueItems"))
+        |> min_items(Object.get(schema, "minItems"), input, loc)
     end
   end
 
   defp typed("string", schema, input, loc, ctx) do
     case Object.get(schema, "format") do
       "date-time" ->
-        datetime(input, loc)
+        datetime(input, loc, ctx)
 
       "uuid" ->
         uuid(input, loc)
@@ -719,10 +725,21 @@ defmodule ActorBox.Settings.Model do
     end
   end
 
-  # Only reached for input that is not a string: a `datetime | str` union
-  # keeps strings as strings. Timestamps are not ported.
-  defp datetime(input, loc),
+  # In strict mode (a smart union's first pass) only a datetime is one, so a
+  # `datetime | str` union keeps strings as strings. Lax mode parses text and
+  # Unix timestamps (`ActorBox.PyDatetime`).
+  defp datetime(input, loc, %{mode: :strict}),
     do: fail("datetime_type", loc, "Input should be a valid datetime", input)
+
+  defp datetime(input, loc, _ctx) when is_boolean(input) or is_nil(input),
+    do: fail("datetime_type", loc, "Input should be a valid datetime", input)
+
+  defp datetime(input, loc, _ctx) do
+    case ActorBox.PyDatetime.parse(input) do
+      {:ok, text} -> ok(text)
+      {:error, type, msg} -> fail(type, loc, msg, input)
+    end
+  end
 
   defp uuid(input, loc) when is_binary(input) do
     case parse_uuid(input) do
@@ -830,6 +847,47 @@ defmodule ActorBox.Settings.Model do
     if c in ?0..?9 or c in ?a..?f or c in ?A..?F,
       do: scan_uuid(rest, index + 1, bounds),
       else: {:char, <<c::utf8>>, index}
+  end
+
+  # A `set[...]`: duplicates dropped. pydantic's JSON dump of a set follows
+  # its hash order; the first occurrence order is kept here.
+  defp unique({:ok, values, []}, true), do: ok(Enum.uniq(values))
+  defp unique(result, _), do: result
+
+  defp min_items({:ok, values, []}, min, input, loc)
+       when is_integer(min) and length(values) < min,
+       do:
+         fail(
+           "too_short",
+           loc,
+           "List should have at least #{min} #{plural(min, "item")} after validation, not #{length(values)}",
+           input,
+           PyJSON.object(field_type: "List", min_length: min, actual_length: length(values))
+         )
+
+  defp min_items(result, _min, _input, _loc), do: result
+
+  # A fixed-length `tuple[A, B]`, which JSON holds as a list.
+  defp tuple(schemas, input, loc, ctx) do
+    if length(input) == length(schemas) do
+      input
+      |> Enum.zip(schemas)
+      |> Enum.with_index()
+      |> Enum.map(fn {{item, schema}, i} -> check(schema, item, loc ++ [i], ctx) end)
+      |> collect(&Enum.map(&1, fn {_, v, _} -> v end))
+    else
+      {type, words} =
+        if length(input) < length(schemas),
+          do: {"too_short", "at least"},
+          else: {"too_long", "at most"}
+
+      fail(
+        type,
+        loc,
+        "Tuple should have #{words} #{length(schemas)} items after validation, not #{length(input)}",
+        input
+      )
+    end
   end
 
   defp scalar({:ok, value}, schema, input, loc), do: bounds(value, schema, input, loc)
@@ -1018,6 +1076,12 @@ defmodule ActorBox.Settings.Model do
 
       {:ok, %Object{pairs: [{"$factory", "uuid4"}]}} ->
         ActorBox.Wire.uuid4()
+
+      {:ok, %Object{pairs: [{"$factory", "utcnow"}]}} ->
+        ActorBox.PyDatetime.from_ns(System.os_time(:nanosecond))
+
+      {:ok, %Object{pairs: [{"$factory", "time"}]}} ->
+        System.os_time(:microsecond) / 1_000_000
 
       {:ok, value} ->
         # A factory's value, recorded as the input that validates to it.
@@ -1245,7 +1309,9 @@ defmodule ActorBox.Settings.Model do
     meta = Map.fetch!(@models, name)
 
     fields =
-      for {field, value} <- model.fields, field not in meta.exclude do
+      for {field, value} <- model.fields,
+          field not in meta.exclude,
+          value != nil or field not in meta.exclude_if_none do
         case Map.fetch(meta.secrets, field) do
           {:ok, opts} -> {field, write_secret(opts, value, mode)}
           :error -> {field, dump(value, mode)}

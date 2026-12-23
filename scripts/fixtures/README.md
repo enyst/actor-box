@@ -88,8 +88,14 @@ subscription routes (`SaveProfileRequest`, `ValidateProfileRequest`,
 as a marker, plus the constants `agent_profile_schema_version` and
 `builtin_tools_with_params`), and `workspaces.json` with the workspaces
 routes' bodies (`PersistedWorkspaces`, `AddWorkspacesRequest`,
-`AddWorkspaceParentsRequest`, and the constant `workspaces_schema_version`).
-Each model also records `by_name` (`populate_by_name`).
+`AddWorkspaceParentsRequest`, and the constant `workspaces_schema_version`),
+and a conversation's files and answers (`StoredConversation` for
+`meta.json`, `ConversationState` for `base_state.json`, `ConversationInfo`
+and `ConversationPage`, with every model under them; `time` and `utcnow`
+default-factory markers, and the constant `kind_bases`, the SDK's
+`DiscriminatedUnionMixin` bases by qualified name).
+Each model also records `by_name` (`populate_by_name`) and
+`exclude_if_none` (fields left out of a dump when `None`).
 
 The settings routes: `priv/python/agent_settings_schema.json` and
 `priv/python/conversation_settings_schema.json` are the bytes the Python
@@ -146,11 +152,30 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_workspaces_http.py > $ACTOR_BOX/test/fixtures/workspaces_http.json
 ```
 
+## Conversations
+
+`test/fixtures/conversations_http.json` records conversations directories
+a Python server created and the answers of a second server started on each
+to the conversation read routes (see the script's docstring and
+docs/conformance.md). `priv/python/reasoning_effort.json` records which
+model names offer a reasoning-effort setting (the SDK's
+`supports_reasoning_effort`, which `ConversationInfo.available_efforts`
+needs); it takes about two minutes, and tries the OpenHands proxy for its
+models, which a sandbox without network refuses.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_reasoning_effort.py $ACTOR_BOX/priv/python/llm_catalog.json > $ACTOR_BOX/priv/python/reasoning_effort.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversations_http.py > $ACTOR_BOX/test/fixtures/conversations_http.json
+```
+
 ## Cross-check
 
-The cross-check, the Python server's `FileSettingsStore` loading a
-`settings.json` that actor-box wrote (`check_settings_store.py`), runs as the
-test tagged `:python`:
+The cross-checks, the Python server's `FileSettingsStore` loading a
+`settings.json` that actor-box wrote (`check_settings_store.py`), and the
+Python server answering the conversation reads on the same directory as
+actor-box (`check_conversations_reads.py`), run as the tests tagged
+`:python`:
 
 ```sh
 ACTOR_BOX_PYTHON=$AGENT_SERVER/.venv/bin/python mix test --only python

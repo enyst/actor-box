@@ -13,6 +13,7 @@ defmodule ActorBox.Router do
   import Plug.Conn
 
   alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
+  alias ActorBox.Conversations.API, as: ConversationsAPI
   alias ActorBox.LLM.{ConnectionsAPI, Subscription}
   alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
@@ -49,7 +50,10 @@ defmodule ActorBox.Router do
     {"GET", "/"} => :root,
     {"GET", "/openapi.json"} => :openapi,
     {"HEAD", "/openapi.json"} => :openapi,
+    {"GET", "/api/conversations/search"} => :conversation_search,
     {"GET", "/api/conversations/count"} => :conversation_count,
+    {"GET", "/api/conversations"} => :conversation_batch,
+    {"GET", "/api/conversations/{conversation_id}"} => :conversation_get,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
     {"DELETE", "/api/auth/workspace-session"} => :workspace_session_clear,
     {"GET", "/api/settings"} => :settings_get,
@@ -377,7 +381,18 @@ defmodule ActorBox.Router do
   end
 
   defp apply_handler(:server_info, conn, _params), do: json(conn, 200, server_info())
-  defp apply_handler(:conversation_count, conn, _params), do: json(conn, 200, 0)
+
+  defp apply_handler(:conversation_search, conn, _params),
+    do: render(conn, ConversationsAPI.search(conn.query_string, conn.private.principal))
+
+  defp apply_handler(:conversation_count, conn, _params),
+    do: render(conn, ConversationsAPI.count(conn.query_string))
+
+  defp apply_handler(:conversation_batch, conn, _params),
+    do: render(conn, ConversationsAPI.batch(conn.query_string, conn.private.principal))
+
+  defp apply_handler(:conversation_get, conn, %{"conversation_id" => id}),
+    do: render(conn, ConversationsAPI.get(id, conn.query_string, conn.private.principal))
 
   defp apply_handler(:workspace_session_mint, conn, _params),
     do: ActorBox.WorkspaceCookie.mint(conn, conn.private.principal)
