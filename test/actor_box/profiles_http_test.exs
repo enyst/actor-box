@@ -110,10 +110,47 @@ defmodule ActorBox.ProfilesHTTPTest do
     end
   end
 
-  # Python, with the agent-profile folder made immutable (chattr +i, which
-  # stops root too) before a rename: 500 with the OSError, the LLM file
-  # already moved, the agent profile still citing the old name, and the
-  # active pointer left alone.
+  # Python, with the agent-profile folder made unwritable before a rename:
+  # 500 with the OSError, the LLM file already moved, the agent profile still
+  # citing the old name, and the active pointer left alone. A read-only mode
+  # does it for an ordinary user; root needs the immutable flag (chattr +i).
+  # The probe decides at compile time, so a runner that can do neither skips
+  # the test instead of passing it.
+  probe = Path.join(System.tmp_dir!(), "actor-box-probe-#{System.unique_integer([:positive])}")
+  File.mkdir_p!(probe)
+
+  unwritable? = fn ->
+    case File.write(Path.join(probe, "x"), "") do
+      :ok ->
+        File.rm(Path.join(probe, "x"))
+        false
+
+      {:error, _} ->
+        true
+    end
+  end
+
+  File.chmod!(probe, 0o555)
+  read_only? = unwritable?.()
+  File.chmod!(probe, 0o755)
+
+  immutable? =
+    not read_only? and System.find_executable("chattr") != nil and
+      match?({_, 0}, System.cmd("chattr", ["+i", probe], stderr_to_stdout: true)) and
+      unwritable?.()
+
+  if immutable?, do: System.cmd("chattr", ["-i", probe])
+  File.rm_rf!(probe)
+
+  lock_out =
+    cond do
+      read_only? -> :chmod
+      immutable? -> :chattr
+      true -> nil
+    end
+
+  @lock_out lock_out
+
   describe "a rename whose citation rewrite fails" do
     setup do
       dir = fresh_dir()
@@ -126,6 +163,9 @@ defmodule ActorBox.ProfilesHTTPTest do
       %{dir: dir}
     end
 
+    if @lock_out == nil,
+      do: @tag(skip: "this runner can make no folder unwritable (root without chattr +i)")
+
     test "answers 500 and leaves the pointer", %{dir: dir} do
       assert call(:post, "/api/profiles/qa-llm", ~s({"llm": {"model": "openai/qa"}})).status ==
                201
@@ -135,35 +175,50 @@ defmodule ActorBox.ProfilesHTTPTest do
 
       assert call(:post, "/api/profiles/qa-llm/activate", nil).status == 200
       agents = Path.join(dir, "agent-profiles")
+      lock_out(agents, true)
 
-      case System.cmd("chattr", ["+i", agents], stderr_to_stdout: true) do
-        {_, 0} ->
-          try do
-            conn = call(:post, "/api/profiles/qa-llm/rename", ~s({"new_name": "qa-new"}))
-            assert conn.status == 500
-            body = JSON.decode!(conn.resp_body)
-            assert body["detail"] == "Internal Server Error"
+      try do
+        conn = call(:post, "/api/profiles/qa-llm/rename", ~s({"new_name": "qa-new"}))
+        assert conn.status == 500
+        body = JSON.decode!(conn.resp_body)
+        assert body["detail"] == "Internal Server Error"
 
-            assert body["exception"] =~
-                     ~r/^\[Errno 1\] Operation not permitted: '#{Regex.escape(agents)}\/tmp[a-z0-9]+\.tmp'$/
-          after
-            System.cmd("chattr", ["-i", agents])
-          end
-
-          assert File.ls!(Path.join(dir, "profiles")) |> Enum.sort() == [
-                   ".profiles.lock",
-                   "qa-new.json"
-                 ]
-
-          assert JSON.decode!(File.read!(Path.join(agents, "qa-agent.json")))["llm_profile_ref"] ==
-                   "qa-llm"
-
-          settings = JSON.decode!(call(:get, "/api/settings", nil).resp_body)
-          assert settings["active_profile"] == "qa-llm"
-
-        {out, _} ->
-          IO.puts("skipped: chattr is not available here (#{String.trim(out)})")
+        assert body["exception"] =~
+                 ~r/^\[Errno (1|13)\] (Operation not permitted|Permission denied): '#{Regex.escape(agents)}\/tmp[a-z0-9]+\.tmp'$/
+      after
+        lock_out(agents, false)
       end
+
+      assert File.ls!(Path.join(dir, "profiles")) |> Enum.sort() == [
+               ".profiles.lock",
+               "qa-new.json"
+             ]
+
+      assert JSON.decode!(File.read!(Path.join(agents, "qa-agent.json")))["llm_profile_ref"] ==
+               "qa-llm"
+
+      settings = JSON.decode!(call(:get, "/api/settings", nil).resp_body)
+      assert settings["active_profile"] == "qa-llm"
+    end
+  end
+
+  test "an OSError names its paths as Python's repr does" do
+    # A path with an apostrophe is double-quoted, as `repr` quotes it.
+    path = "/tmp/qa'dir/tmpabc.tmp"
+    quoted = ActorBox.Settings.Validators.py_repr(path)
+
+    assert ActorBox.PyErrors.os_error(:eperm, quoted) ==
+             ~s([Errno 1] Operation not permitted: "/tmp/qa'dir/tmpabc.tmp")
+
+    assert ActorBox.PyErrors.os_error(:eacces, quoted <> " -> " <> quoted) ==
+             ~s([Errno 13] Permission denied: "#{path}" -> "#{path}")
+  end
+
+  defp lock_out(dir, on?) do
+    case @lock_out do
+      :chmod -> File.chmod!(dir, if(on?, do: 0o555, else: 0o755))
+      :chattr -> {_, 0} = System.cmd("chattr", [if(on?, do: "+i", else: "-i"), dir])
+      nil -> :ok
     end
   end
 

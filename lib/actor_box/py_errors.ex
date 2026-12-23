@@ -104,7 +104,7 @@ defmodule ActorBox.PyErrors do
 
   @doc """
   `str(OSError)` on Linux: `[Errno N] strerror: <names>`, where `names` is
-  the quoted path (or `'src' -> 'dst'`). A reason with no errno here reads
+  the path's `repr` (or `repr(src) -> repr(dst)`). A reason with no errno here reads
   as Erlang names it.
   """
   def os_error(reason, names) do

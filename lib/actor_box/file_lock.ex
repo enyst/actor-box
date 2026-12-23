@@ -66,13 +66,15 @@ defmodule ActorBox.FileLock do
         :ok
       else
         {:open, {:error, reason}} ->
-          {:error, reason, ActorBox.PyErrors.os_error(reason, "'#{tmp}'")}
+          {:error, reason, ActorBox.PyErrors.os_error(reason, repr(tmp))}
 
         {:replace, {:error, reason}} ->
-          {:error, reason, ActorBox.PyErrors.os_error(reason, "'#{tmp}' -> '#{path}'")}
+          {:error, reason, ActorBox.PyErrors.os_error(reason, repr(tmp) <> " -> " <> repr(path))}
       end
 
     if result != :ok, do: File.rm(tmp)
     result
   end
+
+  defp repr(path), do: ActorBox.Settings.Validators.py_repr(path)
 end
