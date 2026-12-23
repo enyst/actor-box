@@ -1,0 +1,470 @@
+defmodule ActorBox.Agent.Prompt do
+  @moduledoc """
+  The agent's system prompt, as the SDK's section registry assembles it
+  (`openhands.sdk.context.prompts`, the `default` preset): the static block
+  (`AgentBase.static_system_message`) and the dynamic block
+  (`Agent.get_dynamic_context(state)`), which become the
+  `SystemPromptEvent`'s `system_prompt` and `dynamic_context`.
+
+  The section texts are the SDK's own, recorded in
+  `priv/python/agent_data.json` (`ActorBox.Agent.Data`); the guards and the
+  assembly (each rendered text stripped, empty ones dropped, joined with a
+  blank line) are ported here.
+
+  Ported: every static section of the default preset (persona, soul with
+  `SOUL.md`, memory in both variants, the security policy, the risk tiers
+  with `cli_mode`, tool guidance, the model-specific `<IMPORTANT>`), an
+  inline `system_prompt`, and the dynamic custom suffix, secrets (flat and
+  by scope) and date. What needs the parts not ported yet answers
+  `{:error, reason}`: skills (repository context, available skills), a
+  memory or project context, a custom template or security policy file,
+  and the project presets.
+  """
+
+  alias ActorBox.Agent.Data
+  alias ActorBox.PyJSON.Object
+
+  @prompt Data.get("prompt")
+  @spec_data Data.get("model_prompt_spec")
+  @default_filename "system_prompt.j2"
+  @default_policy "security_policy.j2"
+
+  @doc """
+  `{:ok, {static, dynamic | nil}}` for an agent (its plaintext dump, an
+  `Object`), the tools it resolved (`ActorBox.Agent.Tools` entries) and the
+  state's secret registry infos; `opts[:datetime_text]` is the formatted
+  `current_datetime` (see `formatted_datetime/2`).
+  """
+  def build(agent, tools, registry_secrets, opts \\ []) do
+    with :ok <- supported(agent) do
+      {:ok, {static(agent, tools), dynamic(agent, registry_secrets, opts)}}
+    end
+  end
+
+  defp supported(agent) do
+    context = Object.get(agent, "agent_context")
+    filename = Object.get(agent, "system_prompt_filename") || @default_filename
+    policy = Object.get(agent, "security_policy_filename")
+
+    cond do
+      Object.get(agent, "system_prompt") == nil and filename != @default_filename ->
+        unsupported("a system prompt template other than #{@default_filename}")
+
+      policy not in [nil, "", @default_policy] ->
+        unsupported("a custom security policy file")
+
+      match?(%Object{}, context) and (Object.get(context, "skills") || []) != [] ->
+        unsupported("skills in the agent context")
+
+      match?(%Object{}, context) and
+          (present?(Object.get(context, "memory_context")) or
+             present?(Object.get(context, "project_context"))) ->
+        unsupported("a memory or project context")
+
+      true ->
+        :ok
+    end
+  end
+
+  defp unsupported(what), do: {:error, "Not implemented in actor-box yet: #{what}"}
+
+  defp present?(value), do: is_binary(value) and value != ""
+
+  ## The static block
+
+  defp static(agent, tools) do
+    guidance = guidance(tools)
+
+    case Object.get(agent, "system_prompt") do
+      text when is_binary(text) ->
+        Enum.join([text | guidance], "\n\n")
+
+      nil ->
+        kwargs = template_kwargs(agent)
+        persona = persona(kwargs)
+
+        @prompt
+        |> Object.get("static")
+        |> Enum.flat_map(fn entry ->
+          name = Object.get(entry, "name")
+
+          if Object.get(entry, "replaced_by_persona") and persona != nil,
+            do: [],
+            else: List.wrap(render(name, Object.get(entry, "body"), kwargs, guidance, persona))
+        end)
+        |> join()
+    end
+  end
+
+  defp join(texts) do
+    texts
+    |> Enum.map(&String.trim/1)
+    |> Enum.reject(&(&1 == ""))
+    |> Enum.join("\n\n")
+  end
+
+  defp render("persona", _body, _kwargs, _guidance, persona), do: persona
+
+  defp render("soul", _body, kwargs, _g, _p) do
+    soul = truthy_text(Object.get(kwargs, "soul_content")) || Object.get(@prompt, "default_soul")
+    "<SOUL>\n#{soul}\n</SOUL>"
+  end
+
+  defp render("memory", _body, kwargs, _g, _p) do
+    guidance =
+      if truthy?(Object.get(kwargs, "memory_enabled")) do
+        Object.get(@prompt, "memory_two_tier")
+        |> String.replace("{user_memory_line}", user_memory_line())
+      else
+        Object.get(@prompt, "memory_agents_md")
+      end
+
+    "<MEMORY>\n#{guidance}\n</MEMORY>"
+  end
+
+  defp render("security", body, kwargs, _g, _p) do
+    if truthy?(Object.get(kwargs, "security_policy_filename")), do: body
+  end
+
+  defp render("security_risk_assessment", _body, kwargs, _g, _p) do
+    if truthy?(Object.get(kwargs, "llm_security_analyzer")) do
+      cli = if Object.has_key?(kwargs, "cli_mode"), do: Object.get(kwargs, "cli_mode"), else: true
+
+      if truthy?(cli),
+        do: Object.get(@prompt, "risk_cli"),
+        else: Object.get(@prompt, "risk_sandbox")
+    end
+  end
+
+  defp render("tool_guidance", _body, _kwargs, guidance, _p) do
+    if guidance != [], do: Enum.join(guidance, "\n\n")
+  end
+
+  defp render("model_specific", _body, kwargs, _g, _p) do
+    family = Object.get(kwargs, "model_family")
+
+    if is_binary(family) and family != "" do
+      variant = Object.get(kwargs, "model_variant")
+      by_family = Object.get(@prompt, "important_by_family")
+      by_variant = Object.get(@prompt, "important_by_variant")
+
+      body =
+        String.trim(
+          (Object.get(by_family, family) || "") <>
+            ((is_binary(variant) && Object.get(by_variant, variant)) || "")
+        )
+
+      if body != "", do: "<IMPORTANT>\n#{body}\n</IMPORTANT>"
+    end
+  end
+
+  defp render(_name, body, _kwargs, _g, _p), do: body
+
+  # PromptContext.persona: a non-blank string.
+  defp persona(kwargs) do
+    case Object.get(kwargs, "persona") do
+      text when is_binary(text) -> if String.trim(text) != "", do: text
+      _ -> nil
+    end
+  end
+
+  # AgentBase._resolved_template_kwargs (and Agent's persona).
+  defp template_kwargs(agent) do
+    kwargs = Object.get(agent, "system_prompt_kwargs") || %Object{}
+    context = Object.get(agent, "agent_context")
+    llm = Object.get(agent, "llm")
+
+    kwargs =
+      if Object.has_key?(kwargs, "soul_content"),
+        do: kwargs,
+        else: Object.put(kwargs, "soul_content", load_soul())
+
+    kwargs =
+      Object.put_new(
+        kwargs,
+        "memory_enabled",
+        match?(%Object{}, context) and Object.get(context, "load_memory") == true
+      )
+
+    kwargs =
+      Object.put(
+        kwargs,
+        "security_policy_filename",
+        Object.get(agent, "security_policy_filename")
+      )
+
+    kwargs = Object.put_new(kwargs, "model_name", Object.get(llm, "model"))
+
+    kwargs =
+      if Object.has_key?(kwargs, "model_family") and Object.has_key?(kwargs, "model_variant") do
+        kwargs
+      else
+        {family, variant} =
+          model_prompt_spec(Object.get(llm, "model"), Object.get(llm, "model_canonical_name"))
+
+        kwargs =
+          if family && not Object.has_key?(kwargs, "model_family"),
+            do: Object.put(kwargs, "model_family", family),
+            else: kwargs
+
+        if variant && not Object.has_key?(kwargs, "model_variant"),
+          do: Object.put(kwargs, "model_variant", variant),
+          else: kwargs
+      end
+
+    case Object.get(agent, "persona") do
+      nil -> kwargs
+      persona -> Object.put(kwargs, "persona", persona)
+    end
+  end
+
+  # _load_soul_md: SOUL.md in the user persistence directory, stripped,
+  # unless empty or missing.
+  defp load_soul do
+    case File.read(Path.join(persistence_dir(), "SOUL.md")) do
+      {:ok, text} ->
+        case String.trim(text) do
+          "" -> Object.get(@prompt, "default_soul")
+          content -> content
+        end
+
+      _ ->
+        Object.get(@prompt, "default_soul")
+    end
+  end
+
+  defp persistence_dir do
+    case System.get_env("OH_PERSISTENCE_DIR") do
+      dir when dir not in [nil, ""] -> Path.expand(dir)
+      _ -> Path.expand("~/.openhands")
+    end
+  end
+
+  # MemorySection._user_memory_line: the literal `~/.openhands/memory/`
+  # unless OH_PERSISTENCE_DIR names another base.
+  defp user_memory_line do
+    location =
+      case System.get_env("OH_PERSISTENCE_DIR") do
+        dir when dir not in [nil, ""] -> Path.join(Path.expand(dir), "memory")
+        _ -> "~/.openhands/memory"
+      end
+
+    "* User memory: `#{location}/` — knowledge and preferences that apply across all projects."
+  end
+
+  @doc "`get_model_prompt_spec(model, canonical)`: `{family, variant}`."
+  def model_prompt_spec(model, canonical) do
+    family = match_family(model) || (canonical && match_family(canonical))
+    variant = family && match_variant(family, model, canonical)
+    {family, variant}
+  end
+
+  defp normalize(nil), do: ""
+  defp normalize(name), do: name |> String.trim() |> String.downcase()
+
+  defp match_family(name) do
+    normalized = normalize(name)
+
+    if normalized != "" do
+      Object.get(@spec_data, "families").pairs
+      |> Enum.find_value(fn {family, patterns} ->
+        if Enum.any?(patterns, &String.contains?(normalized, &1)), do: family
+      end)
+    end
+  end
+
+  defp match_variant(family, model, canonical) do
+    patterns = Object.get(Object.get(@spec_data, "variants"), family)
+    candidate = if normalize(canonical) != "", do: normalize(canonical), else: normalize(model)
+
+    if patterns && candidate != "" do
+      Enum.find_value(patterns, fn [variant, subs] ->
+        if Enum.any?(subs, &String.contains?(candidate, &1)), do: variant
+      end)
+    end
+  end
+
+  defp guidance(tools) do
+    tools
+    |> Enum.map(& &1.prompt_guidance)
+    |> Enum.filter(&(is_binary(&1) and &1 != ""))
+    |> Enum.uniq()
+  end
+
+  ## The dynamic block
+
+  defp dynamic(agent, registry_secrets, opts) do
+    context = Object.get(agent, "agent_context")
+
+    context =
+      cond do
+        match?(%Object{}, context) -> context
+        registry_secrets != [] -> :default
+        true -> nil
+      end
+
+    case context do
+      nil ->
+        nil
+
+      context ->
+        {now, suffix, context_secrets} =
+          case context do
+            :default ->
+              {opts[:default_datetime_text], nil, []}
+
+            context ->
+              {opts[:datetime_text], Object.get(context, "system_message_suffix"),
+               context_secret_infos(context)}
+          end
+
+        secrets = merge_secrets(context_secrets, registry_secrets)
+
+        texts =
+          [
+            if(is_binary(suffix) and String.trim(suffix) != "", do: suffix),
+            if(secrets != [], do: secrets_section(secrets)),
+            if(now,
+              do: "<CURRENT_DATETIME>\nThe current date and time is: #{now}\n</CURRENT_DATETIME>"
+            )
+          ]
+          |> Enum.reject(&is_nil/1)
+
+        case join(texts) do
+          "" -> nil
+          text -> text
+        end
+    end
+  end
+
+  # AgentContext.get_secret_infos: plain strings carry no description.
+  defp context_secret_infos(context) do
+    case Object.get(context, "secrets") do
+      %Object{pairs: pairs} ->
+        Enum.map(pairs, fn {name, value} ->
+          case value do
+            %Object{} = source ->
+              %{
+                name: name,
+                description: Object.get(source, "description"),
+                scope: Object.get(source, "scope"),
+                scope_description: Object.get(source, "scope_description")
+              }
+
+            _ ->
+              %{name: name, description: nil, scope: nil, scope_description: nil}
+          end
+        end)
+
+      _ ->
+        []
+    end
+  end
+
+  # Registry infos override the context's by name, keeping first positions.
+  defp merge_secrets(base, []), do: base
+
+  defp merge_secrets(base, additional) do
+    Enum.reduce(additional, base, fn info, acc ->
+      case Enum.find_index(acc, &(&1.name == info.name)) do
+        nil -> acc ++ [info]
+        i -> List.replace_at(acc, i, info)
+      end
+    end)
+  end
+
+  @doc "Secret infos of a dumped `SecretRegistry` (`get_secret_infos`)."
+  def registry_secret_infos(%Object{} = registry) do
+    case Object.get(registry, "secret_sources") do
+      %Object{pairs: pairs} ->
+        Enum.map(pairs, fn {name, source} ->
+          %{
+            name: name,
+            description: Object.get(source, "description"),
+            scope: Object.get(source, "scope"),
+            scope_description: Object.get(source, "scope_description")
+          }
+        end)
+
+      _ ->
+        []
+    end
+  end
+
+  def registry_secret_infos(_), do: []
+
+  defp secrets_section(infos) do
+    Object.get(@prompt, "secrets_head") <>
+      Enum.join(secret_lines(infos)) <> Object.get(@prompt, "secrets_tail")
+  end
+
+  defp secret_line(info) do
+    desc = if info.description not in [nil, ""], do: " - #{info.description}", else: ""
+    "\n* **$#{info.name}**#{desc}\n"
+  end
+
+  defp secret_lines(infos) do
+    if Enum.any?(infos, &(&1.scope not in [nil, ""])) do
+      groups =
+        Enum.reduce(infos, [], fn info, acc ->
+          scope = if info.scope in [nil, ""], do: nil, else: info.scope
+
+          case List.keyfind(acc, scope, 0) do
+            nil ->
+              acc ++ [{scope, info.scope_description, [info]}]
+
+            {^scope, desc, members} ->
+              desc = if desc in [nil, ""], do: info.scope_description, else: desc
+              List.keyreplace(acc, scope, 0, {scope, desc, members ++ [info]})
+          end
+        end)
+
+      {unscoped, scoped} = Enum.split_with(groups, fn {scope, _, _} -> scope == nil end)
+
+      Enum.flat_map(scoped ++ unscoped, fn {scope, desc, members} ->
+        head =
+          if scope != nil,
+            do: ["\n### #{scope}\n"] ++ if(desc not in [nil, ""], do: ["#{desc}\n"], else: []),
+            else: []
+
+        head ++ Enum.map(members, &secret_line/1)
+      end)
+    else
+      Enum.map(infos, &secret_line/1)
+    end
+  end
+
+  @doc """
+  The `<CURRENT_DATETIME>` text of an agent context's `current_datetime`
+  (`get_formatted_datetime`): a datetime is cut to the minute of its own
+  wall clock; a string is used as it is. A conversation started in this
+  process holds a datetime (`launched: true`); one loaded from
+  `base_state.json` holds the string pydantic kept.
+  """
+  def formatted_datetime(value, launched) do
+    cond do
+      not is_binary(value) ->
+        nil
+
+      launched ->
+        case Regex.run(~r/\A(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})/, value) do
+          [_, minute] -> minute
+          _ -> value
+        end
+
+      true ->
+        value
+    end
+  end
+
+  @doc "A default `AgentContext()`'s date (local time, to the minute)."
+  def now_minute do
+    {{y, mo, d}, {h, mi, _}} = :calendar.local_time()
+
+    :io_lib.format("~4..0B-~2..0B-~2..0BT~2..0B:~2..0B", [y, mo, d, h, mi])
+    |> IO.iodata_to_binary()
+  end
+
+  defp truthy?(value), do: value not in [nil, false, "", 0, [], %Object{pairs: []}]
+  defp truthy_text(value), do: if(truthy?(value), do: to_string(value))
+end

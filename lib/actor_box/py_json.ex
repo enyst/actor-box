@@ -335,6 +335,47 @@ defmodule ActorBox.PyJSON do
   def encode!(value), do: value |> encode_iodata() |> IO.iodata_to_binary()
 
   @doc """
+  Encode as pydantic's `model_dump_json()` does, the way the SDK writes
+  `base_state.json`, `meta.json` and event files: as `encode!/1`, but a
+  float is written as pydantic-core writes it (`pydantic_float/1`).
+  """
+  @spec encode_pydantic!(term) :: binary
+  def encode_pydantic!(value),
+    do: value |> pydantic_floats() |> encode_iodata() |> IO.iodata_to_binary()
+
+  defp pydantic_floats(%Object{pairs: pairs}),
+    do: %Object{pairs: Enum.map(pairs, fn {k, v} -> {k, pydantic_floats(v)} end)}
+
+  defp pydantic_floats(list) when is_list(list), do: Enum.map(list, &pydantic_floats/1)
+  defp pydantic_floats(float) when is_float(float), do: {:raw_number, pydantic_float(float)}
+  defp pydantic_floats(atom) when atom in [:nan, :inf, :neg_inf], do: nil
+  defp pydantic_floats(other), do: other
+
+  @doc """
+  pydantic-core's JSON float: the shortest round-tripping digits, positional
+  from 1e-5 up to (not including) 1e16, otherwise `d.dddde-X` / `de+X`
+  (no zero padding): `1e-6`, `0.00001`, `1e+16`.
+  """
+  def pydantic_float(float) when is_float(float) do
+    sign =
+      if float < 0 or (float == 0.0 and <<float::float>> == <<-0.0::float>>), do: "-", else: ""
+
+    {digits, exp} = shortest_digits(abs(float))
+
+    text =
+      if exp > -5 and exp <= 16 do
+        positional(digits, exp)
+      else
+        {first, rest} = String.split_at(digits, 1)
+        e = exp - 1
+        mantissa = if rest == "", do: first, else: first <> "." <> rest
+        mantissa <> "e" <> if(e < 0, do: "-", else: "+") <> Integer.to_string(abs(e))
+      end
+
+    sign <> text
+  end
+
+  @doc """
   Encode as `json.dump(value, f, indent=2)` does, the way the Python server
   writes its state files: ASCII only (`\\uXXXX` escapes, surrogate pairs
   above U+FFFF), `": "` after keys, two-space indents, `{}` and `[]` for
@@ -431,6 +472,7 @@ defmodule ActorBox.PyJSON do
   defp encode_iodata(list) when is_list(list),
     do: [?[, Enum.map_intersperse(list, ?,, &encode_iodata/1), ?]]
 
+  defp encode_iodata({:raw_number, text}), do: text
   defp encode_iodata(nil), do: "null"
   defp encode_iodata(true), do: "true"
   defp encode_iodata(false), do: "false"
@@ -516,15 +558,7 @@ defmodule ActorBox.PyJSON do
     {digits, byte_size(int) - leading_zeros + exp}
   end
 
-  defp repr_digits(digits, exp) when exp > -4 and exp <= 16 do
-    n = byte_size(digits)
-
-    cond do
-      exp <= 0 -> "0." <> String.duplicate("0", -exp) <> digits
-      exp >= n -> digits <> String.duplicate("0", exp - n) <> ".0"
-      true -> binary_part(digits, 0, exp) <> "." <> binary_part(digits, exp, n - exp)
-    end
-  end
+  defp repr_digits(digits, exp) when exp > -4 and exp <= 16, do: positional(digits, exp)
 
   defp repr_digits(digits, exp) do
     {first, rest} = String.split_at(digits, 1)
@@ -532,5 +566,15 @@ defmodule ActorBox.PyJSON do
     mantissa = if rest == "", do: first, else: first <> "." <> rest
     esign = if e < 0, do: "-", else: "+"
     mantissa <> "e" <> esign <> String.pad_leading(Integer.to_string(abs(e)), 2, "0")
+  end
+
+  defp positional(digits, exp) do
+    n = byte_size(digits)
+
+    cond do
+      exp <= 0 -> "0." <> String.duplicate("0", -exp) <> digits
+      exp >= n -> digits <> String.duplicate("0", exp - n) <> ".0"
+      true -> binary_part(digits, 0, exp) <> "." <> binary_part(digits, exp, n - exp)
+    end
   end
 end

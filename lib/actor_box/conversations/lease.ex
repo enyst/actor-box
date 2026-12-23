@@ -11,10 +11,12 @@ defmodule ActorBox.Conversations.Lease do
   the pid gone, a zombie, or a different process start time
   (`/proc/<pid>/stat` field 22).
 
-  Python holds the lease while a conversation is loaded and renews it;
-  actor-box runs no conversation, so it claims the lease around each write
-  and releases it after. The TTL is `lease_ttl_seconds` (default 45; 0
-  turns leasing off).
+  Python holds the lease while a conversation is loaded and renews it.
+  actor-box claims the lease around each write and releases it after, and
+  holds it for as long as a run lasts (`hold/1`, renewed by the run every
+  third of the TTL with `renew/1`, given back by `unhold/1`); a write while
+  the lease is held leaves it held. The TTL is `lease_ttl_seconds`
+  (default 45; 0 turns leasing off).
   """
 
   alias ActorBox.{Config, FileLock, PyJSON}
@@ -102,9 +104,62 @@ defmodule ActorBox.Conversations.Lease do
     end)
   end
 
+  @doc """
+  Hold the lease of `conv_dir` until `unhold/1`: `:ok`, or `:held` when
+  another live owner has it. Writes meanwhile renew it but do not release it.
+  """
+  def hold(conv_dir) do
+    if ttl() > 0 do
+      case claim(conv_dir) do
+        {:ok, generation} ->
+          :persistent_term.put(held_key(conv_dir), generation)
+          :ok
+
+        :held ->
+          :held
+      end
+    else
+      :ok
+    end
+  end
+
+  @doc "Renew a held lease (a new expiry); `:ok`, or `:lost` when another server took it."
+  def renew(conv_dir) do
+    if ttl() > 0 and held?(conv_dir) do
+      case claim(conv_dir) do
+        {:ok, generation} ->
+          :persistent_term.put(held_key(conv_dir), generation)
+          :ok
+
+        :held ->
+          :persistent_term.erase(held_key(conv_dir))
+          :lost
+      end
+    else
+      :ok
+    end
+  end
+
+  @doc "Give back a lease taken with `hold/1`."
+  def unhold(conv_dir) do
+    case :persistent_term.get(held_key(conv_dir), nil) do
+      nil ->
+        :ok
+
+      generation ->
+        :persistent_term.erase(held_key(conv_dir))
+        release(conv_dir, generation)
+    end
+  end
+
+  @doc "Whether this VM holds the lease of `conv_dir` for a run."
+  def held?(conv_dir), do: :persistent_term.get(held_key(conv_dir), nil) != nil
+
+  defp held_key(conv_dir), do: {__MODULE__, :held, Path.expand(conv_dir)}
+
   @doc "`release(generation)`: remove the lease if this instance still owns it."
   def release(conv_dir, generation) do
-    if File.dir?(conv_dir) do
+    if File.dir?(conv_dir) and not held?(conv_dir) do
       locked(conv_dir, fn ->
         case read(conv_dir) do
           %{owner: owner, generation: ^generation} ->

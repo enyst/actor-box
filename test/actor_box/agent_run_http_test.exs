@@ -1,0 +1,441 @@
+defmodule ActorBox.AgentRunHTTPTest do
+  # test/fixtures/agent_run_http.json is the Python server running agent
+  # turns against a scripted fake LLM (scripts/fixtures/gen_agent_run_http.py).
+  # Each scenario is replayed here against the same script served by
+  # ActorBox.Test.FakeLLM: every step must get the same status, content type
+  # and body, every socket the same frames, every step the same file changes
+  # (text and mode), and the fake LLM the same requests (path, headers,
+  # body text), all normalized as the recorder normalizes them (`norm/2`:
+  # root, LLM URL, UUIDs and 32-hex ids numbered by first appearance, times,
+  # latencies and cost timestamps). Numbering by first appearance makes the
+  # ids line up: an event id and every `parent_id`, `leaf_event_id` and
+  # `last_user_message_id` naming it read the same on both sides.
+  use ExUnit.Case, async: false
+
+  @moduletag :capture_log
+
+  import Plug.Test
+
+  alias ActorBox.PyJSON
+  alias ActorBox.PyJSON.Object
+  alias ActorBox.Test.{FakeLLM, WsClient}
+
+  @fixture_path "test/fixtures/agent_run_http.json"
+  @external_resource @fixture_path
+  {:ok, fixture} = PyJSON.decode(File.read!(@fixture_path))
+  @session_key Object.get(fixture, "session_key")
+  @ids fixture |> Object.get("ids") |> Map.get(:pairs) |> Map.new()
+  @scenarios Object.get(fixture, "scenarios")
+  @unknown "ffffffff-ffff-ffff-ffff-ffffffffffff"
+  @fixed [@unknown | Map.values(@ids)]
+  @fixed_hex Enum.map(@fixed, &String.replace(&1, "-", ""))
+
+  @time ~r/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?/
+  @uuid ~r/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
+  @hex32 ~r/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/
+  @latency ~r/"(latency|timestamp)": ?[0-9][0-9.e\-]*/
+  @quiet_ms 1000
+
+  setup do
+    previous = ActorBox.Config.current()
+    previous_dir = System.get_env("OH_PERSISTENCE_DIR")
+    previous_chromium = Application.fetch_env(:actor_box, :chromium)
+
+    on_exit(fn ->
+      ActorBox.Config.put(previous)
+
+      if previous_dir,
+        do: System.put_env("OH_PERSISTENCE_DIR", previous_dir),
+        else: System.delete_env("OH_PERSISTENCE_DIR")
+
+      case previous_chromium do
+        {:ok, value} -> Application.put_env(:actor_box, :chromium, value)
+        :error -> Application.delete_env(:actor_box, :chromium)
+      end
+
+      ActorBox.Conversations.Catalog.reset()
+      ActorBox.Conversations.Loaded.reset()
+    end)
+
+    pid =
+      start_supervised!(
+        {Bandit, plug: ActorBox.Router, ip: {127, 0, 0, 1}, port: 0, startup_log: false}
+      )
+
+    {:ok, {_ip, port}} = ThousandIsland.listener_info(pid)
+    %{port: port}
+  end
+
+  for scenario <- @scenarios do
+    @scenario scenario
+    test "the Python server's run: #{Object.get(scenario, "name")}", %{port: port} do
+      replay(@scenario, port)
+    end
+  end
+
+  @tag :python
+  @tag timeout: 600_000
+  test "live: Python and actor-box run the same turns against the same fake model", %{
+    port: port
+  } do
+    python = System.get_env("ACTOR_BOX_PYTHON") || flunk("set ACTOR_BOX_PYTHON")
+
+    {out, 0} =
+      System.cmd(
+        "sh",
+        [
+          "-c",
+          ~s("$0" -I "$1" 2>/dev/null),
+          python,
+          Path.expand("scripts/fixtures/gen_agent_run_http.py")
+        ],
+        cd: System.tmp_dir!(),
+        env: [{"OPENHANDS_SUPPRESS_BANNER", "1"}]
+      )
+
+    {:ok, live} = PyJSON.decode(out)
+
+    for scenario <- Object.get(live, "scenarios") do
+      replay(scenario, port)
+    end
+  end
+
+  ## Replay
+
+  defp replay(scenario, port) do
+    root = new_root()
+    File.mkdir_p!(Path.join(root, "conversations"))
+    fake = FakeLLM.start(Object.get(scenario, "llm"))
+    configure(root, Object.get(scenario, "config"))
+    {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}} end)
+    ctx = %{root: root, llm: fake.url, fake: fake, counters: counters, port: port, sockets: %{}}
+
+    try do
+      {ctx, _before} =
+        Enum.reduce(Object.get(scenario, "steps"), {ctx, files(root)}, fn step, {ctx, before} ->
+          ctx = run_step(step, ctx)
+
+          if Object.get(step, "async") do
+            {ctx, before}
+          else
+            after_ = files(root)
+
+            check_changes(
+              Object.get(step, "name"),
+              Object.get(step, "changes"),
+              before,
+              after_,
+              ctx
+            )
+
+            {ctx, after_}
+          end
+        end)
+
+      for {_, socket} <- ctx.sockets, do: :gen_tcp.close(socket)
+      check_requests(Object.get(scenario, "llm_requests"), FakeLLM.requests(fake), ctx)
+    after
+      FakeLLM.stop(fake)
+    end
+  end
+
+  defp run_step(step, ctx) do
+    name = Object.get(step, "name")
+
+    case Object.get(step, "op") do
+      "http" ->
+        conn = request(step, ctx)
+
+        assert conn.status == Object.get(step, "status"),
+               "#{name}: status #{conn.status} #{conn.resp_body}"
+
+        assert content_type(conn) == Object.get(step, "content_type"), "#{name}: content type"
+        want = Object.get(step, "response")
+        got = body_json(norm(conn.resp_body, ctx))
+
+        assert got == want,
+               "#{name}: body differs\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
+
+        ctx
+
+      "wait" ->
+        # A socket frame sent just before may not have reached the server.
+        Process.sleep(200)
+        wait_run(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
+        ctx
+
+      "release" ->
+        FakeLLM.release(ctx.fake)
+        Process.sleep(round((Object.get(step, "sleep") || 0.5) * 1000))
+        ctx
+
+      "sleep" ->
+        Process.sleep(round(Object.get(step, "seconds") * 1000))
+        ctx
+
+      "ws_open" ->
+        {101, socket} = WsClient.connect(ctx.port, resolve(Object.get(step, "path"), ctx))
+
+        :ok =
+          WsClient.send_text(socket, JSON.encode!(%{type: "auth", session_api_key: @session_key}))
+
+        %{ctx | sockets: Map.put(ctx.sockets, Object.get(step, "socket"), socket)}
+
+      "ws_send" ->
+        socket = Map.fetch!(ctx.sockets, Object.get(step, "socket"))
+        :ok = WsClient.send_text(socket, resolve(Object.get(step, "text"), ctx))
+        ctx
+
+      "ws_recv" ->
+        socket = Map.fetch!(ctx.sockets, Object.get(step, "socket"))
+        got = frames(socket, ctx, [])
+        want = Object.get(step, "frames")
+
+        assert length(got) == length(want),
+               "#{name}: #{length(got)} frames, expected #{length(want)}\n" <>
+                 Enum.map_join(got, "\n", &String.slice(inspect(&1), 0, 300))
+
+        for {w, g} <- Enum.zip(want, got) do
+          assert g == w, "#{name}: frame differs\n" <> diff(PyJSON.encode!(w), PyJSON.encode!(g))
+        end
+
+        ctx
+
+      "ws_close" ->
+        {socket, sockets} = Map.pop(ctx.sockets, Object.get(step, "socket"))
+        :gen_tcp.close(socket)
+        %{ctx | sockets: sockets}
+    end
+  end
+
+  defp frames(socket, ctx, acc) do
+    case WsClient.recv(socket, @quiet_ms) do
+      {:text, text} ->
+        frames(socket, ctx, acc ++ [PyJSON.object(text: norm(text, ctx))])
+
+      {:close, code, reason} ->
+        acc ++ [PyJSON.object(close: code || 1000, reason: reason)]
+
+      _ ->
+        acc
+    end
+  end
+
+  # Until the run is over: no run process and a status other than running,
+  # read under the state lock.
+  defp wait_run(hex, deadline \\ System.monotonic_time(:millisecond) + 60_000) do
+    {dir, _cipher, _catalog} = ActorBox.Conversations.API.catalog()
+    conv_dir = Path.join(dir, hex)
+
+    over =
+      ActorBox.Conversations.Run.locked(conv_dir, fn ->
+        status =
+          case ActorBox.Conversations.Loaded.get(dir, hex) do
+            nil -> "idle"
+            entry -> ActorBox.Settings.Model.get(entry.state, "execution_status")
+          end
+
+        status != "running" and not ActorBox.Conversations.Run.running?(conv_dir)
+      end)
+
+    cond do
+      over ->
+        Process.sleep(300)
+
+      System.monotonic_time(:millisecond) > deadline ->
+        flunk("run of #{hex} did not end")
+
+      true ->
+        Process.sleep(50)
+        wait_run(hex, deadline)
+    end
+  end
+
+  defp check_changes(name, want, before, after_, ctx) do
+    got =
+      (Map.keys(before) ++ Map.keys(after_))
+      |> Enum.uniq()
+      |> Enum.sort()
+      |> Enum.flat_map(fn file ->
+        cond do
+          not Map.has_key?(after_, file) ->
+            [{norm(file, ctx), nil}]
+
+          Map.get(before, file) != after_[file] ->
+            key = norm(file, ctx)
+            {text, mode} = after_[file]
+            [{key, PyJSON.object(text: norm(text, ctx), mode: mode)}]
+
+          true ->
+            []
+        end
+      end)
+
+    assert Enum.map(got, &elem(&1, 0)) == Enum.map(want.pairs, &elem(&1, 0)),
+           "#{name}: changed files differ\n" <>
+             "expected: #{inspect(Enum.map(want.pairs, &elem(&1, 0)))}\n" <>
+             "  actual: #{inspect(Enum.map(got, &elem(&1, 0)))}"
+
+    for {{file, w}, {_, g}} <- Enum.zip(want.pairs, got) do
+      assert g == w,
+             "#{name}: #{file} differs\n" <>
+               diff(PyJSON.encode!(w), PyJSON.encode!(g))
+    end
+  end
+
+  defp check_requests(want, got, ctx) do
+    got =
+      Enum.map(got, fn r ->
+        headers = Enum.map(r.headers, fn {k, v} -> {k, norm(v, ctx)} end)
+        body = norm(r.body, ctx)
+
+        PyJSON.object(
+          method: r.method,
+          path: r.path,
+          headers: %Object{pairs: headers},
+          body: body
+        )
+      end)
+
+    assert length(got) == length(want), "#{length(got)} LLM requests, expected #{length(want)}"
+
+    for {{w, g}, i} <- Enum.with_index(Enum.zip(want, got)) do
+      for key <- ~w(method path headers) do
+        assert Object.get(g, key) == Object.get(w, key), "LLM request #{i}: #{key} differs"
+      end
+
+      assert Object.get(g, "body") == Object.get(w, "body"),
+             "LLM request #{i}: body differs\n" <>
+               diff(Object.get(w, "body"), Object.get(g, "body"))
+    end
+  end
+
+  ## Normalizing, as the recorder's Norm does
+
+  defp norm(text, ctx) do
+    text = text |> String.replace(ctx.root, "{root}") |> String.replace(ctx.llm, "{llm}")
+
+    text =
+      Regex.replace(@uuid, text, fn id ->
+        if id in @fixed, do: id, else: "{uuid:#{number(ctx, :uuids, id)}}"
+      end)
+
+    text =
+      Regex.replace(@hex32, text, fn hex ->
+        if hex in @fixed_hex, do: hex, else: "{hex:#{number(ctx, :hexes, hex)}}"
+      end)
+
+    text = Regex.replace(@time, text, "{time}")
+
+    Regex.replace(@latency, text, fn whole, name ->
+      (whole |> String.split(":") |> hd()) <> ~s(: "{) <> name <> ~s(}")
+    end)
+  end
+
+  defp number(ctx, kind, value) do
+    Agent.get_and_update(ctx.counters, fn state ->
+      seen = Map.fetch!(state, kind)
+
+      case Map.fetch(seen, value) do
+        {:ok, n} ->
+          {n, state}
+
+        :error ->
+          {map_size(seen) + 1, Map.put(state, kind, Map.put(seen, value, map_size(seen) + 1))}
+      end
+    end)
+  end
+
+  defp body_json(text) do
+    case PyJSON.decode(text) do
+      {:ok, value} -> PyJSON.object(json: value)
+      {:error, _} -> PyJSON.object(text: text)
+    end
+  end
+
+  ## The server
+
+  defp new_root do
+    Path.join(
+      System.tmp_dir!(),
+      "actor-box-run-#{Base.encode32(:crypto.strong_rand_bytes(5), case: :lower)}"
+    )
+  end
+
+  defp configure(root, config) do
+    System.put_env("OH_PERSISTENCE_DIR", Path.join(root, "persist"))
+    browser = Object.get(config, "enable_browser") == true
+
+    File.write!(
+      root <> "-config.json",
+      JSON.encode!(%{session_api_keys: [@session_key], enable_browser: browser})
+    )
+
+    # A Chromium is "found" so that enable_browser alone decides, as it did
+    # where the recording was made.
+    Application.put_env(:actor_box, :chromium, "/usr/bin/chromium")
+
+    env = %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")}
+    ActorBox.Config.put(ActorBox.Config.load(env, root <> "-config.json"))
+    ActorBox.Conversations.Catalog.reset()
+    ActorBox.Conversations.Loaded.reset()
+  end
+
+  defp files(root) do
+    base = Path.join(root, "conversations")
+
+    for path <- Path.wildcard(Path.join(base, "**"), match_dot: true),
+        Path.basename(path) != "owner_lease.json",
+        {:ok, %File.Stat{type: :regular, mode: mode}} <- [File.lstat(path)],
+        {:ok, text} <- [File.read(path)],
+        into: %{} do
+      {Path.relative_to(path, base),
+       {text, "0o" <> Integer.to_string(Bitwise.band(mode, 0o777), 8)}}
+    end
+  end
+
+  defp resolve(text, ctx) do
+    text = text |> String.replace("{root}", ctx.root) |> String.replace("{llm}", ctx.llm)
+
+    Enum.reduce(@ids, text, fn {name, id}, acc ->
+      acc
+      |> String.replace("{dashed:#{name}}", id)
+      |> String.replace("{#{name}}", String.replace(id, "-", ""))
+    end)
+  end
+
+  defp request(step, ctx) do
+    method = Object.get(step, "method") |> String.downcase() |> String.to_atom()
+    path = resolve(Object.get(step, "path"), ctx)
+
+    {body, headers} =
+      if Object.has_key?(step, "body"),
+        do:
+          {resolve(PyJSON.encode!(Object.get(step, "body")), ctx),
+           [{"content-type", "application/json"}]},
+        else: {nil, []}
+
+    [{"x-session-api-key", @session_key} | headers]
+    |> Enum.reduce(conn(method, path, body), fn {k, v}, c -> Plug.Conn.put_req_header(c, k, v) end)
+    |> ActorBox.Router.call([])
+  end
+
+  defp content_type(conn) do
+    case Plug.Conn.get_resp_header(conn, "content-type") do
+      [value] -> value
+      [] -> nil
+    end
+  end
+
+  defp diff(expected, actual) do
+    prefix =
+      Enum.zip(String.graphemes(expected), String.graphemes(actual))
+      |> Enum.take_while(fn {a, b} -> a == b end)
+      |> length()
+
+    from = max(prefix - 200, 0)
+
+    "expected: ..." <>
+      String.slice(expected, from, 400) <> "\n  actual: ..." <> String.slice(actual, from, 400)
+  end
+end

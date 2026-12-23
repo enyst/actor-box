@@ -335,7 +335,8 @@ defmodule ActorBox.Conversations.Events do
     value =
       state
       |> Model.dump(:redact, exclude_none: true)
-      |> Store.snapshot_stats(exclude_none: true)
+      # The stats serializer's dict keeps its nulls (max_budget_per_task).
+      |> Store.snapshot_stats()
       |> without_skills()
 
     EventLog.state_update("full_state", value)

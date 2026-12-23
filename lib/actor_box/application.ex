@@ -24,9 +24,24 @@ defmodule ActorBox.Application do
       ActorBox.WorkspaceSessions,
       ActorBox.Conversations.Catalog,
       ActorBox.Conversations.Subscribers,
+      ActorBox.Conversations.Run,
+      {Task.Supervisor, name: ActorBox.Conversations.RunSupervisor},
       ActorBox.Conversations.Loaded | listener
     ]
 
-    Supervisor.start_link(children, strategy: :one_for_one, name: ActorBox.Supervisor)
+    with {:ok, pid} <-
+           Supervisor.start_link(children, strategy: :one_for_one, name: ActorBox.Supervisor) do
+      # Conversations left running by a crash become error, as Python's
+      # ConversationService does on start.
+      Task.start(fn ->
+        try do
+          ActorBox.Conversations.Lifecycle.recover_running_conversations()
+        rescue
+          _ -> :ok
+        end
+      end)
+
+      {:ok, pid}
+    end
   end
 end

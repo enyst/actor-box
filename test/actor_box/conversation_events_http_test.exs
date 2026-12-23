@@ -84,7 +84,7 @@ defmodule ActorBox.ConversationEventsHTTPTest do
     end
   end
 
-  test "a writer's message is refused, as actor-box does not run the agent; nothing is logged",
+  test "a writer's message that is not a Message, or not ported, is refused; nothing is logged",
        %{port: port} do
     [scenario | _] = @scenarios
     root = new_root()
@@ -94,20 +94,32 @@ defmodule ActorBox.ConversationEventsHTTPTest do
     events = Path.join([root, "conversations", main, "events"])
     before = File.ls!(events)
 
-    for {path, check} <- [
-          {"/sockets/session/#{main}",
-           &(Object.get(&1, "type") == "error" and Object.get(&1, "code") == "NotImplementedError")},
-          {"/sockets/events/#{main}",
-           &(Object.get(&1, "kind") == "ServerErrorEvent" and
-               Object.get(&1, "code") == "NotImplementedError")}
+    for {path, kind} <- [
+          {"/sockets/session/#{main}", :session},
+          {"/sockets/events/#{main}", :events}
+        ],
+        {message, code, detail} <- [
+          # Python's own words (pydantic's str(ValidationError)).
+          {~s({"role":"nobody","content":[]}), "ValidationError",
+           "1 validation error for Message\nrole\n  Input should be 'user', 'system', 'assistant' or 'tool' [type=literal_error, input_value='nobody', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/literal_error"},
+          {~s([1]), "ValidationError",
+           "1 validation error for Message\n  Input should be a valid dictionary or instance of Message [type=model_type, input_value=[1], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type"},
+          {~s({"role":"user","content":[{"type":"image","image_urls":["https://x.test/a.png"]}]}),
+           "NotImplementedError", "Not implemented in actor-box yet: image content"}
         ] do
       {101, socket} = WsClient.connect(port, path, [{"x-session-api-key", @session_key}])
       _first = frames(socket, & &1, [])
-      message = ~s({"role":"user","content":[{"type":"text","text":"hi"}]})
       :ok = WsClient.send_text(socket, message)
       [frame] = frames(socket, & &1, [])
       {:ok, error} = PyJSON.decode(Object.get(frame, "text"))
-      assert check.(error), inspect(error)
+
+      case kind do
+        :session -> assert Object.get(error, "type") == "error", inspect(error)
+        :events -> assert Object.get(error, "kind") == "ServerErrorEvent", inspect(error)
+      end
+
+      assert Object.get(error, "code") == code, inspect(error)
+      assert String.starts_with?(Object.get(error, "detail"), detail), inspect(error)
       :gen_tcp.close(socket)
     end
 

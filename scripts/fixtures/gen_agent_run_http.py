@@ -1,0 +1,598 @@
+"""Record the Python server running an agent turn against a scripted fake LLM.
+
+No model key exists here, so the LLM is a fake OpenAI-compatible Chat
+Completions server (`FakeLLM`, below) on 127.0.0.1 that answers each
+`POST /v1/chat/completions` with the next response of the scenario's
+script, as JSON or as a server-sent event stream, and records every request
+it gets: method, path, the headers that matter (`HEADERS`) and the body text
+exactly as sent. A scripted response may be gated: the server then holds it
+until a `release` step, so a pause or an interrupt lands while the LLM call
+is in flight.
+
+A conversation's LLM points at it with `base_url` and the model
+`openai/fake-model` (LiteLLM's OpenAI provider, which sends the request
+to `<base_url>/chat/completions` with no lookups elsewhere).
+
+Each scenario starts a fresh in-process server (`create_app`, FastAPI's
+TestClient) on a fresh directory and sends its steps in order:
+
+- `http`: a request; its status, content type and body are recorded;
+- `wait`: poll the conversation until its run is over (the status is not
+  `running` and no run task is left), then record nothing but the files;
+- `ws_open` / `ws_send` / `ws_recv` / `ws_close`: a socket; `ws_recv`
+  records every frame until the socket is quiet for `QUIET` seconds;
+- `release`: let the gated LLM response go.
+
+After every step the conversations directory is compared with the one
+before and the changes recorded (text and mode; `null` for a removed file).
+At the end the LLM requests of the whole scenario are recorded in order.
+
+Normalized in answers, frames, files and LLM requests alike (`Norm`):
+
+- the scenario's root directory becomes `{root}` and the fake LLM's
+  `http://127.0.0.1:<port>` becomes `{llm}`;
+- a date and time (`YYYY-MM-DDTHH:MM` with optional seconds and fraction)
+  becomes `{time}`, its zone suffix kept;
+- every UUID that is not a fixed conversation id becomes `{uuid:N}`, N
+  counting distinct UUIDs in the order they first show up in the recording
+  (so an event id and the `parent_id`, `leaf_event_id` or
+  `last_user_message_id` that name it read the same); 32-hex ids that are
+  not conversation ids (`attempt_id`) become `{hex:N}` likewise;
+- a response latency or a cost's timestamp (`"latency": <float>`,
+  `"timestamp": <float>`) becomes `"{latency}"` / `"{timestamp}"`.
+
+The `stats` state update is racy in Python: the LLM layer's stats callback
+hands it to a worker thread that appends it once it gets the state lock,
+usually right before the agent's reply, sometimes after `finished`. A
+recording where it landed anywhere but right before the agent's
+`MessageEvent` is made again (`ordered`), up to `ATTEMPTS` times, so the
+fixture pins the usual order, the one actor-box always writes.
+
+`owner_lease.json` is not recorded (its owner, pid and expiry differ per
+process); the lease is checked by its own tests.
+
+Run with the agent-server's venv:
+  cd /tmp
+  OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_run_http.py > $ACTOR_BOX/test/fixtures/agent_run_http.json
+"""
+
+import json
+import os
+import re
+import stat
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import version
+from pathlib import Path
+
+import anyio
+from fastapi.testclient import TestClient
+
+from openhands.agent_server.api import create_app
+from openhands.agent_server.config import Config
+
+SESSION_KEY = "qa-run-session-key"
+QUIET = 1.0
+MODEL = "openai/fake-model"
+API_KEY = "sk-fake-key"
+
+# The request headers that say something about the call (the rest are the
+# OpenAI client's own: user agent, retry counters, runtime versions).
+HEADERS = [
+    "content-type",
+    "accept",
+    "authorization",
+    "http-referer",
+    "x-title",
+    "x-litellm-session-id",
+]
+
+NAMES = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
+IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
+HEX = {name: value.replace("-", "") for name, value in IDS.items()}
+UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
+FIXED = set(IDS.values()) | {UNKNOWN}
+
+TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+HEX32 = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
+LATENCY = re.compile(r'"(latency|timestamp)": ?[0-9][0-9.e\-]*')
+
+
+class Norm:
+    def __init__(self, root, llm_url):
+        self.root = str(root)
+        self.llm_url = llm_url
+        self.uuids = {}
+        self.hexes = {}
+
+    def __call__(self, text):
+        text = text.replace(self.root, "{root}").replace(self.llm_url, "{llm}")
+        text = UUID.sub(self._uuid, text)
+        text = HEX32.sub(self._hex, text)
+        text = TIME.sub("{time}", text)
+        return LATENCY.sub(lambda m: m.group(0).split(":")[0] + ': "{' + m.group(1) + '}"', text)
+
+    def _uuid(self, m):
+        value = m.group(0)
+        if value in FIXED:
+            return value
+        return "{uuid:%d}" % self.uuids.setdefault(value, len(self.uuids) + 1)
+
+    def _hex(self, m):
+        value = m.group(0)
+        if value in HEX.values() or value == UNKNOWN.replace("-", ""):
+            return value
+        return "{hex:%d}" % self.hexes.setdefault(value, len(self.hexes) + 1)
+
+
+## The fake LLM
+
+
+class FakeLLM:
+    def __init__(self):
+        self.script = []
+        self.requests = []
+        self.gate = threading.Event()
+        self.lock = threading.Lock()
+        fake = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                n = int(self.headers.get("content-length", 0))
+                body = self.rfile.read(n).decode()
+                headers = {k.lower(): v for k, v in self.headers.items()}
+                with fake.lock:
+                    fake.requests.append(
+                        {
+                            "method": "POST",
+                            "path": self.path,
+                            "headers": {h: headers[h] for h in HEADERS if h in headers},
+                            "body": body,
+                        }
+                    )
+                    reply = fake.script.pop(0) if fake.script else {"status": 500, "json": {"error": "script exhausted"}}
+                if reply.get("gate"):
+                    fake.gate.wait(30)
+                fake.answer(self, reply)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def reset(self, script):
+        self.script = [dict(r) for r in script]
+        self.requests = []
+        self.gate = threading.Event()
+
+    @staticmethod
+    def answer(handler, reply):
+        if "sse" in reply:
+            payload = "".join(f"data: {json.dumps(c)}\n\n" for c in reply["sse"]) + "data: [DONE]\n\n"
+            data = payload.encode()
+            handler.send_response(reply.get("status", 200))
+            handler.send_header("content-type", "text/event-stream")
+        else:
+            data = json.dumps(reply["json"]).encode()
+            handler.send_response(reply.get("status", 200))
+            handler.send_header("content-type", "application/json")
+        handler.send_header("content-length", str(len(data)))
+        handler.end_headers()
+        try:
+            handler.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+def completion(text, n=1, prompt=1000, completion_tokens=20):
+    return {
+        "json": {
+            "id": f"chatcmpl-fake-{n}",
+            "object": "chat.completion",
+            "created": 1700000000 + n,
+            "model": "fake-model",
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {"role": "assistant", "content": text},
+                    "finish_reason": "stop",
+                }
+            ],
+            "usage": {
+                "prompt_tokens": prompt,
+                "completion_tokens": completion_tokens,
+                "total_tokens": prompt + completion_tokens,
+            },
+        }
+    }
+
+
+def streamed(pieces, n=1, prompt=1000, completion_tokens=20):
+    base = {"id": f"chatcmpl-fake-{n}", "object": "chat.completion.chunk", "created": 1700000000 + n, "model": "fake-model"}
+    chunks = [{**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}]}]
+    for piece in pieces:
+        chunks.append({**base, "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]})
+    chunks.append({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+    chunks.append(
+        {
+            **base,
+            "choices": [],
+            "usage": {"prompt_tokens": prompt, "completion_tokens": completion_tokens, "total_tokens": prompt + completion_tokens},
+        }
+    )
+    return {"sse": chunks}
+
+
+## Steps
+
+
+def make_config(root, config):
+    return Config(
+        session_api_keys=[SESSION_KEY],
+        conversations_path=root / "conversations",
+        preload_tools=False,
+        enable_browser=config.get("enable_browser", False),
+    )
+
+
+def resolve(text, root, llm_url):
+    text = text.replace("{root}", str(root)).replace("{llm}", llm_url)
+    for name in NAMES:
+        text = text.replace("{dashed:" + name + "}", IDS[name])
+        text = text.replace("{" + name + "}", HEX[name])
+    return text
+
+
+def files(root):
+    conversations = root / "conversations"
+    out = {}
+    for path in sorted(conversations.rglob("*")):
+        if path.is_dir() or path.name == "owner_lease.json":
+            continue
+        try:
+            entry = {
+                "text": path.read_text(encoding="utf-8"),
+                "mode": oct(stat.S_IMODE(path.lstat().st_mode)),
+            }
+        except FileNotFoundError:
+            continue
+        out[str(path.relative_to(conversations))] = entry
+    return out
+
+
+def changes(before, after, norm):
+    out = {}
+    for name in sorted(set(before) | set(after)):
+        if name not in after:
+            out[norm(name)] = None
+        elif before.get(name) != after[name]:
+            out[norm(name)] = {"text": norm(after[name]["text"]), "mode": after[name]["mode"]}
+    return out
+
+
+def body_json(text, norm):
+    try:
+        value = json.loads(norm(text))
+    except ValueError:
+        return {"text": norm(text)}
+    return {"json": value}
+
+
+async def _receive(rx, timeout):
+    with anyio.move_on_after(timeout):
+        return await rx.receive()
+    return None
+
+
+def frames(ws, norm):
+    out = []
+    while True:
+        message = ws.portal.call(_receive, ws._send_rx, QUIET)
+        if message is None:
+            return out
+        if message["type"] == "websocket.send":
+            out.append({"text": norm(message["text"])})
+        elif message["type"] == "websocket.close":
+            out.append({"close": message.get("code", 1000), "reason": message.get("reason") or ""})
+            return out
+
+
+def wait_run(client, conv):
+    """Until the conversation's run task is gone and it is not running."""
+    service = client.app.state.conversation_service if hasattr(client.app.state, "conversation_service") else None
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        response = client.get(f"/api/conversations/{conv}", headers={"X-Session-API-Key": SESSION_KEY})
+        status = response.json().get("execution_status")
+        busy = False
+        if service is not None:
+            event_service = (service._event_services or {}).get(_uuid(conv))
+            busy = event_service is not None and event_service._run_task is not None
+        if status != "running" and not busy:
+            time.sleep(0.3)
+            return
+        time.sleep(0.05)
+    raise SystemExit(f"run of {conv} did not end")
+
+
+def _uuid(hex_id):
+    from uuid import UUID as U
+
+    return U(hex_id)
+
+
+ATTEMPTS = 8
+
+
+def ordered(root):
+    """Whether every stats update in the log comes right before an agent message."""
+    for events in (root / "conversations").glob("*/events"):
+        log = [json.loads(p.read_text()) for p in sorted(events.glob("event-*.json"))]
+        for i, event in enumerate(log):
+            if event.get("key") == "stats":
+                after = log[i + 1] if i + 1 < len(log) else {}
+                if after.get("kind") != "MessageEvent" or after.get("source") != "agent":
+                    return False
+    return True
+
+
+def run_ordered(fake, scenario):
+    for _ in range(ATTEMPTS):
+        result, root = run(fake, scenario)
+        if ordered(root):
+            return result
+    raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")
+
+
+def run(fake, scenario):
+    root = Path(tempfile.mkdtemp(prefix="qa-run-"))
+    os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
+    (root / "conversations").mkdir()
+    fake.reset(scenario["llm"])
+    norm = Norm(root, fake.url)
+    steps = []
+    sockets = {}
+    headers = {"X-Session-API-Key": SESSION_KEY}
+    with TestClient(create_app(make_config(root, scenario.get("config", {}))), raise_server_exceptions=False) as client:
+        before = files(root)
+        for step in scenario["steps"]:
+            out = dict(step)
+            kind = step["op"]
+            if kind == "http":
+                path = resolve(step["path"], root, fake.url)
+                kwargs = {"headers": dict(headers)}
+                if "body" in step:
+                    kwargs["content"] = resolve(json.dumps(step["body"], ensure_ascii=False), root, fake.url).encode()
+                    kwargs["headers"]["Content-Type"] = "application/json"
+                response = client.request(step.get("method", "GET"), path, **kwargs)
+                out["status"] = response.status_code
+                out["content_type"] = response.headers.get("content-type")
+                out["response"] = body_json(response.text, norm)
+            elif kind == "wait":
+                wait_run(client, resolve("{" + step["conv"] + "}", root, fake.url))
+            elif kind == "release":
+                fake.gate.set()
+                time.sleep(step.get("sleep", 0.5))
+            elif kind == "sleep":
+                time.sleep(step["seconds"])
+            elif kind == "ws_open":
+                ws = client.websocket_connect(resolve(step["path"], root, fake.url))
+                ws.__enter__()
+                ws.send_text(json.dumps({"type": "auth", "session_api_key": SESSION_KEY}))
+                sockets[step["socket"]] = ws
+            elif kind == "ws_send":
+                sockets[step["socket"]].send_text(resolve(step["text"], root, fake.url))
+            elif kind == "ws_recv":
+                out["frames"] = frames(sockets[step["socket"]], norm)
+            elif kind == "ws_close":
+                ws = sockets.pop(step["socket"])
+                try:
+                    ws.__exit__(None, None, None)
+                except Exception:
+                    pass
+            # A step that starts a run races with it: its files are
+            # recorded with the next step that waits.
+            if not step.get("async"):
+                after = files(root)
+                out["changes"] = changes(before, after, norm)
+                before = after
+            steps.append(out)
+        for ws in sockets.values():
+            try:
+                ws.__exit__(None, None, None)
+            except Exception:
+                pass
+    requests = [
+        {**r, "path": r["path"], "headers": {k: norm(v) for k, v in r["headers"].items()}, "body": norm(r["body"])}
+        for r in fake.requests
+    ]
+    return {
+        "name": scenario["name"],
+        "config": scenario.get("config", {}),
+        "llm": scenario["llm"],
+        "steps": steps,
+        "llm_requests": requests,
+    }, root
+
+
+## Scenarios
+
+A = "/api/conversations"
+
+
+def http(name, path, method="GET", body=None, async_=False):
+    out = {"op": "http", "name": name, "method": method, "path": path}
+    if async_:
+        out["async"] = True
+    if body is not None:
+        out["body"] = body
+    return out
+
+
+def wait(conv):
+    return {"op": "wait", "name": f"wait for {conv}", "conv": conv}
+
+
+def llm(**extra):
+    return {"model": MODEL, "base_url": "{llm}/v1", "api_key": API_KEY, **extra}
+
+
+def create(name, conv, message=None, llm_extra=None, **extra):
+    body = {
+        "conversation_id": "{dashed:" + conv + "}",
+        "workspace": {"working_dir": "{root}/ws/" + conv},
+        "agent_settings": {"llm": llm(**(llm_extra or {}))},
+        "autotitle": False,
+    }
+    if message is not None:
+        body["initial_message"] = {"role": "user", "content": [{"type": "text", "text": message}]}
+    body.update(extra)
+    return http(name, A, "POST", body, async_=message is not None)
+
+
+def message(text, run=True):
+    return {"role": "user", "content": [{"type": "text", "text": text}], "run": run}
+
+
+SCENARIOS = [
+    {
+        "name": "initial message, a text reply, then a second turn",
+        "llm": [completion("Hello from the fake model.", 1), completion("Second answer, still text.", 2, 1500, 30)],
+        "steps": [
+            create("create with an initial message", "first", "Say hello."),
+            wait("first"),
+            http("get it", A + "/{first}"),
+            http("final response", A + "/{first}/agent_final_response"),
+            http("second message", A + "/{first}/events", "POST", message("And again, with ünïcode ✓."), True),
+            wait("first"),
+            http("final response again", A + "/{first}/agent_final_response"),
+            http("run when finished", A + "/{first}/run", "POST", async_=True),
+            wait("first"),
+        ],
+    },
+    {
+        "name": "a message without running, then run, with a socket listening",
+        "config": {"enable_browser": True},
+        "llm": [completion("Ran after /run.", 1, 800, 12)],
+        "steps": [
+            create("create", "second", llm_extra={"temperature": 0.3, "top_p": 0.9}),
+            {"op": "ws_open", "name": "events socket", "socket": "events", "path": "/sockets/events/{second}"},
+            {"op": "ws_open", "name": "session socket", "socket": "session", "path": "/sockets/session/{second}?after_seq=-1"},
+            {"op": "ws_recv", "name": "events snapshot", "socket": "events"},
+            {"op": "ws_recv", "name": "session snapshot", "socket": "session"},
+            http("send, no run", A + "/{second}/events", "POST", message("Queued, not run.", run=False)),
+            {"op": "ws_recv", "name": "events after send", "socket": "events"},
+            http("run", A + "/{second}/run", "POST", async_=True),
+            wait("second"),
+            {"op": "ws_recv", "name": "events during the run", "socket": "events"},
+            {"op": "ws_recv", "name": "session during the run", "socket": "session"},
+            {"op": "ws_close", "name": "close events", "socket": "events"},
+            {"op": "ws_close", "name": "close session", "socket": "session"},
+        ],
+    },
+    {
+        "name": "a streamed reply",
+        "llm": [streamed(["Streamed ", "hello", "."], 1, 900, 3)],
+        "steps": [
+            create(
+                "create streaming, priced per token",
+                "third",
+                "Stream please.",
+                llm_extra={"stream": True, "input_cost_per_token": 0.000001, "output_cost_per_token": 0.000002},
+            ),
+            wait("third"),
+            http("final response", A + "/{third}/agent_final_response"),
+        ],
+    },
+    {
+        "name": "messages sent on the sockets",
+        "llm": [completion("Answer to the events socket.", 1), completion("Answer to the session socket.", 2)],
+        "steps": [
+            create("create", "fourth"),
+            {"op": "ws_open", "name": "events socket", "socket": "events", "path": "/sockets/events/{fourth}"},
+            {"op": "ws_recv", "name": "snapshot", "socket": "events"},
+            {
+                "op": "ws_send",
+                "name": "message on the events socket",
+                "socket": "events",
+                "async": True,
+                "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "From the events socket."}], "run": True}),
+            },
+            wait("fourth"),
+            {"op": "ws_recv", "name": "the run on the events socket", "socket": "events"},
+            {"op": "ws_close", "name": "close events", "socket": "events"},
+            {"op": "ws_open", "name": "session socket", "socket": "session", "path": "/sockets/session/{fourth}"},
+            {"op": "ws_recv", "name": "session sync", "socket": "session"},
+            {
+                "op": "ws_send",
+                "name": "message on the session socket",
+                "socket": "session",
+                "async": True,
+                "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "From the session socket."}]}),
+            },
+            wait("fourth"),
+            {"op": "ws_recv", "name": "the run on the session socket", "socket": "session"},
+            {"op": "ws_close", "name": "close session", "socket": "session"},
+        ],
+    },
+    {
+        "name": "pause during the LLM call",
+        "llm": [{**completion("Finished the step before pausing.", 1), "gate": True}],
+        "steps": [
+            create("create", "fifth", "Take your time."),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("pause", A + "/{fifth}/pause", "POST", async_=True),
+            {"op": "release", "name": "the LLM answers", "async": True},
+            wait("fifth"),
+            http("get paused", A + "/{fifth}"),
+        ],
+    },
+    {
+        "name": "interrupt during the LLM call",
+        "llm": [{**completion("Never seen.", 1), "gate": True}],
+        "steps": [
+            create("create", "sixth", "Take your time."),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("interrupt", A + "/{sixth}/interrupt", "POST", async_=True),
+            wait("sixth"),
+            http("get interrupted", A + "/{sixth}"),
+            {"op": "release", "name": "the held answer is dropped"},
+            http("pause when paused", A + "/{sixth}/pause", "POST"),
+            http("run unknown", A + "/ffffffffffffffffffffffffffffffff/run", "POST"),
+            http("pause unknown", A + "/ffffffffffffffffffffffffffffffff/pause", "POST"),
+            http("message unknown", A + "/ffffffffffffffffffffffffffffffff/events", "POST", message("x")),
+            http("message, bad body", A + "/{sixth}/events", "POST", {"role": "user"}),
+        ],
+    },
+]
+
+
+def main():
+    only = sys.argv[1:] or None
+    fake = FakeLLM()
+    out = {
+        "generated_from": {
+            "openhands-sdk": version("openhands-sdk"),
+            "openhands-agent-server": version("openhands-agent-server"),
+            "litellm": version("litellm"),
+        },
+        "session_key": SESSION_KEY,
+        "ids": IDS,
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS if only is None or s["name"] in only],
+    }
+    json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
+    print()
+    sys.stdout.flush()
+    os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

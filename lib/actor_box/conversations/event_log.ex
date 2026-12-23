@@ -359,7 +359,7 @@ defmodule ActorBox.Conversations.EventLog do
       File.rm(marker(events_dir, length))
 
       name = "event-" <> String.pad_leading(Integer.to_string(next_idx), 5, "0") <> "-#{id}.json"
-      :ok = FileLock.atomic_write(Path.join(events_dir, name), PyJSON.encode!(event))
+      :ok = FileLock.atomic_write(Path.join(events_dir, name), PyJSON.encode_pydantic!(event))
       FileLock.atomic_write(marker(events_dir, length + 1), "")
       Subscribers.publish(conv_dir, next_idx, event)
       event

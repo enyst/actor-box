@@ -1,0 +1,259 @@
+defmodule ActorBox.AgentRunTest do
+  # What the recorded runs (agent_run_http_test.exs) do not show: failed
+  # calls, a reply that calls a tool, a second run refused while one is
+  # going, a message sent with `run` during a run, the lease held for the
+  # run, and pydantic's float format in the files.
+  use ExUnit.Case, async: false
+
+  @moduletag :capture_log
+
+  import Plug.Test
+
+  alias ActorBox.Conversations.{EventLog, Run}
+  alias ActorBox.PyJSON
+  alias ActorBox.PyJSON.Object
+  alias ActorBox.Test.FakeLLM
+
+  @key "qa-run-unit-key"
+  @id "c0ffee09-0000-4000-8000-000000000009"
+  @hex "c0ffee09000040008000000000000009"
+
+  setup do
+    previous = ActorBox.Config.current()
+    previous_dir = System.get_env("OH_PERSISTENCE_DIR")
+
+    root =
+      Path.join(
+        System.tmp_dir!(),
+        "actor-box-run-unit-#{Base.encode32(:crypto.strong_rand_bytes(5), case: :lower)}"
+      )
+
+    File.mkdir_p!(Path.join(root, "conversations"))
+    System.put_env("OH_PERSISTENCE_DIR", Path.join(root, "persist"))
+
+    File.write!(
+      root <> "-config.json",
+      JSON.encode!(%{session_api_keys: [@key], enable_browser: false})
+    )
+
+    ActorBox.Config.put(
+      ActorBox.Config.load(
+        %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")},
+        root <> "-config.json"
+      )
+    )
+
+    ActorBox.Conversations.Catalog.reset()
+    ActorBox.Conversations.Loaded.reset()
+
+    on_exit(fn ->
+      ActorBox.Config.put(previous)
+
+      if previous_dir,
+        do: System.put_env("OH_PERSISTENCE_DIR", previous_dir),
+        else: System.delete_env("OH_PERSISTENCE_DIR")
+
+      ActorBox.Conversations.Catalog.reset()
+      ActorBox.Conversations.Loaded.reset()
+    end)
+
+    %{root: root, conv_dir: Path.join([root, "conversations", @hex])}
+  end
+
+  test "a failing model ends the run in error with the SDK's class name", ctx do
+    fake = FakeLLM.start([PyJSON.object(status: 400, json: PyJSON.object(error: "bad"))])
+    create(ctx, fake, "Hi.", num_retries: 0)
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "LLMBadRequestError"
+    assert Object.get(error, "detail") =~ "HTTP 400"
+    assert status(ctx) == "error"
+    FakeLLM.stop(fake)
+  end
+
+  test "a rejected key says so, as the SDK does", ctx do
+    fake = FakeLLM.start([PyJSON.object(status: 401, json: PyJSON.object(error: "no"))])
+    create(ctx, fake, "Hi.", num_retries: 0)
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "LLMAuthenticationError"
+    assert Object.get(error, "detail") == "Your LLM API key appears to be invalid or has expired."
+    FakeLLM.stop(fake)
+  end
+
+  test "a reply that calls a tool is refused until tools are ported", ctx do
+    call =
+      PyJSON.object(
+        id: "call_1",
+        type: "function",
+        function: PyJSON.object(name: "finish", arguments: ~s({"message":"done"}))
+      )
+
+    reply =
+      completion(PyJSON.object(role: "assistant", content: nil, tool_calls: [call]), "tool_calls")
+
+    fake = FakeLLM.start([reply])
+    create(ctx, fake, "Finish.")
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "NotImplementedError"
+    assert Object.get(error, "detail") =~ "executing tool calls (the model called finish)"
+    # The call was made: its tokens are counted.
+    assert [_] =
+             kinds(ctx, "ConversationStateUpdateEvent")
+             |> Enum.filter(&(Object.get(&1, "key") == "stats"))
+
+    FakeLLM.stop(fake)
+  end
+
+  test "a run holds the lease; /run while it goes is 409; a message with run starts another",
+       ctx do
+    gated =
+      Object.put(completion(PyJSON.object(role: "assistant", content: "One.")), "gate", true)
+
+    fake = FakeLLM.start([gated, completion(PyJSON.object(role: "assistant", content: "Two."))])
+    create(ctx, fake, "First.")
+    Process.sleep(300)
+    assert Run.running?(ctx.conv_dir)
+    assert File.exists?(Path.join(ctx.conv_dir, "owner_lease.json"))
+
+    assert {409, answer} = post("/api/conversations/#{@hex}/run", nil)
+
+    assert Object.get(answer, "detail") ==
+             "Conversation already running. Wait for completion or pause first."
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "Second.")],
+        run: true
+      )
+
+    assert {200, _} = post("/api/conversations/#{@hex}/events", message)
+
+    FakeLLM.release(fake)
+    wait(ctx)
+
+    texts =
+      for e <- kinds(ctx, "MessageEvent"),
+          do:
+            e |> Object.get("llm_message") |> Object.get("content") |> hd() |> Object.get("text")
+
+    assert texts == ["First.", "Second.", "One.", "Two."]
+    assert length(FakeLLM.requests(fake)) == 2
+    assert status(ctx) == "finished"
+    refute File.exists?(Path.join(ctx.conv_dir, "owner_lease.json"))
+    FakeLLM.stop(fake)
+  end
+
+  test "an unknown conversation's message is 404 before its body is read; a bad id is 422 with both" do
+    assert {404, answer} =
+             post(
+               "/api/conversations/#{String.duplicate("f", 32)}/events",
+               PyJSON.object(role: 1)
+             )
+
+    assert Object.get(answer, "detail") ==
+             "Conversation not found: ffffffff-ffff-ffff-ffff-ffffffffffff"
+
+    assert {422, answer} = post("/api/conversations/nope/events", PyJSON.object(role: 1))
+    assert length(Object.get(answer, "detail")) == 2
+  end
+
+  test "a conversation stored as running (a crash mid-run) is loaded as error", ctx do
+    fake = FakeLLM.start([completion(PyJSON.object(role: "assistant", content: "Hi."))])
+    create(ctx, fake, "Hello.")
+    wait(ctx)
+    path = Path.join(ctx.conv_dir, "base_state.json")
+    {:ok, state} = PyJSON.decode(File.read!(path))
+    File.write!(path, PyJSON.encode!(Object.put(state, "execution_status", "running")))
+    ActorBox.Conversations.Loaded.reset()
+    ActorBox.Conversations.Catalog.reset()
+
+    assert :ok = ActorBox.Conversations.Lifecycle.recover_running_conversations()
+    assert status(ctx) == "error"
+    last = ctx.conv_dir |> EventLog.read() |> List.last()
+    assert Object.get(last, "key") == "execution_status" and Object.get(last, "value") == "error"
+    FakeLLM.stop(fake)
+  end
+
+  test "floats are written as pydantic writes them" do
+    for {value, text} <- [
+          {1.0e-6, "1e-6"},
+          {1.5e-5, "0.000015"},
+          {1.0e-5, "0.00001"},
+          {0.000906, "0.000906"},
+          {1.0e16, "1e+16"},
+          {1.0e15, "1000000000000000.0"},
+          {2.5e-10, "2.5e-10"},
+          {100.0, "100.0"},
+          {-1.0e-7, "-1e-7"}
+        ] do
+      assert PyJSON.pydantic_float(value) == text
+    end
+  end
+
+  ## Helpers
+
+  defp completion(message, finish \\ "stop") do
+    PyJSON.object(
+      json:
+        PyJSON.object(
+          id: "chatcmpl-unit",
+          object: "chat.completion",
+          created: 1_700_000_000,
+          model: "fake-model",
+          choices: [PyJSON.object(index: 0, message: message, finish_reason: finish)],
+          usage: PyJSON.object(prompt_tokens: 10, completion_tokens: 2, total_tokens: 12)
+        )
+    )
+  end
+
+  defp create(ctx, fake, text, llm_extra \\ []) do
+    llm =
+      PyJSON.object(
+        [model: "openai/fake-model", base_url: fake.url <> "/v1", api_key: "sk-fake"] ++ llm_extra
+      )
+
+    body =
+      PyJSON.object(
+        conversation_id: @id,
+        workspace: PyJSON.object(working_dir: Path.join(ctx.root, "ws")),
+        agent_settings: PyJSON.object(llm: llm),
+        autotitle: false,
+        initial_message:
+          PyJSON.object(role: "user", content: [PyJSON.object(type: "text", text: text)])
+      )
+
+    assert {201, _} = post("/api/conversations", body)
+  end
+
+  defp post(path, body) do
+    conn =
+      if body,
+        do:
+          conn(:post, path, PyJSON.encode!(body))
+          |> Plug.Conn.put_req_header("content-type", "application/json"),
+        else: conn(:post, path)
+
+    conn = conn |> Plug.Conn.put_req_header("x-session-api-key", @key) |> ActorBox.Router.call([])
+    {:ok, answer} = PyJSON.decode(conn.resp_body)
+    {conn.status, answer}
+  end
+
+  defp wait(ctx, n \\ 400) do
+    cond do
+      not Run.running?(ctx.conv_dir) and status(ctx) != "running" -> :ok
+      n == 0 -> flunk("the run did not end")
+      true -> Process.sleep(50) && wait(ctx, n - 1)
+    end
+  end
+
+  defp status(ctx) do
+    {:ok, state} = PyJSON.decode(File.read!(Path.join(ctx.conv_dir, "base_state.json")))
+    Object.get(state, "execution_status")
+  end
+
+  defp kinds(ctx, kind),
+    do: ctx.conv_dir |> EventLog.read() |> Enum.filter(&(Object.get(&1, "kind") == kind))
+end
