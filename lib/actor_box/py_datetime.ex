@@ -80,7 +80,22 @@ defmodule ActorBox.PyDatetime do
          {:ok, naive} <- NaiveDateTime.new(date, time) do
       {:ok, format(naive, offset)}
     else
-      _ -> {:error, "datetime_from_date_parsing", "Input should be a valid datetime or date"}
+      _ ->
+        # speedate's reason, for a date out of range.
+        reason =
+          cond do
+            int(mo) not in 1..12 ->
+              ", month value is outside expected range of 1-12"
+
+            not match?({:ok, _}, Date.new(int(y), int(mo), int(d))) ->
+              ", day value is outside expected range"
+
+            true ->
+              ""
+          end
+
+        {:error, "datetime_from_date_parsing",
+         "Input should be a valid datetime or date" <> reason}
     end
   end
 

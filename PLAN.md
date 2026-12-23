@@ -290,6 +290,26 @@ messages, the agent loop), on the event log, the loaded registry and the
 lease this step added; the lease must then be held and renewed while a
 conversation is loaded.
 
+Step 3 done: events without a run. Event search, count, get and batch
+get, and the events and session sockets, read the SDK's event log as the
+SDK's `EventLog` does (seq is the on-disk index, holes kept; an unreadable
+file is its `UnreadableEventFile` stand-in), with every event class
+validated and dumped through models generated from the SDK (`Event` in
+`settings_models.json`). Sockets subscribe through
+`ActorBox.Conversations.Subscribers` (a duplicate-key Registry per
+conversation directory): `EventLog.append` publishes each event with its
+seq, archive publishes the pause and a new snapshot and closes with 4010,
+delete closes with 4004, and a subscribed conversation is not evicted.
+Matched against 97 recorded requests and 37 recorded socket sessions in 6
+scenarios (every frame text and close code), plus a live check where both
+servers read events and replays the other appended. `POST .../events` and
+a message frame on a socket need the agent loop: 501 and an error frame.
+Next: the run. It appends through `EventLog.append` (subscribers then get
+each event live), publishes `execution_status` and `full_state` updates
+through `Subscribers.publish`, takes over the inbound message frames in
+`ActorBox.Sockets.ConversationSocket.inbound/4`, and adds the session
+socket's progress frames and its byte-bounded writer.
+
 ### Phase 3: The agent features
 
 Confirmation policies and the security analyzer, conversation secrets (F08);

@@ -307,9 +307,12 @@ defmodule ActorBox.Conversations.Store do
 
   defp truthy(value), do: if(ActorBox.Settings.Validators.truthy?(value), do: value)
 
-  # ConversationStats with context use_snapshot: each usage's Metrics as its
-  # MetricsSnapshot.
-  defp snapshot_stats(fields) do
+  @doc """
+  ConversationStats with context `use_snapshot`, on a dumped state: each
+  usage's Metrics as its MetricsSnapshot (`exclude_none: true` leaves out
+  its null fields, as a dump with `exclude_none=True` does).
+  """
+  def snapshot_stats(fields, opts \\ []) do
     stats = Object.get(fields, "stats")
     usage = Object.get(stats, "usage_to_metrics")
 
@@ -322,7 +325,12 @@ defmodule ActorBox.Conversations.Store do
            max_budget_per_task: Object.get(metrics, "max_budget_per_task"),
            accumulated_token_usage: Object.get(metrics, "accumulated_token_usage"),
            cost_by_currency: Object.get(metrics, "cost_by_currency")
-         )}
+         )
+         |> then(fn snapshot ->
+           if opts[:exclude_none],
+             do: %Object{pairs: Enum.reject(snapshot.pairs, fn {_, v} -> v == nil end)},
+             else: snapshot
+         end)}
       end)
 
     Object.put(fields, "stats", Object.put(stats, "usage_to_metrics", %Object{pairs: snapshots}))

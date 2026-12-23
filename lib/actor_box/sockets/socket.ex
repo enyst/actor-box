@@ -16,13 +16,13 @@ defmodule ActorBox.Sockets.Socket do
   A token's socket closes with 4001 `Token expired` when the token lapses.
   Every inbound frame other than an auth frame is a write (`ActorBox.Access`).
 
-  Conversations are not ported yet, so the conversation sockets close with
-  4004 `Conversation not found` once authenticated, as the Python server
-  does for an unknown conversation.
+  Once authenticated, the conversation sockets are served by
+  `ActorBox.Sockets.ConversationSocket`.
   """
   @behaviour WebSock
 
   alias ActorBox.{Access, Auth, Config, Wire}
+  alias ActorBox.Sockets.ConversationSocket
 
   @auth_timeout_ms 10_000
 
@@ -30,7 +30,8 @@ defmodule ActorBox.Sockets.Socket do
   State for a new socket. `principal` is set when the upgrade request already
   authenticated (or no credential is required).
   """
-  def new(route, params, principal), do: %{route: route, params: params, principal: principal}
+  def new(route, params, principal, options \\ %{}),
+    do: %{route: route, params: params, principal: principal, options: options, sub: nil}
 
   @impl true
   def init(%{principal: nil} = state) do
@@ -59,6 +60,17 @@ defmodule ActorBox.Sockets.Socket do
   def handle_in(_frame, %{principal: nil} = state),
     do: close(4001, "Authentication failed", state)
 
+  def handle_in({text, opcode: :text}, %{sub: %{}} = state),
+    do:
+      push(
+        ConversationSocket.inbound(state.sub, {:text, text}, state.principal, request(state)),
+        state
+      )
+
+  def handle_in(_frame, %{sub: %{}} = state),
+    do:
+      push(ConversationSocket.inbound(state.sub, :binary, state.principal, request(state)), state)
+
   def handle_in({text, opcode: :text}, state) do
     case JSON.decode(text) do
       {:ok, %{"type" => "auth"} = frame} ->
@@ -78,6 +90,13 @@ defmodule ActorBox.Sockets.Socket do
     do: close(4001, "Authentication failed", state)
 
   def handle_info(:token_expired, state), do: close(4001, "Token expired", state)
+
+  def handle_info({:conversation_event, seq, event}, %{sub: %{}} = state),
+    do: push(ConversationSocket.live(state.sub, seq, event), state)
+
+  def handle_info({:conversation_close, code, reason}, %{sub: %{}} = state),
+    do: close(code, reason, state)
+
   def handle_info(_message, state), do: {:ok, state}
 
   defp authenticated(state) do
@@ -86,16 +105,25 @@ defmodule ActorBox.Sockets.Socket do
       Process.send_after(self(), :token_expired, ms)
     end
 
-    case state.route.path do
-      "/sockets/bash-events" -> {:ok, state}
-      _conversation_socket -> close(4004, "Conversation not found", state)
+    if ConversationSocket.route?(state.route) do
+      id = state.params["conversation_id"]
+
+      case ConversationSocket.open(state.route, id, state.options, state.principal) do
+        {:ok, frames, sub} -> push(frames, %{state | sub: sub})
+        {:close, code, reason} -> close(code, reason, state)
+      end
+    else
+      {:ok, state}
     end
   end
 
-  defp inbound(state) do
-    request = %{socket: true, route: state.route, params: state.params}
+  defp request(state), do: %{socket: true, route: state.route, params: state.params}
 
-    case Access.authorize(Config.current(), state.principal, request) do
+  defp push([], state), do: {:ok, state}
+  defp push(frames, state), do: {:push, Enum.map(frames, &{:text, &1}), state}
+
+  defp inbound(state) do
+    case Access.authorize(Config.current(), state.principal, request(state)) do
       :ok ->
         bash_error("NotImplementedError", "Bash commands are not ported to actor-box yet", state)
 

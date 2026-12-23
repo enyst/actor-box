@@ -53,7 +53,15 @@ Phase 0 (bootstrap) is under way. What runs today:
   `DELETE`, `POST .../archive` and `GET .../agent_final_response`, writing
   `meta.json`, `base_state.json`, `archived.json`, the event log's state
   updates and pauses, and the owner lease as the Python server does.
-  Running conversations comes next.
+- Conversation events without a run (Phase 2, step 3): event search,
+  count, get and batch get (`GET .../events/search`, `/count`,
+  `/{event_id}`, `GET .../events` with a JSON body, `POST .../events/batch`)
+  and the events and session WebSockets (`/sockets/events/{id}`,
+  `/sockets/session/{id}`: snapshot, replay by time or seq, live state
+  updates, pause on archive, close codes), with the SDK's event models
+  generated as data. `POST .../events` (sending a message) answers 501, and
+  a message sent on a socket gets an error frame: running conversations
+  comes next.
 - The workspace-session cookie (`POST`/`DELETE /api/auth/workspace-session`):
   a random, in-memory, hour-long session that never outlives the minting
   token, with Python's exact `Set-Cookie` per secure context and root path.
