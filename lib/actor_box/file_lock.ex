@@ -1,7 +1,8 @@
 defmodule ActorBox.FileLock do
   @moduledoc """
-  The `filelock.FileLock` the SDK's profile, agent-profile, meta-profile
-  and provider-connection stores hold around every read and write: an
+  The `filelock.FileLock` the SDK's profile, agent-profile and
+  provider-connection stores hold around every read and write, and the
+  meta-profile store around saves and deletes only: an
   exclusive `flock(2)` on a lock file next to the data (`.profiles.lock`,
   `.agent-profiles.lock`, `.meta-profiles.lock`,
   `.provider-connections.lock`), waited for up to 30 seconds. A wait that

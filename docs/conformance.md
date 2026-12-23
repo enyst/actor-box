@@ -236,7 +236,9 @@ Python behaviours worth knowing, all reproduced:
 
 ## Store locks (F20-F23)
 
-The SDK's four profile stores guard every read and write with
+The SDK's LLM, agent and provider-connection profile stores guard every
+read and write, and the meta-profile store its saves and deletes (listing
+and loading meta-profiles take no lock), with
 `filelock.FileLock` (an exclusive `flock(2)` on `.profiles.lock`,
 `.agent-profiles.lock`, `.meta-profiles.lock` and
 `.provider-connections.lock`) and give up after 30 seconds with
