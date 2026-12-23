@@ -12,6 +12,7 @@ Run with the agent-server's venv:
 """
 
 import datetime
+import time
 import inspect
 import json
 import sys
@@ -54,6 +55,9 @@ from openhands.agent_server.profiles_router import (
 from openhands.agent_server.agent_profiles_router import RenameAgentProfileRequest
 from openhands.agent_server.meta_profiles_router import MetaProfileInfo
 from openhands.agent_server.persistence.models import PersistedWorkspaces
+from openhands.agent_server.models import ConversationInfo, ConversationPage, StoredConversation
+from openhands.sdk.conversation.state import ConversationState
+from openhands.sdk.utils import utc_now
 from openhands.agent_server.workspaces_router import (
     AddWorkspaceParentsRequest,
     AddWorkspacesRequest,
@@ -112,7 +116,9 @@ defs = schema["$defs"]
 # The request bodies of the settings, profile, provider-connection and
 # subscription routes, the secrets file and the provider-connections file,
 # the agent profiles and the agent- and meta-profile summaries, the
-# workspaces file and the workspaces routes' request bodies, validated
+# workspaces file and the workspaces routes' request bodies, a
+# conversation's meta.json (StoredConversation) and base_state.json
+# (ConversationState) and the conversation routes' answers, validated
 # with the same engine: their schemas join $defs under their class
 # names.
 EXTRA_ROOTS = (
@@ -134,6 +140,10 @@ EXTRA_ROOTS = (
     PersistedWorkspaces,
     AddWorkspacesRequest,
     AddWorkspaceParentsRequest,
+    StoredConversation,
+    ConversationState,
+    ConversationInfo,
+    ConversationPage,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)
@@ -169,7 +179,15 @@ visit(PersistedSettings)
 for extra in EXTRA_ROOTS:
     visit(extra)
 
-missing = sorted(set(defs) - set(classes) - {"HookType", "SecretSource", "CondenserBase", "TraceMetadataValue"})
+missing = sorted(set(defs) - set(classes) - {
+    "HookType",
+    "SecretSource",
+    "CondenserBase",
+    "TraceMetadataValue",
+    "ConversationExecutionStatus",
+    "ConversationRuntimeStatus",
+    "SecurityRisk",
+})
 if missing:
     raise SystemExit(f"no model class for $defs {missing}")
 
@@ -183,6 +201,10 @@ def factory_value(cls, name, field):
     adapter = TypeAdapter(field.annotation)
     if field.default_factory is uuid.uuid4:
         return {"$factory": "uuid4"}
+    if field.default_factory is time.time:
+        return {"$factory": "time"}
+    if field.default_factory is utc_now:
+        return {"$factory": "utcnow"}
     first = field.default_factory()
     if isinstance(first, datetime.datetime):
         return {"$factory": "now"}
@@ -224,6 +246,14 @@ for name in sorted(classes):
     aliases = {f: info.alias for f, info in cls.model_fields.items() if info.alias not in (None, f)}
     fields = list(cls.model_fields)
     exclude = [f for f, info in cls.model_fields.items() if info.exclude]
+    # Field(exclude_if=lambda value: value is None): left out of a dump
+    # when None. No other exclude_if is known.
+    exclude_if_none = []
+    for f, info in cls.model_fields.items():
+        if info.exclude_if is not None:
+            if info.exclude_if(None) is not True or info.exclude_if("x") is not False:
+                raise SystemExit(f"{name}.{f}: unknown exclude_if")
+            exclude_if_none.append(f)
     secrets = {}
     factories = {}
     for f, info in cls.model_fields.items():
@@ -238,6 +268,7 @@ for name in sorted(classes):
         "fields": fields,
         "aliases": aliases,
         "exclude": exclude,
+        "exclude_if_none": exclude_if_none,
         "computed": list(cls.model_computed_fields),
         "extra": cls.model_config.get("extra") or "ignore",
         "secrets": secrets,
@@ -249,6 +280,17 @@ for name in sorted(classes):
             cls.model_config.get("validate_by_name") or cls.model_config.get("populate_by_name")
         ),
     }
+
+# The SDK's DiscriminatedUnionMixin bases: their `kind` names the subclass,
+# and their errors print the base's qualified name.
+kind_bases = {}
+for name, sub in defs.items():
+    discriminator = sub.get("discriminator") or {}
+    if discriminator.get("propertyName") == "kind" and any(
+        "-Input__" in key for key in discriminator.get("mapping", {})
+    ):
+        cls = classes[name]
+        kind_bases[name] = f"{cls.__module__}.{cls.__qualname__}"
 
 constants = {
     "persisted_settings_schema_version": persisted.PERSISTED_SETTINGS_SCHEMA_VERSION,
@@ -266,6 +308,7 @@ constants = {
     "agent_profile_schema_version": AGENT_PROFILE_SCHEMA_VERSION,
     "builtin_tools_with_params": sorted(BUILT_IN_TOOLS_WITH_PARAMS),
     "workspaces_schema_version": persisted.WORKSPACES_SCHEMA_VERSION,
+    "kind_bases": dict(sorted(kind_bases.items())),
 }
 
 json.dump(

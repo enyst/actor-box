@@ -57,6 +57,62 @@ defmodule ActorBox.Settings.Validators do
       else: {:ok, data}
   end
 
+  # Agent._add_security_prompt_as_default, then
+  # AgentBase._validate_system_prompt_fields (a subclass's before-validator
+  # runs first).
+  def before_model("Agent", %Object{} = data, loc, _ctx) do
+    kwargs =
+      case Object.get(data, "system_prompt_kwargs") do
+        %Object{} = kwargs -> kwargs
+        _ -> %Object{}
+      end
+
+    kwargs =
+      if Object.has_key?(kwargs, "llm_security_analyzer"),
+        do: kwargs,
+        else: Object.put(kwargs, "llm_security_analyzer", true)
+
+    data |> Object.put("system_prompt_kwargs", kwargs) |> system_prompt_fields(loc)
+  end
+
+  def before_model("ACPAgent", %Object{} = data, loc, _ctx), do: system_prompt_fields(data, loc)
+
+  # ConversationState._drop_stored_mcp_servers_without_endpoint.
+  def before_model("ConversationState", %Object{} = data, _loc, _ctx) do
+    with %Object{} = agent <- Object.get(data, "agent"),
+         %Object{} = mcp <- Object.get(agent, "mcp_config") do
+      {dropped, kept} =
+        Enum.split_with(mcp.pairs, fn {_name, server} ->
+          match?(%Object{}, server) and not truthy?(Object.get(server, "command")) and
+            not truthy?(Object.get(server, "url"))
+        end)
+
+      if dropped != [] do
+        require Logger
+
+        Logger.warning(
+          "Dropping stored MCP server(s) with neither 'command' nor 'url': " <>
+            (dropped |> Enum.map(&elem(&1, 0)) |> Enum.sort() |> Enum.join(", "))
+        )
+      end
+
+      {:ok, Object.put(data, "agent", Object.put(agent, "mcp_config", %Object{pairs: kept}))}
+    else
+      _ -> {:ok, data}
+    end
+  end
+
+  # MetricsSnapshot._saved_before_currencies (Metrics inherits it): before
+  # the currency split, every persisted cost meant US dollars.
+  def before_model(name, %Object{} = data, _loc, _ctx)
+      when name in ["MetricsSnapshot", "Metrics"] do
+    cost = Object.get(data, "accumulated_cost")
+
+    if not Object.has_key?(data, "cost_by_currency") and is_number(cost) and cost > 0,
+      do: {:ok, Object.put(data, "cost_by_currency", PyJSON.object(USD: cost))},
+      else: {:ok, data}
+  end
+
   def before_model(_name, data, _loc, _ctx), do: {:ok, data}
 
   defp normalize_agent(data, loc, ctx) do
@@ -298,6 +354,100 @@ defmodule ActorBox.Settings.Validators do
     end
   end
 
+  # ACPAgent.model_post_init: the sentinel LLM carries the ACP model's name.
+  def after_model("ACPAgent", model, _data, _loc, _ctx) do
+    case Model.get(model, "acp_model") do
+      model_name when model_name in [nil, ""] ->
+        ok(model)
+
+      model_name ->
+        ok(Model.put(model, "llm", Model.put(Model.get(model, "llm"), "model", model_name)))
+    end
+  end
+
+  # Metrics.initialize_accumulated_token_usage.
+  def after_model("Metrics", model, _data, _loc, _ctx) do
+    if Model.get(model, "accumulated_token_usage") == nil do
+      usage =
+        Model.nested!(
+          "TokenUsage",
+          PyJSON.object(
+            model: Model.get(model, "model_name"),
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+            reasoning_tokens: 0,
+            context_window: 0,
+            response_id: ""
+          ),
+          %{}
+        )
+
+      ok(Model.put(model, "accumulated_token_usage", usage))
+    else
+      ok(model)
+    end
+  end
+
+  # LLMSummarizingCondenser.validate_keep_first_vs_max_size, then
+  # _disable_streaming_for_summary (a subscription LLM requires streaming).
+  def after_model("LLMSummarizingCondenser", model, data, loc, _ctx) do
+    llm = Model.get(model, "llm")
+
+    cond do
+      div(Model.get(model, "max_size"), 2) - Model.get(model, "keep_first") - 1 <= 0 ->
+        Model.value_error(
+          loc,
+          "keep_first must be less than max_size // 2 to leave room for condensation",
+          data
+        )
+
+      Model.get(llm, "stream") == true and not llm.computed["is_subscription"] ->
+        ok(Model.put(model, "llm", Model.put(llm, "stream", false)))
+
+      true ->
+        ok(model)
+    end
+  end
+
+  # GraySwanAnalyzer.validate_thresholds.
+  def after_model("GraySwanAnalyzer", model, data, loc, _ctx) do
+    low = Model.get(model, "low_threshold")
+    medium = Model.get(model, "medium_threshold")
+
+    if low >= medium,
+      do:
+        Model.value_error(
+          loc,
+          "low_threshold (#{py_str(low)}) must be less than medium_threshold (#{py_str(medium)})",
+          data
+        ),
+      else: ok(model)
+  end
+
+  # AgentLaunchAdditions._selected_llm_aliases_agree.
+  def after_model("AgentLaunchAdditions", model, data, loc, _ctx) do
+    selected = Model.get(model, "selected_llm_profile_ref")
+    ref = Model.get(model, "llm_profile_ref")
+
+    if selected != nil and ref != nil and selected != ref,
+      do:
+        Model.value_error(
+          loc,
+          "selected_llm_profile_ref and llm_profile_ref must match when both are set",
+          data
+        ),
+      else: ok(model)
+  end
+
+  # ConversationWorktreeOptions._ref_for_ref_base.
+  def after_model("ConversationWorktreeOptions", model, data, loc, _ctx) do
+    if Model.get(model, "base") == "ref" and Model.get(model, "ref") == nil,
+      do: Model.value_error(loc, "A `ref` base needs a `ref`", data),
+      else: ok(model)
+  end
+
   def after_model(_name, model, _data, _loc, _ctx), do: ok(model)
 
   ## Field validators
@@ -456,6 +606,54 @@ defmodule ActorBox.Settings.Validators do
     end
   end
 
+  # AgentBase._drop_retired_enable_browser.
+  def after_field(model, "system_prompt_kwargs", %Object{} = value, _input, _loc)
+      when model in ["Agent", "ACPAgent"],
+      do: ok(Object.delete(value, "enable_browser"))
+
+  # ACPAgent._drop_project_skills.
+  def after_field("ACPAgent", "agent_context", %Model{} = context, _input, _loc) do
+    if Model.get(context, "load_project_skills"),
+      do: ok(Model.put(context, "load_project_skills", false)),
+      else: ok(context)
+  end
+
+  # Cost.validate_cost.
+  def after_field("Cost", "cost", value, input, loc) when value < 0,
+    do: Model.value_error(loc, "Cost cannot be negative", input)
+
+  # ResponseLatency.validate_latency.
+  def after_field("ResponseLatency", "latency", value, _input, _loc), do: ok(max(0.0, value))
+
+  # ConfirmRisky.validate_threshold.
+  def after_field("ConfirmRisky", "threshold", "UNKNOWN", input, loc),
+    do: Model.value_error(loc, "Threshold cannot be UNKNOWN", input)
+
+  # ClientToolSpec._validate_object_schema.
+  def after_field("ClientToolSpec", "parameters", %Object{} = value, input, loc) do
+    case Object.get(value, "type") do
+      "object" ->
+        ok(value)
+
+      type ->
+        Model.value_error(
+          loc,
+          "ClientToolSpec.parameters must be an object JSON Schema (got type=#{py_repr(type)}). Example: {\"type\": \"object\", \"properties\": {...}}",
+          input
+        )
+    end
+  end
+
+  # ToolShieldLLMSecurityAnalyzer._history_window_positive.
+  def after_field("ToolShieldLLMSecurityAnalyzer", "history_window", value, input, loc)
+      when value < 1,
+      do:
+        Model.value_error(
+          loc,
+          "history_window must be >= 1, got #{value}. Use 1 to disable history while keeping the analyzer functional.",
+          input
+        )
+
   def after_field(_model, _field, value, _input, _loc), do: ok(value)
 
   @doc "`merge_duplicate_tools`: one spec per canonical name, the first with params kept."
@@ -524,6 +722,30 @@ defmodule ActorBox.Settings.Validators do
       [] -> nil
       pairs -> %Object{pairs: pairs}
     end
+  end
+
+  # AgentBase._validate_system_prompt_fields. (A router LLM, an `llm` with
+  # `llms_for_routing`, is not ported: it validates as a plain LLM.)
+  defp system_prompt_fields(data, loc) do
+    data =
+      if Object.fetch(data, "security_policy_filename") == {:ok, nil},
+        do: Object.put(data, "security_policy_filename", ""),
+        else: data
+
+    inline? = Object.get(data, "system_prompt") != nil
+
+    custom? =
+      Object.has_key?(data, "system_prompt_filename") and
+        Object.get(data, "system_prompt_filename") != "system_prompt.j2"
+
+    if inline? and custom?,
+      do:
+        Model.value_error(
+          loc,
+          "Cannot set both 'system_prompt' and a non-default 'system_prompt_filename'. Use one or the other.",
+          data
+        ),
+      else: {:ok, data}
   end
 
   defp ok(value), do: {:ok, value}
