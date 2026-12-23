@@ -47,8 +47,10 @@ defmodule ActorBox.Cipher do
     {signing, encryption}
   end
 
-  @doc "Encrypt under the current key."
-  @spec encrypt(t, binary) :: String.t()
+  @doc "Encrypt under the current key. `nil` stays `nil`, as `None` does in the SDK."
+  @spec encrypt(t, binary | nil) :: String.t() | nil
+  def encrypt(_cipher, nil), do: nil
+
   def encrypt(%__MODULE__{current: key}, plaintext),
     do: encrypt_at(key, plaintext, System.os_time(:second), :crypto.strong_rand_bytes(16))
 
@@ -62,14 +64,24 @@ defmodule ActorBox.Cipher do
 
   @doc """
   Decrypt with the current key, then each previous key in order. `:error`
-  when none can (`InvalidToken`).
+  when none can (`InvalidToken`). `nil` decrypts to `{:ok, nil}`, as the SDK
+  returns `None` for `None`.
   """
-  @spec decrypt(t, String.t()) :: {:ok, binary} | :error
-  def decrypt(%__MODULE__{current: current, previous: previous}, token) when is_binary(token) do
-    with {:ok, data} <- decode(token) do
+  @spec decrypt(t, String.t() | nil) :: {:ok, binary | nil} | :error
+  def decrypt(_cipher, nil), do: {:ok, nil}
+
+  def decrypt(cipher, token) when is_binary(token) do
+    case decrypt_timestamped(cipher, token) do
+      {:ok, plaintext, _timestamp} -> {:ok, plaintext}
+      :error -> :error
+    end
+  end
+
+  defp decrypt_timestamped(%__MODULE__{current: current, previous: previous}, token) do
+    with {:ok, <<_version, timestamp::unsigned-big-64, _::binary>> = data} <- decode(token) do
       Enum.find_value([current | previous], :error, fn key ->
         case decrypt_with(key, data) do
-          {:ok, _} = ok -> ok
+          {:ok, plaintext} -> {:ok, plaintext, timestamp}
           :error -> nil
         end
       end)
@@ -86,15 +98,19 @@ defmodule ActorBox.Cipher do
 
   @doc """
   `token` re-encrypted under the current key: unchanged when it already is,
-  `:error` when no key decrypts it (`Cipher.rotate`).
+  `:error` when no key decrypts it (`Cipher.rotate`). The token keeps its
+  creation timestamp and gets a fresh IV, as `MultiFernet.rotate` does.
   """
   def rotate(cipher, token) do
     if current?(cipher, token) do
       {:ok, token}
     else
-      case decrypt(cipher, token) do
-        {:ok, plaintext} -> {:ok, encrypt(cipher, plaintext)}
-        :error -> :error
+      case decrypt_timestamped(cipher, token) do
+        {:ok, plaintext, timestamp} ->
+          {:ok, encrypt_at(cipher.current, plaintext, timestamp, :crypto.strong_rand_bytes(16))}
+
+        :error ->
+          :error
       end
     end
   end

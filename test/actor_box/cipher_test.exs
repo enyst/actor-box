@@ -29,6 +29,8 @@ defmodule ActorBox.CipherTest do
       refute Cipher.current?(both, token)
       assert {:ok, rotated} = Cipher.rotate(both, token)
       assert Cipher.current?(both, rotated)
+      # MultiFernet.rotate keeps the token's creation timestamp.
+      assert timestamp(rotated) == timestamp(token)
       assert Cipher.decrypt(current, rotated) == {:ok, text}
     end
   end
@@ -47,6 +49,27 @@ defmodule ActorBox.CipherTest do
       assert String.starts_with?(token, Cipher.token_prefix())
       assert Cipher.decrypt(current, token) == {:ok, text}
     end
+  end
+
+  test "nil passes through, as None does in the SDK", %{current: current} do
+    assert Cipher.encrypt(current, nil) == nil
+    assert Cipher.decrypt(current, nil) == {:ok, nil}
+  end
+
+  test "rotation keeps the timestamp of a fixed-parts token" do
+    old = Cipher.new(@fixture["previous"])
+    <<signing::binary-16, encryption::binary-16>> = :crypto.hash(:sha256, @fixture["previous"])
+    token = Cipher.encrypt_at({signing, encryption}, "x", 1_700_000_000, :binary.copy(<<1>>, 16))
+    assert Cipher.decrypt(old, token) == {:ok, "x"}
+    both = Cipher.new(@fixture["key"], [@fixture["previous"]])
+    assert {:ok, rotated} = Cipher.rotate(both, token)
+    assert timestamp(rotated) == 1_700_000_000
+    assert Cipher.decrypt(Cipher.new(@fixture["key"]), rotated) == {:ok, "x"}
+  end
+
+  defp timestamp(token) do
+    <<0x80, ts::unsigned-big-64, _::binary>> = Base.url_decode64!(token)
+    ts
   end
 
   test "refuses what Fernet refuses", %{both: both} do
