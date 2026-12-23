@@ -99,3 +99,21 @@ test tagged `:python`:
 ```sh
 ACTOR_BOX_PYTHON=$AGENT_SERVER/.venv/bin/python mix test --only python
 ```
+
+## Contract files
+
+`priv/contract/openapi.json` is the document a fully loaded Python server
+serves (FastAPI builds it on the first request; the script waits for the
+tool preload first), without its `servers` entry. `priv/contract/routes.json`
+is the local-mode route table in registration order. `reader_routes.txt`
+is copied from the checkout. Check out the commit OpenHands Experimental
+pins (`config/defaults.json`, `agentServerSource.ref`) first:
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_contract.py > $ACTOR_BOX/priv/contract/openapi.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_routes.py > $ACTOR_BOX/priv/contract/routes.json
+cp $AGENT_SERVER/tests/agent_server/reader_routes.txt $ACTOR_BOX/priv/contract/
+```
+
+Every other fixture in this folder regenerates unchanged at `637b267`.

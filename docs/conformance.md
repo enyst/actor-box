@@ -153,8 +153,9 @@ manual check, not a recipe pass.
 
 The OpenAPI document's `/` becomes `root_redirect` while static files are
 mounted, as in Python. Python builds its document at the first request, so
-its schema count depends on what the process loaded by then (570 or 624);
-actor-box always serves the full 624.
+its schema count depends on what the process loaded by then (570 or 624
+at `d4ad53b`); actor-box always serves the fully loaded document (636
+schemas at `637b267`).
 
 Two server-wide header fixes came with this: Bandit's response compression
 is off (it added `vary: accept-encoding`, and Python never compresses), and
@@ -198,22 +199,30 @@ life, also across `restart --reset-config`, which drops `--env`.
 
 ## Contract files
 
-Taken from the Python server at `enyst/openhands-agent-server@d4ad53b`
-(version 1.67.0), the commit OpenHands Experimental pinned when they were
-taken. The UI now pins `637b267`; the contract files move there in their own
-change, since every route's schema comes with them:
+Taken from the Python server at `enyst/openhands-agent-server@637b267`
+(version 1.67.0), the commit OpenHands Experimental pins
+(`config/defaults.json`, `agentServerSource.ref`). Regenerate them with
+`scripts/fixtures/gen_contract.py` and `gen_routes.py` (see
+`scripts/fixtures/README.md`); both reproduce the earlier `d4ad53b` files
+byte for byte. From `d4ad53b` to `637b267` the server message queue went
+away (the two `queued_messages` routes and the `QueuedMessage` schema),
+project artifacts gained versions, comments and a channel, `/api/channels`
+arrived (those routes are left out of the OpenAPI document, as in Python),
+and the tool schemas gained the channel and artifact-comment tools:
 
 - `priv/contract/openapi.json`: the bytes a running Python server serves at
-  `/openapi.json` (168 paths, 624 schemas, status and `/v1` routes
+  `/openapi.json` (166 paths, 199 operations, 636 schemas, status and `/v1` routes
   included), without the `servers` entry, which both servers append when
   `OH_WEB_URL` has a path. actor-box serves these bytes as they are. It is
   not the smaller public document the Python release tooling exports.
   FastAPI builds the document on its first request and keeps it, and the
   tool schemas in it depend on which tools were loaded by then: a dormant
-  Python server can serve fewer (570 schemas at the same commit). The
-  snapshot is the fully loaded one.
+  Python server can serve fewer (570 schemas at `d4ad53b`, 624 when fully
+  loaded there). The snapshot is the fully loaded one.
 - `priv/contract/routes.json`: every local-mode route in registration order
-  (`control-agent-server map routes`, Docker-runtime routes left out), plus
+  (270 entries; as `control-agent-server map routes` lists them, Docker-runtime
+  routes left out, and a later duplicate of a method and path dropped, since
+  it is never reached), plus
   the `HEAD` methods FastAPI registers for `/openapi.json`, `/docs`,
   `/docs/oauth2-redirect` and `/redoc`.
 - `priv/contract/reader_routes.txt`: the routes an `api:read` token may call
