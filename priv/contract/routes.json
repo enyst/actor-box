@@ -250,16 +250,6 @@
   "name": "respond_to_confirmation"
  },
  {
-  "method": "DELETE",
-  "path": "/api/conversations/{conversation_id}/queued_messages/{queued_message_id}",
-  "name": "remove_queued_message"
- },
- {
-  "method": "POST",
-  "path": "/api/conversations/{conversation_id}/queued_messages/{queued_message_id}/send_now",
-  "name": "send_queued_message_now"
- },
- {
   "method": "POST",
   "path": "/api/conversations/{conversation_id}/reactions",
   "name": "react_to_message"
@@ -1030,9 +1020,44 @@
   "name": "download_project_artifact"
  },
  {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/artifacts/{name}/versions",
+  "name": "list_artifact_versions"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/artifacts/{name}/versions/{version}",
+  "name": "download_artifact_version"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/projects/{project_id}/artifacts/{name}/channel",
+  "name": "set_artifact_channel"
+ },
+ {
   "method": "DELETE",
   "path": "/api/projects/{project_id}/artifacts/{name}",
   "name": "delete_project_artifact"
+ },
+ {
+  "method": "GET",
+  "path": "/api/projects/{project_id}/artifacts/{name}/comments",
+  "name": "list_artifact_comments"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/artifacts/{name}/comments",
+  "name": "add_artifact_comment"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/artifacts/{name}/comments/{comment_id}/resolve",
+  "name": "resolve_artifact_comment"
+ },
+ {
+  "method": "POST",
+  "path": "/api/projects/{project_id}/artifacts/{name}/comments/{comment_id}/reopen",
+  "name": "reopen_artifact_comment"
  },
  {
   "method": "GET",
@@ -1053,6 +1078,26 @@
   "method": "DELETE",
   "path": "/api/projects/{project_id}/memory/{name}",
   "name": "delete_project_memory"
+ },
+ {
+  "method": "GET",
+  "path": "/api/channels",
+  "name": "list_channels"
+ },
+ {
+  "method": "POST",
+  "path": "/api/channels",
+  "name": "create_channel"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/channels/{name}",
+  "name": "delete_channel"
+ },
+ {
+  "method": "GET",
+  "path": "/api/channels/{name}/artifacts",
+  "name": "list_channel_artifacts"
  },
  {
   "method": "GET",

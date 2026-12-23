@@ -99,3 +99,32 @@ test tagged `:python`:
 ```sh
 ACTOR_BOX_PYTHON=$AGENT_SERVER/.venv/bin/python mix test --only python
 ```
+
+## Contract files
+
+`priv/contract/openapi.json` is the document a fully loaded Python server
+serves (FastAPI builds it on the first request; the script waits for the
+tool preload first), without its `servers` entry. `priv/contract/routes.json`
+is the local-mode route table in registration order. `reader_routes.txt`
+is copied from the checkout. Check out the commit OpenHands Experimental
+pins (`config/defaults.json`, `agentServerSource.ref`) first.
+
+`gen_contract.py` needs Chromium where the Python browser tool finds it (on
+the `PATH`, in the standard install locations, or in a Playwright browser
+cache such as `PLAYWRIGHT_BROWSERS_PATH`): the server's tool preload starts the
+browser tool, and when that fails the server carries on with a smaller
+document (579 schemas instead of 636 at `637b267`). The script then exits 1
+and prints nothing. Write each file next to its destination and rename it
+only after the script succeeds, so a failed run leaves the old file alone:
+
+```sh
+cd /tmp
+C=$ACTOR_BOX/priv/contract
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_contract.py > $C/openapi.json.new &&
+  mv $C/openapi.json.new $C/openapi.json || rm -f $C/openapi.json.new
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_routes.py > $C/routes.json.new &&
+  mv $C/routes.json.new $C/routes.json || rm -f $C/routes.json.new
+cp $AGENT_SERVER/tests/agent_server/reader_routes.txt $ACTOR_BOX/priv/contract/
+```
+
+Every other fixture in this folder regenerates unchanged at `637b267`.
