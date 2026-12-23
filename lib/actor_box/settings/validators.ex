@@ -24,6 +24,8 @@ defmodule ActorBox.Settings.Validators do
   @tagged ~w(StartConversationRequest StoredConversation ConversationState UpdateConversationRequest)
   @observed ~w(StartConversationRequest StoredConversation)
   @span_name ~r/\A[A-Za-z0-9._:\/-]+\z/
+  @message_deprecated ~w(cache_enabled vision_enabled function_calling_enabled
+                         force_string_serializer send_reasoning_content)
 
   ## Model before-validators
 
@@ -174,6 +176,31 @@ defmodule ActorBox.Settings.Validators do
       true ->
         {:ok, payload}
     end
+  end
+
+  # TextContent._handle_deprecated_fields: fields of older events dropped.
+  def before_model("TextContent", %Object{} = data, _loc, _ctx),
+    do: {:ok, Object.delete(data, "enable_truncation")}
+
+  # Message._handle_deprecated_fields, then _coerce_content (None is [], a
+  # string one TextContent).
+  def before_model("Message", %Object{} = data, _loc, _ctx) do
+    data =
+      Enum.reduce(@message_deprecated, data, &Object.delete(&2, &1))
+
+    data =
+      case Object.fetch(data, "content") do
+        {:ok, nil} ->
+          Object.put(data, "content", [])
+
+        {:ok, text} when is_binary(text) ->
+          Object.put(data, "content", [PyJSON.object(text: text)])
+
+        _ ->
+          data
+      end
+
+    {:ok, data}
   end
 
   def before_model(_name, data, _loc, _ctx), do: {:ok, data}
@@ -546,6 +573,20 @@ defmodule ActorBox.Settings.Validators do
 
       true ->
         ok(model)
+    end
+  end
+
+  # AgentErrorEvent.classify: unclassified is UNKNOWN, not retryable.
+  # (ConversationErrorEvent.classify runs classify_error over the code and
+  # detail; not ported yet: such an event keeps a null classification.)
+  def after_model("AgentErrorEvent", model, _data, _loc, _ctx) do
+    if Model.get(model, "classification") == nil do
+      {:ok, unknown} =
+        Model.validate("ErrorClassification", PyJSON.object(kind: "unknown", retryable: false))
+
+      ok(Model.put(model, "classification", unknown))
+    else
+      ok(model)
     end
   end
 

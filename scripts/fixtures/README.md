@@ -64,7 +64,12 @@ the schema cannot say: fields a dump leaves out, computed fields, the
 `extra` policy, `SecretField` options, `default_factory` values (as the
 input that validates to them; the clock factory of
 `AgentContext.current_datetime` as a marker), the compact MCP serializer,
-and the constants the migrations need. `test/fixtures/settings_pydantic.json`
+and the constants the migrations need. The same file holds the SDK's
+`Event` union (every event class the agent server imports, with the
+`Tool` the MCP types define renamed `Tool__mcp_types._types` where it
+collides), with the markers of the events' id and clock factories, the
+`exclude_if` fields a falsy value leaves out, each kind's class path and
+each discriminated base's kinds in the SDK's order. `test/fixtures/settings_pydantic.json`
 records what `PersistedSettings.from_persisted` and `FileSettingsStore` make
 of settings files: dumps in each secret mode, pydantic's errors, the
 exceptions, the store's verdicts, and the bytes of a plaintext save.
@@ -182,6 +187,18 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversations_lifecycle_http.py > $ACTOR_BOX/test/fixtures/conversations_lifecycle_http.json
 ```
 
+`test/fixtures/conversation_events_http.json` records the Python server
+answering the event routes and the event sockets (`/sockets/events`,
+`/sockets/session`, every frame of each session and its close) for a store
+of conversations with SDK events on disk, damaged files included (see the
+script's docstring and docs/conformance.md). About a minute: every socket
+read waits for a second of quiet.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversation_events_http.py > $ACTOR_BOX/test/fixtures/conversation_events_http.json
+```
+
 ## Cross-check
 
 The cross-checks, the Python server's `FileSettingsStore` loading a
@@ -189,7 +206,9 @@ The cross-checks, the Python server's `FileSettingsStore` loading a
 Python server answering the conversation reads on the same directory as
 actor-box (`check_conversations_reads.py`), and the Python server taking
 turns with actor-box creating, patching, archiving and deleting on one
-directory (`check_conversations_lifecycle.py`), run as the tests tagged
+directory (`check_conversations_lifecycle.py`), and the Python server
+reading the events and socket replays of a directory actor-box and it
+both appended to (`check_conversation_events.py`), run as the tests tagged
 `:python`:
 
 ```sh

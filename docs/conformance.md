@@ -16,6 +16,8 @@ A pass count includes Preconditions when they pass.
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle without a run (step 2): `POST /api/conversations` (no `initial_message`), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets go on to send messages and run (not ported). Lifecycle against recorded Python answers and files (95 requests, 5 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
+| F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages first (`POST .../events`, 501 here: it runs the agent). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
+| F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. Not matched: a writer's message (it runs the agent; an `error` frame here), progress frames, the byte-bounded writer (needs a run). Against the same recording (16 session-socket sessions) | see below |
 | F17 Workspace registry | Not run under the harness yet. Against recorded Python answers (225 requests, 29 scenarios): list, add and add parents (dedupe by `path` against the file and within one body, `parentPath` present, absent, `null`, empty or sent as `parent_path`, unknown fields dropped, non-ASCII), delete from either list (404 per list, 422 without `path`, the last of a repeated `path` wins, encoded queries), every body refusal (empty, too long, wrong types, missing fields, lengths counted in characters), a no-op that writes no `workspaces.json`, eleven kinds of unloadable file (409 on every route, the file left alone, a newer `schema_version` included), ten loadable variants (rewritten by alias with `None` left out), `workspaces.json` as a folder (500 `OperationFailed`), no key, signed tokens (a reader lists but cannot write), an open server | see below |
 | F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
 | F20 LLM profiles | Under the harness, with no provider key in the sandbox (a placeholder `DEEPSEEK_API_KEY`, so the DeepSeek preset fails on both servers): 11 of 38 entries pass, against 14 for the Python server on a fresh run, `F20.store-busy` and `F20.store-busy-responsive` included (another process holding the store lock; see "Store locks" below). The three that pass only on Python are deferrals: three validations against the recipe's local stub endpoint (`F20.validate-provider-errors`, `F20.validate-quota-exhausted`, `F20.validate-unreachable-bounded`), which need the LLM client. Against recorded Python answers (578 requests, 22 scenarios, shared with F23): list, get in every exposure mode, save, validate, delete, rename and activate, with `.json` aliases, name and body refusals, the 50-profile limit, linked provider connections, agent profiles that name a profile, the active pointer, unreadable and corrupt files, a rename whose citation rewrite fails (500 with the `OSError`, the pointer left alone; an inline test makes the folder immutable with `chattr +i`), lost and previous keys, no cipher, signed tokens; `PATCH /api/settings` `active_profile` loads and applies a stored profile. Deferred (501): validating against a live provider, a subscription profile with a stored ChatGPT login | see below |
@@ -208,13 +210,81 @@ Not matched:
 - Context windows of `openhands/` (proxy) models were not recorded (the
   generator could not reach the proxy); such a condenser gets no
   `max_tokens`.
-- Webhooks are not called; a `DELETE` does not notify sockets (there are
-  none yet).
+- Webhooks are not called.
 
 ```sh
 cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_launch_data.py $ACTOR_BOX/priv/python/llm_catalog.json > $ACTOR_BOX/priv/python/launch.json
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversations_lifecycle_http.py > $ACTOR_BOX/test/fixtures/conversations_lifecycle_http.json
+```
+
+## F06 and F07, how it was run
+
+Recorded at `enyst/openhands-agent-server@637b267`.
+`scripts/fixtures/gen_conversation_events_http.py` sets up a store with an
+in-process Python server: seven conversations created (no initial
+message), patched (state updates logged), one archived; then the SDK's own
+event classes appended with the SDK's `EventLog` at fixed times: a system
+prompt with tools, user and agent messages (text, an image, extended
+content, reasoning), terminal, file editor, think and finish actions with
+their observations, an agent error, a conversation error and a pause.
+Another conversation gets damaged files: an emptied one, a lost one (a hole
+in the seqs), truncated JSON, an unknown `kind`, a stray file. A second
+server on that store answers 6 scenarios, in order: 97 HTTP requests
+(every search filter, both orders, paging with known, unknown and empty
+`page_id`, aware, `Z`, date-only and epoch times, every refusal, count, get
+of each event class, batch get by `GET` and `POST`, the damaged and archived
+conversations, signed tokens: a reader reads the saved log, a writer wakes
+the conversation) and 37 WebSocket sessions (operations `auth`, `send`,
+`http` and `recv`, each `recv` recording every frame until a second of
+quiet, and the close). After each step the conversations directory is
+compared with the one before. Times and UUIDs that are not in the store
+are normalized; the store's must come back exactly.
+
+`test/actor_box/conversation_events_http_test.exs` lays the store down and
+replays every step: the same status, content type and body; over a Bandit
+listener, the same frames, text for text (key order and float format
+included), and the same close code and reason; and the same files after
+each step. Two Python sessions closed with 1008 before accepting (invalid
+`resend_mode`, `after_seq`): a real server refuses that handshake with
+403, and actor-box does. The steps whose answer depends on the time zone
+(an aware or epoch filter is compared in naive local time) are skipped
+when the test machine is not on UTC. The `:python` live check lays down
+the same store, has actor-box log a state update and answer 11 reads and
+replays, the Python server answer them, log its own and answer again, and
+actor-box answer once more; every answer must agree
+(`check_conversation_events.py`).
+
+The events are the SDK's models as data: `gen_settings_schema.py` adds the
+`Event` union to `priv/python/settings_models.json`, and every event is
+validated and dumped by `ActorBox.Settings.Model` (search items without
+nulls, get and batch with them, as FastAPI dumps a `response_model`). The
+log is read as `EventLog` reads it: files sorted by index then id, seq the
+on-disk index, the first file of an id wins, an unreadable file replaced by
+a `ConversationErrorEvent` stand-in (`UnreadableEventFile`) that search and
+the events socket skip and get, batch and the session socket return.
+
+Not matched:
+
+- `POST /api/conversations/{id}/events` answers 501: appending a message
+  starts (or with `run: false` prepares) the agent, which needs the run.
+  A message frame from a writer on either socket gets a
+  `NotImplementedError` error (a `ServerErrorEvent`, or an `error` frame on
+  the session socket) and nothing is logged; Python logs it and runs. A
+  reader's frame is refused with `Forbidden` as in Python, and a non-JSON
+  frame gets Python's `JSONDecodeError` for a text that does not start a
+  JSON value (other decode errors have other messages in Python).
+- An invalid message from a writer (Python's `ValidationError` text) is
+  not distinguished from a valid one: both get `NotImplementedError`.
+- The session socket's progress frames, its byte budget (1013
+  `slow_consumer`, `frame_too_large`) and the subscriber limit come with
+  the run. Each socket is one process; frames are sent as they come.
+- The stand-in for an unreadable file carries the time it was read, as in
+  Python; the fixture normalizes it.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversation_events_http.py > $ACTOR_BOX/test/fixtures/conversation_events_http.json
 ```
 
 ## F17, how it was run

@@ -14,6 +14,7 @@ Run with the agent-server's venv:
 import datetime
 import time
 import inspect
+import re
 import json
 import sys
 import typing
@@ -42,7 +43,16 @@ class ValidationSchema(GenerateJsonSchema):
     def callable_schema(self, schema):
         return {"x-callable": True}
 
+    # ToolDefinition.executor (in a SystemPromptEvent's tools): an object
+    # no JSON is, marked the same way.
+    def is_instance_schema(self, schema):
+        return {"x-callable": True}
 
+
+# The server's own imports first: every Action, Observation and Event
+# subclass it registers (tools, server events) is then a branch of the
+# `kind` unions, as when the server validates an event file.
+import openhands.agent_server.api  # noqa: F401
 from openhands.agent_server.persistence import models as persisted
 from openhands.agent_server.persistence.models import PersistedSettings, Secrets
 from openhands.sdk.settings.api_models import MCPServerPatch, SecretCreateRequest
@@ -63,6 +73,7 @@ from openhands.agent_server.models import (
 )
 from openhands.sdk.conversation.request import StartConversationRequest
 from openhands.sdk.conversation.state import ConversationState
+from openhands.sdk.event import Event
 from openhands.sdk.utils import utc_now
 from openhands.agent_server.workspaces_router import (
     AddWorkspaceParentsRequest,
@@ -85,6 +96,7 @@ from openhands.sdk.utils import pydantic_secrets
 from openhands.sdk.utils.cipher import FERNET_TOKEN_PREFIX
 from openhands.sdk.utils.pydantic_secrets import SecretField, _shape, client_context
 from openhands.sdk.utils.redact import is_secret_key
+from openhands.sdk.utils.models import _get_checked_concrete_subclasses
 
 # Keys that only describe a schema; dropped so the file stays small.
 DROP = {
@@ -167,26 +179,79 @@ for extra in EXTRA_ROOTS:
 classes: dict[str, type[BaseModel]] = {}
 
 
-def visit_type(tp):
-    if inspect.isclass(tp) and issubclass(tp, BaseModel):
-        visit(tp)
-    for arg in typing.get_args(tp):
-        visit_type(arg)
-
-
-def visit(cls):
-    if cls.__name__ in classes:
+def visit(cls, into=classes):
+    if cls in into.values():
         return
-    classes[cls.__name__] = cls
+    # Two classes of one name in the same schema: pydantic names their defs
+    # after their modules (see event_def_name).
+    into[cls.__name__ if cls.__name__ not in into else f"{cls.__name__}@{cls.__module__}"] = cls
     for sub in cls.__subclasses__():
-        visit(sub)
+        visit(sub, into)
     for field in cls.model_fields.values():
-        visit_type(field.annotation)
+        visit_type_into(field.annotation, into)
+
+
+def visit_type_into(tp, into):
+    if inspect.isclass(tp) and issubclass(tp, BaseModel):
+        visit(tp, into)
+    for arg in typing.get_args(tp):
+        visit_type_into(arg, into)
 
 
 visit(PersistedSettings)
 for extra in EXTRA_ROOTS:
     visit(extra)
+
+# The events (`Event`, the union of every event class, for the event log
+# and the event routes), from their own schema: a few of their models share
+# a class name with a settings model (`mcp.types.Tool`, in a system
+# prompt's MCP tools, and the SDK's `Tool`). Those join `$defs` under the
+# name with their module appended, `Tool__mcp.types`, their references
+# rewritten.
+event_schema = Event.model_json_schema(mode="validation", schema_generator=ValidationSchema)
+event_defs = event_schema.pop("$defs")
+visited: dict[str, type[BaseModel]] = {}
+visit(Event, visited)
+
+
+def event_def_name(cls):
+    """The $defs name pydantic gives `cls` in the Event schema: its class
+    name, or for a name two classes share, the module-qualified name."""
+    if cls.__name__ in event_defs:
+        twins = [c for c in visited.values() if c.__name__ == cls.__name__]
+        if len(twins) == 1:
+            return cls.__name__
+    flat = re.sub(r"[._]", "", cls.__module__)
+    for name in event_defs:
+        prefix, _, last = name.rpartition("__")
+        if last == cls.__name__ and prefix and re.sub("_", "", prefix) == flat:
+            return name
+    return None
+
+
+event_classes = {
+    name: cls for cls in visited.values() if (name := event_def_name(cls)) is not None
+}
+renames = {}
+for name, sub in event_defs.items():
+    if name in defs and defs[name] != sub:
+        cls = event_classes[name]
+        renames[name] = f"{name}__{cls.__module__}"
+        if renames[name] in defs:
+            raise SystemExit(f"Event: {renames[name]} is already in $defs")
+    elif name in classes and name in event_classes and classes[name] is not event_classes[name]:
+        raise SystemExit(f"Event: class {name} differs with the same schema")
+event_text = json.dumps({"defs": event_defs, "root": event_schema})
+for name, new_name in renames.items():
+    event_text = event_text.replace(f'"#/$defs/{name}"', f'"#/$defs/{new_name}"')
+renamed = json.loads(event_text)
+for name, sub in renamed["defs"].items():
+    name = renames.get(name, name)
+    defs.setdefault(name, sub)
+for name, cls in event_classes.items():
+    classes.setdefault(renames.get(name, name), cls)
+classes["Event"] = Event
+defs["Event"] = renamed["root"]
 
 missing = sorted(set(defs) - set(classes) - {
     "HookType",
@@ -196,6 +261,8 @@ missing = sorted(set(defs) - set(classes) - {
     "ConversationExecutionStatus",
     "ConversationRuntimeStatus",
     "SecurityRisk",
+    "FailureKind",
+    "ResponseSchema",
 })
 if missing:
     raise SystemExit(f"no model class for $defs {missing}")
@@ -217,6 +284,20 @@ def factory_value(cls, name, field):
     first = field.default_factory()
     if isinstance(first, datetime.datetime):
         return {"$factory": "now"}
+    # Event.id and Event.timestamp: `str(uuid.uuid4())` and
+    # `datetime.now().isoformat()`, from lambdas.
+    if isinstance(first, str):
+        try:
+            uuid.UUID(first)
+            if str(uuid.UUID(first)) == first:
+                return {"$factory": "uuid4_str"}
+        except ValueError:
+            pass
+        try:
+            if datetime.datetime.fromisoformat(first).tzinfo is None:
+                return {"$factory": "now_isoformat"}
+        except ValueError:
+            pass
 
     def dump(value):
         return adapter.dump_python(value, mode="json", context=PLAINTEXT, exclude_unset=True)
@@ -257,12 +338,21 @@ for name in sorted(classes):
     exclude = [f for f, info in cls.model_fields.items() if info.exclude]
     # Field(exclude_if=lambda value: value is None): left out of a dump
     # when None. No other exclude_if is known.
+    # Field(exclude_if=lambda value: not value): left out when falsy (an
+    # empty list, string or dict, None, 0, False).
     exclude_if_none = []
+    exclude_if_falsy = []
     for f, info in cls.model_fields.items():
         if info.exclude_if is not None:
             if info.exclude_if(None) is not True or info.exclude_if("x") is not False:
                 raise SystemExit(f"{name}.{f}: unknown exclude_if")
-            exclude_if_none.append(f)
+            falsy = [info.exclude_if(v) for v in ((), [], "", {}, 0, False)]
+            if all(falsy):
+                exclude_if_falsy.append(f)
+            elif not any(falsy):
+                exclude_if_none.append(f)
+            else:
+                raise SystemExit(f"{name}.{f}: unknown exclude_if")
     secrets = {}
     factories = {}
     for f, info in cls.model_fields.items():
@@ -278,6 +368,7 @@ for name in sorted(classes):
         "aliases": aliases,
         "exclude": exclude,
         "exclude_if_none": exclude_if_none,
+        "exclude_if_falsy": exclude_if_falsy,
         "computed": list(cls.model_computed_fields),
         "extra": cls.model_config.get("extra") or "ignore",
         "secrets": secrets,
@@ -318,6 +409,24 @@ constants = {
     "builtin_tools_with_params": sorted(BUILT_IN_TOOLS_WITH_PARAMS),
     "workspaces_schema_version": persisted.WORKSPACES_SCHEMA_VERSION,
     "kind_bases": dict(sorted(kind_bases.items())),
+    # The kinds as an unknown kind's error lists them: sorted by module and
+    # qualified name (`get_known_concrete_subclasses`).
+    "kind_orders": {
+        name: list(_get_checked_concrete_subclasses(classes[name]))
+        for name in sorted(kind_bases)
+    },
+    # ToolDefinition's computed `title` falls back to the class's `name`.
+    "tool_names": {
+        name: cls.name
+        for name, cls in sorted(classes.items())
+        if isinstance(getattr(cls, "name", None), str) and "title" in cls.model_computed_fields
+    },
+    # Each event kind's class path, which the events search's `kind`
+    # filter also accepts.
+    "event_classes": {
+        ref.rpartition("/")[2]: f"{classes[ref.rpartition('/')[2]].__module__}.{ref.rpartition('/')[2]}"
+        for ref in sorted(o["$ref"] for o in defs["Event"]["oneOf"])
+    },
 }
 
 json.dump(

@@ -22,6 +22,8 @@ defmodule ActorBox.Conversations.EventLog do
 
   alias ActorBox.{FileLock, PyJSON}
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Conversations.Subscribers
+  alias ActorBox.Settings.Model
 
   @name ~r/\Aevent-(\d{5,})-([0-9a-fA-F\-]{8,})\.json\z/
   @artifacts ["ConversationStateUpdateEvent", "ConversationErrorEvent"]
@@ -176,6 +178,145 @@ defmodule ActorBox.Conversations.EventLog do
     |> Enum.join()
   end
 
+  ## Reading, as the SDK's EventLog reads
+
+  defmodule Index do
+    @moduledoc """
+    The event files of a log as `EventLog._scan_and_build_index` finds them:
+    every `event-<idx>-<id>.json` in on-disk order (a lost file leaves a
+    hole in the on-disk indexes, which the dense index closes), and each id
+    at its first dense index. An event's seq is its on-disk index.
+    """
+    defstruct entries: {}, ids: %{}, length: 0
+  end
+
+  @doc "The log's index (`EventLog(...)` opening the folder)."
+  def index(conv_dir) do
+    entries = files(conv_dir)
+
+    ids =
+      entries
+      |> Enum.with_index()
+      |> Enum.reduce(%{}, fn {{_seq, id, _path}, i}, acc -> Map.put_new(acc, id, i) end)
+
+    %Index{entries: List.to_tuple(entries), ids: ids, length: length(entries)}
+  end
+
+  @doc "The dense index of `id`, or nil (`get_index`)."
+  def index_of(%Index{ids: ids}, id), do: Map.get(ids, id)
+
+  @doc "The seq (on-disk index) of the event at dense index `i` (`get_seq`)."
+  def seq(%Index{entries: entries}, i), do: elem(elem(entries, i), 0)
+
+  @doc "The id the file at dense index `i` is named after."
+  def id_at(%Index{entries: entries}, i), do: elem(elem(entries, i), 1)
+
+  @doc "The dense index of the first event whose seq is above `seq` (`index_after_seq`)."
+  def index_after_seq(%Index{length: length} = index, seq) do
+    Enum.find(0..(length - 1)//1, length, fn i -> seq(index, i) > seq end)
+  end
+
+  @doc """
+  The event at dense index `i` as a validated `Event` model:
+  `{:ok, event}`, or `{:stand_in, event}` for a file that is missing,
+  empty, not UTF-8 or not a valid event: the log's `ConversationErrorEvent`
+  (`UnreadableEventFile`) with the file's id, dated now.
+  """
+  def event(%Index{entries: entries}, i) do
+    {_seq, id, path} = elem(entries, i)
+
+    reason =
+      case File.read(path) do
+        {:ok, ""} ->
+          "empty"
+
+        {:ok, bytes} ->
+          if String.valid?(bytes), do: parse(bytes), else: "not UTF-8"
+
+        {:error, _} ->
+          "missing"
+      end
+
+    case reason do
+      %Model{} = event -> {:ok, event}
+      reason -> {:stand_in, stand_in(id, path, reason)}
+    end
+  end
+
+  # Event.model_validate_json(text): the model, or the reason the log gives
+  # for a file it cannot read, from pydantic's first error.
+  defp parse(text) do
+    case PyJSON.decode(text) do
+      {:ok, data} ->
+        case Model.validate("Event", data) do
+          {:ok, event} ->
+            event
+
+          {:error, {:validation, [first | _]}} ->
+            "unreadable (#{first.msg})"
+
+          {:error, _} ->
+            "unreadable (invalid event)"
+        end
+
+      {:error, _} ->
+        "unreadable (Invalid JSON: #{json_error(text)})"
+    end
+  end
+
+  # serde_json's message for the usual damage, a file cut short: EOF while
+  # parsing whatever was open, at the last line and column.
+  defp json_error(text) do
+    lines = String.split(text, "\n")
+    line = length(lines)
+    column = lines |> List.last() |> String.length()
+    trimmed = String.trim_trailing(text)
+
+    what =
+      cond do
+        open_string?(trimmed) ->
+          "a string"
+
+        String.ends_with?(trimmed, [":", ",", "["]) and not String.ends_with?(trimmed, "{") ->
+          "a value"
+
+        String.ends_with?(trimmed, "{") ->
+          "an object"
+
+        true ->
+          "a value"
+      end
+
+    "EOF while parsing #{what} at line #{line} column #{column}"
+  end
+
+  defp open_string?(text) do
+    text
+    |> String.replace(~r/\\./s, "")
+    |> String.graphemes()
+    |> Enum.count(&(&1 == "\""))
+    |> rem(2) == 1
+  end
+
+  defp stand_in(id, path, reason) do
+    {:ok, event} =
+      Model.validate(
+        "Event",
+        PyJSON.object(
+          id: id,
+          timestamp: timestamp(),
+          source: "environment",
+          code: "UnreadableEventFile",
+          detail: "Event file #{Path.basename(path)} is #{reason}; its event is lost.",
+          classification:
+            PyJSON.object(kind: "unknown", retryable: false, user_action: "none", error_id: nil),
+          kind: "ConversationErrorEvent"
+        )
+      )
+
+    event
+  end
+
   ## Appending
 
   @doc "A `ConversationStateUpdateEvent` for `key` (a null value is left out)."
@@ -220,6 +361,7 @@ defmodule ActorBox.Conversations.EventLog do
       name = "event-" <> String.pad_leading(Integer.to_string(next_idx), 5, "0") <> "-#{id}.json"
       :ok = FileLock.atomic_write(Path.join(events_dir, name), PyJSON.encode!(event))
       FileLock.atomic_write(marker(events_dir, length + 1), "")
+      Subscribers.publish(conv_dir, next_idx, event)
       event
     end)
   end

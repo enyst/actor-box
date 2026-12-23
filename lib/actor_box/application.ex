@@ -23,6 +23,7 @@ defmodule ActorBox.Application do
       ActorBox.Init,
       ActorBox.WorkspaceSessions,
       ActorBox.Conversations.Catalog,
+      ActorBox.Conversations.Subscribers,
       ActorBox.Conversations.Loaded | listener
     ]
 

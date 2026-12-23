@@ -29,7 +29,8 @@ defmodule ActorBox.Conversations.Lifecycle do
   require Logger
 
   alias ActorBox.{Config, FileLock, PyDatetime, PyJSON, Requests}
-  alias ActorBox.Conversations.{API, Catalog, EventLog, Launch, Lease, Loaded, Store}
+  alias ActorBox.Conversations.{API, Catalog, EventLog, Events, Launch, Lease, Loaded, Store}
+  alias ActorBox.Conversations.Subscribers
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Model
   alias ActorBox.Settings.Store, as: SettingsStore
@@ -472,6 +473,7 @@ defmodule ActorBox.Conversations.Lifecycle do
       if Loaded.get(dir, hex) == nil and inactive_history?(dir, cipher, catalog, hex, record) do
         if remove_history(conv_dir) do
           Catalog.remove(dir, hex)
+          Subscribers.close(conv_dir, 4004, "Conversation deleted")
           {:json, 200, PyJSON.object(success: true)}
         else
           not_found()
@@ -481,6 +483,7 @@ defmodule ActorBox.Conversations.Lifecycle do
           File.rm_rf(conv_dir)
           Loaded.drop(dir, hex)
           Catalog.remove(dir, hex)
+          Subscribers.close(conv_dir, 4004, "Conversation deleted")
           {:json, 200, PyJSON.object(success: true)}
         end)
       end
@@ -537,6 +540,8 @@ defmodule ActorBox.Conversations.Lifecycle do
                 stored =
                   if entry do
                     entry = pause(conv_dir, entry, cipher)
+                    # EventService.pause publishes the state afterwards.
+                    Subscribers.publish(conv_dir, nil, Events.full_state(entry.state))
                     current = refreshed_metadata(dir, hex, entry.stored, cipher)
                     stored = Model.put(current, "updated_at", utc_now())
                     write_meta(conv_dir, stored, cipher)
@@ -561,6 +566,7 @@ defmodule ActorBox.Conversations.Lifecycle do
             case result do
               {:ok, stored} ->
                 Catalog.put(dir, record(hex, stored))
+                Subscribers.close(conv_dir, 4010, "Conversation archived")
                 {:json, 200, PyJSON.object(success: true)}
 
               :held ->
@@ -657,15 +663,19 @@ defmodule ActorBox.Conversations.Lifecycle do
 
   ## Waking a conversation
 
-  # _get_or_load_event_service: unknown is 404, archived 410, a folder
-  # another server owns 404; else `fun.(dir, cipher, entry)` under the lease.
-  defp with_woken(hex, fun) do
+  @doc """
+  `_get_or_load_event_service`: unknown is 404 (`not_found`, Python's
+  bare `Not Found` by default), archived 410, a folder another server owns
+  404; else `fun.(dir, cipher, entry)` under the lease, the conversation
+  loaded (`ActorBox.Conversations.Loaded`).
+  """
+  def with_woken(hex, fun, not_found \\ not_found()) do
     {dir, cipher, catalog} = API.catalog()
     conv_dir = Path.join(dir, hex)
 
     case catalog.records[hex] do
       nil ->
-        not_found()
+        not_found
 
       record ->
         if Store.archived?(dir, hex) do
@@ -681,7 +691,7 @@ defmodule ActorBox.Conversations.Lifecycle do
 
           case result do
             {:ok, response} -> response
-            :held -> not_found()
+            :held -> not_found
           end
         end
     end

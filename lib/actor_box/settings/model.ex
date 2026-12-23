@@ -62,6 +62,7 @@ defmodule ActorBox.Settings.Model do
                aliases: Map.new(Object.get(meta, "aliases").pairs),
                exclude: Object.get(meta, "exclude"),
                exclude_if_none: Object.get(meta, "exclude_if_none"),
+               exclude_if_falsy: Object.get(meta, "exclude_if_falsy"),
                computed: Object.get(meta, "computed"),
                extra: Object.get(meta, "extra"),
                secrets:
@@ -106,6 +107,8 @@ defmodule ActorBox.Settings.Model do
   # DiscriminatedUnionMixin bases reachable from the models, with the
   # qualified name their errors print.
   @kind_bases Map.new(@constants["kind_bases"].pairs)
+  @tool_names Map.new(@constants["tool_names"].pairs)
+  @kind_orders Map.new(@constants["kind_orders"].pairs)
 
   @doc "The constants the generator recorded (schema versions, tool names, ...)."
   def constants, do: @constants
@@ -333,7 +336,8 @@ defmodule ActorBox.Settings.Model do
           model(kind, Object.delete(input, "kind"), loc, ctx)
         else
           kind = if kind == nil, do: "", else: Validators.py_str(kind)
-          expected = "[" <> Enum.map_join(Enum.sort(kinds), ", ", &Validators.py_repr/1) <> "]"
+          order = Map.get(@kind_orders, base) || Enum.sort(kinds)
+          expected = "[" <> Enum.map_join(order, ", ", &Validators.py_repr/1) <> "]"
 
           value_error(
             loc,
@@ -1080,6 +1084,12 @@ defmodule ActorBox.Settings.Model do
       {:ok, %Object{pairs: [{"$factory", "utcnow"}]}} ->
         ActorBox.PyDatetime.from_ns(System.os_time(:nanosecond))
 
+      {:ok, %Object{pairs: [{"$factory", "uuid4_str"}]}} ->
+        ActorBox.Wire.uuid4()
+
+      {:ok, %Object{pairs: [{"$factory", "now_isoformat"}]}} ->
+        ActorBox.Conversations.EventLog.timestamp()
+
       {:ok, %Object{pairs: [{"$factory", "time"}]}} ->
         System.os_time(:microsecond) / 1_000_000
 
@@ -1316,7 +1326,8 @@ defmodule ActorBox.Settings.Model do
     fields =
       for {field, value} <- model.fields,
           field not in meta.exclude,
-          value != nil or (field not in meta.exclude_if_none and not exclude_none) do
+          value != nil or (field not in meta.exclude_if_none and not exclude_none),
+          not (field in meta.exclude_if_falsy and falsy?(value)) do
         case Map.fetch(meta.secrets, field) do
           {:ok, opts_} -> {field, write_secret(opts_, value, mode, opts)}
           :error -> {field, dump(value, mode, opts)}
@@ -1347,7 +1358,31 @@ defmodule ActorBox.Settings.Model do
   def dump(list, mode, opts) when is_list(list), do: Enum.map(list, &dump(&1, mode, opts))
   def dump(value, _mode, _opts), do: value
 
+  defp tool_name(%__MODULE__{name: "ClientTool"} = model), do: get(model, "client_tool_name")
+
+  defp tool_name(%__MODULE__{name: "MCPToolDefinition"} = model) do
+    case get(model, "mcp_tool") do
+      %__MODULE__{} = tool -> get(tool, "name")
+      %Object{} = tool -> Object.get(tool, "name")
+      _ -> nil
+    end
+  end
+
+  defp tool_name(%__MODULE__{name: name}), do: Map.fetch!(@tool_names, name)
+
+  # Python's truthiness, for exclude_if=lambda value: not value.
+  defp falsy?(value), do: value in [nil, false, 0, "", [], %Object{}]
+
   defp computed(%__MODULE__{name: name}, "kind"), do: name
+
+  # ToolDefinition.title: the annotations' title, else the tool's name.
+  defp computed(%__MODULE__{name: name} = model, "title")
+       when is_map_key(@tool_names, name) or name in ["ClientTool", "MCPToolDefinition"] do
+    annotations = get(model, "annotations")
+    title = match?(%__MODULE__{}, annotations) && get(annotations, "title")
+    if title in [nil, false, ""], do: tool_name(model), else: title
+  end
+
   defp computed(%__MODULE__{computed: computed}, field), do: Map.get(computed, field, false)
 
   defp write_secret(%{map: true}, nil, _mode, _dump_opts), do: nil

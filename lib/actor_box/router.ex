@@ -14,7 +14,7 @@ defmodule ActorBox.Router do
 
   alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
   alias ActorBox.Conversations.API, as: ConversationsAPI
-  alias ActorBox.Conversations.Lifecycle
+  alias ActorBox.Conversations.{Events, Lifecycle}
   alias ActorBox.LLM.{ConnectionsAPI, Subscription}
   alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
@@ -61,6 +61,11 @@ defmodule ActorBox.Router do
     {"POST", "/api/conversations/{conversation_id}/archive"} => :conversation_archive,
     {"GET", "/api/conversations/{conversation_id}/agent_final_response"} =>
       :conversation_final_response,
+    {"GET", "/api/conversations/{conversation_id}/events/search"} => :events_search,
+    {"GET", "/api/conversations/{conversation_id}/events/count"} => :events_count,
+    {"GET", "/api/conversations/{conversation_id}/events/{event_id}"} => :event_get,
+    {"GET", "/api/conversations/{conversation_id}/events"} => :events_batch,
+    {"POST", "/api/conversations/{conversation_id}/events/batch"} => :events_batch,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
     {"DELETE", "/api/auth/workspace-session"} => :workspace_session_clear,
     {"GET", "/api/settings"} => :settings_get,
@@ -420,6 +425,18 @@ defmodule ActorBox.Router do
   defp apply_handler(:conversation_final_response, conn, %{"conversation_id" => id}),
     do: render(conn, Lifecycle.final_response(id, conn.private.principal))
 
+  defp apply_handler(:events_search, conn, %{"conversation_id" => id}),
+    do: render(conn, Events.search(id, conn.query_string, conn.private.principal))
+
+  defp apply_handler(:events_count, conn, %{"conversation_id" => id}),
+    do: render(conn, Events.count(id, conn.query_string, conn.private.principal))
+
+  defp apply_handler(:event_get, conn, %{"conversation_id" => id, "event_id" => event_id}),
+    do: render(conn, Events.get(id, event_id, conn.private.principal))
+
+  defp apply_handler(:events_batch, conn, %{"conversation_id" => id}),
+    do: render(conn, Events.batch(id, conn.private[:body], conn.private.principal))
+
   defp apply_handler(:workspace_session_mint, conn, _params),
     do: ActorBox.WorkspaceCookie.mint(conn, conn.private.principal)
 
@@ -645,6 +662,12 @@ defmodule ActorBox.Router do
 
     bearer = Auth.bearer_token(conn)
 
+    options =
+      case ActorBox.Sockets.ConversationSocket.query(route, conn.query_string) do
+        {:ok, options} -> options
+        :error -> :error
+      end
+
     principal =
       cond do
         not Auth.enabled?(config) -> {:ok, %Auth.Principal{}}
@@ -661,6 +684,10 @@ defmodule ActorBox.Router do
       Map.has_key?(params, "conversation_id") and not Wire.uuid?(params["conversation_id"]) ->
         conn |> send_resp(403, "") |> halt()
 
+      # Invalid query parameters: FastAPI closes with 1008 before accept.
+      options == :error ->
+        conn |> send_resp(403, "") |> halt()
+
       principal == :error ->
         conn |> send_resp(403, "") |> halt()
 
@@ -668,7 +695,7 @@ defmodule ActorBox.Router do
         principal = if principal == :first_frame, do: nil, else: elem(principal, 1)
 
         conn
-        |> WebSockAdapter.upgrade(Socket, Socket.new(route, params, principal),
+        |> WebSockAdapter.upgrade(Socket, Socket.new(route, params, principal, options),
           timeout: :infinity
         )
         |> halt()

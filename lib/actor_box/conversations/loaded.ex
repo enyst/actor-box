@@ -4,8 +4,9 @@ defmodule ActorBox.Conversations.Loaded do
   write (`PATCH`, a writer's `agent_final_response`, `DELETE`). Python
   keeps each in an `EventService` with its `ConversationState` in memory
   until it is archived, deleted, or idle for `conversation_idle_ttl_seconds`
-  (20 minutes by default), swept every max(60, ttl / 2) seconds; so does
-  actor-box, without a runtime.
+  (20 minutes by default, and never while a socket is subscribed to it),
+  swept every max(60, ttl / 2) seconds; so does actor-box, without a
+  runtime.
 
   What lives in memory matters on disk: the state's secrets keep their
   values (a key redacted in `base_state.json` is unset only after a restart)
@@ -22,7 +23,7 @@ defmodule ActorBox.Conversations.Loaded do
   use GenServer
 
   alias ActorBox.Config
-  alias ActorBox.Conversations.Store
+  alias ActorBox.Conversations.{Store, Subscribers}
 
   @default_idle_ttl 1200
 
@@ -36,7 +37,7 @@ defmodule ActorBox.Conversations.Loaded do
 
       entry ->
         fresh =
-          not idle?(entry, idle_ttl(), now()) and
+          (Subscribers.any?(Path.join(dir, id)) or not idle?(entry, idle_ttl(), now())) and
             Store.state_signature(Path.join([dir, id, "base_state.json"])) == entry.signature
 
         if fresh, do: entry, else: drop(dir, id)
@@ -90,7 +91,10 @@ defmodule ActorBox.Conversations.Loaded do
   defp evict(state) do
     ttl = idle_ttl()
     now = now()
-    Map.reject(state, fn {_key, entry} -> idle?(entry, ttl, now) end)
+
+    Map.reject(state, fn {{dir, id}, entry} ->
+      idle?(entry, ttl, now) and not Subscribers.any?(Path.join(dir, id))
+    end)
   end
 
   # `conversation_idle_ttl_seconds: null` keeps conversations loaded.
