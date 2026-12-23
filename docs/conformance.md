@@ -103,7 +103,9 @@ its file's mtime (or the state's), titled when the text still has a string
 `title`, and logged; a state that cannot be composed is a broken-state
 item, shown only without a status filter, and 404 or `null` when asked for
 by id. `meta.json` is read once per start; `base_state.json` changes are
-seen through its signature (a status filter re-reads changed statuses, and
+seen through its signature (Python's mtime in nanoseconds and size;
+actor-box adds a SHA-256 of the bytes, as Erlang's mtime has whole
+seconds, so a same-size rewrite within a second is still seen; a status filter re-reads changed statuses, and
 a composed item is cached until its state changes).
 
 Not matched:

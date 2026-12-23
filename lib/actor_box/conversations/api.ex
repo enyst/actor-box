@@ -239,7 +239,7 @@ defmodule ActorBox.Conversations.API do
   defp catalog_item(dir, cipher, record, children) do
     id = record.id
     children = Map.get(children, id, [])
-    signature = Store.signature(Path.join([dir, id, "base_state.json"]))
+    signature = Store.state_signature(Path.join([dir, id, "base_state.json"]))
 
     if record.cache != nil and signature == record.signature do
       {:info, Model.put(record.cache, "sub_conversation_ids", children)}
@@ -277,7 +277,7 @@ defmodule ActorBox.Conversations.API do
   defp refresh_statuses(dir, catalog) do
     records =
       Map.new(catalog.records, fn {id, record} ->
-        signature = Store.signature(Path.join([dir, id, "base_state.json"]))
+        signature = Store.state_signature(Path.join([dir, id, "base_state.json"]))
 
         record =
           cond do

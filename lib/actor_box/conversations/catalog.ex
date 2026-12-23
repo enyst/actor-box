@@ -8,7 +8,8 @@ defmodule ActorBox.Conversations.Catalog do
   service starts; actor-box has no conversation that could be created in
   between, so the answers are the same). Like Python, later changes to a
   folder's `meta.json` are not seen until the next start; changes to
-  `base_state.json` are, by its signature (mtime and size): a status filter
+  `base_state.json` are, by its signature (mtime, size and a digest of
+  its bytes, since Erlang's mtime has no nanoseconds): a status filter
   re-reads the status of changed states, and a composed `ConversationInfo`
   is cached until its state changes.
 

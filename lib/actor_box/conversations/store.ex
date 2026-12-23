@@ -101,7 +101,7 @@ defmodule ActorBox.Conversations.Store do
            id: id,
            stored: stored,
            status: status || "idle",
-           signature: if(status, do: signature(base_state)),
+           signature: if(status, do: state_signature(base_state)),
            cache: nil
          }}
 
@@ -181,6 +181,21 @@ defmodule ActorBox.Conversations.Store do
   def signature(path) do
     case File.stat(path, time: :posix) do
       {:ok, stat} -> {stat.mtime * 1_000_000_000, stat.size}
+      {:error, _} -> nil
+    end
+  end
+
+  @doc """
+  The cache key of a saved state. Python keys it by `(st_mtime_ns,
+  st_size)`; Erlang's mtime has whole seconds, so two same-size writes in
+  one second would look unchanged. The content's digest stands in for the
+  missing nanoseconds: any change to the bytes changes the key.
+  """
+  def state_signature(path) do
+    with {:ok, stat} <- File.stat(path, time: :posix),
+         {:ok, raw} <- File.read(path) do
+      {stat.mtime * 1_000_000_000, stat.size, :crypto.hash(:sha256, raw)}
+    else
       {:error, _} -> nil
     end
   end

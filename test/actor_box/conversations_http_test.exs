@@ -55,6 +55,52 @@ defmodule ActorBox.ConversationsHTTPTest do
     assert Object.get(info, "title") == nil
   end
 
+  test "a same-size rewrite within the same second still refreshes the state" do
+    root = lay_down(Object.get(scenario("a stored catalog"), "store"))
+    id = Object.get(Object.get(scenario("a stored catalog"), "ids"), "plain")
+    configure(root, PyJSON.object(session_key: true))
+    state = Path.join([root, "conversations", id, "base_state.json"])
+
+    rewrite = fn from, to ->
+      raw = File.read!(state)
+      assert raw =~ ~s("#{from}") or from == "idle"
+
+      raw =
+        if from == "idle" and not String.contains?(raw, ~s("execution_status")),
+          do: String.replace(raw, "{", ~s({"execution_status":"#{to}",), global: false),
+          else:
+            String.replace(raw, ~s("execution_status":"#{from}"), ~s("execution_status":"#{to}"))
+
+      File.write!(state, raw)
+      File.touch!(state, 1_900_000_000)
+    end
+
+    {200, stuck} = get_json("/api/conversations/count?status=stuck")
+    {200, errors} = get_json("/api/conversations/count?status=error")
+
+    rewrite.("idle", "error")
+    {200, info} = get_json("/api/conversations/#{id}")
+    assert Object.get(info, "execution_status") == "error"
+    assert {200, errors + 1} == get_json("/api/conversations/count?status=error")
+    size = File.stat!(state).size
+
+    rewrite.("error", "stuck")
+    assert File.stat!(state).size == size
+
+    {200, info} = get_json("/api/conversations/#{id}")
+    assert Object.get(info, "execution_status") == "stuck"
+    {200, [batch]} = get_json("/api/conversations?ids=#{id}")
+    assert Object.get(batch, "execution_status") == "stuck"
+    assert {200, stuck + 1} == get_json("/api/conversations/count?status=stuck")
+    assert {200, errors} == get_json("/api/conversations/count?status=error")
+    {200, page} = get_json("/api/conversations/search?status=stuck&limit=100")
+
+    assert id in Enum.map(
+             Object.get(page, "items"),
+             &String.replace(Object.get(&1, "id"), "-", "")
+           )
+  end
+
   # The Python server and actor-box answer the same requests on the same
   # directory, laid down here. Runs when ACTOR_BOX_PYTHON names the agent
   # server's interpreter:
