@@ -183,8 +183,18 @@ defmodule ActorBox.ProfilesHTTPTest do
         body = JSON.decode!(conn.resp_body)
         assert body["detail"] == "Internal Server Error"
 
+        # The temporary file's path as Python's repr quotes it, its random
+        # basename left open.
+        path =
+          Path.join(agents, "tmpQAQA.tmp")
+          |> ActorBox.Settings.Validators.py_repr()
+          |> Regex.escape()
+          |> String.replace("tmpQAQA\\.tmp", "tmp[a-z0-9]+\\.tmp")
+
         assert body["exception"] =~
-                 ~r/^\[Errno (1|13)\] (Operation not permitted|Permission denied): '#{Regex.escape(agents)}\/tmp[a-z0-9]+\.tmp'$/
+                 Regex.compile!(
+                   "^\\[Errno (1|13)\\] (Operation not permitted|Permission denied): #{path}$"
+                 )
       after
         lock_out(agents, false)
       end
