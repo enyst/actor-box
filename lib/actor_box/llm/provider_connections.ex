@@ -33,7 +33,13 @@ defmodule ActorBox.LLM.ProviderConnections do
   end
 
   defp path(dir), do: Path.join(dir, @filename)
-  defp locked(dir, fun), do: FileLock.with_lock(Path.join(dir, ".provider-connections.lock"), fun)
+
+  defp locked(dir, fun),
+    do:
+      FileLock.with_lock(Path.join(dir, ".provider-connections.lock"), fun,
+        busy: "Profile store is busy. Please retry.",
+        log: "[Provider Connections] Failed to acquire lock within"
+      )
 
   @doc "`list(cipher=...)`: `{:ok, [connection]}` in stored order."
   def list(dir, cipher) do

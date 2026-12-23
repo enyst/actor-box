@@ -171,3 +171,14 @@ regen $C/openapi.json $PY $ACTOR_BOX/scripts/fixtures/gen_contract.py &&
 ```
 
 Every other fixture in this folder regenerates unchanged at `637b267`.
+
+## Store locks
+
+`store_lock.py` records nothing: the `:python` tests in
+`test/actor_box/file_lock_test.exs` run it live, to hold a store's lock
+with the SDK's `filelock.FileLock` and to try each SDK store's own
+`_acquire_lock` while actor-box holds the lock:
+
+```sh
+ACTOR_BOX_PYTHON=$AGENT_SERVER/.venv/bin/python mix test --only python
+```

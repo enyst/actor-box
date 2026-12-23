@@ -28,7 +28,12 @@ defmodule ActorBox.Profiles.AgentRefs do
   end
 
   @doc "Run `fun` under the agent-profile store's lock."
-  def locked(dir, fun), do: FileLock.with_lock(Path.join(dir, ".agent-profiles.lock"), fun)
+  def locked(dir, fun),
+    do:
+      FileLock.with_lock(Path.join(dir, ".agent-profiles.lock"), fun,
+        busy: "Profile store is busy. Please retry.",
+        log: "[AgentProfile Store] Failed to acquire lock in"
+      )
 
   @doc """
   `_scan_referrers`: the names of the OpenHands agent profiles citing

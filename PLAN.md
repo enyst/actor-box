@@ -62,8 +62,9 @@ ActorBox.Application (one_for_one)
 ├── ActorBox.Config            config file + env, frozen into :persistent_term
 ├── ActorBox.Stores            one process per store: settings, secrets,
 │                              LLM profiles, agent profiles, workspaces,
-│                              provider connections. Owns its files, so no
-│                              file locks inside one server.
+│                              provider connections. The profile stores
+│                              take the SDK's flock (ActorBox.FileLock), so a
+│                              Python process on the same files is excluded.
 ├── ActorBox.RunLimiter        max_concurrent_runs as a monitored semaphore:
 │                              a crashed run frees its slot automatically
 ├── ActorBox.Conversations     Registry + DynamicSupervisor
@@ -230,8 +231,15 @@ save, delete, activate), matched against 341 recorded requests in 25
 scenarios. Deferred, answering 501: materializing a profile that loads
 (the launch preview needs the conversation runtime). Under the harness,
 with no provider key, every F20-F23 entry that passes on Python passes on
-actor-box except the deferrals in docs/conformance.md. Next: the stores'
-cross-process lock (seven harness entries), then Phase 2.
+actor-box except the deferrals in docs/conformance.md.
+
+Also done: the stores' cross-process lock. `ActorBox.FileLock` holds the
+same `flock(2)` as the SDK's `filelock.FileLock` (through a util-linux
+`flock` port), with its 30-second timeout and 503 `... store is busy`
+answers, so actor-box and a Python process on the same persistence
+directory exclude each other; six of the seven store-busy harness entries
+now pass. The seventh, `F21.launch-store-busy`, needs
+`POST /api/conversations` (Phase 2). Next: Phase 2.
 
 These are deterministic and independent, so they suit parallel work and
 differential tests. Cross-compatibility check: the Python server reads
