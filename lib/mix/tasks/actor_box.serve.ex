@@ -50,9 +50,23 @@ defmodule Mix.Tasks.ActorBox.Serve do
 
     port = opts[:port] || 8000
     Application.put_env(:actor_box, :listen, {ip, port})
+    # Where a relative LookupSecret URL points (`_get_internal_server_url`).
+    System.put_env("OH_INTERNAL_SERVER_URL", internal_url(ip, port))
     Mix.shell().info("Starting actor-box (OpenHands Agent Server API) on #{host}:#{port}")
     Mix.Task.run("app.start")
     Process.sleep(:infinity)
+  end
+
+  defp internal_url(ip, port) do
+    host =
+      case ip do
+        {0, 0, 0, 0} -> "127.0.0.1"
+        {0, 0, 0, 0, 0, 0, 0, 0} -> "127.0.0.1"
+        {_, _, _, _} -> ip |> :inet.ntoa() |> to_string()
+        _ -> "[#{ip |> :inet.ntoa() |> to_string()}]"
+      end
+
+    "http://#{host}:#{port}"
   end
 
   defp parse_ip!(host) do

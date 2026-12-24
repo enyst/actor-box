@@ -175,6 +175,10 @@ NAMES = [
     "termfn",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
+# A conversation launched from an agent profile, and the profile.
+IDS.update(canvas="c0ffee90-0000-4000-8000-000000000090", pcanvas="c0ffee91-0000-4000-8000-000000000091")
+# The same with delegation: the profile's task tool is scoped to its tools.
+IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -380,7 +384,7 @@ def make_config(root, config):
 
 def resolve(text, root, llm_url):
     text = text.replace("{root}", str(root)).replace("{llm}", llm_url)
-    for name in NAMES:
+    for name in IDS:
         text = text.replace("{dashed:" + name + "}", IDS[name])
         text = text.replace("{" + name + "}", HEX[name])
     return text
@@ -614,6 +618,8 @@ def fresh_root():
 def run(fake, scenario):
     root = fresh_root()
     os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
+    # A profile launch adds the skill catalog; keep the public one out.
+    os.environ["OH_PUBLIC_SKILLS_ENABLED"] = "false"
     (root / "conversations").mkdir()
     # `{root}` in the script (paths in tool calls) is the scenario's root.
     fake.reset(json.loads(resolve(json.dumps(scenario["llm"]), root, fake.url)))
@@ -1500,6 +1506,92 @@ SCENARIOS = [
             http("pause unknown", A + "/ffffffffffffffffffffffffffffffff/pause", "POST"),
             http("message unknown", A + "/ffffffffffffffffffffffffffffffff/events", "POST", message("x")),
             http("message, bad body", A + "/{sixth}/events", "POST", {"role": "user"}),
+        ],
+    },
+    {
+        # The first message as OpenHands Experimental (Canvas) sends it: an
+        # agent profile, its client tools, a worktree asked for, the launch
+        # additions, a LookupSecret. Title generation is off: not ported.
+        "name": "launched from an agent profile, as the UI sends it",
+        "files": {
+            "{root}/persist/agent-profiles/qa-canvas.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pcanvas"], "name": "qa-canvas", "revision": 3, "llm_profile_ref": "qa-run", "system_message_suffix": "Profile suffix.",
+                     # Without switch_llm: the recorder's SDK lists the LLM profiles of the
+                     # directory it was imported with, not the scenario's.
+                     "tools": [{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tracker"}]}
+                )
+            }
+        },
+        "llm": [streamed(["Hello from ", "the profile."], 1)],
+        "steps": [
+            http("an LLM profile", "/api/profiles/qa-run", "POST", {"llm": llm(), "include_secrets": True}),
+            http(
+                "create from the profile with a first message",
+                A,
+                "POST",
+                {
+                    "conversation_id": "{dashed:canvas}",
+                    "workspace": {"working_dir": "{root}/ws/canvas"},
+                    "agent_profile_id": "{dashed:pcanvas}",
+                    "agent_launch_additions": {"system_message_suffix_append": "Runtime services: none."},
+                    "client_tools": [
+                        {
+                            "name": "canvas_ui",
+                            "description": "Show something in the Canvas UI.",
+                            "parameters": {"type": "object", "properties": {"view": {"type": "string", "enum": ["files", "browser"]}}, "required": ["view"]},
+                        },
+                        {"name": "request_secret", "description": "Ask the user for a secret.", "annotations": {"readOnlyHint": True}},
+                    ],
+                    "confirmation_policy": {"kind": "NeverConfirm"},
+                    "max_iterations": 500,
+                    "stuck_detection": True,
+                    "autotitle": False,
+                    "worktree": True,
+                    "tags": {"clientsource": "canvas"},
+                    "secrets": {"GITHUB_TOKEN": {"kind": "LookupSecret", "url": "/api/settings/secrets/GITHUB_TOKEN"}},
+                    "initial_message": {"role": "user", "content": [{"type": "text", "text": "Hello?"}]},
+                },
+                async_=True,
+            ),
+            wait("canvas"),
+            http("get it", A + "/{canvas}"),
+            http("its events", A + "/{canvas}/events/search"),
+        ],
+    },
+    {
+        # A profile with delegation: the launch scopes `task_tool_set` to the
+        # profile's tools (`sub_agent_scope`), so the tool offers only the
+        # sub-agents those tools cover (not web-researcher: no browser).
+        "name": "launched from an agent profile with delegation",
+        "files": {
+            "{root}/persist/agent-profiles/qa-delegate.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pdelegate"], "name": "qa-delegate", "revision": 1, "llm_profile_ref": "qa-run",
+                     "tools": [{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tool_set"}]}
+                )
+            }
+        },
+        "llm": [streamed(["Delegation ", "is ready."], 1)],
+        "steps": [
+            http("an LLM profile", "/api/profiles/qa-run", "POST", {"llm": llm(), "include_secrets": True}),
+            http(
+                "create from the profile with a first message",
+                A,
+                "POST",
+                {
+                    "conversation_id": "{dashed:delegate}",
+                    "workspace": {"working_dir": "{root}/ws/delegate"},
+                    "agent_profile_id": "{dashed:pdelegate}",
+                    "confirmation_policy": {"kind": "NeverConfirm"},
+                    "autotitle": False,
+                    "initial_message": {"role": "user", "content": [{"type": "text", "text": "Hello?"}]},
+                },
+                async_=True,
+            ),
+            wait("delegate"),
+            http("get it", A + "/{delegate}"),
+            http("its events", A + "/{delegate}/events/search"),
         ],
     },
 ]

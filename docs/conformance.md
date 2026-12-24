@@ -15,15 +15,15 @@ A pass count includes Preconditions when they pass.
 | F01 Server status | Under the harness: doctor passes every check; 7 of 13 entries pass (Preconditions, liveness, health, readiness, root alias, uptime across a restart, the OpenAPI document). Fail: `server_info` capabilities and usable tools (empty on purpose until the features exist), idle time (file routes), idle time in a run (conversations), static files (every static check passes; the bullet then checks a capability), DEBUG tracebacks (`/api/workspaces`), the tool-preload log line | `launch --server-command --server-env`, `doctor`, `map run --file F01 --keep-going` |
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
-| F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle (step 2): `POST /api/conversations` (with an `initial_message` it runs: see F05), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets run the agent on a real model (no key in the sandbox; see F05). Lifecycle against recorded Python answers and files (95 requests, 5 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
-| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (33 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
+| F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle (step 2): `POST /api/conversations` (with an `initial_message` it runs: see F05), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets run the agent on a real model (no key in the sandbox; see F05). Lifecycle against recorded Python answers and files (126 requests, 6 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
+| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (35 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05). Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
 | F17 Workspace registry | Not run under the harness yet. Against recorded Python answers (225 requests, 29 scenarios): list, add and add parents (dedupe by `path` against the file and within one body, `parentPath` present, absent, `null`, empty or sent as `parent_path`, unknown fields dropped, non-ASCII), delete from either list (404 per list, 422 without `path`, the last of a repeated `path` wins, encoded queries), every body refusal (empty, too long, wrong types, missing fields, lengths counted in characters), a no-op that writes no `workspaces.json`, eleven kinds of unloadable file (409 on every route, the file left alone, a newer `schema_version` included), ten loadable variants (rewritten by alias with `None` left out), `workspaces.json` as a folder (500 `OperationFailed`), no key, signed tokens (a reader lists but cannot write), an open server | see below |
 | F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
 | F20 LLM profiles | Under the harness, with no provider key in the sandbox (a placeholder `DEEPSEEK_API_KEY`, so the DeepSeek preset fails on both servers): 11 of 38 entries pass, against 14 for the Python server on a fresh run, `F20.store-busy` and `F20.store-busy-responsive` included (another process holding the store lock; see "Store locks" below). The three that pass only on Python are deferrals: three validations against the recipe's local stub endpoint (`F20.validate-provider-errors`, `F20.validate-quota-exhausted`, `F20.validate-unreachable-bounded`), which need the LLM client. Against recorded Python answers (578 requests, 22 scenarios, shared with F23): list, get in every exposure mode, save, validate, delete, rename and activate, with `.json` aliases, name and body refusals, the 50-profile limit, linked provider connections, agent profiles that name a profile, the active pointer, unreadable and corrupt files, a rename whose citation rewrite fails (500 with the `OSError`, the pointer left alone; an inline test makes the folder immutable with `chattr +i`), lost and previous keys, no cipher, signed tokens; `PATCH /api/settings` `active_profile` loads and applies a stored profile. Deferred (501): validating against a live provider, a subscription profile with a stored ChatGPT login | see below |
-| F21 Agent profiles | Under the harness, same conditions: 15 of 36 pass, against 21 for Python, `F21.store-busy` included. The six Python-only passes are deferrals: five materialize a profile that loads (`F21.materialize-dangling`, `F21.sandbox-metadata`, `F21.sandbox-grouping-strategy`, `F21.dangling-llm-report`, `F21.ts-payload-types`), and `F21.launch-store-busy` starts a conversation from a profile while the store is locked: `POST /api/conversations` is not ported (501), so it never reaches the lock (Phase 2). Against recorded Python answers (341 requests, 25 scenarios, shared with F22): list (with the lazy `default` seed from live settings, an active LLM profile, a custom endpoint, a stored null or explicit reasoning effort, a blank key, ACP settings and a meta-profile, and the active-pointer repair), get, save (create and overwrite with identity kept, every body refusal, schema migrations v1 to v4, the 50-profile limit), rename, activate by id, delete (the pointer moves on, an ACP agent resets to OpenHands), materialize refusals, broken and unreadable files, unreadable settings, signed tokens (a reader seeds nothing), no key, no cipher; `PATCH /api/settings` `active_agent_profile_id` and `GET /api/settings/secrets?agent_profile_id=` naming a stored profile. Deferred (501): materializing a profile that loads (the launch preview) | see below |
+| F21 Agent profiles | Under the harness, same conditions: 15 of 36 pass, against 21 for Python, `F21.store-busy` included. The six Python-only passes are deferrals: five materialize a profile that loads (`F21.materialize-dangling`, `F21.sandbox-metadata`, `F21.sandbox-grouping-strategy`, `F21.dangling-llm-report`, `F21.ts-payload-types`), and `F21.launch-store-busy` starts a conversation from a profile while the store is locked (profile launches are ported since, see "Launching an Agent Profile"; not run again under the harness). Against recorded Python answers (341 requests, 25 scenarios, shared with F22): list (with the lazy `default` seed from live settings, an active LLM profile, a custom endpoint, a stored null or explicit reasoning effort, a blank key, ACP settings and a meta-profile, and the active-pointer repair), get, save (create and overwrite with identity kept, every body refusal, schema migrations v1 to v4, the 50-profile limit), rename, activate by id, delete (the pointer moves on, an ACP agent resets to OpenHands), materialize refusals, broken and unreadable files, unreadable settings, signed tokens (a reader seeds nothing), no key, no cipher; `PATCH /api/settings` `active_agent_profile_id` and `GET /api/settings/secrets?agent_profile_id=` naming a stored profile. Deferred (501): materializing a profile that loads (the launch preview) | see below |
 | F22 Meta-profiles | Under the harness, same conditions: 12 of 26 pass, as on Python, `F22.store-busy-responsive` included. `F22.store-busy` gets both 503s and fails afterwards on both servers (the DeepSeek preset never made `qa-direct` active). Against the same recording: list, get, save (the routing requirement, the 50-profile limit, `.json` aliases), delete (the active pointer cleared on an exact match), activate (applied, and not applied under ACP), broken files, unreadable settings, signed tokens | see below |
 | F23 LLM catalog and connections | Under the harness, same conditions: 18 of 30 pass, against 21 for Python, `F23.store-busy` and `F23.store-busy-responsive` included. The three Python-only passes are deferrals: ACP model discovery (`F23.acp-discovery-errors`, `F23.acp-discovery-antigravity`, `F23.acp-discovery-live`). Every entry that passes on Python and is not listed here passes on actor-box too, in all four families (fresh run per family, after the store locks: nothing that passed before fails). Providers, models (every provider filter) and verified models served from a snapshot of the pinned LiteLLM's bundled map; provider-connection CRUD with its refusals, the 64-connection limit, the reference guard, encryption at rest, seven kinds of broken file; the ChatGPT subscription status, models, logout and device poll. Not ported: `POST /api/acp/models` (ACP discovery, 501). Deferred (501): starting a device login and refreshing an expired one, which need the provider | see below |
 
@@ -137,8 +137,9 @@ Not matched:
 ## F04 lifecycle, how it was run
 
 Recorded at `enyst/openhands-agent-server@325dc3d`.
-`scripts/fixtures/gen_conversations_lifecycle_http.py` sends 95 requests
-in 5 scenarios to an in-process Python server: creating conversations
+`scripts/fixtures/gen_conversations_lifecycle_http.py` sends 126 requests
+in 6 scenarios to an in-process Python server (the sixth, agent profiles,
+is described in "Launching an Agent Profile" below): creating conversations
 (from `agent_settings` with a placeholder model, from a raw `agent`, with
 tools, MCP servers, an agent context, tags, budget, confirmation policy,
 security analyzer, secrets, observability fields, a child in the parent's
@@ -200,10 +201,12 @@ Not matched:
 - 501 instead of Python's answer: an `initial_message` for an agent the
   run cannot drive yet (see F05: skills, MCP tools, tool parameters, a
   model with no recorded features and no `base_url`, images, a message
-  from another conversation), an Agent Profile
-  (`agent_profile_id`), ACP agents, subscription LLMs, client tools,
-  worktrees. `OH_RUNTIME_LAUNCHED_PROFILE`, plugins, hooks and credential
-  bindings are not applied at launch.
+  from another conversation), ACP agents (and ACP agent profiles),
+  subscription LLMs, a worktree in a repository with commits (one with
+  none, or a workspace outside a repository, gets no worktree, as in
+  Python). `OH_RUNTIME_LAUNCHED_PROFILE`, plugins, hooks and credential
+  bindings are not applied at launch. Agent profiles: see "Launching an
+  Agent Profile" below.
 - Projects are off: a `project` tag is an ordinary tag. With the inbox on,
   its attention tags are refused at create and kept by a `PATCH`, as in
   Python; nothing else of the inbox is ported.
@@ -222,6 +225,93 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversations_lifecycle_http.py > $ACTOR_BOX/test/fixtures/conversations_lifecycle_http.json
 ```
 
+## Launching an Agent Profile, how it was run
+
+OpenHands Experimental (Canvas) starts every local conversation with
+`POST /api/conversations` carrying `agent_profile_id` (the active or the
+picked profile), and with it `agent_launch_additions`
+(`system_message_suffix_append`, `llm_profile_ref` for a model picked on
+the home page, invoked skills), its three `client_tools` (`canvas_ui`,
+`launch_child_conversation`, `request_secret`), `worktree: true`,
+`autotitle: true` with `title_llm_profile`, the confirmation policy,
+`max_iterations`, `stuck_detection`, a `clientsource` tag, every saved
+secret as a relative `LookupSecret`, `user_id`, and the first message as
+`initial_message` (read from `buildStartConversationRequest` in
+`src/api/agent-server-adapter.ts` at `enyst/openhands-experimental@8ec5d48`).
+
+Ported as `launch.launch_source` and the SDK's `launch.resolve` and
+`finalize` do it (`ActorBox.Conversations.ProfileLaunch`,
+`ActorBox.Conversations.ClientTools`, `ActorBox.Conversations.Launch`):
+the profile found by id; its LLM profile, or the one the launch picks
+(`selected_llm_profile_ref` or the UI's `llm_profile_ref`, which must be
+one `available_llm_profile_refs` offers), loaded with its provider
+connection applied, `stream` on and the picked reasoning effort; the
+server's MCP servers filtered by `mcp_server_refs`; the meta-profile and
+the LLM profiles it routes to; the settings `_build_openhands_settings`
+builds (an `AgentContext` with `load_project_skills` and the profile's
+suffix and `disabled_skills`, the persona, tools with sub-agent scope, the
+condenser, the critic with the server's key), then `create_agent` and the
+launch-time fields as for `agent_settings`. `meta.json` records
+`launched_agent_profile` (id, revision, `secret_refs`, `integration_refs`
+and the picked LLM profile) and only the secrets `secret_refs` allows. The
+client tools are registered as the SDK registers them (unique names, not a
+server tool, one schema per name for the life of the process) and become
+`Tool(name, params={"spec": ...})`; the run declares them to the model with
+the client's schema (`security_risk` unless `readOnlyHint`, `summary`). A
+relative `LookupSecret` URL is joined to `OH_INTERNAL_SERVER_URL`
+(`mix actor_box.serve` sets it from the bound address, as Python's
+`__main__` does), else `http://127.0.0.1:8000`.
+
+Recorded: the lifecycle recorder's "agent profiles" scenario (31
+requests; stores laid down as files with fixed ids): a launch of a basic
+profile (default tools, every MCP server, `meta.json` and
+`base_state.json` byte for byte), reused, read back; secret, tool, MCP and
+integration scoping with a persona, a no-op condenser and the critic; an
+LLM profile, an effort, a suffix and skills picked at launch; the UI's
+`llm_profile_ref`; a meta-profile (an explicit `max_tokens: null`
+condenser); an LLM profile on a provider connection; the UI's whole
+request; a worktree in a repository with no commit; and every refusal:
+an unknown id (404), picked refs that disagree, an LLM or effort picked
+for an ACP profile, an LLM the profile does not offer, dangling LLM
+profile and MCP server, a dangling meta-profile and a meta-profile routing
+to a missing LLM profile (422 with the dangling lists), a lost provider
+connection (422), a corrupt LLM profile and an agent profile that does not
+validate (500, `Could not load ...`), a profile together with an agent,
+and the client-tool refusals (a server tool's name, a name twice, another
+schema for a registered name, parameters that are not an object). And one
+run in `gen_agent_run_http.py` ("launched from an agent profile, as the UI
+sends it"): the UI's request with a first message, through the system
+prompt event (client tools, profile suffix, launch suffix, the
+`LookupSecret` in the secrets section) and the streamed Chat Completions
+request to the first agent reply.
+
+Not matched:
+
+- The skill catalog a profile launch adds is empty: user skills
+  (`~/.agents/skills`, `<persistence>/skills`, installed skills) and the
+  public extensions repository are not loaded (the recordings run with
+  `OH_PUBLIC_SKILLS_ENABLED=false`). Python adds them to every profile
+  launch, so its system prompt lists them and its agent gets
+  `invoke_skill`. Project skills (`AGENTS.md` and the like in the
+  workspace, `load_project_skills`) are not loaded at run time either.
+- `autotitle` is not ported: no title is generated after the first
+  message (the UI sends `autotitle: true`; the run recording turns it off).
+- 501: an ACP agent profile, a profile with more than one LLM route
+  (`available_llm_profile_refs` naming others, or `all` with several saved
+  profiles: a `RouterLLM`), marketplaces the conversation would auto-load
+  (`settings.marketplaces` trusted, `auto_load`, without a token), a
+  subscription LLM profile.
+- Calling a client tool is not ported: the run stops with
+  `NotImplementedError` where Python answers `Tool call dispatched to
+  client.`
+- A profile's MCP servers reach the agent, and the run refuses MCP tools
+  (501, see F05), so a launch with MCP servers configured is created but
+  its first message is refused.
+- Store locks: a busy agent-profile or LLM-profile store answers 503
+  (`Agent profile store is busy`, `LLM profile store is busy`), as in
+  Python's code; checked by an ExUnit test, not against a recording, and
+  `F21.launch-store-busy` was not run again under the harness.
+
 ## F05, how it was run
 
 Recorded at `enyst/openhands-agent-server@325dc3d` (SDK 1.67.0, LiteLLM
@@ -233,7 +323,7 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Thirty-three scenarios on an in-process Python server (`autotitle` off):
+sent. Thirty-five scenarios on an in-process Python server (`autotitle` off):
 
 1. a conversation created with an `initial_message`, its reply, a second
    message with `run` (non-ASCII text), the final response each time, and
@@ -363,6 +453,15 @@ sent. Thirty-three scenarios on an in-process Python server (`autotitle` off):
     `running`, that lands when the step ends (`paused` and the
     `PauseEvent` after the command's result, no further model call);
     then a message with `run` resumes it to a text reply.
+34. launched from an agent profile, as the UI sends it: Canvas's whole
+    `POST /api/conversations` (agent profile, client tools, a first
+    message, streaming) through the system prompt event to the first
+    agent reply (see "Launching an Agent Profile, how it was run").
+35. launched from an agent profile with delegation: the profile's
+    `task_tool_set` is scoped to its own tools (`sub_agent_scope`), so
+    the `task` tool the model is offered lists the sub-agents those
+    tools cover (bash-runner, code-explorer, general-purpose; not
+    web-researcher, which needs the browser).
 
 The retry scenarios wait one second between attempts (`retry_min_wait`
 and `retry_max_wait` 1, `retry_multiplier` 0); 16 and 17 wait three.
@@ -402,7 +501,9 @@ The agent's data is generated from the SDK (`gen_agent_data.py`,
 `priv/python/agent_data.json`): the system prompt template's sections and
 model-specific variants, every registered tool's `SystemPromptEvent` entry,
 Chat Completions declaration and prompt guidance (with the working
-directory as a marker), the built-in tools, and the model features the
+directory as a marker), the built-in tools, the delegation tools as a
+scoped launch declares them (one entry per set of offered sub-agents,
+with each registered sub-agent's tools), and the model features the
 SDK computes for each verified model and for an unknown OpenAI-compatible
 one. `ActorBox.Agent.Prompt` and `ActorBox.Agent.Tools` assemble the prompt
 and tools from it; `ActorBox.LLM` holds the request side: a
@@ -1009,7 +1110,9 @@ test-only `:file_lock_timeout_ms` application setting, since Python's 30
 seconds is a constant; the harness runs wait the full 30 seconds
 (`F20.store-busy`, `F20.store-busy-responsive`, `F21.store-busy`,
 `F22.store-busy-responsive`, `F23.store-busy`, `F23.store-busy-responsive`
-pass). `F21.launch-store-busy` waits for `POST /api/conversations`.
+pass). `F21.launch-store-busy` was not run again since profile launches
+were ported; an ExUnit test locks the agent-profile store and gets the
+503 `Agent profile store is busy`.
 
 ## Workspace-session cookie
 

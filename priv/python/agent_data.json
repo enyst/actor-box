@@ -3033,6 +3033,1177 @@
   },
   "unsupported": {
    "task": "TypeError: TaskTool.create() got an unexpected keyword argument 'conv_state'"
+  },
+  "scoped": {
+   "definitions": [
+    {
+     "name": "bash-runner",
+     "tools": [
+      "terminal"
+     ]
+    },
+    {
+     "name": "code-explorer",
+     "tools": [
+      "terminal"
+     ]
+    },
+    {
+     "name": "general-purpose",
+     "tools": [
+      "file_editor",
+      "terminal"
+     ]
+    },
+    {
+     "name": "web-researcher",
+     "tools": [
+      "browser_tool_set"
+     ]
+    }
+   ],
+   "variants": {
+    "task_tool_set": {
+     "": [
+      {
+       "name": "task",
+       "event": {
+        "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- None: every registered agent uses tools this agent does not have.\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\n",
+        "action_type": "TaskAction",
+        "observation_type": "TaskObservation",
+        "annotations": {
+         "title": "task",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "TaskTool",
+        "title": "task"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "task",
+         "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- None: every registered agent uses tools this agent does not have.\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the task."
+           },
+           "prompt": {
+            "type": "string",
+            "description": "The task for the agent to perform."
+           },
+           "subagent_type": {
+            "type": "string",
+            "description": "The type of specialized agent to use for this task."
+           },
+           "resume": {
+            "type": "string",
+            "description": "Task ID of the task to resume from."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "web-researcher": [
+      {
+       "name": "task",
+       "event": {
+        "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **web-researcher**: USE THIS when you need to research information on the web — documentation, API references, changelogs, Stack Overflow answers, or any publicly available content. Returns a structured summary of findings with source URLs. (tools: browser_tool_set)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Research information on a website (good use of web-researcher):\n    subagent_type=\"web-researcher\"\n    prompt=\"Navigate to the Stripe API docs and find the parameters for the PaymentIntent create endpoint.\"\n\n",
+        "action_type": "TaskAction",
+        "observation_type": "TaskObservation",
+        "annotations": {
+         "title": "task",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "TaskTool",
+        "title": "task"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "task",
+         "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **web-researcher**: USE THIS when you need to research information on the web — documentation, API references, changelogs, Stack Overflow answers, or any publicly available content. Returns a structured summary of findings with source URLs. (tools: browser_tool_set)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Research information on a website (good use of web-researcher):\n    subagent_type=\"web-researcher\"\n    prompt=\"Navigate to the Stripe API docs and find the parameters for the PaymentIntent create endpoint.\"\n\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the task."
+           },
+           "prompt": {
+            "type": "string",
+            "description": "The task for the agent to perform."
+           },
+           "subagent_type": {
+            "type": "string",
+            "description": "The type of specialized agent to use for this task."
+           },
+           "resume": {
+            "type": "string",
+            "description": "Task ID of the task to resume from."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer": [
+      {
+       "name": "task",
+       "event": {
+        "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **bash-runner**: USE THIS to execute shell commands and get a concise report of the results. Runs tests, builds, linters, git operations, system inspection, dependency installation, or any other CLI task. Returns only what matters: pass/fail counts, specific failures with reasons, and actionable errors — never raw output. (tools: terminal)\n- **code-explorer**: USE THIS when you need to understand unfamiliar code before making changes. Returns a structured summary with file paths, line numbers, and code snippets. (tools: terminal)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Multi-step exploration (good use of code-explorer):\n    subagent_type=\"code-explorer\"\n    prompt=\"Trace how the DateFormat.y() method is called through Django's\n    template system. Find: (1) the method definition, (2) where it's\n    registered as a format character, (3) all test cases. Include code\n    snippets and file paths.\"\n\n\nExample — Running tests (good use of bash-runner):\n    subagent_type=\"bash-runner\"\n    prompt=\"Run: cd /workspace/django && python tests/runtests.py\n    utils_tests.test_dateformat -v 2. Provide a summary including\n    the total tests run, the final status, and a list of any\n    failing test names. For each failure, include the specific\n    cause or assertion error, but do not include the full stack\n    trace or the verbose setup/teardown output.\"\n\n",
+        "action_type": "TaskAction",
+        "observation_type": "TaskObservation",
+        "annotations": {
+         "title": "task",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "TaskTool",
+        "title": "task"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "task",
+         "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **bash-runner**: USE THIS to execute shell commands and get a concise report of the results. Runs tests, builds, linters, git operations, system inspection, dependency installation, or any other CLI task. Returns only what matters: pass/fail counts, specific failures with reasons, and actionable errors — never raw output. (tools: terminal)\n- **code-explorer**: USE THIS when you need to understand unfamiliar code before making changes. Returns a structured summary with file paths, line numbers, and code snippets. (tools: terminal)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Multi-step exploration (good use of code-explorer):\n    subagent_type=\"code-explorer\"\n    prompt=\"Trace how the DateFormat.y() method is called through Django's\n    template system. Find: (1) the method definition, (2) where it's\n    registered as a format character, (3) all test cases. Include code\n    snippets and file paths.\"\n\n\nExample — Running tests (good use of bash-runner):\n    subagent_type=\"bash-runner\"\n    prompt=\"Run: cd /workspace/django && python tests/runtests.py\n    utils_tests.test_dateformat -v 2. Provide a summary including\n    the total tests run, the final status, and a list of any\n    failing test names. For each failure, include the specific\n    cause or assertion error, but do not include the full stack\n    trace or the verbose setup/teardown output.\"\n\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the task."
+           },
+           "prompt": {
+            "type": "string",
+            "description": "The task for the agent to perform."
+           },
+           "subagent_type": {
+            "type": "string",
+            "description": "The type of specialized agent to use for this task."
+           },
+           "resume": {
+            "type": "string",
+            "description": "Task ID of the task to resume from."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,web-researcher": [
+      {
+       "name": "task",
+       "event": {
+        "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **bash-runner**: USE THIS to execute shell commands and get a concise report of the results. Runs tests, builds, linters, git operations, system inspection, dependency installation, or any other CLI task. Returns only what matters: pass/fail counts, specific failures with reasons, and actionable errors — never raw output. (tools: terminal)\n- **code-explorer**: USE THIS when you need to understand unfamiliar code before making changes. Returns a structured summary with file paths, line numbers, and code snippets. (tools: terminal)\n- **web-researcher**: USE THIS when you need to research information on the web — documentation, API references, changelogs, Stack Overflow answers, or any publicly available content. Returns a structured summary of findings with source URLs. (tools: browser_tool_set)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Multi-step exploration (good use of code-explorer):\n    subagent_type=\"code-explorer\"\n    prompt=\"Trace how the DateFormat.y() method is called through Django's\n    template system. Find: (1) the method definition, (2) where it's\n    registered as a format character, (3) all test cases. Include code\n    snippets and file paths.\"\n\n\nExample — Running tests (good use of bash-runner):\n    subagent_type=\"bash-runner\"\n    prompt=\"Run: cd /workspace/django && python tests/runtests.py\n    utils_tests.test_dateformat -v 2. Provide a summary including\n    the total tests run, the final status, and a list of any\n    failing test names. For each failure, include the specific\n    cause or assertion error, but do not include the full stack\n    trace or the verbose setup/teardown output.\"\n\n\nExample — Research information on a website (good use of web-researcher):\n    subagent_type=\"web-researcher\"\n    prompt=\"Navigate to the Stripe API docs and find the parameters for the PaymentIntent create endpoint.\"\n\n",
+        "action_type": "TaskAction",
+        "observation_type": "TaskObservation",
+        "annotations": {
+         "title": "task",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "TaskTool",
+        "title": "task"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "task",
+         "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **bash-runner**: USE THIS to execute shell commands and get a concise report of the results. Runs tests, builds, linters, git operations, system inspection, dependency installation, or any other CLI task. Returns only what matters: pass/fail counts, specific failures with reasons, and actionable errors — never raw output. (tools: terminal)\n- **code-explorer**: USE THIS when you need to understand unfamiliar code before making changes. Returns a structured summary with file paths, line numbers, and code snippets. (tools: terminal)\n- **web-researcher**: USE THIS when you need to research information on the web — documentation, API references, changelogs, Stack Overflow answers, or any publicly available content. Returns a structured summary of findings with source URLs. (tools: browser_tool_set)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Multi-step exploration (good use of code-explorer):\n    subagent_type=\"code-explorer\"\n    prompt=\"Trace how the DateFormat.y() method is called through Django's\n    template system. Find: (1) the method definition, (2) where it's\n    registered as a format character, (3) all test cases. Include code\n    snippets and file paths.\"\n\n\nExample — Running tests (good use of bash-runner):\n    subagent_type=\"bash-runner\"\n    prompt=\"Run: cd /workspace/django && python tests/runtests.py\n    utils_tests.test_dateformat -v 2. Provide a summary including\n    the total tests run, the final status, and a list of any\n    failing test names. For each failure, include the specific\n    cause or assertion error, but do not include the full stack\n    trace or the verbose setup/teardown output.\"\n\n\nExample — Research information on a website (good use of web-researcher):\n    subagent_type=\"web-researcher\"\n    prompt=\"Navigate to the Stripe API docs and find the parameters for the PaymentIntent create endpoint.\"\n\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the task."
+           },
+           "prompt": {
+            "type": "string",
+            "description": "The task for the agent to perform."
+           },
+           "subagent_type": {
+            "type": "string",
+            "description": "The type of specialized agent to use for this task."
+           },
+           "resume": {
+            "type": "string",
+            "description": "Task ID of the task to resume from."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,general-purpose": [
+      {
+       "name": "task",
+       "event": {
+        "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **bash-runner**: USE THIS to execute shell commands and get a concise report of the results. Runs tests, builds, linters, git operations, system inspection, dependency installation, or any other CLI task. Returns only what matters: pass/fail counts, specific failures with reasons, and actionable errors — never raw output. (tools: terminal)\n- **code-explorer**: USE THIS when you need to understand unfamiliar code before making changes. Returns a structured summary with file paths, line numbers, and code snippets. (tools: terminal)\n- **general-purpose**: General-purpose subagent. Can read, write, and edit code, run shell commands, and track tasks. Use this when the task requires a combination of capabilities or doesn't fit a specialized agent. (tools: terminal, file_editor, task_tracker)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Multi-step exploration (good use of code-explorer):\n    subagent_type=\"code-explorer\"\n    prompt=\"Trace how the DateFormat.y() method is called through Django's\n    template system. Find: (1) the method definition, (2) where it's\n    registered as a format character, (3) all test cases. Include code\n    snippets and file paths.\"\n\n\nExample — Running tests (good use of bash-runner):\n    subagent_type=\"bash-runner\"\n    prompt=\"Run: cd /workspace/django && python tests/runtests.py\n    utils_tests.test_dateformat -v 2. Provide a summary including\n    the total tests run, the final status, and a list of any\n    failing test names. For each failure, include the specific\n    cause or assertion error, but do not include the full stack\n    trace or the verbose setup/teardown output.\"\n\n\nExample — Perform a multi-step task involving code editing and shell commands:\n    subagent_type=\"general-purpose\"\n    prompt=\"Read the database module in src/db.py, extract the connection\n    pooling logic into a separate file, update all imports, and run the\n    test suite to verify nothing breaks.\"\n\n",
+        "action_type": "TaskAction",
+        "observation_type": "TaskObservation",
+        "annotations": {
+         "title": "task",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "TaskTool",
+        "title": "task"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "task",
+         "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **bash-runner**: USE THIS to execute shell commands and get a concise report of the results. Runs tests, builds, linters, git operations, system inspection, dependency installation, or any other CLI task. Returns only what matters: pass/fail counts, specific failures with reasons, and actionable errors — never raw output. (tools: terminal)\n- **code-explorer**: USE THIS when you need to understand unfamiliar code before making changes. Returns a structured summary with file paths, line numbers, and code snippets. (tools: terminal)\n- **general-purpose**: General-purpose subagent. Can read, write, and edit code, run shell commands, and track tasks. Use this when the task requires a combination of capabilities or doesn't fit a specialized agent. (tools: terminal, file_editor, task_tracker)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Multi-step exploration (good use of code-explorer):\n    subagent_type=\"code-explorer\"\n    prompt=\"Trace how the DateFormat.y() method is called through Django's\n    template system. Find: (1) the method definition, (2) where it's\n    registered as a format character, (3) all test cases. Include code\n    snippets and file paths.\"\n\n\nExample — Running tests (good use of bash-runner):\n    subagent_type=\"bash-runner\"\n    prompt=\"Run: cd /workspace/django && python tests/runtests.py\n    utils_tests.test_dateformat -v 2. Provide a summary including\n    the total tests run, the final status, and a list of any\n    failing test names. For each failure, include the specific\n    cause or assertion error, but do not include the full stack\n    trace or the verbose setup/teardown output.\"\n\n\nExample — Perform a multi-step task involving code editing and shell commands:\n    subagent_type=\"general-purpose\"\n    prompt=\"Read the database module in src/db.py, extract the connection\n    pooling logic into a separate file, update all imports, and run the\n    test suite to verify nothing breaks.\"\n\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the task."
+           },
+           "prompt": {
+            "type": "string",
+            "description": "The task for the agent to perform."
+           },
+           "subagent_type": {
+            "type": "string",
+            "description": "The type of specialized agent to use for this task."
+           },
+           "resume": {
+            "type": "string",
+            "description": "Task ID of the task to resume from."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,general-purpose,web-researcher": [
+      {
+       "name": "task",
+       "event": {
+        "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **bash-runner**: USE THIS to execute shell commands and get a concise report of the results. Runs tests, builds, linters, git operations, system inspection, dependency installation, or any other CLI task. Returns only what matters: pass/fail counts, specific failures with reasons, and actionable errors — never raw output. (tools: terminal)\n- **code-explorer**: USE THIS when you need to understand unfamiliar code before making changes. Returns a structured summary with file paths, line numbers, and code snippets. (tools: terminal)\n- **general-purpose**: General-purpose subagent. Can read, write, and edit code, run shell commands, and track tasks. Use this when the task requires a combination of capabilities or doesn't fit a specialized agent. (tools: terminal, file_editor, task_tracker)\n- **web-researcher**: USE THIS when you need to research information on the web — documentation, API references, changelogs, Stack Overflow answers, or any publicly available content. Returns a structured summary of findings with source URLs. (tools: browser_tool_set)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Multi-step exploration (good use of code-explorer):\n    subagent_type=\"code-explorer\"\n    prompt=\"Trace how the DateFormat.y() method is called through Django's\n    template system. Find: (1) the method definition, (2) where it's\n    registered as a format character, (3) all test cases. Include code\n    snippets and file paths.\"\n\n\nExample — Running tests (good use of bash-runner):\n    subagent_type=\"bash-runner\"\n    prompt=\"Run: cd /workspace/django && python tests/runtests.py\n    utils_tests.test_dateformat -v 2. Provide a summary including\n    the total tests run, the final status, and a list of any\n    failing test names. For each failure, include the specific\n    cause or assertion error, but do not include the full stack\n    trace or the verbose setup/teardown output.\"\n\n\nExample — Research information on a website (good use of web-researcher):\n    subagent_type=\"web-researcher\"\n    prompt=\"Navigate to the Stripe API docs and find the parameters for the PaymentIntent create endpoint.\"\n\n\nExample — Perform a multi-step task involving code editing and shell commands:\n    subagent_type=\"general-purpose\"\n    prompt=\"Read the database module in src/db.py, extract the connection\n    pooling logic into a separate file, update all imports, and run the\n    test suite to verify nothing breaks.\"\n\n",
+        "action_type": "TaskAction",
+        "observation_type": "TaskObservation",
+        "annotations": {
+         "title": "task",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "TaskTool",
+        "title": "task"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "task",
+         "description": "Launch a subagent to handle complex, multi-step tasks autonomously.\n\nSubagents are autonomous agents that work independently and return results to you. They are your primary tool for understanding codebases and running\ntests, but each delegation has overhead — use them when the task genuinely benefits from a separate agent, not for simple lookups.\n\nAvailable agent types and the tools they have access to:\n- **bash-runner**: USE THIS to execute shell commands and get a concise report of the results. Runs tests, builds, linters, git operations, system inspection, dependency installation, or any other CLI task. Returns only what matters: pass/fail counts, specific failures with reasons, and actionable errors — never raw output. (tools: terminal)\n- **code-explorer**: USE THIS when you need to understand unfamiliar code before making changes. Returns a structured summary with file paths, line numbers, and code snippets. (tools: terminal)\n- **general-purpose**: General-purpose subagent. Can read, write, and edit code, run shell commands, and track tasks. Use this when the task requires a combination of capabilities or doesn't fit a specialized agent. (tools: terminal, file_editor, task_tracker)\n- **web-researcher**: USE THIS when you need to research information on the web — documentation, API references, changelogs, Stack Overflow answers, or any publicly available content. Returns a structured summary of findings with source URLs. (tools: browser_tool_set)\n\nWhen NOT to use the task tool:\n- A single grep, find, or cat command would answer your question — just run it yourself\n- You are making a file edit (use file_editor directly)\n- You already have the context needed\n\nWhen using the task tool:\n- Write a detailed prompt describing exactly what you need\n- Include specific file paths, class names, or error messages from the issue\n- Tell the agent what to report back (file paths, line numbers, code snippets)\n- The agent's results are authoritative — verify subagent results only when the task involves judgment or\n  interpretation.\n  \n\nExample — Multi-step exploration (good use of code-explorer):\n    subagent_type=\"code-explorer\"\n    prompt=\"Trace how the DateFormat.y() method is called through Django's\n    template system. Find: (1) the method definition, (2) where it's\n    registered as a format character, (3) all test cases. Include code\n    snippets and file paths.\"\n\n\nExample — Running tests (good use of bash-runner):\n    subagent_type=\"bash-runner\"\n    prompt=\"Run: cd /workspace/django && python tests/runtests.py\n    utils_tests.test_dateformat -v 2. Provide a summary including\n    the total tests run, the final status, and a list of any\n    failing test names. For each failure, include the specific\n    cause or assertion error, but do not include the full stack\n    trace or the verbose setup/teardown output.\"\n\n\nExample — Research information on a website (good use of web-researcher):\n    subagent_type=\"web-researcher\"\n    prompt=\"Navigate to the Stripe API docs and find the parameters for the PaymentIntent create endpoint.\"\n\n\nExample — Perform a multi-step task involving code editing and shell commands:\n    subagent_type=\"general-purpose\"\n    prompt=\"Read the database module in src/db.py, extract the connection\n    pooling logic into a separate file, update all imports, and run the\n    test suite to verify nothing breaks.\"\n\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "description": {
+            "type": "string",
+            "description": "A short (3-5 word) description of the task."
+           },
+           "prompt": {
+            "type": "string",
+            "description": "The task for the agent to perform."
+           },
+           "subagent_type": {
+            "type": "string",
+            "description": "The type of specialized agent to use for this task."
+           },
+           "resume": {
+            "type": "string",
+            "description": "Task ID of the task to resume from."
+           }
+          },
+          "required": [
+           "prompt"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ]
+    },
+    "workflow_tool_set": {
+     "": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "web-researcher": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,web-researcher": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,general-purpose": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,general-purpose,web-researcher": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ]
+    },
+    "workflow": {
+     "": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "web-researcher": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,web-researcher": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,general-purpose": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ],
+     "bash-runner,code-explorer,general-purpose,web-researcher": [
+      {
+       "name": "workflow",
+       "event": {
+        "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+        "action_type": "WorkflowAction",
+        "observation_type": "WorkflowObservation",
+        "annotations": {
+         "title": "workflow",
+         "readOnlyHint": false,
+         "destructiveHint": true,
+         "idempotentHint": false,
+         "openWorldHint": true
+        },
+        "kind": "WorkflowTool",
+        "title": "workflow"
+       },
+       "openai": {
+        "type": "function",
+        "function": {
+         "name": "workflow",
+         "description": "Run a dynamic workflow written as Python orchestration code.\n\nUse this tool for large tasks that benefit from parallel sub-agents, such as\ncodebase-wide audits, independent plan reviews, security sweeps, or discovery\nwork where intermediate results should stay outside the main conversation.\n\nProvide a Python script that defines exactly this entry point:\n\n```python\nasync def main(wf):\n    ...\n```\n\nThe script coordinates sub-agents through the `wf` object. It should not read or\nwrite files, run shell commands, or perform the engineering work directly.\nSub-agents should do that work through their normal OpenHands tools and security\npolicy. Scripts should use only the documented `wf` methods; private `wf`\nattributes are rejected. Large reducer inputs may be truncated before being sent\nto the reducer sub-agent.\n\nAvailable `wf` methods:\n- `await wf.run_agent(prompt, subagent_type=\"general-purpose\", description=None)`\n- `await wf.map_agents(items, prompt, subagent_type=\"general-purpose\",\n  max_concurrency=None, description=None)`\n- `await wf.reduce_agent(items, prompt, subagent_type=\"general-purpose\",\n  description=None)`\n- `await wf.pipeline(items, *stages)` — run each item through all stages with no\n  barrier between stages (a fast item reaches a later stage while a slow item is\n  still in an earlier one). The first stage gets the item; each later stage gets\n  the previous result. Stages may be sync or async. A stage that raises drops that\n  item to `None`. Prefer this over chained `map_agents` calls when per-item stages\n  are independent, since `map_agents` fully drains each stage before the next.\n- `wf.flatten(values)` — flatten one level of nesting (not recursive)\n\n`subagent_type` must be a sub-agent type registered in the parent application.\nUse the same type names you registered when building your agent.\n\nScripts must use only the documented `wf` methods listed above; calling\n`wf.close()` or any other undocumented attribute is not supported.\n\n`print()` is available for debugging but writes to the server logs, not to\nthe workflow observation seen by the LLM; use the return value of `main()` to\nsurface results.\n\nIf one or more `map_agents` items fail, the whole call raises an\n`ExceptionGroup`. The name `ExceptionGroup` is not available by name in the\nworkflow sandbox, so scripts cannot use `except*` for selective group handling.\nA plain `except Exception` will still catch the entire group. To handle partial\nfailures and collect all results, design sub-agent prompts to return an error\nsentinel value instead of raising.\n\n`map_agents` accepts either a callable prompt, such as\n`lambda item: f\"Review this finding: {item}\"`, or a string template containing\n`{item}`.\n\nExample:\n```python\nasync def main(wf):\n    strategies = [\"minimal fix\", \"test-first\", \"security-focused\"]\n    plans = await wf.map_agents(\n        items=strategies,\n        subagent_type=\"general-purpose\",\n        max_concurrency=3,\n        prompt=lambda strategy: f\"Create a plan using this strategy: {strategy}\",\n    )\n    critiques = await wf.map_agents(\n        items=plans,\n        subagent_type=\"code-reviewer\",\n        prompt=lambda plan: f\"Adversarially critique this plan: {plan}\",\n    )\n    return await wf.reduce_agent(\n        items={\"plans\": plans, \"critiques\": critiques},\n        prompt=\"Synthesize the safest and simplest final plan.\",\n    )\n```\n\nThis MVP executes generated Python in-process after best-effort validation. Treat\nrunning a workflow as approving generated code execution.\n",
+         "parameters": {
+          "type": "object",
+          "properties": {
+           "security_risk": {
+            "type": "string",
+            "description": "Security risk levels for actions.\n\nBased on OpenHands security risk levels but adapted for agent-sdk.\nInteger values allow for easy comparison and ordering.",
+            "enum": [
+             "UNKNOWN",
+             "LOW",
+             "MEDIUM",
+             "HIGH"
+            ]
+           },
+           "summary": {
+            "type": "string",
+            "description": "A concise summary (approximately 10 words) describing what this specific action does. Focus on the key operation and target. Example: 'List all Python files in current directory'"
+           },
+           "name": {
+            "type": "string",
+            "description": "A short name for this workflow run."
+           },
+           "script": {
+            "type": "string",
+            "description": "Python workflow script to run. It must define `async def main(wf):` and coordinate work only through the provided `wf` object."
+           },
+           "max_concurrency": {
+            "type": "integer",
+            "description": "Maximum number of sub-agent tasks to run concurrently. Consider 2–4 for LLM-heavy workflows to avoid hitting API rate limits."
+           }
+          },
+          "required": [
+           "name",
+           "script"
+          ]
+         }
+        }
+       },
+       "prompt_guidance": null
+      }
+     ]
+    }
+   }
   }
  },
  "model_features": {
