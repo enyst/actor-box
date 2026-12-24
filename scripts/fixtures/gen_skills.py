@@ -324,7 +324,9 @@ PROJECT_TREE = {
     "work/GEMINI.md": "gemini\n",
     "work/sub/AGENTS.md": "sub agents\n",
     "work/sub/deeper/claude.md": "deeper claude\n",
-    "work/sub/GEMINI.md": "sub gemini\n",
+    # One instruction file per directory: Python's walk keeps a directory's
+    # files in listing order, which differs between file systems.
+    "work/other/GEMINI.md": "other gemini\n",
     "work/node_modules/x/AGENTS.md": "skipped\n",
     "work/.hidden/AGENTS.md": "skipped\n",
     "work/.agents/skills/proj/SKILL.md": fm("description: project skill\n"),
