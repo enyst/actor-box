@@ -15,7 +15,12 @@ defmodule ActorBox.Agent.Tools do
   A client tool (`client_tools` of the start request, `ClientTool`) is
   declared with the client's own schema. Running one is not ported.
 
-  `ActorBox.Agent.ToolCalls` runs the calls. A spec with parameters, a spec the
+  A delegation tool with `sub_agent_scope` (an Agent Profile launch adds
+  `{"tools": true}`) offers only the registered sub-agents whose tools the
+  agent has, as `TaskToolSet.create` filters them: the recorded entries
+  for that offered set.
+
+  `ActorBox.Agent.ToolCalls` runs the calls. Any other spec with parameters, a spec the
   recording could not resolve, MCP tools and the automatic built-ins
   (`invoke_skill`, `vision_inspect`, `condense`) answer `{:error, reason}`.
   """
@@ -25,12 +30,16 @@ defmodule ActorBox.Agent.Tools do
   alias ActorBox.PyJSON
   alias ActorBox.Profiles.LLMStore
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Settings.Migrations
   alias ActorBox.Settings.Store, as: SettingsStore
 
   @tools Data.get("tools")
   @specs Object.get(@tools, "specs")
   @builtins Object.get(@tools, "builtins")
   @unsupported Object.get(@tools, "unsupported")
+  @scoped Object.get(@tools, "scoped")
+  @scoped_definitions Object.get(@scoped, "definitions")
+  @scoped_variants Object.get(@scoped, "variants")
   # The SDK's meta fields as every tool declares them (the terminal's).
   @meta_properties (
                      [terminal | _] = Object.get(@specs, "terminal")
@@ -60,7 +69,7 @@ defmodule ActorBox.Agent.Tools do
     regex = Object.get(agent, "filter_tools_regex")
 
     with :ok <- no_mcp(agent),
-         {:ok, from_specs} <- collect(specs, &spec_tools/1),
+         {:ok, from_specs} <- collect(specs, &spec_tools(&1, parent_tools(specs, defaults))),
          {:ok, from_defaults} <- collect(defaults, &builtin_tools/1) do
       from_specs =
         if is_binary(regex) do
@@ -98,7 +107,7 @@ defmodule ActorBox.Agent.Tools do
     end)
   end
 
-  defp spec_tools(%Object{} = spec) do
+  defp spec_tools(%Object{} = spec, parent) do
     name = Object.get(spec, "name")
     params = Object.get(spec, "params") || %Object{}
     client = ClientTools.spec(spec)
@@ -106,6 +115,11 @@ defmodule ActorBox.Agent.Tools do
     cond do
       client != nil ->
         {:ok, [client_tool(client)]}
+
+      Object.has_key?(@scoped_variants, name) and scope_only?(params) ->
+        if scope_tools?(params),
+          do: scoped_tools(name, parent),
+          else: spec_tools(Object.delete(spec, "params"), parent)
 
       params.pairs != [] ->
         {:error, "Not implemented in actor-box yet: tool parameters (#{name})"}
@@ -115,6 +129,52 @@ defmodule ActorBox.Agent.Tools do
 
       true ->
         {:error, "Not implemented in actor-box yet: the #{name} tool (#{reason(name)})"}
+    end
+  end
+
+  # The canonical names of the agent's own tools (`_tool_names`).
+  defp parent_tools(specs, defaults) do
+    (Enum.map(specs, &Object.get(&1, "name")) ++ defaults)
+    |> MapSet.new(&Migrations.canonical_tool_name/1)
+  end
+
+  # Params holding only a `SubAgentScope` (`extra="forbid"`: `tools` and
+  # the ignored `mcp_servers`, both booleans).
+  defp scope_only?(%Object{pairs: [{"sub_agent_scope", scope}]}) do
+    case scope do
+      nil ->
+        true
+
+      %Object{pairs: pairs} ->
+        Enum.all?(pairs, fn {k, v} -> k in ["tools", "mcp_servers"] and is_boolean(v) end)
+
+      _ ->
+        false
+    end
+  end
+
+  defp scope_only?(_), do: false
+
+  defp scope_tools?(params) do
+    case Object.get(params, "sub_agent_scope") do
+      %Object{} = scope -> Object.get(scope, "tools") == true
+      _ -> false
+    end
+  end
+
+  # `TaskToolSet.create` with a restricting scope: the sub-agents offered
+  # are those whose (non conversation-local) tools the agent has.
+  defp scoped_tools(name, parent) do
+    key =
+      @scoped_definitions
+      |> Enum.filter(fn d -> Enum.all?(Object.get(d, "tools"), &MapSet.member?(parent, &1)) end)
+      |> Enum.map(&Object.get(&1, "name"))
+      |> Enum.sort()
+      |> Enum.join(",")
+
+    case Object.get(Object.get(@scoped_variants, name), key) do
+      nil -> {:error, "Not implemented in actor-box yet: the #{name} tool for sub-agents #{key}"}
+      entries -> {:ok, entries}
     end
   end
 

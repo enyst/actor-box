@@ -177,6 +177,8 @@ NAMES = [
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
 IDS.update(canvas="c0ffee90-0000-4000-8000-000000000090", pcanvas="c0ffee91-0000-4000-8000-000000000091")
+# The same with delegation: the profile's task tool is scoped to its tools.
+IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -1555,6 +1557,41 @@ SCENARIOS = [
             wait("canvas"),
             http("get it", A + "/{canvas}"),
             http("its events", A + "/{canvas}/events/search"),
+        ],
+    },
+    {
+        # A profile with delegation: the launch scopes `task_tool_set` to the
+        # profile's tools (`sub_agent_scope`), so the tool offers only the
+        # sub-agents those tools cover (not web-researcher: no browser).
+        "name": "launched from an agent profile with delegation",
+        "files": {
+            "{root}/persist/agent-profiles/qa-delegate.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pdelegate"], "name": "qa-delegate", "revision": 1, "llm_profile_ref": "qa-run",
+                     "tools": [{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tool_set"}]}
+                )
+            }
+        },
+        "llm": [streamed(["Delegation ", "is ready."], 1)],
+        "steps": [
+            http("an LLM profile", "/api/profiles/qa-run", "POST", {"llm": llm(), "include_secrets": True}),
+            http(
+                "create from the profile with a first message",
+                A,
+                "POST",
+                {
+                    "conversation_id": "{dashed:delegate}",
+                    "workspace": {"working_dir": "{root}/ws/delegate"},
+                    "agent_profile_id": "{dashed:pdelegate}",
+                    "confirmation_policy": {"kind": "NeverConfirm"},
+                    "autotitle": False,
+                    "initial_message": {"role": "user", "content": [{"type": "text", "text": "Hello?"}]},
+                },
+                async_=True,
+            ),
+            wait("delegate"),
+            http("get it", A + "/{delegate}"),
+            http("its events", A + "/{delegate}/events/search"),
         ],
     },
 ]

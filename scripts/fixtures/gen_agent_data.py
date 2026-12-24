@@ -20,6 +20,15 @@ Writes `priv/python/agent_data.json`:
   directory, and a tool whose output differs in anything but that path is
   left out (`unsupported`). `switch_llm`'s description keeps a
   `{profiles}` marker for the saved LLM profiles;
+- `tools.scoped`: the delegation tools (`DELEGATION_TOOL_NAMES`) as an
+  Agent Profile launch declares them, with
+  `sub_agent_scope={"tools": true}`: which registered sub-agents are
+  offered depends on the agent's own tools, so `definitions` lists each
+  registered definition with the canonical names of the tools it needs
+  (conversation-local ones left out, as `SubAgentScope.missing_from`
+  does), and `variants` holds each tool's entries for every offered set
+  (keyed by the offered names, sorted and joined with commas), created
+  with every combination of those tools beside it;
 - `model_features`: what `LLM` decides from the model name for the Chat
   Completions request (`effective_max_output_tokens`,
   `_model_features()`, `vision_is_active()`) for the catalog's verified
@@ -48,6 +57,13 @@ from openhands.sdk.llm.utils import model_prompt_spec
 from openhands.sdk.tool import Tool
 from openhands.sdk.tool.builtins import BUILT_IN_TOOL_CLASSES
 from openhands.sdk.tool.builtins.switch_llm import _DESCRIPTION_TEMPLATE
+from openhands.sdk.subagent.registry import get_registered_agent_definitions
+from openhands.sdk.subagent.scope import (
+    DELEGATION_TOOL_NAMES,
+    SUB_AGENT_SCOPE_PARAM,
+    _conversation_local,
+)
+from openhands.sdk.tool.defaults import canonical_tool_name
 from openhands.sdk.tool.registry import list_registered_tools
 
 WORKING_DIR = "/__actor_box_working_dir__"
@@ -126,6 +142,68 @@ def tool_entries(working_dir, spec=None, default=None):
     return out
 
 
+def scoped_entries(working_dir, name, beside):
+    scoped = Tool(name=name, params={SUB_AGENT_SCOPE_PARAM: {"tools": True}})
+    conversation = make_conversation(working_dir, [scoped, *(Tool(name=t) for t in beside)], [])
+    out = []
+    for tool in conversation.agent.tools_map.values():
+        if tool.name in ("finish", "think") or tool.name in {
+            t.name for b in beside for t in tool_classes(b)
+        }:
+            continue
+        entry = {
+            "name": tool.name,
+            "event": json.loads(tool.model_dump_json(exclude_none=True)),
+            "openai": tool.to_openai_tool(add_security_risk_prediction=True),
+            "prompt_guidance": tool.prompt_guidance,
+        }
+        out.append(json.loads(json.dumps(entry).replace(working_dir, WORKING_DIR)))
+    return out
+
+
+_BESIDE = {}
+
+
+def tool_classes(name):
+    # The tool names a spec `name` creates on its own (cached).
+    if name not in _BESIDE:
+        _BESIDE[name] = [
+            type("T", (), {"name": e["name"]}) for e in tool_entries(tempfile.mkdtemp(), spec=name)
+        ]
+    return _BESIDE[name]
+
+
+def offered(definitions, parent):
+    return ",".join(sorted(d["name"] for d in definitions if not set(d["tools"]) - parent))
+
+
+def scoped_data():
+    from itertools import combinations
+
+    definitions = []
+    for d in sorted(get_registered_agent_definitions(), key=lambda d: d.name):
+        needs = sorted({canonical_tool_name(t) for t in d.tools if not _conversation_local(canonical_tool_name(t))})
+        definitions.append({"name": d.name, "tools": needs})
+    candidates = sorted({t for d in definitions for t in d["tools"]})
+    a = tempfile.mkdtemp(prefix="wd-a-")
+    b = tempfile.mkdtemp(prefix="wd-b-longer-")
+    variants = {}
+    for name in DELEGATION_TOOL_NAMES:
+        by_offer = {}
+        for n in range(len(candidates) + 1):
+            for beside in combinations(candidates, n):
+                parent = {canonical_tool_name(name), *beside}
+                key = offered(definitions, parent)
+                first, second = scoped_entries(a, name, beside), scoped_entries(b, name, beside)
+                assert first == second, (name, beside)
+                if key in by_offer:
+                    assert by_offer[key] == first, (name, beside)
+                else:
+                    by_offer[key] = first
+        variants[name] = by_offer
+    return {"definitions": definitions, "variants": variants}
+
+
 def tools_data():
     a = tempfile.mkdtemp(prefix="wd-a-")
     b = tempfile.mkdtemp(prefix="wd-b-longer-")
@@ -157,7 +235,7 @@ def tools_data():
                 entry.clear()
                 entry.update(json.loads(text.replace(listed, template)))
         builtins[name] = first
-    return {"specs": specs, "builtins": builtins, "unsupported": unsupported}
+    return {"specs": specs, "builtins": builtins, "unsupported": unsupported, "scoped": scoped_data()}
 
 
 FEATURES = [
