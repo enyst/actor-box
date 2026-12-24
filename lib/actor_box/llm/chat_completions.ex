@@ -226,7 +226,9 @@ defmodule ActorBox.LLM.ChatCompletions do
   """
   def message(%{role: role, content: parts} = message, features \\ nil) do
     content =
-      Enum.reduce(parts, [], fn part, acc ->
+      parts
+      |> Enum.reject(&(&1[:type] == "image"))
+      |> Enum.reduce([], fn part, acc ->
         if String.trim(part.text || "") == "" do
           if role != "tool" and part[:cache_prompt] and acc != [] do
             [last | rest] = acc
@@ -235,7 +237,8 @@ defmodule ActorBox.LLM.ChatCompletions do
             acc
           end
         else
-          pairs = [type: "text", text: part.text]
+          text = if role == "tool", do: truncate_tool_text(part.text), else: part.text
+          pairs = [type: "text", text: text]
 
           pairs =
             if part[:cache_prompt],
@@ -247,7 +250,19 @@ defmodule ActorBox.LLM.ChatCompletions do
       end)
       |> Enum.reverse()
 
-    content = if content == [], do: "", else: content
+    tool_calls =
+      case {role, message[:tool_calls]} do
+        {"assistant", [_ | _] = calls} -> calls
+        _ -> nil
+      end
+
+    # A tool-call turn with no text sends no content at all.
+    content =
+      cond do
+        tool_calls != nil and content == [] -> :none
+        content == [] -> ""
+        true -> content
+      end
 
     reasoning =
       case message[:reasoning_content] do
@@ -268,8 +283,40 @@ defmodule ActorBox.LLM.ChatCompletions do
         _ -> []
       end
 
-    PyJSON.object([content: content, role: role] ++ thinking ++ reasoning)
+    calls =
+      if tool_calls,
+        do: [
+          tool_calls:
+            Enum.map(tool_calls, fn call ->
+              PyJSON.object(
+                id: Object.get(call, "id"),
+                type: "function",
+                function:
+                  PyJSON.object(
+                    name: Object.get(call, "name"),
+                    arguments: Object.get(call, "arguments")
+                  )
+              )
+            end)
+        ],
+        else: []
+
+    threading =
+      if role == "tool" and message[:tool_call_id] != nil,
+        do: [tool_call_id: message.tool_call_id, name: message[:name]],
+        else: []
+
+    content = if content == :none, do: [], else: [content: content]
+
+    PyJSON.object(content ++ [role: role] ++ thinking ++ calls ++ threading ++ reasoning)
   end
+
+  @tool_text_limit 50_000
+  @truncate_notice "<response clipped><NOTE>Due to the max output limit, only part of the full response has been shown to you.</NOTE>"
+
+  # Message._maybe_truncate_tool_text.
+  defp truncate_tool_text(text),
+    do: ActorBox.Tools.FileEditor.truncate(text, @tool_text_limit, @truncate_notice)
 
   defp thinking_dump(%Object{} = block) do
     case Object.get(block, "type") do
@@ -403,6 +450,8 @@ defmodule ActorBox.LLM.ChatCompletions do
         end
       end)
 
+    tool_calls = merge_tool_call_deltas(tool_calls)
+
     usage =
       decoded
       |> Enum.map(&Object.get(&1, "usage"))
@@ -433,6 +482,50 @@ defmodule ActorBox.LLM.ChatCompletions do
        }}
     end
   end
+
+  # stream_chunk_builder's tool calls (get_combined_tool_content): deltas
+  # without a function are skipped; per index the last nonempty id, type and
+  # name win and the argument pieces are joined, "{}" when none came; an
+  # index that never got both an id and a name is dropped.
+  defp merge_tool_call_deltas(deltas) do
+    deltas
+    |> Enum.filter(&(match?(%Object{}, &1) and match?(%Object{}, Object.get(&1, "function"))))
+    |> Enum.group_by(&(Object.get(&1, "index") || 0))
+    |> Enum.sort_by(&elem(&1, 0))
+    |> Enum.flat_map(fn {_index, pieces} ->
+      functions = Enum.map(pieces, &Object.get(&1, "function"))
+      id = last_nonempty(pieces, "id")
+      name = last_nonempty(functions, "name")
+
+      arguments =
+        case Enum.map_join(functions, &string_piece(Object.get(&1, "arguments"))) do
+          "" -> "{}"
+          joined -> joined
+        end
+
+      if id && name do
+        [
+          PyJSON.object(
+            id: id,
+            type: last_nonempty(pieces, "type") || "function",
+            function: PyJSON.object(name: name, arguments: arguments)
+          )
+        ]
+      else
+        []
+      end
+    end)
+  end
+
+  defp last_nonempty(objects, key) do
+    objects
+    |> Enum.map(&Object.get(&1, key))
+    |> Enum.filter(&(is_binary(&1) and &1 != ""))
+    |> List.last()
+  end
+
+  defp string_piece(piece) when is_binary(piece), do: piece
+  defp string_piece(_), do: ""
 
   defp append_piece(acc, piece) when is_binary(piece), do: (acc || "") <> piece
   defp append_piece(acc, _), do: acc

@@ -1,0 +1,723 @@
+defmodule ActorBox.Agent.ToolCalls do
+  @moduledoc """
+  The tool calls of a reply, as the SDK's `Agent` handles them.
+
+  `events/3` is `_get_action_event` for each call: the arguments parsed
+  (raw control characters escaped on a second try), normalized
+  (`_normalize_arguments`, `normalize_tool_call`: aliases, a malformed
+  name's leading identifier, the narrow terminal fallback, `file_editor`
+  command inference), repaired (`fix_malformed_tool_arguments`), the
+  `security_risk` and `summary` taken out, and the action validated. A
+  call that fails is an `ActionEvent` without an action followed by an
+  `AgentErrorEvent` (`_emit_tool_error`).
+
+  `execute/3` runs one action (`_execute_action_event` under the
+  `ParallelToolExecutor`'s error handling): `finish`, `think`,
+  `task_tracker` and `file_editor` are ported; a tool with no executor
+  here (the terminal, the browser) fails as a Python tool whose executor
+  is missing does, with an internal `AgentErrorEvent`, and the run goes
+  on. `unmatched/1` is `ConversationState.get_unmatched_actions`.
+  """
+
+  alias ActorBox.Conversations.EventLog
+  alias ActorBox.PyErrors
+  alias ActorBox.PyJSON
+  alias ActorBox.PyJSON.Object
+  alias ActorBox.Settings.{Model, Validators}
+  alias ActorBox.Tools.{FileEditor, TaskTracker}
+
+  @ported ~w(finish think task_tracker file_editor)
+
+  @aliases %{
+    "bash" => "terminal",
+    "command" => "terminal",
+    "execute" => "terminal",
+    "execute_bash" => "terminal",
+    "git" => "terminal",
+    "reset" => "terminal",
+    "str_replace" => "file_editor",
+    "str_replace_editor" => "file_editor"
+  }
+  @prefix_aliases ~w(git reset)
+  @shell_fallback ~w(find git ls pwd)
+  @risk_typos ~w(security_rort securtiy_risk security_riks)
+  @editor_hints ~w(old_str new_str insert_line file_text path view_range)
+
+  @agent_outcome PyJSON.object(kind: "agent_action", retryable: true, user_action: "retry")
+  @internal PyJSON.object(kind: "internal", retryable: false, user_action: "none")
+
+  @doc """
+  Whether actor-box runs `tool` (a resolved tool's name) or fails it as a
+  tool without an executor: `:ported`, `:unavailable` (the terminal and
+  the browser) or `:not_ported`.
+  """
+  def support(name) do
+    cond do
+      name in @ported -> :ported
+      name == "terminal" or String.starts_with?(name, "browser_") -> :unavailable
+      true -> :not_ported
+    end
+  end
+
+  @doc """
+  The events for a reply's tool calls, in order: each call's `ActionEvent`,
+  and after a refused one its `AgentErrorEvent`. `{:not_ported, name}`
+  when a call would run a tool actor-box has no answer for.
+  """
+  def events(response, info, tools) do
+    by_name = Map.new(tools, &{&1.name, &1})
+    available = Enum.map(tools, & &1.name)
+
+    calls =
+      response.tool_calls
+      |> Enum.filter(&(Object.get(&1, "type", "function") == "function"))
+      |> Enum.map(fn call ->
+        function = Object.get(call, "function") || %Object{}
+
+        PyJSON.object(
+          id: Object.get(call, "id"),
+          attempt_id: info.attempt_id,
+          name: Object.get(function, "name"),
+          arguments: Object.get(function, "arguments") || "",
+          origin: "completion"
+        )
+      end)
+
+    shared = %{
+      thought:
+        if(is_binary(response.content),
+          do: [PyJSON.object(cache_prompt: false, type: "text", text: response.content)],
+          else: []
+        ),
+      reasoning_content: response.reasoning_content,
+      thinking_blocks: Enum.map(response.thinking_blocks, &drop_nil/1),
+      response_id: response.id
+    }
+
+    results =
+      calls
+      |> Enum.with_index()
+      |> Enum.map(fn {call, i} ->
+        first =
+          if i == 0,
+            do: shared,
+            else: %{shared | thought: [], reasoning_content: nil, thinking_blocks: []}
+
+        convert(call, by_name, available, first)
+      end)
+
+    case Enum.find(results, &match?({:not_ported, _}, &1)) do
+      nil -> {:ok, List.flatten(results)}
+      found -> found
+    end
+  end
+
+  defp convert(call, by_name, available, shared) do
+    requested = Object.get(call, "name")
+
+    case parse(Object.get(call, "arguments")) do
+      {:error, message} ->
+        error = "Error validating tool '#{requested}': #{message}. Arguments: unparseable JSON"
+
+        malformed =
+          Object.put(
+            call,
+            "arguments",
+            PyJSON.encode_spaced!(
+              PyJSON.object(_openhands_malformed_tool_call: true, error: error)
+            )
+          )
+
+        refused(malformed, requested, error, nil, shared)
+
+      {:ok, parsed} ->
+        case normalize(requested, parsed, available) do
+          {:error, message, display} ->
+            error =
+              "Error validating tool '#{display}': #{message}. Parameters provided: #{keys(parsed)}"
+
+            refused(call, display, error, nil, shared)
+
+          {:ok, name, arguments} ->
+            case Map.fetch(by_name, name) do
+              :error ->
+                error = "Tool '#{name}' not found. Available: #{Validators.py_repr(available)}"
+                refused(call, name, error, nil, shared)
+
+              {:ok, tool} ->
+                if support(name) == :not_ported,
+                  do: {:not_ported, name},
+                  else: build(call, requested, tool, arguments, shared)
+            end
+        end
+    end
+  end
+
+  defp build(call, requested, tool, arguments, shared) do
+    action_type = Object.get(tool.event, "action_type")
+    properties = action_type |> Model.definition() |> Object.get("properties")
+    arguments = fix_malformed(arguments, properties)
+
+    call =
+      call
+      |> Object.put("name", tool.name)
+      |> Object.put("arguments", PyJSON.encode_spaced!(arguments))
+
+    {_risk, arguments} = Object.pop(arguments, "security_risk")
+
+    {summary, arguments} =
+      if Object.has_key?(properties, "summary") do
+        case Object.get(arguments, "summary") do
+          text when is_binary(text) ->
+            if String.trim(text) != "",
+              do: {String.trim(text), arguments},
+              else: {default_summary(tool.name, arguments), arguments}
+
+          _ ->
+            {default_summary(tool.name, arguments), arguments}
+        end
+      else
+        {summary, arguments} = Object.pop(arguments, "summary")
+
+        if is_binary(summary) and String.trim(summary) != "",
+          do: {summary, arguments},
+          else: {default_summary(tool.name, arguments), arguments}
+      end
+
+    {input, substitutions} =
+      if tool.name == "task_tracker",
+        do: TaskTracker.normalize_arguments(arguments),
+        else: {arguments, []}
+
+    case Model.validate(action_type, input) do
+      {:ok, model} ->
+        action = Model.dump(model, :plaintext, exclude_none: true)
+
+        action_event(call, tool.name, shared,
+          action: action,
+          security_risk: "UNKNOWN",
+          summary: summary
+        )
+
+      {:error, {:validation, errors}} ->
+        errors = Enum.map(errors, &substitute(&1, substitutions))
+
+        error =
+          "Error validating tool '#{requested}': #{PyErrors.validation_error(action_type, errors)}. Parameters provided: #{keys(arguments)}"
+
+        details = Enum.map(errors, &PyJSON.object(type: &1.type, loc: &1.loc))
+        refused(call, requested, error, details, shared)
+    end
+  end
+
+  defp substitute(error, substitutions) do
+    case List.keyfind(substitutions, error.input, 0) do
+      {_, original} -> %{error | input: original}
+      nil -> error
+    end
+  end
+
+  defp default_summary(name, arguments), do: "#{name}: #{PyJSON.encode_spaced!(arguments)}"
+
+  defp keys(%Object{} = arguments), do: Validators.py_repr(Object.keys(arguments))
+
+  defp refused(call, tool_name, error, validation_errors, shared) do
+    action = action_event(call, Object.get(call, "name"), shared, security_risk: "UNKNOWN")
+
+    details = if validation_errors, do: [validation_errors: validation_errors], else: []
+
+    error_event =
+      PyJSON.object(
+        [
+          id: EventLog.uuid4(),
+          timestamp: EventLog.timestamp(),
+          source: "agent",
+          tool_name: tool_name,
+          tool_call_id: Object.get(call, "id"),
+          error: error,
+          classification: @agent_outcome
+        ] ++ details ++ [kind: "AgentErrorEvent"]
+      )
+
+    [action, error_event]
+  end
+
+  defp action_event(call, tool_name, shared, fields) do
+    reasoning =
+      if shared.reasoning_content != nil,
+        do: [reasoning_content: shared.reasoning_content],
+        else: []
+
+    action = if fields[:action], do: [action: fields[:action]], else: []
+    response = if shared.response_id, do: [llm_response_id: shared.response_id], else: []
+    summary = if fields[:summary], do: [summary: fields[:summary]], else: []
+
+    PyJSON.object(
+      [
+        id: EventLog.uuid4(),
+        timestamp: EventLog.timestamp(),
+        source: "agent",
+        thought: shared.thought
+      ] ++
+        reasoning ++
+        [thinking_blocks: shared.thinking_blocks] ++
+        action ++
+        [tool_name: tool_name, tool_call_id: Object.get(call, "id"), tool_call: call] ++
+        response ++
+        [security_risk: fields[:security_risk]] ++ summary ++ [kind: "ActionEvent"]
+    )
+  end
+
+  defp drop_nil(%Object{pairs: pairs}),
+    do: %Object{pairs: Enum.reject(pairs, fn {_k, v} -> is_nil(v) end)}
+
+  ## Arguments
+
+  # parse_tool_call_arguments.
+  defp parse(raw) do
+    parsed =
+      case PyErrors.json_loads(raw) do
+        {:ok, value} ->
+          {:ok, value}
+
+        _ ->
+          sanitized = sanitize(raw)
+
+          case PyErrors.json_loads(sanitized) do
+            {:ok, value} -> {:ok, value}
+            {:error, message} when is_binary(message) -> {:error, message}
+            {:error, _} -> {:error, "Expecting value: line 1 column 1 (char 0)"}
+          end
+      end
+
+    case parsed do
+      {:ok, %Object{} = object} -> {:ok, normalize_arguments(object)}
+      {:ok, _} -> {:ok, %Object{}}
+      error -> error
+    end
+  end
+
+  @escapes %{8 => "\\b", 9 => "\\t", 10 => "\\n", 12 => "\\f", 13 => "\\r"}
+
+  defp sanitize(raw) do
+    for <<c::utf8 <- raw>>, into: "" do
+      cond do
+        c > 0x1F -> <<c::utf8>>
+        Map.has_key?(@escapes, c) -> @escapes[c]
+        true -> "\\u" <> String.pad_leading(Integer.to_string(c, 16) |> String.downcase(), 4, "0")
+      end
+    end
+  end
+
+  # _normalize_arguments: a security_risk typo renamed (moved last), None
+  # values dropped.
+  defp normalize_arguments(object) do
+    object =
+      case Enum.find(@risk_typos, &Object.has_key?(object, &1)) do
+        nil ->
+          object
+
+        typo ->
+          {value, rest} = Object.pop(object, typo)
+          rest |> Object.delete("security_risk") |> Object.put("security_risk", value)
+      end
+
+    %Object{pairs: Enum.reject(object.pairs, fn {_k, v} -> v == nil end)}
+  end
+
+  # normalize_tool_call.
+  defp normalize(name, arguments, available) do
+    {name, arguments} =
+      if name in available do
+        {name, arguments}
+      else
+        base =
+          case Regex.run(~r/\A[a-zA-Z_][a-zA-Z0-9_]*/, name || "") do
+            [match] -> match
+            _ -> name
+          end
+
+        target = Map.get(@aliases, base)
+
+        cond do
+          base != name and base in available ->
+            {base, arguments}
+
+          target != nil and target in available ->
+            if target == "terminal" and base in @prefix_aliases do
+              original = Object.get(arguments, "command")
+              kept = keep_meta(arguments)
+
+              command =
+                cond do
+                  original in [nil, "", false, 0] ->
+                    base
+
+                  original |> py_str() |> String.split(~r/\s+/, trim: true) |> Enum.take(1) == [
+                    base
+                  ] ->
+                    original
+
+                  true ->
+                    "#{base} #{py_str(original)}"
+                end
+
+              {target, Object.put(kept, "command", command)}
+            else
+              {target, arguments}
+            end
+
+          "terminal" in available ->
+            case terminal_fallback(name, arguments) do
+              nil -> {name, arguments}
+              command -> {"terminal", Object.put(keep_meta(arguments), "command", command)}
+            end
+
+          true ->
+            {name, arguments}
+        end
+      end
+
+    if name == "file_editor" do
+      cond do
+        not Object.has_key?(arguments, "command") and inferred(arguments) != nil ->
+          {:ok, name, %Object{pairs: [{"command", inferred(arguments)} | arguments.pairs]}}
+
+        arguments.pairs == [] or
+            (not Object.has_key?(arguments, "command") and
+               not Enum.any?(@editor_hints, &Object.has_key?(arguments, &1))) ->
+          {:error,
+           "Cannot infer 'command' for tool '#{name}' from empty arguments #{Validators.py_repr(arguments)}. Expected one of: str_replace, insert, create, view with appropriate arguments (e.g., old_str for str_replace, path for view).",
+           name}
+
+        true ->
+          {:ok, name, arguments}
+      end
+    else
+      {:ok, name, arguments}
+    end
+  end
+
+  defp inferred(arguments) do
+    cond do
+      Object.has_key?(arguments, "old_str") -> "str_replace"
+      Object.has_key?(arguments, "insert_line") -> "insert"
+      Object.has_key?(arguments, "file_text") -> "create"
+      Object.has_key?(arguments, "path") -> "view"
+      true -> nil
+    end
+  end
+
+  defp keep_meta(arguments),
+    do: %Object{
+      pairs: Enum.filter(arguments.pairs, fn {k, _} -> k in ["security_risk", "summary"] end)
+    }
+
+  defp py_str(value) when is_binary(value), do: value
+  defp py_str(value), do: Validators.py_repr(value)
+
+  # _maybe_rewrite_as_terminal_command.
+  defp terminal_fallback("grep", arguments) do
+    pattern = Object.get(arguments, "pattern")
+
+    if is_binary(pattern) and String.trim(pattern) != "" do
+      path = Object.get(arguments, "path")
+      path = if is_binary(path) and String.trim(path) != "", do: path, else: "."
+      include = Object.get(arguments, "include")
+      include = if is_binary(include) and String.trim(include) != "", do: include
+
+      parts =
+        cond do
+          System.find_executable("rg") ->
+            ["rg", "-n", "-i", pattern, path, "--sortr=modified"] ++
+              if(include, do: ["-g", include], else: [])
+
+          true ->
+            ["grep", "-R", "-I", "-n", "-i", pattern, path] ++
+              if(include, do: ["--include=#{include}"], else: [])
+        end
+
+      Enum.map_join(parts, " ", &shlex_quote/1)
+    end
+  end
+
+  defp terminal_fallback(name, %Object{pairs: []}) when name in @shell_fallback, do: name
+  defp terminal_fallback(_name, _arguments), do: nil
+
+  defp shlex_quote(""), do: "''"
+
+  defp shlex_quote(text) do
+    if Regex.match?(~r/[^\w@%+=:,.\/-]/u, text) or not String.match?(text, ~r/\A[\x00-\x7f]*\z/),
+      do: "'" <> String.replace(text, "'", "'\"'\"'") <> "'",
+      else: text
+  end
+
+  # fix_malformed_tool_arguments, with the action's JSON schema standing in
+  # for its pydantic fields (a Literal or a model is neither str nor a
+  # collection there either).
+  defp fix_malformed(arguments, properties) do
+    Enum.reduce(properties.pairs, arguments, fn {key, schema}, acc ->
+      expected = expected_types(schema)
+
+      case Object.fetch(acc, key) do
+        {:ok, value} when is_list(value) ->
+          if :str in expected and :list not in expected and :dict not in expected and
+               Enum.all?(value, &is_binary/1),
+             do: Object.put(acc, key, Enum.join(value)),
+             else: acc
+
+        {:ok, value} when is_binary(value) ->
+          if :list in expected or :dict in expected,
+            do: decode_collection(acc, key, value),
+            else: acc
+
+        _ ->
+          acc
+      end
+    end)
+  end
+
+  defp expected_types(%Object{} = schema) do
+    cond do
+      Object.has_key?(schema, "$ref") or Object.has_key?(schema, "enum") or
+          Object.has_key?(schema, "const") ->
+        [:other]
+
+      true ->
+        options =
+          (Object.get(schema, "anyOf") || []) ++ (Object.get(schema, "oneOf") || [])
+
+        nested = Enum.flat_map(options, &expected_types/1)
+
+        types =
+          case Object.get(schema, "type") do
+            type when is_binary(type) -> [type]
+            types when is_list(types) -> types
+            _ -> []
+          end
+
+        nested ++
+          Enum.flat_map(types, fn
+            "array" -> [:list]
+            "object" -> [:dict]
+            "string" -> [:str]
+            "null" -> []
+            other -> [other]
+          end)
+    end
+  end
+
+  defp expected_types(_), do: []
+
+  defp decode_collection(arguments, key, value) do
+    case PyJSON.decode(value) do
+      {:ok, parsed} when is_list(parsed) or is_struct(parsed, Object) ->
+        Object.put(arguments, key, parsed)
+
+      {:ok, _} ->
+        arguments
+
+      _ ->
+        Enum.find_value(["}", "]"], arguments, fn char ->
+          case :binary.matches(value, char) do
+            [] ->
+              nil
+
+            matches ->
+              {at, _} = List.last(matches)
+
+              case PyJSON.decode(binary_part(value, 0, at + 1)) do
+                {:ok, parsed} when is_list(parsed) or is_struct(parsed, Object) ->
+                  Object.put(arguments, key, parsed)
+
+                _ ->
+                  nil
+              end
+          end
+        end)
+    end
+  end
+
+  ## Running
+
+  @doc """
+  `_ActionBatch._truncate_at_finish`: the actions up to the first
+  `finish`, and whether there was one.
+  """
+  def truncate_at_finish(actions) do
+    case Enum.find_index(actions, &(Object.get(&1, "tool_name") == "finish")) do
+      nil -> {actions, false}
+      i -> {Enum.take(actions, i + 1), true}
+    end
+  end
+
+  @doc """
+  Run an `ActionEvent`: its `ObservationEvent`, or an `AgentErrorEvent`.
+  `context` has the conversation's `conv_dir` and the workspace's
+  `working_dir`.
+  """
+  def execute(action_event, context) do
+    name = Object.get(action_event, "tool_name")
+    action = Object.get(action_event, "action")
+
+    observation =
+      case name do
+        "finish" ->
+          text_observation(Object.get(action, "message"), "FinishObservation")
+
+        "think" ->
+          text_observation("Your thought has been logged.", "ThinkObservation")
+
+        "task_tracker" ->
+          TaskTracker.run(action, context.conv_dir)
+
+        "file_editor" ->
+          FileEditor.run(action, context.working_dir, Path.expand(context.conv_dir))
+
+        _ ->
+          nil
+      end
+
+    if observation do
+      PyJSON.object(
+        id: EventLog.uuid4(),
+        timestamp: EventLog.timestamp(),
+        source: "environment",
+        tool_name: name,
+        tool_call_id: Object.get(action_event, "tool_call_id"),
+        observation: observation,
+        action_id: Object.get(action_event, "id"),
+        extended_content: [],
+        kind: "ObservationEvent"
+      )
+    else
+      PyJSON.object(
+        id: EventLog.uuid4(),
+        timestamp: EventLog.timestamp(),
+        source: "agent",
+        tool_name: name,
+        tool_call_id: Object.get(action_event, "tool_call_id"),
+        error: "Error executing tool '#{name}': Tool '#{name}' has no executor",
+        classification: @internal,
+        kind: "AgentErrorEvent"
+      )
+    end
+  end
+
+  defp text_observation(text, kind) do
+    PyJSON.object(
+      content: [PyJSON.object(cache_prompt: false, type: "text", text: text)],
+      is_error: false,
+      kind: kind
+    )
+  end
+
+  ## Outcomes
+
+  @doc """
+  `get_unmatched_actions` over a branch's events: the actions with an
+  action and no recorded (or possible) outcome, in order.
+  """
+  def unmatched(events) do
+    {_, _, _, _, done} =
+      Enum.reduce(events, {%{}, %{}, MapSet.new(), nil, MapSet.new()}, &outcome/2)
+
+    Enum.filter(events, fn event ->
+      Object.get(event, "kind") == "ActionEvent" and Object.get(event, "action") != nil and
+        not MapSet.member?(done, Object.get(event, "id"))
+    end)
+  end
+
+  # iter_tool_outcome_candidates, keeping every candidate seen.
+  defp outcome(event, {actions, calls, resolved, previous, seen}) do
+    case Object.get(event, "kind") do
+      "ActionEvent" ->
+        id = Object.get(event, "id")
+        call_id = Object.get(event, "tool_call_id")
+        candidates = Map.get(calls, call_id, [])
+
+        candidates =
+          case List.last(candidates) do
+            nil ->
+              candidates
+
+            last ->
+              if batch_id(last) != batch_id(event),
+                do: Enum.reject(candidates, &MapSet.member?(resolved, Object.get(&1, "id"))),
+                else: candidates
+          end
+
+        {Map.put(actions, id, event), Map.put(calls, call_id, candidates ++ [event]), resolved,
+         event, seen}
+
+      kind when kind in ["AgentErrorEvent", "ObservationEvent", "UserRejectObservation"] ->
+        ids =
+          case Object.get(event, "action_id") do
+            nil ->
+              legacy(
+                event,
+                previous,
+                Map.get(calls, Object.get(event, "tool_call_id"), []),
+                resolved
+              )
+
+            action_id ->
+              case Map.get(actions, action_id) do
+                nil ->
+                  [action_id]
+
+                action ->
+                  if Object.get(action, "tool_call_id") == Object.get(event, "tool_call_id"),
+                    do: [action_id],
+                    else: []
+              end
+          end
+
+        resolved = if length(ids) == 1, do: MapSet.put(resolved, hd(ids)), else: resolved
+        {actions, calls, resolved, event, Enum.into(ids, seen)}
+
+      _ ->
+        {actions, calls, resolved, event, seen}
+    end
+  end
+
+  defp legacy(event, previous, candidates, resolved) do
+    if previous != nil and Object.get(previous, "kind") == "ActionEvent" and
+         Object.get(previous, "action") == nil and
+         Object.get(previous, "tool_call_id") == Object.get(event, "tool_call_id") do
+      [Object.get(previous, "id")]
+    else
+      candidates =
+        if length(candidates) > 1 do
+          batch = batch_id(List.last(candidates))
+
+          Enum.filter(candidates, fn action ->
+            batch_id(action) == batch or not MapSet.member?(resolved, Object.get(action, "id"))
+          end)
+        else
+          candidates
+        end
+
+      candidates =
+        if length(candidates) > 1 do
+          case Enum.filter(
+                 candidates,
+                 &(Object.get(&1, "tool_name") == Object.get(event, "tool_name"))
+               ) do
+            [] -> candidates
+            named -> named
+          end
+        else
+          candidates
+        end
+
+      Enum.map(candidates, &Object.get(&1, "id"))
+    end
+  end
+
+  @doc "`ActionEvent.llm_batch_id`: the attempt, or the provider's response id."
+  def batch_id(action) do
+    (Object.get(action, "tool_call") || %Object{}) |> Object.get("attempt_id") ||
+      Object.get(action, "llm_response_id")
+  end
+end

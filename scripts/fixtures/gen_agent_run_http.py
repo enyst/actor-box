@@ -23,8 +23,15 @@ TestClient) on a fresh directory and sends its steps in order:
   records every frame until the socket is quiet for `QUIET` seconds;
 - `release`: let the gated LLM response go.
 
-After every step the conversations directory is compared with the one
-before and the changes recorded (text and mode; `null` for a removed file).
+A scenario may name workspace `files` (written before the server starts,
+under `{root}/ws/<name>`, with modes), agent `tools`, and a config flag
+`terminal_without_executor` (the terminal registered with no executor, as
+a Python tool that is unavailable). Its LLM script may name `{root}`.
+
+After every step the conversations directory and the workspaces under
+`ws/` are compared with the ones before and the changes recorded (text and
+mode, base64 for bytes that are not UTF-8, size and SHA-256 over 1 MiB;
+`null` for a removed file; the `.git` the server makes is left out).
 A snapshot is taken once no event append is half done (`settled`: each
 events directory has one `.eventlog-len-N.marker`, N its event count), so a
 stats update landing during the snapshot cannot leave a passing marker in
@@ -42,6 +49,9 @@ Normalized in answers, frames, files and LLM requests alike (`Norm`):
   (so an event id and the `parent_id`, `leaf_event_id` or
   `last_user_message_id` that name it read the same); 32-hex ids that are
   not conversation ids (`attempt_id`) become `{hex:N}` likewise;
+- a root path cut by an output's middle truncation reads `{root-head}`
+  before the `<response clipped>` notice and `{root-tail}` after it
+  (`clipped_root`);
 - a response latency or a cost's timestamp (`"latency": <float>`,
   `"timestamp": <float>`) becomes `"{latency}"` / `"{timestamp}"`.
 
@@ -56,7 +66,10 @@ marked `retried` (two metered attempts in one call) the call's two stats
 updates come in a row, the first attempt's first. In a scenario marked
 `paused_in_wait` (a pause or an interrupt during the retry wait) the first
 attempt's stats update comes right before the `paused` status: it is
-written when the answer comes, before the wait.
+written when the answer comes, before the wait. A reply with tool calls
+gets its stats update after its `ActionEvent`s (and the errors of refused
+calls) and before the first result, when the batch releases the state
+lock; that is the order kept for them.
 
 `owner_lease.json` is not recorded (its owner, pid and expiry differ per
 process); the lease is checked by its own tests.
@@ -66,6 +79,8 @@ Run with the agent-server's venv:
   OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_run_http.py > $ACTOR_BOX/test/fixtures/agent_run_http.json
 """
 
+import base64
+import hashlib
 import json
 import os
 import re
@@ -123,6 +138,15 @@ NAMES = [
     "thinking",
     "streamthink",
     "streamcap",
+    "finish",
+    "think",
+    "tracker",
+    "editor",
+    "editerr",
+    "badcall",
+    "parallel",
+    "noterm",
+    "streamtools",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
@@ -138,6 +162,44 @@ NO_RESPONSE = re.compile(r'((?:or reasoning|is less than 1)\. Response: )[^"\\]*
 LATENCY = re.compile(r'"(latency|timestamp)": ?[0-9][0-9.e\-]*')
 
 
+CLIP_START = "<response clipped>"
+CLIP_END = "</NOTE>"
+# A cut root piece only counts when it stands where a path would: the head
+# piece after a separator (or a JSON-escaped newline or tab), the tail piece
+# before one (or a "/" or a backslash starting an escape), so that
+# ordinary text such as "a line" never reads as the end of a root ending in
+# "a".
+PATH_EDGE = " \t\n'\"`:=("
+
+
+def clipped_root(text, root):
+    """A root path cut by an output's middle truncation: the piece before
+    the notice is `{root-head}`, the piece after it `{root-tail}`, as the
+    two ends of a path list cut there name a random root (see PATH_EDGE)."""
+    out, rest = "", text
+    while (i := rest.find(CLIP_START)) != -1:
+        head = rest[:i]
+        for k in range(len(root) - 1, 0, -1):
+            before = head[:-k]
+            if head.endswith(root[:k]) and (before == "" or before[-1] in PATH_EDGE or before.endswith(("\\n", "\\t"))):
+                head = head[:-k] + "{root-head}"
+                break
+        j = rest.find(CLIP_END, i)
+        if j == -1:
+            out += head + rest[i:]
+            rest = ""
+            break
+        j += len(CLIP_END)
+        tail = rest[j:]
+        for k in range(len(root) - 1, 0, -1):
+            if tail.startswith(root[-k:]) and (len(tail) == k or tail[k] in PATH_EDGE + "/\\"):
+                tail = "{root-tail}" + tail[k:]
+                break
+        out += head + rest[i:j]
+        rest = tail
+    return out + rest
+
+
 class Norm:
     def __init__(self, root, llm_url):
         self.root = str(root)
@@ -148,6 +210,7 @@ class Norm:
     def __call__(self, text):
         text = NO_RESPONSE.sub(r"\1{response}", text)
         text = text.replace(self.root, "{root}").replace(self.llm_url, "{llm}")
+        text = clipped_root(text, self.root)
         text = UUID.sub(self._uuid, text)
         text = HEX32.sub(self._hex, text)
         text = TIME.sub("{time}", text)
@@ -288,6 +351,19 @@ def streamed(
     return {"sse": chunks}
 
 
+def streamed_tool_calls(deltas, n=1, prompt=1000, completion_tokens=20):
+    """A streamed reply of tool-call deltas only, each item one chunk's
+    `tool_calls` list, finishing with `tool_calls`."""
+    base = {"id": f"chatcmpl-fake-{n}", "object": "chat.completion.chunk", "created": 1700000000 + n, "model": "fake-model"}
+    chunks = [{**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": None}, "finish_reason": None}]}]
+    for calls in deltas:
+        chunks.append({**base, "choices": [{"index": 0, "delta": {"tool_calls": calls}, "finish_reason": None}]})
+    chunks.append({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]})
+    usage = {"prompt_tokens": prompt, "completion_tokens": completion_tokens, "total_tokens": prompt + completion_tokens}
+    chunks.append({**base, "choices": [], "usage": usage})
+    return {"sse": chunks}
+
+
 ## Steps
 
 
@@ -344,20 +420,33 @@ def files(root):
         time.sleep(0.05)
 
 
+BIG = 1024 * 1024
+
+
 def _files(root):
+    """The conversations directory (names relative to it) and the
+    workspaces under `ws/` (names absolute, so `{root}/ws/...` once
+    normalized; the `.git` the server makes in each is left out). A file is its text when it is UTF-8, else its bytes in
+    base64; one over 1 MiB is its size and SHA-256."""
     conversations = root / "conversations"
     out = {}
-    for path in sorted(conversations.rglob("*")):
-        if path.is_dir() or path.name == "owner_lease.json":
-            continue
-        try:
-            entry = {
-                "text": path.read_text(encoding="utf-8"),
-                "mode": oct(stat.S_IMODE(path.lstat().st_mode)),
-            }
-        except FileNotFoundError:
-            continue
-        out[str(path.relative_to(conversations))] = entry
+    for base, relative in ((conversations, True), (root / "ws", False)):
+        for path in sorted(base.rglob("*")):
+            if path.is_dir() or path.name == "owner_lease.json" or ".git" in path.relative_to(base).parts:
+                continue
+            try:
+                data = path.read_bytes()
+                mode = oct(stat.S_IMODE(path.lstat().st_mode))
+            except FileNotFoundError:
+                continue
+            if len(data) > BIG:
+                entry = {"size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "mode": mode}
+            else:
+                try:
+                    entry = {"text": data.decode("utf-8"), "mode": mode}
+                except UnicodeDecodeError:
+                    entry = {"base64": base64.b64encode(data).decode(), "mode": mode}
+            out[str(path.relative_to(conversations)) if relative else str(path)] = entry
     return out
 
 
@@ -367,8 +456,28 @@ def changes(before, after, norm):
         if name not in after:
             out[norm(name)] = None
         elif before.get(name) != after[name]:
-            out[norm(name)] = {"text": norm(after[name]["text"]), "mode": after[name]["mode"]}
+            entry = dict(after[name])
+            if "text" in entry:
+                entry["text"] = norm(entry["text"])
+            out[norm(name)] = entry
     return out
+
+
+def setup_files(root, files):
+    """Write a scenario's workspace files before the server starts:
+    `{"text": ...}`, `{"base64": ...}` or `{"repeat": text, "times": n}`,
+    with an optional octal `mode`."""
+    for name, spec in files.items():
+        path = Path(resolve(name, root, ""))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if "text" in spec:
+            path.write_bytes(spec["text"].encode())
+        elif "base64" in spec:
+            path.write_bytes(base64.b64decode(spec["base64"]))
+        else:
+            path.write_bytes((spec["repeat"] * spec["times"]).encode())
+        if "mode" in spec:
+            path.chmod(int(spec["mode"], 8))
 
 
 def body_json(text, norm):
@@ -430,8 +539,19 @@ def _prompt_tokens(event):
     return usage["prompt_tokens"] if usage else 0
 
 
+def _refused_call(log, error):
+    """Whether an AgentErrorEvent answers a call refused before it ran (its
+    action is None)."""
+    return any(e.get("id") == error.get("action_id") and e.get("action") is None for e in log if e.get("kind") == "ActionEvent")
+
+
 def ordered(root, retried=False, paused_in_wait=False):
     """Whether every stats update comes right before the agent's reply (or a failed call's error status).
+
+    For a reply that calls tools Python writes the action events first (and
+    the errors of calls refused before they run): the stats update lands
+    when the step lets go of the state lock to run the tools, so it comes
+    right after them and before the first result.
 
     In a scenario whose call takes two metered attempts (`retried`: an empty
     reply retried), the call writes one stats update per attempt: they come
@@ -447,6 +567,14 @@ def ordered(root, retried=False, paused_in_wait=False):
             if event.get("key") == "stats":
                 after = log[i + 1] if i + 1 < len(log) else {}
                 reply = after.get("kind") == "MessageEvent" and after.get("source") == "agent"
+                # A reply that calls tools: its actions (and the errors of the
+                # calls that could not be made actions) come first, then the
+                # stats, then the results.
+                before = log[i - 1] if i else {}
+                calls = before.get("kind") == "ActionEvent" or (
+                    before.get("kind") == "AgentErrorEvent" and _refused_call(log, before)
+                )
+                actions = calls and after.get("kind") != "ActionEvent"
                 # A failed call (no reply) records its stats, then the error status.
                 failed = after.get("key") == "execution_status" and after.get("value") == "error"
                 again = retried and after.get("key") == "stats" and _prompt_tokens(after) > _prompt_tokens(event)
@@ -456,7 +584,7 @@ def ordered(root, retried=False, paused_in_wait=False):
                     and after.get("value") == "paused"
                     and _prompt_tokens(event) > 0
                 )
-                if not (reply or failed or again or paused):
+                if not (reply or actions or failed or again or paused):
                     return False
     return True
 
@@ -473,12 +601,40 @@ def run(fake, scenario):
     root = Path(tempfile.mkdtemp(prefix="qa-run-"))
     os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
     (root / "conversations").mkdir()
-    fake.reset(scenario["llm"])
+    # `{root}` in the script (paths in tool calls) is the scenario's root.
+    fake.reset(json.loads(resolve(json.dumps(scenario["llm"]), root, fake.url)))
     norm = Norm(root, fake.url)
+    setup_files(root, scenario.get("files", {}))
     steps = []
     sockets = {}
     headers = {"X-Session-API-Key": SESSION_KEY}
-    with TestClient(create_app(make_config(root, scenario.get("config", {}))), raise_server_exceptions=False) as client:
+    config = scenario.get("config", {})
+    restore = without_terminal_executor() if config.get("terminal_without_executor") else None
+    try:
+        result = _run_steps(scenario, root, fake, norm, steps, sockets, headers, config)
+    finally:
+        if restore:
+            restore()
+    return result, root
+
+
+def without_terminal_executor():
+    """The registered `terminal` resolver made to give a tool with no
+    executor (the state of an agent whose terminal cannot run); returns the
+    undo."""
+    from openhands.sdk.tool import registry
+
+    original = registry._REG["terminal"]
+
+    def resolver(params, conv_state):
+        return [tool.model_copy(update={"executor": None}) for tool in original(params, conv_state)]
+
+    registry._REG["terminal"] = resolver
+    return lambda: registry._REG.__setitem__("terminal", original)
+
+
+def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
+    with TestClient(create_app(make_config(root, config)), raise_server_exceptions=False) as client:
         before = files(root)
         for step in scenario["steps"]:
             out = dict(step)
@@ -531,13 +687,19 @@ def run(fake, scenario):
         {**r, "path": r["path"], "headers": {k: norm(v) for k, v in r["headers"].items()}, "body": norm(r["body"])}
         for r in fake.requests
     ]
-    return {
+    out = {
         "name": scenario["name"],
         "config": scenario.get("config", {}),
+        # Output that is cut at a length (the file editor's) depends on the
+        # root's length: the replay makes its root as long.
+        "root_length": len(str(root)),
         "llm": scenario["llm"],
         "steps": steps,
         "llm_requests": requests,
-    }, root
+    }
+    if "files" in scenario:
+        out["files"] = scenario["files"]
+    return out
 
 
 ## Scenarios
@@ -562,13 +724,15 @@ def llm(**extra):
     return {"model": MODEL, "base_url": "{llm}/v1", "api_key": API_KEY, **extra}
 
 
-def create(name, conv, message=None, llm_extra=None, **extra):
+def create(name, conv, message=None, llm_extra=None, tools=None, **extra):
     body = {
         "conversation_id": "{dashed:" + conv + "}",
         "workspace": {"working_dir": "{root}/ws/" + conv},
         "agent_settings": {"llm": llm(**(llm_extra or {}))},
         "autotitle": False,
     }
+    if tools is not None:
+        body["agent_settings"]["tools"] = [{"name": t} for t in tools]
     if message is not None:
         body["initial_message"] = {"role": "user", "content": [{"type": "text", "text": message}]}
     body.update(extra)
@@ -593,6 +757,275 @@ THINKING = [
     {"type": "thinking", "thinking": "Weighing the request.", "signature": "sig-abc", "index": 0},
     {"type": "redacted_thinking", "data": "cmVkYWN0ZWQ="},
     {"type": "thinking", "thinking": "An unsigned thought."},
+]
+
+
+def call(id, name, args):
+    """A tool call; `args` a dict (sent as JSON) or the raw argument text."""
+    text = args if isinstance(args, str) else json.dumps(args, ensure_ascii=False)
+    return {"id": id, "type": "function", "function": {"name": name, "arguments": text}}
+
+
+def tool_reply(calls, n, content=None, prompt=1000, completion_tokens=20, reasoning=None):
+    reply = completion(content, n, prompt, completion_tokens, finish="tool_calls", reasoning=reasoning)
+    reply["json"]["choices"][0]["message"]["tool_calls"] = calls
+    return reply
+
+
+def editor(id, command, path, **args):
+    return call(id, "file_editor", {"command": command, "path": path, **args})
+
+
+E = "{root}/ws/editor"
+APP = "def main():\n    print('hello')\n    return 0\n\n\nif __name__ == '__main__':\n    main()\n"
+X = "{root}/ws/editerr"
+MANY = {X + f"/many/file_{i:03d}_with_a_rather_long_name_for_listing.txt": {"text": ""} for i in range(300)}
+
+
+TOOL_SCENARIOS = [
+    {
+        "name": "the finish tool ends the run, then another turn",
+        "llm": [
+            tool_reply(
+                [call("call_fin_1", "finish", {"message": "All done ✓.", "summary": "finish the task", "security_risk": "LOW"})],
+                1,
+                "Wrapping up.",
+            ),
+            completion("Still here.", 2, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "finish", "Finish up."),
+            wait("finish"),
+            http("get it", A + "/{finish}"),
+            http("final response", A + "/{finish}/agent_final_response"),
+            http("second message", A + "/{finish}/events", "POST", message("Anything else?"), True),
+            wait("finish"),
+        ],
+    },
+    {
+        "name": "the think tool, then text",
+        "llm": [
+            tool_reply([call("call_think_1", "think", {"thought": "Plan: look first.\nThen act."})], 1),
+            completion("Thought it through.", 2, 1200, 10),
+        ],
+        "steps": [
+            create("create with think", "think", "Think, then answer.", tools=["file_editor", "think"]),
+            wait("think"),
+        ],
+    },
+    {
+        # One reply of calls, run in order (one at a time, as the default
+        # tool_concurrency_limit of 1 runs them): each step after the first
+        # can see its stats update land late in Python, so fewer steps make a
+        # recording whose order is the usual one likelier.
+        "name": "the task tracker: view, plan, view, a refused plan, persisted, then finish",
+        "llm": [
+            tool_reply(
+                [
+                    call("call_tt_1", "task_tracker", {}),
+                    call(
+                        "call_tt_2",
+                        "task_tracker",
+                        {
+                            "command": "plan",
+                            "task_list": [
+                                {"title": "Write ünïcode docs", "notes": "Two\nlines", "status": "in-progress"},
+                                {"title": "Ship", "status": "completed"},
+                                {"title": "Celebrate"},
+                            ],
+                            "summary": "plan three tasks",
+                        },
+                    ),
+                    call("call_tt_3", "task_tracker", {"command": "view"}),
+                    call("call_tt_4", "task_tracker", {"command": "plan", "task_list": [{"status": "bogus"}]}),
+                    call("call_tt_5", "finish", {"message": "Planned."}),
+                ],
+                1,
+            ),
+        ],
+        "steps": [
+            create("create with an initial message", "tracker", "Plan the work."),
+            wait("tracker"),
+        ],
+    },
+    {
+        "name": "the file editor: view, create, str_replace, insert, undo, paths",
+        "files": {
+            E + "/src/app.py": {"text": APP},
+            E + "/src/util/helpers.py": {"text": "x = 1\n"},
+            E + "/src/util/deep/far.txt": {"text": "far\n"},
+            E + "/src/.cache/x": {"text": "x"},
+            E + "/.env": {"text": "SECRET=1\n"},
+            E + "/README.md": {"text": "# Demo\n"},
+        },
+        "llm": [
+            tool_reply(
+                [
+                    editor("call_ed_1", "view", E),
+                    editor("call_ed_2", "view", E + "/src/app.py"),
+                    editor("call_ed_3", "view", E + "/src/app.py", view_range=[2, 3]),
+                    editor("call_ed_4", "view", E + "/src/app.py", view_range=[2, -1]),
+                    editor("call_ed_5", "view", E + "/src/app.py", view_range=[5, 100]),
+                    editor("call_ed_6", "create", E + "/new.txt", file_text="hello\nwörld\n"),
+                    editor(
+                        "call_ed_7",
+                        "str_replace",
+                        E + "/src/app.py",
+                        old_str="    print('hello')",
+                        new_str="    print('hello, world')\n    print('again')",
+                        summary="greet the world",
+                    ),
+                    editor("call_ed_8", "insert", E + "/src/app.py", insert_line=0, new_str="#!/usr/bin/env python3"),
+                    editor("call_ed_9", "undo_edit", E + "/src/app.py"),
+                    editor("call_ed_10", "view", "README.md"),
+                    editor("call_ed_11", "view", "nope.md"),
+                    editor("call_ed_12", "view", E + "/src/"),
+                    editor("call_ed_13", "view", E + "//src/./app.py", view_range=[1, 1]),
+                ],
+                1,
+                "Looking around.",
+            ),
+            completion("Edited.", 2, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "editor", "Edit the app."),
+            wait("editor"),
+        ],
+    },
+    {
+        "name": "the file editor's errors, encodings, line endings and limits",
+        "files": {
+            X + "/a.txt": {"text": "one\ntwo\ntwo\nthree"},
+            X + "/crlf.txt": {"text": "alpha\r\nbeta\r\n"},
+            X + "/latin.txt": {"base64": base64.b64encode("café crème\n".encode("cp1252")).decode()},
+            X + "/bin.dat": {"base64": base64.b64encode(bytes(range(256)) * 4).decode()},
+            X + "/big.txt": {"repeat": "0123456789abcdef\n", "times": 700000},
+            X + "/long.txt": {"repeat": "a line of text\n", "times": 2000},
+            X + "/ro.txt": {"text": "read only\n", "mode": "0o444"},
+            **MANY,
+        },
+        "llm": [
+            tool_reply(
+                [
+                    editor("call_er_1", "create", X + "/a.txt", file_text="again"),
+                    editor("call_er_2", "view", X + "/missing.txt"),
+                    editor("call_er_3", "str_replace", X + "/a.txt", old_str="four", new_str="4"),
+                    editor("call_er_4", "str_replace", X + "/a.txt", old_str="two", new_str="2"),
+                    editor("call_er_5", "str_replace", X + "/a.txt", old_str="one", new_str="one"),
+                    editor("call_er_6", "str_replace", X + "/a.txt", new_str="x"),
+                    editor("call_er_7", "insert", X + "/a.txt", insert_line=9, new_str="x"),
+                    editor("call_er_8", "insert", X + "/a.txt", insert_line=1),
+                    editor("call_er_9", "undo_edit", X + "/a.txt"),
+                    editor("call_er_10", "view", X + "/many", view_range=[1, 2]),
+                    editor("call_er_11", "view", X + "/a.txt", view_range=[0, 2]),
+                    editor("call_er_12", "view", X + "/a.txt", view_range=[3, 2]),
+                    editor("call_er_13", "view", X + "/a.txt", view_range=[1, 2, 3]),
+                    editor("call_er_14", "create", X + "/b.txt"),
+                    editor("call_er_15", "str_replace", X + "/many", old_str="a", new_str="b"),
+                    editor("call_er_16", "view", X + "/bin.dat"),
+                    editor("call_er_17", "view", X + "/big.txt"),
+                    editor("call_er_18", "view", X + "/long.txt"),
+                    editor("call_er_19", "view", X + "/many"),
+                    editor("call_er_20", "view", X + "/latin.txt"),
+                ],
+                1,
+            ),
+            tool_reply(
+                [
+                    editor("call_er_21", "str_replace", X + "/crlf.txt", old_str="beta", new_str="gamma\ndelta"),
+                    editor("call_er_22", "insert", X + "/a.txt", insert_line=4, new_str="four"),
+                    editor("call_er_23", "str_replace", X + "/latin.txt", old_str="crème", new_str="crème brûlée →"),
+                    editor("call_er_24", "str_replace", X + "/a.txt", old_str="  four  ", new_str="FOUR"),
+                    editor("call_er_25", "view", X + "/a.txt"),
+                    editor("call_er_26", "str_replace", X + "/ro.txt", old_str="read", new_str="write"),
+                    editor("call_er_27", "view", X + "/ro.txt"),
+                ],
+                2,
+            ),
+            completion("Checked.", 3, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "editerr", "Try the edge cases."),
+            wait("editerr"),
+        ],
+    },
+    {
+        "name": "malformed calls: bad JSON, unknown tool, aliases, inference, validation",
+        "files": {"{root}/ws/badcall/hello.txt": {"text": "hi\n"}},
+        "llm": [
+            tool_reply(
+                [
+                    call("call_bad_1", "file_editor", "{not json"),
+                    call("call_bad_2", "frobnicate", {"x": 1}),
+                    call("call_bad_3", "str_replace_editor", {"command": "view", "path": "{root}/ws/badcall"}),
+                    call("call_bad_4", "file_editor", {}),
+                    call("call_bad_5", "file_editor", {"path": "{root}/ws/badcall/hello.txt"}),
+                    call("call_bad_6", "finish", {}),
+                    call("call_bad_7", "file_editor", {"command": "delete", "path": "/x", "insert_line": -1}),
+                    call("call_bad_8", "task_tracker", "[1, 2]"),
+                    call(
+                        "call_bad_9",
+                        "file_editor",
+                        '{"command": "create", "path": "{root}/ws/badcall/ctl.txt", "file_text": "a\tb\n"}',
+                    ),
+                    call(
+                        "call_bad_10",
+                        "file_editor",
+                        {"command": "view", "path": "{root}/ws/badcall/hello.txt", "security_risk": "HIGH", "summary": "  "},
+                    ),
+                    call("call_bad_11", "task_tracker", {"command": "plan", "task_list": '[{"title": "From a string"}]'}),
+                ],
+                1,
+            ),
+            completion("Recovered.", 2, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "badcall", "Call things badly."),
+            wait("badcall"),
+        ],
+    },
+    {
+        "name": "two calls in one reply, then finish with a call after it",
+        "files": {"{root}/ws/parallel/a.txt": {"text": "a\n"}},
+        "llm": [
+            tool_reply(
+                [
+                    call("call_par_1", "task_tracker", {"command": "plan", "task_list": [{"title": "Look around"}]}),
+                    editor("call_par_2", "view", "{root}/ws/parallel"),
+                ],
+                1,
+                "Two things at once.",
+                reasoning="Doing both.",
+            ),
+            tool_reply(
+                [
+                    call("call_par_3", "finish", {"message": "Done."}),
+                    editor("call_par_4", "create", "{root}/ws/parallel/never.txt", file_text="no"),
+                ],
+                2,
+            ),
+            completion("Back again.", 3, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "parallel", "Do two things."),
+            wait("parallel"),
+            http("final response", A + "/{parallel}/agent_final_response"),
+            http("second message", A + "/{parallel}/events", "POST", message("Once more."), True),
+            wait("parallel"),
+        ],
+    },
+    {
+        "name": "a tool with no executor (the terminal) is an agent error",
+        "config": {"terminal_without_executor": True},
+        "llm": [
+            tool_reply([call("call_term_1", "terminal", {"command": "ls -la", "summary": "list files"})], 1),
+            completion("No terminal here.", 2, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "noterm", "List the files."),
+            wait("noterm"),
+        ],
+    },
 ]
 
 
@@ -783,6 +1216,35 @@ SCENARIOS = [
         ],
     },
     {
+        # LiteLLM's stream_chunk_builder keeps the last nonempty id and name
+        # of each index and makes missing arguments "{}": the think call's
+        # name comes only in a later delta, the task tracker's call carries
+        # no argument text at all (its default is the list view).
+        "name": "streamed tool calls: a late name, and no arguments",
+        "llm": [
+            streamed_tool_calls(
+                [
+                    [{"index": 0, "id": "call_st_1", "type": "function", "function": {"name": "", "arguments": ""}}],
+                    [{"index": 0, "function": {"name": "think", "arguments": '{"thought": '}}],
+                    [{"index": 0, "function": {"arguments": '"Name came late."}'}}],
+                    [{"index": 1, "id": "call_st_2", "type": "function", "function": {"name": "task_tracker"}}],
+                ],
+                1,
+            ),
+            streamed(["Both ran."], 2, 1200, 4),
+        ],
+        "steps": [
+            create(
+                "create streaming with think and the task tracker",
+                "streamtools",
+                "Think, then look at the tasks.",
+                tools=["think", "task_tracker"],
+                llm_extra={"stream": True},
+            ),
+            wait("streamtools"),
+        ],
+    },
+    {
         "name": "a streamed reply",
         "llm": [streamed(["Streamed ", "hello", "."], 1, 900, 3)],
         "steps": [
@@ -870,7 +1332,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS if only is None or s["name"] in only],
     }
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
     print()

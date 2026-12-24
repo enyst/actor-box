@@ -105,9 +105,15 @@ defmodule ActorBox.AgentRunHTTPTest do
   ## Replay
 
   defp replay(scenario, port) do
-    root = new_root()
+    root = new_root(Object.get(scenario, "root_length"))
     File.mkdir_p!(Path.join(root, "conversations"))
-    fake = FakeLLM.start(Object.get(scenario, "llm"))
+    setup_files(root, Object.get(scenario, "files"))
+    # The script names workspace paths as `{root}/...`; the fake model's
+    # own URL is not in it.
+    {:ok, script} =
+      PyJSON.decode(String.replace(PyJSON.encode!(Object.get(scenario, "llm")), "{root}", root))
+
+    fake = FakeLLM.start(script)
     configure(root, Object.get(scenario, "config"))
     {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}} end)
     ctx = %{root: root, llm: fake.url, fake: fake, counters: counters, port: port, sockets: %{}}
@@ -264,9 +270,14 @@ defmodule ActorBox.AgentRunHTTPTest do
             [{norm(file, ctx), nil}]
 
           Map.get(before, file) != after_[file] ->
-            key = norm(file, ctx)
-            {text, mode} = after_[file]
-            [{key, PyJSON.object(text: norm(text, ctx), mode: mode)}]
+            entry = after_[file]
+
+            entry =
+              if Object.has_key?(entry, "text"),
+                do: Object.put(entry, "text", norm(Object.get(entry, "text"), ctx)),
+                else: entry
+
+            [{norm(file, ctx), entry}]
 
           true ->
             []
@@ -317,6 +328,7 @@ defmodule ActorBox.AgentRunHTTPTest do
   defp norm(text, ctx) do
     text = Regex.replace(@no_response, text, "\\1{response}")
     text = text |> String.replace(ctx.root, "{root}") |> String.replace(ctx.llm, "{llm}")
+    text = clipped_root(text, ctx.root)
 
     text =
       Regex.replace(@uuid, text, fn id ->
@@ -332,6 +344,59 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     Regex.replace(@latency, text, fn whole, name ->
       (whole |> String.split(":") |> hd()) <> ~s(: "{) <> name <> ~s(}")
+    end)
+  end
+
+  # The recorder's PATH_EDGE: a cut root piece only counts next to one of
+  # these (the head piece also after an escaped newline or tab, the tail
+  # piece also before a "/" or a backslash).
+  @path_edge ~c" \t\n'\"`:=("
+
+  # The recorder's clipped_root: a root cut by a middle truncation reads
+  # `{root-head}` before the notice and `{root-tail}` after it.
+  defp clipped_root(text, root) do
+    case :binary.split(text, "<response clipped>") do
+      [head, rest] ->
+        head = cut_end(head, root)
+
+        case :binary.split(rest, "</NOTE>") do
+          [notice, tail] ->
+            head <>
+              "<response clipped>" <>
+              notice <> "</NOTE>" <> clipped_root(cut_start(tail, root), root)
+
+          [_] ->
+            head <> "<response clipped>" <> rest
+        end
+
+      [_] ->
+        text
+    end
+  end
+
+  defp cut_end(head, root) do
+    Enum.find_value((byte_size(root) - 1)..1//-1, head, fn k ->
+      piece = binary_part(root, 0, k)
+
+      rest = binary_part(head, 0, max(byte_size(head) - k, 0))
+
+      edge? =
+        rest == "" or :binary.last(rest) in @path_edge or String.ends_with?(rest, ["\\n", "\\t"])
+
+      if String.ends_with?(head, piece) and edge?,
+        do: rest <> "{root-head}"
+    end)
+  end
+
+  defp cut_start(tail, root) do
+    Enum.find_value((byte_size(root) - 1)..1//-1, tail, fn k ->
+      piece = binary_part(root, byte_size(root) - k, k)
+
+      rest = if byte_size(tail) >= k, do: binary_part(tail, k, byte_size(tail) - k), else: ""
+
+      if String.starts_with?(tail, piece) and
+           (rest == "" or :binary.first(rest) in [?/, ?\\ | @path_edge]),
+         do: "{root-tail}" <> rest
     end)
   end
 
@@ -358,11 +423,37 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   ## The server
 
-  defp new_root do
-    Path.join(
-      System.tmp_dir!(),
-      "actor-box-run-#{Base.encode32(:crypto.strong_rand_bytes(5), case: :lower)}"
-    )
+  # As long as the recorder's root (some outputs are cut at a length that
+  # counts it), when the recording says how long that was.
+  defp new_root(length) do
+    prefix = Path.join(System.tmp_dir!(), "qa-run-")
+    n = if length, do: length - byte_size(prefix), else: 8
+    assert n > 0, "the temporary directory's path is too long to match the recording's root"
+    alphabet = ~c"abcdefghijklmnopqrstuvwxyz0123456789"
+    prefix <> for(_ <- 1..n, into: "", do: <<Enum.random(alphabet)>>)
+  end
+
+  # setup_files: a scenario's workspace files, written before the server
+  # starts.
+  defp setup_files(_root, nil), do: :ok
+
+  defp setup_files(root, %Object{pairs: pairs}) do
+    for {name, spec} <- pairs do
+      path = String.replace(name, "{root}", root)
+      File.mkdir_p!(Path.dirname(path))
+
+      data =
+        cond do
+          Object.has_key?(spec, "text") -> Object.get(spec, "text")
+          Object.has_key?(spec, "base64") -> Base.decode64!(Object.get(spec, "base64"))
+          true -> String.duplicate(Object.get(spec, "repeat"), Object.get(spec, "times"))
+        end
+
+      File.write!(path, data)
+
+      if mode = Object.get(spec, "mode"),
+        do: File.chmod!(path, mode |> String.trim_leading("0o") |> String.to_integer(8))
+    end
   end
 
   defp configure(root, config) do
@@ -427,16 +518,39 @@ defmodule ActorBox.AgentRunHTTPTest do
     end)
   end
 
+  @big 1024 * 1024
+
+  # The conversations directory (names relative to it) and the workspaces
+  # under `ws/` (names absolute, the `.git` the server makes left out): a
+  # file is its text when it is UTF-8, else its bytes in base64; one over
+  # 1 MiB is its size and SHA-256.
   defp snapshot(root) do
     base = Path.join(root, "conversations")
+    workspaces = Path.join(root, "ws")
 
-    for path <- Path.wildcard(Path.join(base, "**"), match_dot: true),
+    for {dir, relative} <- [{base, true}, {workspaces, false}],
+        path <- Path.wildcard(Path.join(dir, "**"), match_dot: true),
         Path.basename(path) != "owner_lease.json",
+        ".git" not in Path.split(Path.relative_to(path, dir)),
         {:ok, %File.Stat{type: :regular, mode: mode}} <- [File.lstat(path)],
-        {:ok, text} <- [File.read(path)],
+        {:ok, data} <- [File.read(path)],
         into: %{} do
-      {Path.relative_to(path, base),
-       {text, "0o" <> Integer.to_string(Bitwise.band(mode, 0o777), 8)}}
+      mode = "0o" <> Integer.to_string(Bitwise.band(mode, 0o777), 8)
+
+      entry =
+        cond do
+          byte_size(data) > @big ->
+            hash = :crypto.hash(:sha256, data) |> Base.encode16(case: :lower)
+            PyJSON.object(size: byte_size(data), sha256: hash, mode: mode)
+
+          String.valid?(data) ->
+            PyJSON.object(text: data, mode: mode)
+
+          true ->
+            PyJSON.object(base64: Base.encode64(data), mode: mode)
+        end
+
+      {if(relative, do: Path.relative_to(path, base), else: path), entry}
     end
   end
 

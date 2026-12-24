@@ -1,8 +1,8 @@
 defmodule ActorBox.Conversations.Run do
   @moduledoc """
   Running the agent: `LocalConversation.send_message`, `arun`, `pause` and
-  `interrupt`, and the `EventService` around them, for an agent whose
-  every step is one LLM call answered with text.
+  `interrupt`, and the `EventService` around them: each step is one LLM
+  call, answered with text or with tool calls.
 
   - Sending a message (`deliver/5`): the agent is made ready first, once
     (`Agent.init_state`: the `SystemPromptEvent` with the system prompt,
@@ -20,7 +20,13 @@ defmodule ActorBox.Conversations.Run do
     then the agent's `MessageEvent` and `finished`. An answer with no text
     (reasoning or thinking blocks only, or cut off by the token cap) is
     logged with the corrective nudge (an `environment`
-    `MessageEvent`) and the run goes on to the next step. A message that
+    `MessageEvent`) and the run goes on to the next step. An answer with
+    tool calls (`ActorBox.Agent.ToolCalls`) logs each call's
+    `ActionEvent` (a refused call's `AgentErrorEvent` after it), then its
+    stats update, then runs the calls in order up to a `finish` and logs
+    their results; `finish` ends the run `finished`. Calls left without a
+    result (after a `finish`) run at the next step, before the model is
+    called. A message that
     arrived during the step runs another one. The run ends with a
     `full_state` update to the sockets (not logged). A run asked
     for while one is going (a message sent with `run`) starts once it ends,
@@ -50,7 +56,7 @@ defmodule ActorBox.Conversations.Run do
 
   require Logger
 
-  alias ActorBox.Agent.{Prompt, Tools}
+  alias ActorBox.Agent.{Prompt, ToolCalls, Tools}
   alias ActorBox.Conversations.{EventLog, Events, Lease, Lifecycle, Loaded, Store, Subscribers}
   alias ActorBox.LLM.{Call, Client, Error, Features, Metrics}
   alias ActorBox.PyJSON
@@ -66,6 +72,7 @@ defmodule ActorBox.Conversations.Run do
   @impl true
   def init(nil) do
     :ets.new(@table, [:named_table, :public, :set])
+    ActorBox.Tools.FileEditor.create_table()
     {:ok, nil}
   end
 
@@ -456,39 +463,62 @@ defmodule ActorBox.Conversations.Run do
       section(hex, fn dir, cipher, entry ->
         conv_dir = Path.join(dir, hex)
 
-        if status(entry) in ["paused", "stuck", "finished", "error"] do
-          :stop
-        else
-          case prepare(entry.state, Map.get(entry, :launched, false)) do
-            {:ok, ready} ->
-              {:step, call(conv_dir, entry, ready),
-               Model.get(entry.state, "last_user_message_id")}
+        pending =
+          if status(entry) in ["paused", "stuck", "finished", "error"],
+            do: [],
+            else: pending(conv_dir, entry)
 
-            {:error, {:json, _, body}} ->
-              fail(dir, hex, cipher, entry, "NotImplementedError", Object.get(body, "detail"))
-              :stop
-          end
+        cond do
+          status(entry) in ["paused", "stuck", "finished", "error"] ->
+            :stop
+
+          pending != [] ->
+            # astep: actions left without a result (calls after a finish)
+            # run first, as a step of their own.
+            last = Model.get(entry.state, "last_user_message_id")
+            entry = execute_batch(dir, hex, cipher, entry, pending)
+            {:pending, next(dir, hex, cipher, entry, last, iteration + 1)}
+
+          true ->
+            case prepare(entry.state, Map.get(entry, :launched, false)) do
+              {:ok, ready} ->
+                {:step, call(conv_dir, entry, ready),
+                 Model.get(entry.state, "last_user_message_id")}
+
+              {:error, {:json, _, body}} ->
+                fail(dir, hex, cipher, entry, "NotImplementedError", Object.get(body, "detail"))
+                :stop
+            end
         end
       end)
 
     case prepared do
+      {:pending, :continue} ->
+        loop(hex, iteration + 1)
+
       {:step, call, last_user_message_id} ->
         # Telemetry.on_response's stats callback: each answered attempt is
         # recorded when it is answered, before a retry's wait, so a pause
         # or an interrupt during the wait finds it.
+        # A reply with tool calls is recorded after its action events, as
+        # Python's update lands when the batch releases the state lock.
         on_answer = fn response, info ->
-          section(hex, fn dir, cipher, entry ->
-            entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher)
-            Loaded.put(dir, hex, entry)
-            :ok
-          end)
+          if response.tool_calls == [] do
+            section(hex, fn dir, cipher, entry ->
+              entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher)
+              Loaded.put(dir, hex, entry)
+              :ok
+            end)
+          end
+
+          :ok
         end
 
         result = Client.generate(call, on_answer: on_answer)
 
         outcome =
           section(hex, fn dir, cipher, entry ->
-            after_step(dir, hex, cipher, entry, result, last_user_message_id, iteration + 1)
+            after_step(dir, hex, cipher, entry, call, result, last_user_message_id, iteration + 1)
           end)
 
         if outcome == :continue, do: loop(hex, iteration + 1)
@@ -509,7 +539,7 @@ defmodule ActorBox.Conversations.Run do
         Model.get(state, "head_is_empty")
       )
 
-    messages = events |> EventLog.active_branch(leaf) |> Enum.flat_map(&to_messages/1)
+    messages = events |> EventLog.active_branch(leaf) |> messages()
     id = Model.get(state, "id") |> to_string()
 
     %Call{
@@ -520,9 +550,139 @@ defmodule ActorBox.Conversations.Run do
     }
   end
 
-  # LLMConvertibleEvent.events_to_messages for the events of a text-only
-  # conversation.
-  defp to_messages(event) do
+  @convertible ~w(SystemPromptEvent MessageEvent ActionEvent ObservationEvent AgentErrorEvent UserRejectObservation)
+  @error_header "[An error occurred during execution.]\n"
+
+  # LLMConvertibleEvent.events_to_messages: user input that came during a
+  # tool batch moved after it, a batch's actions one assistant message
+  # (the refused calls' errors right after it), consecutive plain user
+  # messages merged.
+  defp messages(events) do
+    events
+    |> Enum.filter(&(Object.get(&1, "kind") in @convertible))
+    |> defer_batch_input()
+    |> batches([])
+    |> Enum.reduce([], fn message, acc ->
+      case acc do
+        [last | rest] ->
+          if plain_user?(last) and plain_user?(message),
+            do: [%{last | content: last.content ++ message.content} | rest],
+            else: [message | acc]
+
+        [] ->
+          [message]
+      end
+    end)
+    |> Enum.reverse()
+  end
+
+  defp plain_user?(message),
+    do:
+      message.role == "user" and not Map.has_key?(message, :tool_calls) and
+        not Map.has_key?(message, :tool_call_id)
+
+  defp batches([], acc), do: Enum.reverse(acc)
+
+  defp batches([event | rest], acc) do
+    if Object.get(event, "kind") == "ActionEvent" do
+      {actions, errors, rest} = collect_batch(rest, event, [event], [], ToolCalls.batch_id(event))
+      [first | _] = actions = Enum.reverse(actions)
+
+      message = %{
+        role: "assistant",
+        content: Enum.map(Object.get(first, "thought") || [], &part/1),
+        reasoning_content: Object.get(first, "reasoning_content"),
+        thinking_blocks: Object.get(first, "thinking_blocks") || [],
+        tool_calls: Enum.map(actions, &Object.get(&1, "tool_call"))
+      }
+
+      error_messages = errors |> Enum.reverse() |> Enum.flat_map(&to_message/1)
+      batches(rest, Enum.reverse(error_messages) ++ [message | acc])
+    else
+      batches(rest, to_message(event) ++ acc)
+    end
+  end
+
+  # The batch's actions (newest first), and the errors of refused calls,
+  # each right after its own action.
+  defp collect_batch([event | rest] = events, before, actions, errors, batch) do
+    [previous | _] = actions
+
+    case Object.get(event, "kind") do
+      "ActionEvent" ->
+        if ToolCalls.batch_id(event) == batch,
+          do: collect_batch(rest, event, [event | actions], errors, batch),
+          else: {actions, errors, events}
+
+      "AgentErrorEvent" ->
+        matches =
+          before == previous and Object.get(previous, "action") == nil and
+            case Object.get(event, "action_id") do
+              nil -> Object.get(event, "tool_call_id") == Object.get(previous, "tool_call_id")
+              id -> id == Object.get(previous, "id")
+            end
+
+        if matches,
+          do: collect_batch(rest, event, actions, [event | errors], batch),
+          else: {actions, errors, events}
+
+      _ ->
+        {actions, errors, events}
+    end
+  end
+
+  defp collect_batch([], _before, actions, errors, _batch), do: {actions, errors, []}
+
+  # _defer_batch_input.
+  defp defer_batch_input(events) do
+    {ordered, _, _, _} =
+      events
+      |> Enum.with_index()
+      |> Enum.reduce({events, MapSet.new(), :none, nil}, fn {event, index},
+                                                            {ordered, pending, batch, first} ->
+        kind = Object.get(event, "kind")
+
+        cond do
+          kind == "ActionEvent" ->
+            {pending, first} =
+              if Object.get(event, "llm_response_id") != batch,
+                do: {MapSet.new(), nil},
+                else: {pending, first}
+
+            {ordered, MapSet.put(pending, Object.get(event, "tool_call_id")),
+             Object.get(event, "llm_response_id"), first}
+
+          MapSet.size(pending) > 0 and kind == "MessageEvent" and
+              Object.get(event, "source") == "user" ->
+            {ordered, pending, batch, first || index}
+
+          kind in ["ObservationEvent", "AgentErrorEvent", "UserRejectObservation"] and
+              MapSet.member?(pending, Object.get(event, "tool_call_id")) ->
+            pending = MapSet.delete(pending, Object.get(event, "tool_call_id"))
+
+            if MapSet.size(pending) == 0 and first != nil do
+              span = Enum.slice(ordered, first..index)
+
+              {moved, kept} =
+                Enum.split_with(span, &(Object.get(&1, "kind") == "MessageEvent"))
+
+              ordered =
+                Enum.take(ordered, first) ++ kept ++ moved ++ Enum.drop(ordered, index + 1)
+
+              {ordered, pending, batch, nil}
+            else
+              {ordered, pending, batch, first}
+            end
+
+          true ->
+            {ordered, MapSet.new(), batch, nil}
+        end
+      end)
+
+    ordered
+  end
+
+  defp to_message(event) do
     case Object.get(event, "kind") do
       "SystemPromptEvent" ->
         parts =
@@ -546,16 +706,59 @@ defmodule ActorBox.Conversations.Run do
           }
         ]
 
-      _ ->
-        []
+      "ObservationEvent" ->
+        observation = Object.get(event, "observation")
+
+        header =
+          if Object.get(observation, "is_error") == true,
+            do: [%{type: "text", text: @error_header, cache_prompt: false}],
+            else: []
+
+        content =
+          header ++
+            Enum.map(
+              (Object.get(observation, "content") || []) ++
+                (Object.get(event, "extended_content") || []),
+              &part/1
+            )
+
+        [tool_message(event, content)]
+
+      "AgentErrorEvent" ->
+        [
+          tool_message(event, [
+            %{type: "text", text: Object.get(event, "error"), cache_prompt: false}
+          ])
+        ]
+
+      "UserRejectObservation" ->
+        text = "Action rejected: #{Object.get(event, "rejection_reason")}"
+        [tool_message(event, [%{type: "text", text: text, cache_prompt: false}])]
     end
   end
 
-  defp part(content),
-    do: %{type: "text", text: Object.get(content, "text"), cache_prompt: false}
+  defp tool_message(event, content),
+    do: %{
+      role: "tool",
+      content: content,
+      tool_call_id: Object.get(event, "tool_call_id"),
+      name: Object.get(event, "tool_name")
+    }
+
+  # Text parts; an image part (the model's vision is off) is dropped when
+  # the message is serialized.
+  defp part(content) do
+    case Object.get(content, "type") do
+      "image" ->
+        %{type: "image", image_urls: Object.get(content, "image_urls"), cache_prompt: false}
+
+      _ ->
+        %{type: "text", text: Object.get(content, "text"), cache_prompt: false}
+    end
+  end
 
   # The rest of Agent.astep and the run loop, with the lock held again.
-  defp after_step(dir, hex, cipher, entry, result, last_user_message_id, iteration) do
+  defp after_step(dir, hex, cipher, entry, call, result, last_user_message_id, iteration) do
     conv_dir = Path.join(dir, hex)
 
     case result do
@@ -563,21 +766,43 @@ defmodule ActorBox.Conversations.Run do
         # Every answered attempt was metered as it was answered (on_answer).
         cond do
           response.tool_calls != [] ->
-            names =
-              Enum.map_join(response.tool_calls, ", ", fn tool_call ->
-                tool_call |> Object.get("function") |> then(&(&1 && Object.get(&1, "name")))
-              end)
+            # LLMResponseType.TOOL_CALLS: the action events (and the
+            # errors of refused calls), the stats, then the batch.
+            case ToolCalls.events(response, info, call.tools) do
+              {:ok, events} ->
+                {entry, written} =
+                  Enum.reduce(events, {entry, []}, fn event, {entry, acc} ->
+                    {entry, event} = append(conv_dir, entry, event, cipher)
+                    {entry, [event | acc]}
+                  end)
 
-            fail(
-              dir,
-              hex,
-              cipher,
-              entry,
-              "NotImplementedError",
-              "Not implemented in actor-box yet: executing tool calls (the model called #{names})"
-            )
+                entry = record_stats(conv_dir, entry, call, response, info, cipher)
+                entry = Loaded.put(dir, hex, entry)
 
-            :stop
+                actions =
+                  written
+                  |> Enum.reverse()
+                  |> Enum.filter(
+                    &(Object.get(&1, "kind") == "ActionEvent" and Object.get(&1, "action") != nil)
+                  )
+
+                entry = execute_batch(dir, hex, cipher, entry, actions)
+                next(dir, hex, cipher, entry, last_user_message_id, iteration)
+
+              {:not_ported, name} ->
+                entry = record_stats(conv_dir, entry, call, response, info, cipher)
+
+                fail(
+                  dir,
+                  hex,
+                  cipher,
+                  entry,
+                  "NotImplementedError",
+                  "Not implemented in actor-box yet: executing the #{name} tool"
+                )
+
+                :stop
+            end
 
           is_binary(response.content) and String.trim(response.content) != "" ->
             # LLMResponseType.CONTENT: the reply, then finished.
@@ -615,6 +840,47 @@ defmodule ActorBox.Conversations.Run do
 
         :stop
     end
+  end
+
+  # _aexecute_actions: the batch cut after a finish, each action run in
+  # order and its result appended; a finish ends the run.
+  defp execute_batch(dir, hex, cipher, entry, actions) do
+    conv_dir = Path.join(dir, hex)
+    {actions, finish} = ToolCalls.truncate_at_finish(actions)
+
+    context = %{
+      conv_dir: conv_dir,
+      working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir")
+    }
+
+    results = Enum.map(actions, &ToolCalls.execute(&1, context))
+
+    entry =
+      Enum.reduce(results, entry, fn event, entry ->
+        {entry, _} = append(conv_dir, entry, event, cipher)
+        entry
+      end)
+
+    entry =
+      if finish,
+        do: Lifecycle.set_field(conv_dir, entry, "execution_status", "finished", cipher),
+        else: entry
+
+    Loaded.put(dir, hex, entry)
+  end
+
+  defp pending(conv_dir, entry) do
+    state = entry.state
+    events = EventLog.read(conv_dir)
+
+    leaf =
+      EventLog.active_leaf(
+        events,
+        Model.get(state, "leaf_event_id"),
+        Model.get(state, "head_is_empty")
+      )
+
+    events |> EventLog.active_branch(leaf) |> ToolCalls.unmatched()
   end
 
   # The agent's MessageEvent for an answer (Message.from_llm_chat_message:
