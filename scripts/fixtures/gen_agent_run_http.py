@@ -146,6 +146,7 @@ NAMES = [
     "badcall",
     "parallel",
     "noterm",
+    "streamtools",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
@@ -347,6 +348,19 @@ def streamed(
             "usage": usage,
         }
     )
+    return {"sse": chunks}
+
+
+def streamed_tool_calls(deltas, n=1, prompt=1000, completion_tokens=20):
+    """A streamed reply of tool-call deltas only, each item one chunk's
+    `tool_calls` list, finishing with `tool_calls`."""
+    base = {"id": f"chatcmpl-fake-{n}", "object": "chat.completion.chunk", "created": 1700000000 + n, "model": "fake-model"}
+    chunks = [{**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": None}, "finish_reason": None}]}]
+    for calls in deltas:
+        chunks.append({**base, "choices": [{"index": 0, "delta": {"tool_calls": calls}, "finish_reason": None}]})
+    chunks.append({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "tool_calls"}]})
+    usage = {"prompt_tokens": prompt, "completion_tokens": completion_tokens, "total_tokens": prompt + completion_tokens}
+    chunks.append({**base, "choices": [], "usage": usage})
     return {"sse": chunks}
 
 
@@ -1199,6 +1213,35 @@ SCENARIOS = [
             {"op": "ws_recv", "name": "session during the run", "socket": "session"},
             {"op": "ws_close", "name": "close events", "socket": "events"},
             {"op": "ws_close", "name": "close session", "socket": "session"},
+        ],
+    },
+    {
+        # LiteLLM's stream_chunk_builder keeps the last nonempty id and name
+        # of each index and makes missing arguments "{}": the think call's
+        # name comes only in a later delta, the task tracker's call carries
+        # no argument text at all (its default is the list view).
+        "name": "streamed tool calls: a late name, and no arguments",
+        "llm": [
+            streamed_tool_calls(
+                [
+                    [{"index": 0, "id": "call_st_1", "type": "function", "function": {"name": "", "arguments": ""}}],
+                    [{"index": 0, "function": {"name": "think", "arguments": '{"thought": '}}],
+                    [{"index": 0, "function": {"arguments": '"Name came late."}'}}],
+                    [{"index": 1, "id": "call_st_2", "type": "function", "function": {"name": "task_tracker"}}],
+                ],
+                1,
+            ),
+            streamed(["Both ran."], 2, 1200, 4),
+        ],
+        "steps": [
+            create(
+                "create streaming with think and the task tracker",
+                "streamtools",
+                "Think, then look at the tasks.",
+                tools=["think", "task_tracker"],
+                llm_extra={"stream": True},
+            ),
+            wait("streamtools"),
         ],
     },
     {

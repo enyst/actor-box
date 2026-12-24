@@ -483,27 +483,49 @@ defmodule ActorBox.LLM.ChatCompletions do
     end
   end
 
-  # stream_chunk_builder's tool calls: the deltas of each index merged,
-  # the first id and name kept, the argument pieces joined.
+  # stream_chunk_builder's tool calls (get_combined_tool_content): deltas
+  # without a function are skipped; per index the last nonempty id, type and
+  # name win and the argument pieces are joined, "{}" when none came; an
+  # index that never got both an id and a name is dropped.
   defp merge_tool_call_deltas(deltas) do
     deltas
-    |> Enum.filter(&match?(%Object{}, &1))
+    |> Enum.filter(&(match?(%Object{}, &1) and match?(%Object{}, Object.get(&1, "function"))))
     |> Enum.group_by(&(Object.get(&1, "index") || 0))
     |> Enum.sort_by(&elem(&1, 0))
-    |> Enum.map(fn {_index, pieces} ->
-      functions = Enum.map(pieces, &(Object.get(&1, "function") || %Object{}))
+    |> Enum.flat_map(fn {_index, pieces} ->
+      functions = Enum.map(pieces, &Object.get(&1, "function"))
+      id = last_nonempty(pieces, "id")
+      name = last_nonempty(functions, "name")
 
-      PyJSON.object(
-        id: Enum.find_value(pieces, &Object.get(&1, "id")),
-        type: "function",
-        function:
+      arguments =
+        case Enum.map_join(functions, &string_piece(Object.get(&1, "arguments"))) do
+          "" -> "{}"
+          joined -> joined
+        end
+
+      if id && name do
+        [
           PyJSON.object(
-            name: Enum.find_value(functions, &Object.get(&1, "name")),
-            arguments: Enum.map_join(functions, &(Object.get(&1, "arguments") || ""))
+            id: id,
+            type: last_nonempty(pieces, "type") || "function",
+            function: PyJSON.object(name: name, arguments: arguments)
           )
-      )
+        ]
+      else
+        []
+      end
     end)
   end
+
+  defp last_nonempty(objects, key) do
+    objects
+    |> Enum.map(&Object.get(&1, key))
+    |> Enum.filter(&(is_binary(&1) and &1 != ""))
+    |> List.last()
+  end
+
+  defp string_piece(piece) when is_binary(piece), do: piece
+  defp string_piece(_), do: ""
 
   defp append_piece(acc, piece) when is_binary(piece), do: (acc || "") <> piece
   defp append_piece(acc, _), do: acc
