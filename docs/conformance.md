@@ -567,9 +567,11 @@ change is a no-op, as actor-box sends no telemetry.
 
 ## F20 and F23, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d`, like F18. The harness
-counts in the table come from fresh runs per family on both servers, with
-no provider key on either; the rest is the differential suite below.
+Fixtures checked at `enyst/openhands-agent-server@325dc3d`, like F18. The
+harness counts in the table come from fresh runs per family on both
+servers at `637b267`, with no provider key on either (not rerun at
+`325dc3d`, where only verify-skill documents changed); the rest is the
+differential suite below.
 
 `scripts/fixtures/gen_llm_catalog.py` writes `priv/python/llm_catalog.json`
 from the installed LiteLLM (1.108.3) with `LITELLM_LOCAL_MODEL_COST_MAP=True`,
@@ -634,9 +636,11 @@ Python behaviours worth knowing, all reproduced:
 
 ## F21 and F22, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d`, like F18. The harness
-counts in the table come from fresh runs per family on both servers, with
-no provider key on either; the rest is the differential suite below.
+Fixtures checked at `enyst/openhands-agent-server@325dc3d`, like F18. The
+harness counts in the table come from fresh runs per family on both
+servers at `637b267`, with no provider key on either (not rerun at
+`325dc3d`, where only verify-skill documents changed); the rest is the
+differential suite below.
 
 `scripts/fixtures/gen_agent_profiles_http.py` drives the Python server in
 process through 25 scenarios (341 requests), each on a fresh persistence
@@ -830,12 +834,12 @@ Taken from the Python server at `enyst/openhands-agent-server@325dc3d`
 (version 1.67.0), the commit OpenHands Experimental pins
 (`config/defaults.json`, `agentServerSource.ref`). Regenerate them with
 `scripts/fixtures/gen_contract.py` and `gen_routes.py` (see
-`scripts/fixtures/README.md`); both reproduce the earlier `d4ad53b` files
-byte for byte. From `637b267` to `325dc3d` only verify-skill documents
-changed: the contract files regenerate byte for byte, and every recorded
-fixture regenerates the same apart from its random values (ids, Fernet
-tokens, times, temporary paths). From `d4ad53b` to `637b267` the server message queue went
-away (the two `queued_messages` routes and the `QueuedMessage` schema),
+`scripts/fixtures/README.md`); run at `d4ad53b`, both reproduce that
+older snapshot byte for byte. From `637b267` to `325dc3d` only verify-skill
+documents changed: run at `325dc3d`, both reproduce the `637b267` files
+byte for byte, and every recorded fixture regenerates the same apart from
+its random values (ids, Fernet tokens, times, temporary paths). From
+`d4ad53b` to `637b267` the server message queue went away (the two `queued_messages` routes and the `QueuedMessage` schema),
 project artifacts gained versions, comments and a channel, `/api/channels`
 arrived (those routes are left out of the OpenAPI document, as in Python),
 and the tool schemas gained the channel and artifact-comment tools:
