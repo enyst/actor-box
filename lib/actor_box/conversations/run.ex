@@ -64,6 +64,9 @@ defmodule ActorBox.Conversations.Run do
   alias ActorBox.LLM.{Call, Client, Error, Features, Metrics}
   alias ActorBox.PyJSON
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Skills.{Catalog, Frontmatter, Skill}
+  alias ActorBox.Skills.Loader, as: SkillLoader
+  alias ActorBox.Skills.Paths, as: SkillPaths
   alias ActorBox.Settings.Model
 
   @table __MODULE__
@@ -278,14 +281,28 @@ defmodule ActorBox.Conversations.Run do
             do: Lifecycle.set_field(conv_dir, entry, "execution_status", "idle", cipher),
             else: entry
 
+        {extended, activated} = user_message_suffix(entry.state, message)
+
+        entry =
+          if activated != [] do
+            known = Model.get(entry.state, "activated_knowledge_skills") || []
+
+            %{
+              entry
+              | state: Model.put(entry.state, "activated_knowledge_skills", known ++ activated)
+            }
+          else
+            entry
+          end
+
         event =
           PyJSON.object(
             id: EventLog.uuid4(),
             timestamp: EventLog.timestamp(),
             source: "user",
             llm_message: message,
-            activated_skills: [],
-            extended_content: [],
+            activated_skills: activated,
+            extended_content: extended,
             kind: "MessageEvent"
           )
 
@@ -309,6 +326,94 @@ defmodule ActorBox.Conversations.Run do
   # (their metrics in the stats), then Agent.init_state: the
   # SystemPromptEvent, unless the log has one.
   defp ensure_agent_ready(conv_dir, entry, cipher) do
+    with {:ok, entry} <- ensure_plugins_loaded(conv_dir, entry, cipher) do
+      ensure_system_prompt(conv_dir, entry, cipher)
+    end
+  end
+
+  # LocalConversation._ensure_plugins_loaded, once per process: project
+  # skills resolved from the workspace (authoritative over same-named context
+  # skills, the context's deny-list applied). Ambient plugins (installed,
+  # user or project plugin directories) and marketplaces are not ported.
+  defp ensure_plugins_loaded(conv_dir, entry, cipher) do
+    if Map.get(entry, :plugins_loaded, false) do
+      {:ok, entry}
+    else
+      working_dir = entry.state |> Model.get("workspace") |> Model.get("working_dir")
+      agent = Model.get(entry.state, "agent")
+      context = Model.get(agent, "agent_context")
+
+      case ambient_plugins(working_dir) do
+        [_ | _] = found ->
+          {:error,
+           {:json, 501,
+            PyJSON.object(
+              detail:
+                "Not implemented in actor-box yet: plugins found in #{Enum.join(found, ", ")}"
+            )}}
+
+        [] ->
+          entry =
+            if match?(%Model{}, context) and Model.get(context, "load_project_skills") == true do
+              project =
+                working_dir
+                |> SkillLoader.load_available_skills(include_project: true)
+                |> Enum.map(&elem(&1, 1))
+
+              if project != [] do
+                disabled = MapSet.new(Model.get(context, "disabled_skills") || [])
+
+                skills =
+                  project
+                  |> Catalog.merge_skills_by_name(Model.get(context, "skills"))
+                  |> Enum.reject(&MapSet.member?(disabled, Model.get(&1, "name")))
+
+                agent = Model.put(agent, "agent_context", Model.put(context, "skills", skills))
+                Lifecycle.set_field(conv_dir, entry, "agent", agent, cipher)
+              else
+                entry
+              end
+            else
+              entry
+            end
+
+          {:ok, Map.put(entry, :plugins_loaded, true)}
+      end
+    end
+  end
+
+  # load_available_plugins(include_user=True, include_project=True) would find
+  # something: the directories holding a plugin.
+  defp ambient_plugins(working_dir) do
+    home = SkillPaths.home()
+    persistence = SkillPaths.persistence_dir()
+    installed = Path.join([persistence, "plugins", "installed"])
+
+    dirs =
+      [Path.join([home, ".agents", "plugins"]), Path.join(persistence, "plugins"), installed] ++
+        if(working_dir,
+          do: [
+            Path.join([working_dir, ".agents", "plugins"]),
+            Path.join([working_dir, ".openhands", "plugins"])
+          ],
+          else: []
+        )
+
+    Enum.filter(dirs, fn dir ->
+      case File.ls(dir) do
+        {:ok, names} ->
+          Enum.any?(names, fn name ->
+            path = Path.join(dir, name)
+            File.dir?(path) and path != installed
+          end)
+
+        _ ->
+          false
+      end
+    end)
+  end
+
+  defp ensure_system_prompt(conv_dir, entry, cipher) do
     entry = register_llms(conv_dir, entry, cipher)
 
     if Enum.any?(EventLog.read(conv_dir), &(Object.get(&1, "kind") == "SystemPromptEvent")) do
@@ -941,13 +1046,16 @@ defmodule ActorBox.Conversations.Run do
     context = %{
       conv_dir: conv_dir,
       working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir"),
-      secrets: secrets(entry.state)
+      secrets: secrets(entry.state),
+      skills: context_skills(entry.state)
     }
 
-    results = Enum.map(actions, &ToolCalls.execute(&1, context))
+    results = Enum.zip(actions, Enum.map(actions, &ToolCalls.execute(&1, context)))
 
     entry =
-      Enum.reduce(results, entry, fn event, entry ->
+      Enum.reduce(results, entry, fn {action, event}, entry ->
+        {entry, event} = inject_path_rules(entry, action, event, context.working_dir)
+        entry = record_invocation(conv_dir, entry, event, cipher)
         {entry, _} = append(conv_dir, entry, event, cipher)
         entry
       end)
@@ -958,6 +1066,171 @@ defmodule ActorBox.Conversations.Run do
         else: entry
 
     Loaded.put(dir, hex, entry)
+  end
+
+  # AgentContext.get_user_message_suffix: skills whose keywords the message
+  # holds (not activated before) and the context's `user_message_suffix`, as
+  # one text part; `{extended_content, activated names}`.
+  defp user_message_suffix(state, message) do
+    agent = state |> Model.get("agent") |> Model.dump(:plaintext)
+
+    case Object.get(agent, "agent_context") do
+      %Object{} = context ->
+        skip = Model.get(state, "activated_knowledge_skills") || []
+
+        suffix =
+          case Object.get(context, "user_message_suffix") do
+            text when is_binary(text) ->
+              if Frontmatter.py_strip(text) != "", do: Frontmatter.py_strip(text)
+
+            _ ->
+              nil
+          end
+
+        query =
+          (Object.get(message, "content") || [])
+          |> Enum.filter(&(Object.get(&1, "type") == "text"))
+          |> Enum.map_join("\n", &Object.get(&1, "text"))
+          |> Frontmatter.py_strip()
+
+        skills =
+          state |> Model.get("agent") |> Model.get("agent_context") |> Model.get("skills")
+
+        triggered =
+          if query == "",
+            do: [],
+            else:
+              for(
+                skill <- skills,
+                trigger = Skill.match_trigger(skill, query),
+                trigger != nil and Model.get(skill, "name") not in skip,
+                do: {Model.get(skill, "name"), trigger, skill}
+              )
+
+        text =
+          case triggered do
+            [] ->
+              suffix
+
+            _ ->
+              knowledge =
+                Prompt.skill_knowledge(
+                  Enum.map(triggered, fn {_, trigger, skill} ->
+                    {trigger, Model.get(skill, "content"), Model.get(skill, "source")}
+                  end)
+                )
+
+              if suffix, do: knowledge <> "\n" <> suffix, else: knowledge
+          end
+
+        extended =
+          if text,
+            do: [PyJSON.object(cache_prompt: false, type: "text", text: text)],
+            else: []
+
+        {extended, Enum.map(triggered, &elem(&1, 0))}
+
+      _ ->
+        {[], []}
+    end
+  end
+
+  # LocalConversation._maybe_inject_path_rules: an observation of an action
+  # with a `path` in the workspace gets the path rules (PathTrigger skills)
+  # that match it, each once per conversation (`activated_path_rules`).
+  defp inject_path_rules(entry, action_event, event, working_dir) do
+    context = entry.state |> Model.get("agent") |> Model.get("agent_context")
+
+    with "ObservationEvent" <- Object.get(event, "kind"),
+         %Model{} <- context,
+         %Object{} = action <- Object.get(action_event, "action"),
+         raw when is_binary(raw) and raw != "" <- Object.get(action, "path"),
+         path when is_binary(path) <- touched_rule_path(raw, working_dir) do
+      skip = Model.get(entry.state, "activated_path_rules") || []
+
+      rules =
+        for skill <- Model.get(context, "skills"),
+            Model.get(skill, "name") not in skip,
+            pattern = Skill.match_path_trigger(skill, path),
+            pattern != nil,
+            do: {Model.get(skill, "name"), pattern, skill}
+
+      if rules == [] do
+        {entry, event}
+      else
+        text =
+          Enum.map_join(rules, "\n", fn {_, pattern, skill} ->
+            location =
+              case Model.get(skill, "source") do
+                source when source not in [nil, ""] -> "Rule location: #{source}\n"
+                _ -> ""
+              end
+
+            "<EXTRA_INFO>\nThe following rule applies because a file you touched matches \"#{pattern}\". Follow it when working with matching files.\n" <>
+              location <> "\n#{Model.get(skill, "content")}\n</EXTRA_INFO>"
+          end)
+
+        extended =
+          (Object.get(event, "extended_content") || []) ++
+            [PyJSON.object(cache_prompt: false, type: "text", text: text)]
+
+        state =
+          Model.put(entry.state, "activated_path_rules", skip ++ Enum.map(rules, &elem(&1, 0)))
+
+        {%{entry | state: state}, Object.put(event, "extended_content", extended)}
+      end
+    else
+      _ -> {entry, event}
+    end
+  end
+
+  # _touched_rule_path: a relative path as given, an absolute one relative to
+  # the workspace (lexically, then resolved), nil outside it.
+  defp touched_rule_path(raw, working_dir) do
+    path = SkillPaths.py(raw)
+
+    cond do
+      not String.starts_with?(path, "/") ->
+        path
+
+      working_dir && SkillPaths.relative?(path, working_dir) ->
+        SkillPaths.relative_to(path, working_dir)
+
+      working_dir &&
+          SkillPaths.relative?(SkillPaths.resolve(raw), SkillPaths.resolve(working_dir)) ->
+        SkillPaths.relative_to(SkillPaths.resolve(raw), SkillPaths.resolve(working_dir))
+
+      true ->
+        nil
+    end
+  end
+
+  # The agent context's skill dumps (plaintext).
+  defp context_skills(state) do
+    agent = state |> Model.get("agent") |> Model.dump(:plaintext)
+
+    case Object.get(agent, "agent_context") do
+      %Object{} = context -> Object.get(context, "skills") || []
+      _ -> []
+    end
+  end
+
+  # InvokeSkillExecutor._record_invocation: a rendered skill's name added to
+  # the state's `invoked_skills` (once). An in-place append in Python: no
+  # state update event, saved with the state's next change.
+  defp record_invocation(_conv_dir, entry, event, _cipher) do
+    observation = Object.get(event, "observation")
+
+    with "invoke_skill" <- Object.get(event, "tool_name"),
+         %Object{} <- observation,
+         false <- Object.get(observation, "is_error"),
+         name when is_binary(name) <- Object.get(observation, "skill_name"),
+         invoked = Model.get(entry.state, "invoked_skills") || [],
+         false <- name in invoked do
+      %{entry | state: Model.put(entry.state, "invoked_skills", invoked ++ [name])}
+    else
+      _ -> entry
+    end
   end
 
   # The conversation's secret values (static ones; a lookup secret is not

@@ -22,7 +22,8 @@ defmodule ActorBox.Agent.Tools do
 
   `ActorBox.Agent.ToolCalls` runs the calls. Any other spec with parameters, a spec the
   recording could not resolve, MCP tools and the automatic built-ins
-  (`invoke_skill`, `vision_inspect`, `condense`) answer `{:error, reason}`.
+  (`vision_inspect`, `condense`) answer `{:error, reason}`. `invoke_skill`
+  is attached when an AgentSkills-format skill can be invoked directly.
   """
 
   alias ActorBox.Agent.Data
@@ -65,7 +66,7 @@ defmodule ActorBox.Agent.Tools do
   @doc "`{:ok, [%Tool{}]}` for an agent's plaintext dump and working directory."
   def resolve(agent, working_dir) do
     specs = Object.get(agent, "tools") || []
-    defaults = Object.get(agent, "include_default_tools") || []
+    defaults = with_invoke_skill(Object.get(agent, "include_default_tools") || [], agent)
     regex = Object.get(agent, "filter_tools_regex")
 
     with :ok <- no_mcp(agent),
@@ -89,6 +90,23 @@ defmodule ActorBox.Agent.Tools do
         do: {:ok, tools},
         else: {:error, "Duplicate tool names found: #{inspect(names -- Enum.uniq(names))}"}
     end
+  end
+
+  # `InvokeSkillTool` is attached when an AgentSkills-format skill can be
+  # invoked directly (`AgentBase._initialize`).
+  defp with_invoke_skill(defaults, agent) do
+    context = Object.get(agent, "agent_context")
+
+    invocable =
+      match?(%Object{}, context) and
+        Enum.any?(Object.get(context, "skills") || [], fn s ->
+          Object.get(s, "is_agentskills_format") == true and
+            Object.get(s, "disable_model_invocation") != true
+        end)
+
+    if invocable and "InvokeSkillTool" not in defaults,
+      do: defaults ++ ["InvokeSkillTool"],
+      else: defaults
   end
 
   defp no_mcp(agent) do

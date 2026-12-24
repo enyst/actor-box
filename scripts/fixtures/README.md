@@ -224,7 +224,9 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 `priv/python/agent_data.json` is what the agent needs from the SDK to run:
 the system prompt template's sections and model variants, every tool's
 declaration (system prompt event entry, Chat Completions function, prompt
-guidance), the built-in tools, and the model features the SDK computes for
+guidance), the built-in tools, the delegation tools as a scoped profile
+launch declares them, the skill sections' texts (repository context,
+available skills, keyword knowledge), and the model features the SDK computes for
 the catalog's verified models and an unknown OpenAI-compatible one.
 `test/fixtures/agent_run_http.json` records the Python server running agent
 turns against a scripted fake OpenAI-compatible model (every answer,
@@ -241,7 +243,9 @@ and a replay on one machine apart), so outputs, where a long one is cut
 and saved outputs' `terminal_output_<sha8>.txt` names are the same
 everywhere; with the same environment on both sides (an empty executable `{root}/bin/python` first on PATH, so the
 interpreter the terminal's prompt reports, part of the text a long output
-is cut from, is `{root}/bin/python`; HOME an empty `{root}/home`; a
+is cut from, is `{root}/bin/python`; HOME `{root}/home`, where only the
+skills scenario puts user skills (the recorder points the SDK's
+import-time user skill directories at the scenario's root); a
 C.UTF-8 locale; no TMUX or CDPATH); no terminal command prints a host's
 own text (a command-not-found message, versions, system files). Two
 recordings on one machine are byte-identical.
@@ -271,6 +275,21 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_terminal_bash.py > $ACTOR_BOX/test/fixtures/terminal_bash_cases.json
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_binaryornot.py > $ACTOR_BOX/lib/actor_box/tools/binary_check.ex
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_cjk_codecs.py > $ACTOR_BOX/lib/actor_box/tools/cjk_codecs.ex
+```
+
+## Skills
+
+`test/fixtures/skills_yaml.json`, `skills_load.json` and
+`skills_public.json` record the SDK's skill loading on fixed inputs (see
+the docstring of `gen_skills.py`): frontmatter YAML as PyYAML reads it,
+skill trees under `/tmp/actor-box-qa-skills`, and the public extensions
+repository at a fixed commit (a clone at
+`/tmp/actor-box-qa-skills-extensions`; the public test is skipped without
+it).
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_skills.py $ACTOR_BOX/test/fixtures
 ```
 
 ## Cross-check

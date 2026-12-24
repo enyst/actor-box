@@ -29,7 +29,7 @@ defmodule ActorBox.Agent.ToolCalls do
   alias ActorBox.Settings.{Model, Validators}
   alias ActorBox.Tools.{FileEditor, TaskTracker, Terminal}
 
-  @ported ~w(finish think task_tracker file_editor)
+  @ported ~w(finish think task_tracker file_editor invoke_skill)
 
   @aliases %{
     "bash" => "terminal",
@@ -594,6 +594,16 @@ defmodule ActorBox.Agent.ToolCalls do
 
         "file_editor" ->
           FileEditor.run(action, context.working_dir, Path.expand(context.conv_dir))
+
+        "invoke_skill" ->
+          {observation, _invoked} =
+            ActorBox.Tools.InvokeSkill.run(
+              action,
+              Map.get(context, :skills, []),
+              context.working_dir
+            )
+
+          observation
 
         _ ->
           nil

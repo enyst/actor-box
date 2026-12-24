@@ -14,15 +14,16 @@ defmodule ActorBox.Agent.Prompt do
   Ported: every static section of the default preset (persona, soul with
   `SOUL.md`, memory in both variants, the security policy, the risk tiers
   with `cli_mode`, tool guidance, the model-specific `<IMPORTANT>`), an
-  inline `system_prompt`, and the dynamic custom suffix, secrets (flat and
-  by scope) and date. What needs the parts not ported yet answers
-  `{:error, reason}`: skills (repository context, available skills), a
-  memory or project context, a custom template or security policy file,
+  inline `system_prompt`, and the dynamic repository context and available
+  skills (`AgentContext._partition_skills`, `_resolve_dynamic_data`), custom
+  suffix, secrets (flat and by scope) and date. What needs the parts not
+  ported yet answers `{:error, reason}`: a memory or project context, a custom template or security policy file,
   and the project presets.
   """
 
   alias ActorBox.Agent.Data
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Skills.Catalog
 
   @prompt Data.get("prompt")
   @spec_data Data.get("model_prompt_spec")
@@ -52,9 +53,6 @@ defmodule ActorBox.Agent.Prompt do
 
       policy not in [nil, "", @default_policy] ->
         unsupported("a custom security policy file")
-
-      match?(%Object{}, context) and (Object.get(context, "skills") || []) != [] ->
-        unsupported("skills in the agent context")
 
       match?(%Object{}, context) and
           (present?(Object.get(context, "memory_context")) or
@@ -308,20 +306,24 @@ defmodule ActorBox.Agent.Prompt do
         nil
 
       context ->
-        {now, suffix, context_secrets} =
+        {now, suffix, context_secrets, skills} =
           case context do
             :default ->
-              {opts[:default_datetime_text], nil, []}
+              {opts[:default_datetime_text], nil, [], []}
 
             context ->
               {opts[:datetime_text], Object.get(context, "system_message_suffix"),
-               context_secret_infos(context)}
+               context_secret_infos(context), Object.get(context, "skills") || []}
           end
 
         secrets = merge_secrets(context_secrets, registry_secrets)
+        {repo, available} = partition_skills(skills)
+        repo = gate_repo_skills(repo, Object.get(agent, "llm"))
 
         texts =
           [
+            if(repo != [], do: repo_context(repo)),
+            if(available != [], do: available_skills(Catalog.to_prompt(available))),
             if(is_binary(suffix) and String.trim(suffix) != "", do: suffix),
             if(secrets != [], do: secrets_section(secrets)),
             if(now,
@@ -335,6 +337,91 @@ defmodule ActorBox.Agent.Prompt do
           text -> text
         end
     end
+  end
+
+  @doc """
+  `AgentContext._partition_skills` over skill dumps: `{repo, available}`.
+  AgentSkills-format and triggered skills are listed unless direct model
+  invocation is disabled; the rest (legacy, no trigger) are repository context.
+  """
+  def partition_skills(skills) do
+    Enum.reduce(skills, {[], []}, fn s, {repo, available} ->
+      cond do
+        Object.get(s, "is_agentskills_format") == true or Object.get(s, "trigger") != nil ->
+          if Object.get(s, "disable_model_invocation") == true,
+            do: {repo, available},
+            else: {repo, available ++ [s]}
+
+        true ->
+          {repo ++ [s], available}
+      end
+    end)
+  end
+
+  # Vendor-specific repo skills (`claude`, `gemini`) only for their family.
+  defp gate_repo_skills(repo, llm) do
+    model = (match?(%Object{}, llm) && Object.get(llm, "model")) || nil
+    canonical = (match?(%Object{}, llm) && Object.get(llm, "model_canonical_name")) || nil
+
+    if present?(model) or present?(canonical) do
+      {family, _} = model_prompt_spec(model || "", canonical)
+      family = String.downcase(family || "")
+
+      if family == "" do
+        repo
+      else
+        Enum.reject(repo, fn s ->
+          case String.downcase(Object.get(s, "name") || "") do
+            "claude" ->
+              not (String.contains?(family, "anthropic") or String.contains?(family, "claude"))
+
+            "gemini" ->
+              not (String.contains?(family, "gemini") or String.contains?(family, "google_gemini"))
+
+            _ ->
+              false
+          end
+        end)
+      end
+    else
+      repo
+    end
+  end
+
+  defp repo_context(repo) do
+    blocks =
+      Enum.map_join(repo, fn s ->
+        "\n[BEGIN context from [#{Object.get(s, "name")}]]\n#{Object.get(s, "content")}\n[END Context]\n"
+      end)
+
+    Object.get(@prompt, "repo_context_head") <> blocks <> Object.get(@prompt, "repo_context_tail")
+  end
+
+  defp available_skills(text) do
+    Object.get(@prompt, "available_skills_head") <>
+      text <> Object.get(@prompt, "available_skills_tail")
+  end
+
+  @mark "@@ACTOR_BOX@@"
+
+  @doc """
+  `skill_knowledge_info.j2` for triggered skills, `{trigger, content,
+  location}` each: one `<EXTRA_INFO>` block per skill, blank-line separated.
+  """
+  def skill_knowledge(triggered) do
+    knowledge = Object.get(@prompt, "skill_knowledge")
+
+    Enum.map_join(triggered, "\n\n", fn {trigger, content, location} ->
+      template =
+        if location not in [nil, ""],
+          do: Object.get(knowledge, "with_location"),
+          else: Object.get(knowledge, "without_location")
+
+      template
+      |> String.replace(@mark <> "T1", trigger)
+      |> String.replace(@mark <> "L1", location || "")
+      |> String.replace(@mark <> "C1", content)
+    end)
   end
 
   # AgentContext.get_secret_infos: plain strings carry no description.

@@ -1,0 +1,2179 @@
+{
+ "cases": [
+  {
+   "name": "adversarial 0",
+   "yaml": "",
+   "repr": "None"
+  },
+  {
+   "name": "adversarial 1",
+   "yaml": "   \n",
+   "repr": "None"
+  },
+  {
+   "name": "adversarial 2",
+   "yaml": "# only a comment\n",
+   "repr": "None"
+  },
+  {
+   "name": "adversarial 3",
+   "yaml": "name: x",
+   "repr": "{'name': 'x'}"
+  },
+  {
+   "name": "adversarial 4",
+   "yaml": "name: x\n",
+   "repr": "{'name': 'x'}"
+  },
+  {
+   "name": "adversarial 5",
+   "yaml": "\nname: x\ndescription: y\n",
+   "repr": "{'name': 'x', 'description': 'y'}"
+  },
+  {
+   "name": "adversarial 6",
+   "yaml": "a: 'it''s'",
+   "repr": "{'a': \"it's\"}"
+  },
+  {
+   "name": "adversarial 7",
+   "yaml": "a: \"tab\\there \\u00e9 \\x41 \\U0001F600 \\N \\_ \\L \\P \\0 \\e \\/\"",
+   "repr": "{'a': 'tab\\there é A 😀 \\x85 \\xa0 \\u2028 \\u2029 \\x00 \\x1b /'}"
+  },
+  {
+   "name": "adversarial 8",
+   "yaml": "a: \"line one\n  line two\n\n  line four\"",
+   "repr": "{'a': 'line one line two\\nline four'}"
+  },
+  {
+   "name": "adversarial 9",
+   "yaml": "a: 'single\n  folded\n\n\n  more'",
+   "repr": "{'a': 'single folded\\n\\nmore'}"
+  },
+  {
+   "name": "adversarial 10",
+   "yaml": "a: \"escaped \\\n   newline\"",
+   "repr": "{'a': 'escaped newline'}"
+  },
+  {
+   "name": "adversarial 11",
+   "yaml": "a: \"bad \\q escape\"",
+   "error": "ScannerError: while parsing a quoted scalar\n  in \"<unicode string>\", line 1, column 4\nfound unknown escape character\n  in \"<unicode string>\", line 1, column 9"
+  },
+  {
+   "name": "adversarial 12",
+   "yaml": "a: 'unterminated",
+   "error": "ScannerError: while scanning a quoted scalar\n  in \"<unicode string>\", line 1, column 4\nfound unexpected end of stream\n  in \"<unicode string>\", line 1, column 17"
+  },
+  {
+   "name": "adversarial 13",
+   "yaml": "a: |\n  literal\n   more\n\n  end\n",
+   "repr": "{'a': 'literal\\n more\\n\\nend\\n'}"
+  },
+  {
+   "name": "adversarial 14",
+   "yaml": "a: |-\n  strip\n\n",
+   "repr": "{'a': 'strip'}"
+  },
+  {
+   "name": "adversarial 15",
+   "yaml": "a: |+\n  keep\n\n\nb: 1",
+   "repr": "{'a': 'keep\\n\\n\\n', 'b': 1}"
+  },
+  {
+   "name": "adversarial 16",
+   "yaml": "a: >\n  folded\n  text\n\n  para\n    indented\n  back\n",
+   "repr": "{'a': 'folded text\\npara\\n  indented\\nback\\n'}"
+  },
+  {
+   "name": "adversarial 17",
+   "yaml": "a: >-\n  x\n  y\n",
+   "repr": "{'a': 'x y'}"
+  },
+  {
+   "name": "adversarial 18",
+   "yaml": "a: >+\n  x\n\n",
+   "repr": "{'a': 'x\\n\\n'}"
+  },
+  {
+   "name": "adversarial 19",
+   "yaml": "a: |2\n   two extra\n  base\n",
+   "repr": "{'a': ' two extra\\nbase\\n'}"
+  },
+  {
+   "name": "adversarial 20",
+   "yaml": "a: |1\n  x\n",
+   "repr": "{'a': ' x\\n'}"
+  },
+  {
+   "name": "adversarial 21",
+   "yaml": "a: >\n\n  leading blank\n",
+   "repr": "{'a': '\\nleading blank\\n'}"
+  },
+  {
+   "name": "adversarial 22",
+   "yaml": "a: |\n",
+   "repr": "{'a': ''}"
+  },
+  {
+   "name": "adversarial 23",
+   "yaml": "a: |\nb: 1",
+   "repr": "{'a': '', 'b': 1}"
+  },
+  {
+   "name": "adversarial 24",
+   "yaml": "a: | # comment\n  text\n",
+   "repr": "{'a': 'text\\n'}"
+  },
+  {
+   "name": "adversarial 25",
+   "yaml": "a: |0\n  x\n",
+   "error": "ScannerError: while scanning a block scalar\n  in \"<unicode string>\", line 1, column 4\nfound an indentation indicator equal to 0\n  in \"<unicode string>\", line 1, column 5"
+  },
+  {
+   "name": "adversarial 26",
+   "yaml": "- |\n  in seq\n- >\n  f\n  g\n",
+   "repr": "['in seq\\n', 'f g\\n']"
+  },
+  {
+   "name": "adversarial 27",
+   "yaml": "list:\n  - a\n  - b\n",
+   "repr": "{'list': ['a', 'b']}"
+  },
+  {
+   "name": "adversarial 28",
+   "yaml": "list:\n- a\n- b\nnext: 1\n",
+   "repr": "{'list': ['a', 'b'], 'next': 1}"
+  },
+  {
+   "name": "adversarial 29",
+   "yaml": "list: [a, b, 'c d', \"e\"]",
+   "repr": "{'list': ['a', 'b', 'c d', 'e']}"
+  },
+  {
+   "name": "adversarial 30",
+   "yaml": "list: []",
+   "repr": "{'list': []}"
+  },
+  {
+   "name": "adversarial 31",
+   "yaml": "m: {}",
+   "repr": "{'m': {}}"
+  },
+  {
+   "name": "adversarial 32",
+   "yaml": "m: {a: 1, b: [x, y], c: {d: e}}",
+   "repr": "{'m': {'a': 1, 'b': ['x', 'y'], 'c': {'d': 'e'}}}"
+  },
+  {
+   "name": "adversarial 33",
+   "yaml": "flow: [a, b,\n  c]\n",
+   "repr": "{'flow': ['a', 'b', 'c']}"
+  },
+  {
+   "name": "adversarial 34",
+   "yaml": "pair: [a: 1, b]",
+   "repr": "{'pair': [{'a': 1}, 'b']}"
+  },
+  {
+   "name": "adversarial 35",
+   "yaml": "m: {a, b: 2}",
+   "repr": "{'m': {'a': None, 'b': 2}}"
+  },
+  {
+   "name": "adversarial 36",
+   "yaml": "nested:\n  inner:\n    deep: value\n  other: 2\n",
+   "repr": "{'nested': {'inner': {'deep': 'value'}, 'other': 2}}"
+  },
+  {
+   "name": "adversarial 37",
+   "yaml": "- a\n- b\n",
+   "repr": "['a', 'b']"
+  },
+  {
+   "name": "adversarial 38",
+   "yaml": "- a: 1\n  b: 2\n- c\n",
+   "repr": "[{'a': 1, 'b': 2}, 'c']"
+  },
+  {
+   "name": "adversarial 39",
+   "yaml": "- - x\n  - y\n- z",
+   "repr": "[['x', 'y'], 'z']"
+  },
+  {
+   "name": "adversarial 40",
+   "yaml": "plain\n",
+   "repr": "'plain'"
+  },
+  {
+   "name": "adversarial 41",
+   "yaml": "multi\nline\n\nplain",
+   "repr": "'multi line\\nplain'"
+  },
+  {
+   "name": "adversarial 42",
+   "yaml": "a: foo\n  bar\n\n  baz\n",
+   "repr": "{'a': 'foo bar\\nbaz'}"
+  },
+  {
+   "name": "adversarial 43",
+   "yaml": "a: foo # comment\nb: bar#notcomment",
+   "repr": "{'a': 'foo', 'b': 'bar#notcomment'}"
+  },
+  {
+   "name": "adversarial 44",
+   "yaml": "a: x: y",
+   "error": "ScannerError: mapping values are not allowed in this context\n  in \"<unicode string>\", line 1, column 5"
+  },
+  {
+   "name": "adversarial 45",
+   "yaml": "a: b\n c: d",
+   "error": "ScannerError: mapping values are not allowed in this context\n  in \"<unicode string>\", line 2, column 3"
+  },
+  {
+   "name": "adversarial 46",
+   "yaml": "a:\n  b\nc: d",
+   "repr": "{'a': 'b', 'c': 'd'}"
+  },
+  {
+   "name": "adversarial 47",
+   "yaml": "a: [1, 2",
+   "error": "ParserError: while parsing a flow sequence\n  in \"<unicode string>\", line 1, column 4\ndid not find expected ',' or ']'\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 48",
+   "yaml": "a: {b: 1",
+   "error": "ParserError: while parsing a flow mapping\n  in \"<unicode string>\", line 1, column 4\ndid not find expected ',' or '}'\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 49",
+   "yaml": "a: 1\n  b: 2",
+   "error": "ScannerError: mapping values are not allowed in this context\n  in \"<unicode string>\", line 2, column 4"
+  },
+  {
+   "name": "adversarial 50",
+   "yaml": "a:\n- b\n  - c",
+   "repr": "{'a': ['b - c']}"
+  },
+  {
+   "name": "adversarial 51",
+   "yaml": "bools: [yes, No, ON, off, true, False, y, n, YES, nO]",
+   "repr": "{'bools': [True, False, True, False, True, False, 'y', 'n', True, 'nO']}"
+  },
+  {
+   "name": "adversarial 52",
+   "yaml": "nums: [1, -2, +3, 0, 017, 0o17, 0x1F, 0b101, 1_000, 08, 09, 1:30, -1:30:00]",
+   "repr": "{'nums': [1, -2, 3, 0, 15, '0o17', 31, 5, 1000, '08', '09', 90, -5400]}"
+  },
+  {
+   "name": "adversarial 53",
+   "yaml": "floats: [1.0, -1.5, .5, 1., 1e3, 1.0e+3, 1.0E-3, 6.8523015e+5, 1_0.5, 1:30.5, .inf, -.Inf, +.INF, .nan, .NaN, 1.0e+999]",
+   "repr": "{'floats': [1.0, -1.5, 0.5, 1.0, '1e3', 1000.0, 0.001, 685230.15, 10.5, 90.5, inf, -inf, inf, nan, nan, inf]}"
+  },
+  {
+   "name": "adversarial 54",
+   "yaml": "nulls: [~, null, Null, NULL, nUll, '']\nempty:\nother: ~",
+   "repr": "{'nulls': [None, None, None, None, 'nUll', ''], 'empty': None, 'other': None}"
+  },
+  {
+   "name": "adversarial 55",
+   "yaml": "d: 2024-01-05",
+   "repr": "{'d': datetime.date(2024, 1, 5)}"
+  },
+  {
+   "name": "adversarial 56",
+   "yaml": "d: 2024-1-5",
+   "repr": "{'d': '2024-1-5'}"
+  },
+  {
+   "name": "adversarial 57",
+   "yaml": "d: 2024-13-01",
+   "error": "ValueError: month must be in 1..12"
+  },
+  {
+   "name": "adversarial 58",
+   "yaml": "ts: 2001-12-14t21:59:43.10-05:00",
+   "repr": "{'ts': datetime.datetime(2001, 12, 14, 21, 59, 43, 100000, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=68400)))}"
+  },
+  {
+   "name": "adversarial 59",
+   "yaml": "ts: 2001-12-14 21:59:43.10",
+   "repr": "{'ts': datetime.datetime(2001, 12, 14, 21, 59, 43, 100000)}"
+  },
+  {
+   "name": "adversarial 60",
+   "yaml": "ts: 2001-12-15T02:59:43.1Z",
+   "repr": "{'ts': datetime.datetime(2001, 12, 15, 2, 59, 43, 100000, tzinfo=datetime.timezone.utc)}"
+  },
+  {
+   "name": "adversarial 61",
+   "yaml": "ts: 2002-12-14 21:59:43 +01",
+   "repr": "{'ts': datetime.datetime(2002, 12, 14, 21, 59, 43, tzinfo=datetime.timezone(datetime.timedelta(seconds=3600)))}"
+  },
+  {
+   "name": "adversarial 62",
+   "yaml": "ts: 2001-12-14T21:59:43.1234567+05:30",
+   "repr": "{'ts': datetime.datetime(2001, 12, 14, 21, 59, 43, 123456, tzinfo=datetime.timezone(datetime.timedelta(seconds=19800)))}"
+  },
+  {
+   "name": "adversarial 63",
+   "yaml": "date_in: [2024-01-05, x]",
+   "repr": "{'date_in': [datetime.date(2024, 1, 5), 'x']}"
+  },
+  {
+   "name": "adversarial 64",
+   "yaml": "1: one\n2: two",
+   "repr": "{1: 'one', 2: 'two'}"
+  },
+  {
+   "name": "adversarial 65",
+   "yaml": "yes: true",
+   "repr": "{True: True}"
+  },
+  {
+   "name": "adversarial 66",
+   "yaml": "~: null",
+   "repr": "{None: None}"
+  },
+  {
+   "name": "adversarial 67",
+   "yaml": "1.5: x",
+   "repr": "{1.5: 'x'}"
+  },
+  {
+   "name": "adversarial 68",
+   "yaml": "a: &anc value\nb: *anc",
+   "repr": "{'a': 'value', 'b': 'value'}"
+  },
+  {
+   "name": "adversarial 69",
+   "yaml": "a: &m {x: 1}\nb: *m",
+   "repr": "{'a': {'x': 1}, 'b': {'x': 1}}"
+  },
+  {
+   "name": "adversarial 70",
+   "yaml": "base: &base\n  x: 1\n  y: 2\nderived:\n  <<: *base\n  y: 3\n",
+   "repr": "{'base': {'x': 1, 'y': 2}, 'derived': {'x': 1, 'y': 3}}"
+  },
+  {
+   "name": "adversarial 71",
+   "yaml": "a: *undefined",
+   "error": "ComposerError: found undefined alias\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 72",
+   "yaml": "a: !!str 123",
+   "repr": "{'a': '123'}"
+  },
+  {
+   "name": "adversarial 73",
+   "yaml": "a: !!int '42'",
+   "repr": "{'a': 42}"
+  },
+  {
+   "name": "adversarial 74",
+   "yaml": "a: !!float '1'",
+   "repr": "{'a': 1.0}"
+  },
+  {
+   "name": "adversarial 75",
+   "yaml": "a: !!bool yes",
+   "repr": "{'a': True}"
+  },
+  {
+   "name": "adversarial 76",
+   "yaml": "a: !!null x",
+   "repr": "{'a': None}"
+  },
+  {
+   "name": "adversarial 77",
+   "yaml": "a: !custom x",
+   "error": "ConstructorError: could not determine a constructor for the tag '!custom'\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 78",
+   "yaml": "a: !!binary aGk=",
+   "repr": "{'a': b'hi'}"
+  },
+  {
+   "name": "adversarial 79",
+   "yaml": "a: ! 123",
+   "repr": "{'a': 123}"
+  },
+  {
+   "name": "adversarial 80",
+   "yaml": "a: !!str",
+   "repr": "{'a': ''}"
+  },
+  {
+   "name": "adversarial 81",
+   "yaml": "s: !!seq [a]",
+   "repr": "{'s': ['a']}"
+  },
+  {
+   "name": "adversarial 82",
+   "yaml": "m: !!map {a: 1}",
+   "repr": "{'m': {'a': 1}}"
+  },
+  {
+   "name": "adversarial 83",
+   "yaml": "a: =",
+   "error": "ConstructorError: could not determine a constructor for the tag 'tag:yaml.org,2002:value'\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 84",
+   "yaml": "a: <<",
+   "error": "ConstructorError: could not determine a constructor for the tag 'tag:yaml.org,2002:merge'\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 85",
+   "yaml": "a: 1\na: 2",
+   "repr": "{'a': 2}"
+  },
+  {
+   "name": "adversarial 86",
+   "yaml": "a: 1\nb: 2\na: 3",
+   "repr": "{'a': 3, 'b': 2}"
+  },
+  {
+   "name": "adversarial 87",
+   "yaml": "true: x\n1: y",
+   "repr": "{True: 'y'}"
+  },
+  {
+   "name": "adversarial 88",
+   "yaml": "1: a\n1.0: b\ntrue: c",
+   "repr": "{1: 'c'}"
+  },
+  {
+   "name": "adversarial 89",
+   "yaml": "[a]: b",
+   "error": "ConstructorError: while constructing a mapping\nfound unhashable key\n  in \"<unicode string>\", line 1, column 1"
+  },
+  {
+   "name": "adversarial 90",
+   "yaml": "{a: 1}: b",
+   "error": "ConstructorError: while constructing a mapping\nfound unhashable key\n  in \"<unicode string>\", line 1, column 1"
+  },
+  {
+   "name": "adversarial 91",
+   "yaml": "a:\n\tb: 1",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 92",
+   "yaml": "a:\tb",
+   "repr": "{'a': 'b'}"
+  },
+  {
+   "name": "adversarial 93",
+   "yaml": "a: b\t# c",
+   "repr": "{'a': 'b'}"
+  },
+  {
+   "name": "adversarial 94",
+   "yaml": "a: 'x'\t",
+   "repr": "{'a': 'x'}"
+  },
+  {
+   "name": "adversarial 95",
+   "yaml": "key with spaces: value with spaces",
+   "repr": "{'key with spaces': 'value with spaces'}"
+  },
+  {
+   "name": "adversarial 96",
+   "yaml": "\"quoted key\": v",
+   "repr": "{'quoted key': 'v'}"
+  },
+  {
+   "name": "adversarial 97",
+   "yaml": "'k': v",
+   "repr": "{'k': 'v'}"
+  },
+  {
+   "name": "adversarial 98",
+   "yaml": "a: -1\nb: - x",
+   "error": "ScannerError: block sequence entries are not allowed in this context\n  in \"<unicode string>\", line 2, column 4"
+  },
+  {
+   "name": "adversarial 99",
+   "yaml": "-a: 1",
+   "repr": "{'-a': 1}"
+  },
+  {
+   "name": "adversarial 100",
+   "yaml": "a: -b",
+   "repr": "{'a': '-b'}"
+  },
+  {
+   "name": "adversarial 101",
+   "yaml": "a: :b",
+   "repr": "{'a': ':b'}"
+  },
+  {
+   "name": "adversarial 102",
+   "yaml": "a: b:c",
+   "repr": "{'a': 'b:c'}"
+  },
+  {
+   "name": "adversarial 103",
+   "yaml": "a: http://example.com:8080/x",
+   "repr": "{'a': 'http://example.com:8080/x'}"
+  },
+  {
+   "name": "adversarial 104",
+   "yaml": "a: x #c\n#full\nb: y",
+   "repr": "{'a': 'x', 'b': 'y'}"
+  },
+  {
+   "name": "adversarial 105",
+   "yaml": "a: '#not comment'",
+   "repr": "{'a': '#not comment'}"
+  },
+  {
+   "name": "adversarial 106",
+   "yaml": "a: \"multi\n\nline\"",
+   "repr": "{'a': 'multi\\nline'}"
+  },
+  {
+   "name": "adversarial 107",
+   "yaml": "a: @x",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 108",
+   "yaml": "a: `x",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 109",
+   "yaml": "a: %x",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 110",
+   "yaml": "? a\n: b",
+   "repr": "{'a': 'b'}"
+  },
+  {
+   "name": "adversarial 111",
+   "yaml": "a: [b, {c: d}]\n",
+   "repr": "{'a': ['b', {'c': 'd'}]}"
+  },
+  {
+   "name": "adversarial 112",
+   "yaml": "a:\n  - b: 1\n    c: 2\n  - d\n",
+   "repr": "{'a': [{'b': 1, 'c': 2}, 'd']}"
+  },
+  {
+   "name": "adversarial 113",
+   "yaml": "a:\n  -   b\n  -\n    c\n",
+   "repr": "{'a': ['b', 'c']}"
+  },
+  {
+   "name": "adversarial 114",
+   "yaml": "a: |\n    deep\n  shallow\n",
+   "error": "ParserError: while parsing a block mapping\n  in \"<unicode string>\", line 1, column 1\ndid not find expected key\n  in \"<unicode string>\", line 3, column 3"
+  },
+  {
+   "name": "adversarial 115",
+   "yaml": "a: >\n  one\n\n\n  two\n",
+   "repr": "{'a': 'one\\n\\ntwo\\n'}"
+  },
+  {
+   "name": "adversarial 116",
+   "yaml": "a: \"\\x4\"",
+   "error": "ScannerError: while parsing a quoted scalar\n  in \"<unicode string>\", line 1, column 4\ndid not find expected hexdecimal number\n  in \"<unicode string>\", line 1, column 7"
+  },
+  {
+   "name": "adversarial 117",
+   "yaml": "é: ü\nñ: 日本",
+   "repr": "{'é': 'ü', 'ñ': '日本'}"
+  },
+  {
+   "name": "adversarial 118",
+   "yaml": "a: 'trailing'  \n",
+   "repr": "{'a': 'trailing'}"
+  },
+  {
+   "name": "adversarial 119",
+   "yaml": "a: [ a , b ]",
+   "repr": "{'a': ['a', 'b']}"
+  },
+  {
+   "name": "adversarial 120",
+   "yaml": "a: { k : v }",
+   "repr": "{'a': {'k': 'v'}}"
+  },
+  {
+   "name": "adversarial 121",
+   "yaml": "a: [a b, c  d]",
+   "repr": "{'a': ['a b', 'c  d']}"
+  },
+  {
+   "name": "adversarial 122",
+   "yaml": "a: {k: v w}",
+   "repr": "{'a': {'k': 'v w'}}"
+  },
+  {
+   "name": "adversarial 123",
+   "yaml": "metadata:\n  author: me\n  version: 1.0\n  tags: [a, b]\n",
+   "repr": "{'metadata': {'author': 'me', 'version': 1.0, 'tags': ['a', 'b']}}"
+  },
+  {
+   "name": "adversarial 124",
+   "yaml": "triggers:\n  - one\n  - two\ninputs:\n  - name: x\n    description: y\n",
+   "repr": "{'triggers': ['one', 'two'], 'inputs': [{'name': 'x', 'description': 'y'}]}"
+  },
+  {
+   "name": "adversarial 125",
+   "yaml": "description: >-\n  A long\n  folded desc.\n",
+   "repr": "{'description': 'A long folded desc.'}"
+  },
+  {
+   "name": "adversarial 126",
+   "yaml": "a: 'x'\nb: \"y\"\n---\nc: z",
+   "error": "ComposerError: expected a single document in the stream\n  in \"<unicode string>\", line 1, column 1\nbut found another document\n  in \"<unicode string>\", line 3, column 1"
+  },
+  {
+   "name": "adversarial 127",
+   "yaml": "--- doc",
+   "repr": "'doc'"
+  },
+  {
+   "name": "adversarial 128",
+   "yaml": "a: 1\n...\n",
+   "repr": "{'a': 1}"
+  },
+  {
+   "name": "adversarial 129",
+   "yaml": "a: [1,2,]",
+   "repr": "{'a': [1, 2]}"
+  },
+  {
+   "name": "adversarial 130",
+   "yaml": "a: [,]",
+   "error": "ParserError: while parsing a flow node\ndid not find expected node content\n  in \"<unicode string>\", line 1, column 5"
+  },
+  {
+   "name": "adversarial 131",
+   "yaml": "a: {,}",
+   "error": "ParserError: while parsing a flow node\ndid not find expected node content\n  in \"<unicode string>\", line 1, column 5"
+  },
+  {
+   "name": "adversarial 132",
+   "yaml": "a:    \n  b",
+   "repr": "{'a': 'b'}"
+  },
+  {
+   "name": "adversarial 133",
+   "yaml": "a: |\n  x\n \tb: 1",
+   "error": "ScannerError: while scanning a block scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character where an indentation space is expected\n  in \"<unicode string>\", line 3, column 2"
+  },
+  {
+   "name": "adversarial 134",
+   "yaml": "a: |\n\tx\n",
+   "error": "ScannerError: while scanning a block scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character where an indentation space is expected\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 135",
+   "yaml": "a:\n  b: 1\n c: 2",
+   "error": "ParserError: while parsing a block mapping\n  in \"<unicode string>\", line 1, column 1\ndid not find expected key\n  in \"<unicode string>\", line 3, column 2"
+  },
+  {
+   "name": "adversarial 136",
+   "yaml": "  a: 1\n  b: 2",
+   "repr": "{'a': 1, 'b': 2}"
+  },
+  {
+   "name": "adversarial 137",
+   "yaml": "a:\n    - x\n    - y\n",
+   "repr": "{'a': ['x', 'y']}"
+  },
+  {
+   "name": "adversarial 138",
+   "yaml": "x:\n- a\n-\n- b",
+   "repr": "{'x': ['a', None, 'b']}"
+  },
+  {
+   "name": "adversarial 139",
+   "yaml": "a: 12:30:45",
+   "repr": "{'a': 45045}"
+  },
+  {
+   "name": "adversarial 140",
+   "yaml": "a: 190:20:30",
+   "repr": "{'a': 685230}"
+  },
+  {
+   "name": "adversarial 141",
+   "yaml": "a: 0x_1F",
+   "repr": "{'a': 31}"
+  },
+  {
+   "name": "adversarial 142",
+   "yaml": "a: 0b_1",
+   "repr": "{'a': 1}"
+  },
+  {
+   "name": "adversarial 143",
+   "yaml": "a: +0",
+   "repr": "{'a': 0}"
+  },
+  {
+   "name": "adversarial 144",
+   "yaml": "a: -0",
+   "repr": "{'a': 0}"
+  },
+  {
+   "name": "adversarial 145",
+   "yaml": "a: -0.0",
+   "repr": "{'a': -0.0}"
+  },
+  {
+   "name": "adversarial 146",
+   "yaml": "a: 0.",
+   "repr": "{'a': 0.0}"
+  },
+  {
+   "name": "adversarial 147",
+   "yaml": "a: 00",
+   "repr": "{'a': 0}"
+  },
+  {
+   "name": "adversarial 148",
+   "yaml": "a: 0_7",
+   "repr": "{'a': 7}"
+  },
+  {
+   "name": "adversarial 149",
+   "yaml": "a: 2024-01-05 x",
+   "repr": "{'a': '2024-01-05 x'}"
+  },
+  {
+   "name": "adversarial 150",
+   "yaml": "k: v\n# trailing comment",
+   "repr": "{'k': 'v'}"
+  },
+  {
+   "name": "adversarial 151",
+   "yaml": "k: 'a\n\n\n  b  '",
+   "repr": "{'k': 'a\\n\\nb  '}"
+  },
+  {
+   "name": "adversarial 152",
+   "yaml": "s: \"  lead and trail  \"",
+   "repr": "{'s': '  lead and trail  '}"
+  },
+  {
+   "name": "adversarial 153",
+   "yaml": "x: |\n  a\n\n  b\n\n\n",
+   "repr": "{'x': 'a\\n\\nb\\n'}"
+  },
+  {
+   "name": "adversarial 154",
+   "yaml": "a:\t# c\nb: 1",
+   "repr": "{'a': None, 'b': 1}"
+  },
+  {
+   "name": "adversarial 155",
+   "yaml": "a: 1\t\nb: 2",
+   "repr": "{'a': 1, 'b': 2}"
+  },
+  {
+   "name": "adversarial 156",
+   "yaml": "-\ta",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 2"
+  },
+  {
+   "name": "adversarial 157",
+   "yaml": "- \ta",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 3"
+  },
+  {
+   "name": "adversarial 158",
+   "yaml": "a:\n  - x\t\n",
+   "repr": "{'a': ['x']}"
+  },
+  {
+   "name": "adversarial 159",
+   "yaml": "a: b\n\t\nc: d",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 160",
+   "yaml": "a: >\n  x\n\t\n  y",
+   "error": "ScannerError: while scanning a block scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character where an indentation space is expected\n  in \"<unicode string>\", line 3, column 1"
+  },
+  {
+   "name": "adversarial 161",
+   "yaml": "a: \"x\ty\"",
+   "repr": "{'a': 'x\\ty'}"
+  },
+  {
+   "name": "adversarial 162",
+   "yaml": "a: 'x\n\ty'",
+   "repr": "{'a': 'x y'}"
+  },
+  {
+   "name": "adversarial 163",
+   "yaml": "a: \"x\n\ty\"",
+   "repr": "{'a': 'x y'}"
+  },
+  {
+   "name": "adversarial 164",
+   "yaml": "a: x\n\ty",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 165",
+   "yaml": "a: x\n  \ty",
+   "repr": "{'a': 'x y'}"
+  },
+  {
+   "name": "adversarial 166",
+   "yaml": "a: [x,\n\ty]",
+   "repr": "{'a': ['x', 'y']}"
+  },
+  {
+   "name": "adversarial 167",
+   "yaml": "\ta: 1",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 1"
+  },
+  {
+   "name": "adversarial 168",
+   "yaml": "a: |\n  x\n\n  y\n# c\nb: 2",
+   "repr": "{'a': 'x\\n\\ny\\n', 'b': 2}"
+  },
+  {
+   "name": "adversarial 169",
+   "yaml": "a: |\n  x\n  # not comment\nb: 2",
+   "repr": "{'a': 'x\\n# not comment\\n', 'b': 2}"
+  },
+  {
+   "name": "adversarial 170",
+   "yaml": "a: >\n x\n  y\n z\n",
+   "repr": "{'a': 'x\\n y\\nz\\n'}"
+  },
+  {
+   "name": "adversarial 171",
+   "yaml": "a: >\n  x\n\n   y\n  z\n",
+   "repr": "{'a': 'x\\n\\n y\\nz\\n'}"
+  },
+  {
+   "name": "adversarial 172",
+   "yaml": "a: |-\n\nb: 1",
+   "repr": "{'a': '', 'b': 1}"
+  },
+  {
+   "name": "adversarial 173",
+   "yaml": "a: |+\n\nb: 1",
+   "repr": "{'a': '\\n', 'b': 1}"
+  },
+  {
+   "name": "adversarial 174",
+   "yaml": "a: >\n\n\n",
+   "repr": "{'a': ''}"
+  },
+  {
+   "name": "adversarial 175",
+   "yaml": "a: |\n  x\n   ",
+   "repr": "{'a': 'x\\n '}"
+  },
+  {
+   "name": "adversarial 176",
+   "yaml": "a: |2-\n    x\n",
+   "repr": "{'a': '  x'}"
+  },
+  {
+   "name": "adversarial 177",
+   "yaml": "a: |-2\n    x\n",
+   "repr": "{'a': '  x'}"
+  },
+  {
+   "name": "adversarial 178",
+   "yaml": "a:\n  b:\n    c:\n      d: 1\n  e: 2\nf: 3",
+   "repr": "{'a': {'b': {'c': {'d': 1}}, 'e': 2}, 'f': 3}"
+  },
+  {
+   "name": "adversarial 179",
+   "yaml": "a:\n  - b\n  -  c: 1\n     d: 2\n",
+   "repr": "{'a': ['b', {'c': 1, 'd': 2}]}"
+  },
+  {
+   "name": "adversarial 180",
+   "yaml": "- a\n -b",
+   "repr": "['a -b']"
+  },
+  {
+   "name": "adversarial 181",
+   "yaml": "- a\n  - b",
+   "repr": "['a - b']"
+  },
+  {
+   "name": "adversarial 182",
+   "yaml": "a: [b, [c, [d]], {e: [f]}]",
+   "repr": "{'a': ['b', ['c', ['d']], {'e': ['f']}]}"
+  },
+  {
+   "name": "adversarial 183",
+   "yaml": "a: {b: {c: {d: e}}}",
+   "repr": "{'a': {'b': {'c': {'d': 'e'}}}}"
+  },
+  {
+   "name": "adversarial 184",
+   "yaml": "a: [\n  b,\n  c\n]\n",
+   "repr": "{'a': ['b', 'c']}"
+  },
+  {
+   "name": "adversarial 185",
+   "yaml": "a: {\n  b: 1,\n  c: 2\n}\n",
+   "repr": "{'a': {'b': 1, 'c': 2}}"
+  },
+  {
+   "name": "adversarial 186",
+   "yaml": "a: [b # c\n, d]",
+   "repr": "{'a': ['b', 'd']}"
+  },
+  {
+   "name": "adversarial 187",
+   "yaml": "a: ['x', \"y\"]",
+   "repr": "{'a': ['x', 'y']}"
+  },
+  {
+   "name": "adversarial 188",
+   "yaml": "a: [x: [y]]",
+   "repr": "{'a': [{'x': ['y']}]}"
+  },
+  {
+   "name": "adversarial 189",
+   "yaml": "a: {x: [1, 2], y: {z: w}}",
+   "repr": "{'a': {'x': [1, 2], 'y': {'z': 'w'}}}"
+  },
+  {
+   "name": "adversarial 190",
+   "yaml": "a: [{x: 1}, {y: 2}]",
+   "repr": "{'a': [{'x': 1}, {'y': 2}]}"
+  },
+  {
+   "name": "adversarial 191",
+   "yaml": "a: 'x' # c",
+   "repr": "{'a': 'x'}"
+  },
+  {
+   "name": "adversarial 192",
+   "yaml": "a: \"x\" # c",
+   "repr": "{'a': 'x'}"
+  },
+  {
+   "name": "adversarial 193",
+   "yaml": "a: 'x'y",
+   "error": "ParserError: while parsing a block mapping\n  in \"<unicode string>\", line 1, column 1\ndid not find expected key\n  in \"<unicode string>\", line 1, column 7"
+  },
+  {
+   "name": "adversarial 194",
+   "yaml": "a: \"x\"y",
+   "error": "ParserError: while parsing a block mapping\n  in \"<unicode string>\", line 1, column 1\ndid not find expected key\n  in \"<unicode string>\", line 1, column 7"
+  },
+  {
+   "name": "adversarial 195",
+   "yaml": "\"a\":b",
+   "error": "ParserError: did not find expected <document start>\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 196",
+   "yaml": "{a: b}",
+   "repr": "{'a': 'b'}"
+  },
+  {
+   "name": "adversarial 197",
+   "yaml": "[a, b]",
+   "repr": "['a', 'b']"
+  },
+  {
+   "name": "adversarial 198",
+   "yaml": "a: [x]y",
+   "error": "ParserError: while parsing a block mapping\n  in \"<unicode string>\", line 1, column 1\ndid not find expected key\n  in \"<unicode string>\", line 1, column 7"
+  },
+  {
+   "name": "adversarial 199",
+   "yaml": "a: 1\nb:\n  c: 2\n  d:\n    - e\n    - f: g\n      h: i\n",
+   "repr": "{'a': 1, 'b': {'c': 2, 'd': ['e', {'f': 'g', 'h': 'i'}]}}"
+  },
+  {
+   "name": "adversarial 200",
+   "yaml": "&a x",
+   "repr": "'x'"
+  },
+  {
+   "name": "adversarial 201",
+   "yaml": "a: &x\n  b: 1\nc: *x",
+   "repr": "{'a': {'b': 1}, 'c': {'b': 1}}"
+  },
+  {
+   "name": "adversarial 202",
+   "yaml": "a: &x [1, 2]\nb: *x",
+   "repr": "{'a': [1, 2], 'b': [1, 2]}"
+  },
+  {
+   "name": "adversarial 203",
+   "yaml": "<<: [{a: 1}, {a: 2, b: 3}]\nc: 4",
+   "repr": "{'a': 1, 'b': 3, 'c': 4}"
+  },
+  {
+   "name": "adversarial 204",
+   "yaml": "a: !!str\n  x",
+   "repr": "{'a': 'x'}"
+  },
+  {
+   "name": "adversarial 205",
+   "yaml": "a: !!seq\n- x",
+   "repr": "{'a': ['x']}"
+  },
+  {
+   "name": "adversarial 206",
+   "yaml": "a: &a !!str 1\nb: *a",
+   "repr": "{'a': '1', 'b': '1'}"
+  },
+  {
+   "name": "adversarial 207",
+   "yaml": "a: x\n...",
+   "repr": "{'a': 'x'}"
+  },
+  {
+   "name": "adversarial 208",
+   "yaml": "a: x\n... # c\n",
+   "repr": "{'a': 'x'}"
+  },
+  {
+   "name": "adversarial 209",
+   "yaml": "a: \"\\\"\\\\\"",
+   "repr": "{'a': '\"\\\\'}"
+  },
+  {
+   "name": "adversarial 210",
+   "yaml": "a: 'a\\b'",
+   "repr": "{'a': 'a\\\\b'}"
+  },
+  {
+   "name": "adversarial 211",
+   "yaml": "a: \"\\u263A\"",
+   "repr": "{'a': '☺'}"
+  },
+  {
+   "name": "adversarial 212",
+   "yaml": "a: \"\\ud800\"",
+   "error": "ScannerError: while parsing a quoted scalar\n  in \"<unicode string>\", line 1, column 4\nfound invalid Unicode character escape code\n  in \"<unicode string>\", line 1, column 7"
+  },
+  {
+   "name": "adversarial 213",
+   "yaml": "key: value:with:colons",
+   "repr": "{'key': 'value:with:colons'}"
+  },
+  {
+   "name": "adversarial 214",
+   "yaml": "key: value: bad",
+   "error": "ScannerError: mapping values are not allowed in this context\n  in \"<unicode string>\", line 1, column 11"
+  },
+  {
+   "name": "adversarial 215",
+   "yaml": "url: https://x.y/z?a=b#frag",
+   "repr": "{'url': 'https://x.y/z?a=b#frag'}"
+  },
+  {
+   "name": "adversarial 216",
+   "yaml": "a: x #",
+   "repr": "{'a': 'x'}"
+  },
+  {
+   "name": "adversarial 217",
+   "yaml": "a: x#",
+   "repr": "{'a': 'x#'}"
+  },
+  {
+   "name": "adversarial 218",
+   "yaml": "a: #",
+   "repr": "{'a': None}"
+  },
+  {
+   "name": "adversarial 219",
+   "yaml": "a: 0xG",
+   "repr": "{'a': '0xG'}"
+  },
+  {
+   "name": "adversarial 220",
+   "yaml": "a: 1__0",
+   "repr": "{'a': 10}"
+  },
+  {
+   "name": "adversarial 221",
+   "yaml": "a: _1",
+   "repr": "{'a': '_1'}"
+  },
+  {
+   "name": "adversarial 222",
+   "yaml": "a: 1_",
+   "repr": "{'a': 1}"
+  },
+  {
+   "name": "adversarial 223",
+   "yaml": "a: 0b2",
+   "repr": "{'a': '0b2'}"
+  },
+  {
+   "name": "adversarial 224",
+   "yaml": "a: +1:00",
+   "repr": "{'a': 60}"
+  },
+  {
+   "name": "adversarial 225",
+   "yaml": "a: 1:60",
+   "repr": "{'a': '1:60'}"
+  },
+  {
+   "name": "adversarial 226",
+   "yaml": "a: 1:5",
+   "repr": "{'a': 65}"
+  },
+  {
+   "name": "adversarial 227",
+   "yaml": "a: 1.5:30",
+   "repr": "{'a': '1.5:30'}"
+  },
+  {
+   "name": "adversarial 228",
+   "yaml": "a: 1:30.",
+   "repr": "{'a': 90.0}"
+  },
+  {
+   "name": "adversarial 229",
+   "yaml": "a: 2024-02-30",
+   "error": "ValueError: day is out of range for month"
+  },
+  {
+   "name": "adversarial 230",
+   "yaml": "a: 2024-02-29",
+   "repr": "{'a': datetime.date(2024, 2, 29)}"
+  },
+  {
+   "name": "adversarial 231",
+   "yaml": "a: 1900-02-29",
+   "error": "ValueError: day is out of range for month"
+  },
+  {
+   "name": "adversarial 232",
+   "yaml": "a: 2001-12-14t21:59:43",
+   "repr": "{'a': datetime.datetime(2001, 12, 14, 21, 59, 43)}"
+  },
+  {
+   "name": "adversarial 233",
+   "yaml": "a: 2001-12-14 21:59:43Z",
+   "repr": "{'a': datetime.datetime(2001, 12, 14, 21, 59, 43, tzinfo=datetime.timezone.utc)}"
+  },
+  {
+   "name": "adversarial 234",
+   "yaml": "a: 2001-12-14 21:59:43 Z",
+   "repr": "{'a': datetime.datetime(2001, 12, 14, 21, 59, 43, tzinfo=datetime.timezone.utc)}"
+  },
+  {
+   "name": "adversarial 235",
+   "yaml": "a: 2001-12-14 21:59:43.000001-00:30",
+   "repr": "{'a': datetime.datetime(2001, 12, 14, 21, 59, 43, 1, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=84600)))}"
+  },
+  {
+   "name": "adversarial 236",
+   "yaml": "a: 2001-12-14 25:00:00",
+   "error": "ValueError: hour must be in 0..23"
+  },
+  {
+   "name": "adversarial 237",
+   "yaml": "a: 0001-01-01",
+   "repr": "{'a': datetime.date(1, 1, 1)}"
+  },
+  {
+   "name": "adversarial 238",
+   "yaml": "a: Yes\nb: NO\nc: oN",
+   "repr": "{'a': True, 'b': False, 'c': 'oN'}"
+  },
+  {
+   "name": "adversarial 239",
+   "yaml": "a: True\nb: tRUE",
+   "repr": "{'a': True, 'b': 'tRUE'}"
+  },
+  {
+   "name": "adversarial 240",
+   "yaml": "a: .Nan",
+   "repr": "{'a': '.Nan'}"
+  },
+  {
+   "name": "adversarial 241",
+   "yaml": "a: -.nan",
+   "repr": "{'a': '-.nan'}"
+  },
+  {
+   "name": "adversarial 242",
+   "yaml": "a: +.inf",
+   "repr": "{'a': inf}"
+  },
+  {
+   "name": "adversarial 243",
+   "yaml": "a: .infinity",
+   "repr": "{'a': '.infinity'}"
+  },
+  {
+   "name": "adversarial 244",
+   "yaml": "description: \"Use when: (1) x; (2) y\"\nname: n",
+   "repr": "{'description': 'Use when: (1) x; (2) y', 'name': 'n'}"
+  },
+  {
+   "name": "adversarial 245",
+   "yaml": "name: my-skill\ndescription: |\n  Multi\n  line\n",
+   "repr": "{'name': 'my-skill', 'description': 'Multi\\nline\\n'}"
+  },
+  {
+   "name": "adversarial 246",
+   "yaml": "allowed-tools: Bash(git:*) Read Write",
+   "repr": "{'allowed-tools': 'Bash(git:*) Read Write'}"
+  },
+  {
+   "name": "adversarial 247",
+   "yaml": "metadata:\n  a: 1\n  b: true\n  c: null\n  d: [1, 2]\n  e: {f: g}\n",
+   "repr": "{'metadata': {'a': 1, 'b': True, 'c': None, 'd': [1, 2], 'e': {'f': 'g'}}}"
+  },
+  {
+   "name": "adversarial 248",
+   "yaml": "a: >\n  x\n\n  y\n\n",
+   "repr": "{'a': 'x\\ny\\n'}"
+  },
+  {
+   "name": "adversarial 249",
+   "yaml": "a: >2\n   x\n  y\n",
+   "repr": "{'a': ' x\\ny\\n'}"
+  },
+  {
+   "name": "adversarial 250",
+   "yaml": "a: |\n  \ttab\n",
+   "error": "ScannerError: while scanning a block scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character where an indentation space is expected\n  in \"<unicode string>\", line 2, column 3"
+  },
+  {
+   "name": "adversarial 251",
+   "yaml": "a: |\n \tx\n",
+   "error": "ScannerError: while scanning a block scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character where an indentation space is expected\n  in \"<unicode string>\", line 2, column 2"
+  },
+  {
+   "name": "adversarial 252",
+   "yaml": "x: \"a\nb\"\ny: 1",
+   "repr": "{'x': 'a b', 'y': 1}"
+  },
+  {
+   "name": "adversarial 253",
+   "yaml": "a:\n- b\n-\n  c: d\n",
+   "repr": "{'a': ['b', {'c': 'd'}]}"
+  },
+  {
+   "name": "adversarial 254",
+   "yaml": "a: -",
+   "error": "ScannerError: block sequence entries are not allowed in this context\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 255",
+   "yaml": "a: - ",
+   "error": "ScannerError: block sequence entries are not allowed in this context\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 256",
+   "yaml": "a: ?",
+   "error": "ScannerError: mapping keys are not allowed in this context\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 257",
+   "yaml": "a: ? x",
+   "error": "ScannerError: mapping keys are not allowed in this context\n  in \"<unicode string>\", line 1, column 4"
+  },
+  {
+   "name": "adversarial 258",
+   "yaml": "a: x ?",
+   "repr": "{'a': 'x ?'}"
+  },
+  {
+   "name": "adversarial 259",
+   "yaml": "-",
+   "repr": "[None]"
+  },
+  {
+   "name": "adversarial 260",
+   "yaml": "- ",
+   "repr": "[None]"
+  },
+  {
+   "name": "adversarial 261",
+   "yaml": "a:\n  -\n",
+   "repr": "{'a': [None]}"
+  },
+  {
+   "name": "adversarial 262",
+   "yaml": "- -\n",
+   "repr": "[[None]]"
+  },
+  {
+   "name": "adversarial 263",
+   "yaml": "a: \tb",
+   "repr": "{'a': 'b'}"
+  },
+  {
+   "name": "adversarial 264",
+   "yaml": "-\t\n",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 2"
+  },
+  {
+   "name": "adversarial 265",
+   "yaml": "- \t# c",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 3"
+  },
+  {
+   "name": "adversarial 266",
+   "yaml": "- a\t",
+   "repr": "['a']"
+  },
+  {
+   "name": "adversarial 267",
+   "yaml": "-\t- a",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 2"
+  },
+  {
+   "name": "adversarial 268",
+   "yaml": "a:\t\n  b: 1",
+   "repr": "{'a': {'b': 1}}"
+  },
+  {
+   "name": "adversarial 269",
+   "yaml": "- \n\t\n- b",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 270",
+   "yaml": "a:\n  b\n\t\n",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 2, column 3\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 3, column 1"
+  },
+  {
+   "name": "adversarial 271",
+   "yaml": "x: [a,\n\tb]",
+   "repr": "{'x': ['a', 'b']}"
+  },
+  {
+   "name": "adversarial 272",
+   "yaml": "- a\n\t- b",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 1, column 3\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 273",
+   "yaml": "a: |\n  x\n\t\n",
+   "error": "ScannerError: while scanning a block scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character where an indentation space is expected\n  in \"<unicode string>\", line 3, column 1"
+  },
+  {
+   "name": "adversarial 274",
+   "yaml": "a: >\n\t\n  x",
+   "error": "ScannerError: while scanning a block scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character where an indentation space is expected\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 275",
+   "yaml": "a: 1\n\t\nb: 2",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 276",
+   "yaml": "a:\n\t\n  b: 1",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 277",
+   "yaml": "# c\n\t\nb: 1",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 278",
+   "yaml": "a: 1\n  \t\nb: 2",
+   "repr": "{'a': 1, 'b': 2}"
+  },
+  {
+   "name": "adversarial 279",
+   "yaml": "a: 1\n\t# c\nb: 2",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 280",
+   "yaml": "\t\na: 1",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 1, column 1"
+  },
+  {
+   "name": "adversarial 281",
+   "yaml": "a: 'x'\n\t\nb: 1",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 282",
+   "yaml": "a: [1]\n\t\nb: 1",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 283",
+   "yaml": "- a\n\t\n- b",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 1, column 3\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 2, column 1"
+  },
+  {
+   "name": "adversarial 284",
+   "yaml": "a:\n  - 1\n\t\n  - 2",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 2, column 5\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 3, column 1"
+  },
+  {
+   "name": "adversarial 285",
+   "yaml": "a: |\n  x\n\nb: 1\n\t\n",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 4, column 4\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 5, column 1"
+  },
+  {
+   "name": "adversarial 286",
+   "yaml": "a: 1 \t\nb: 2",
+   "repr": "{'a': 1, 'b': 2}"
+  },
+  {
+   "name": "adversarial 287",
+   "yaml": "a: 1\n \t \nb: 2",
+   "repr": "{'a': 1, 'b': 2}"
+  },
+  {
+   "name": "adversarial 288",
+   "yaml": "- a\n  \t\n- b",
+   "repr": "['a', 'b']"
+  },
+  {
+   "name": "adversarial 289",
+   "yaml": "a: 'x'\n  \t\nb: 1",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 2, column 3"
+  },
+  {
+   "name": "adversarial 290",
+   "yaml": "a:\n  b: c\n \t\n  d: e",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 2, column 6\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 3, column 2"
+  },
+  {
+   "name": "adversarial 291",
+   "yaml": "a:\n  b: c\n  \t\n  d: e",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 2, column 6\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 3, column 3"
+  },
+  {
+   "name": "adversarial 292",
+   "yaml": "a: |2\n  \tx\n",
+   "repr": "{'a': '\\tx\\n'}"
+  },
+  {
+   "name": "adversarial 293",
+   "yaml": "a: b\n  c\n\t\n",
+   "error": "ScannerError: while scanning a plain scalar\n  in \"<unicode string>\", line 1, column 4\nfound a tab character that violates indentation\n  in \"<unicode string>\", line 3, column 1"
+  },
+  {
+   "name": "adversarial 294",
+   "yaml": "- 'a'\n  \t\n- b",
+   "error": "ScannerError: while scanning for the next token\nfound character that cannot start any token\n  in \"<unicode string>\", line 2, column 3"
+  },
+  {
+   "name": ".agents/skills/custom-codereview-guide.md",
+   "yaml": "\nname: custom-codereview-guide\ndescription: Repository-specific review guidance for OpenHands/extensions.\ntriggers:\n- /codereview\n",
+   "repr": "{'name': 'custom-codereview-guide', 'description': 'Repository-specific review guidance for OpenHands/extensions.', 'triggers': ['/codereview']}"
+  },
+  {
+   "name": "plugins/city-weather/commands/now.md",
+   "yaml": "\nallowed-tools: Bash(curl:*)\nargument-hint: <city>\ndescription: Get current weather, time, and precipitation forecast for a city\n",
+   "repr": "{'allowed-tools': 'Bash(curl:*)', 'argument-hint': '<city>', 'description': 'Get current weather, time, and precipitation forecast for a city'}"
+  },
+  {
+   "name": "plugins/cobol-modernization/skills/build-setup/SKILL.md",
+   "yaml": "\nname: build-setup\ndescription: Set up build environment and test fixtures for COBOL-to-Java migrations. Creates compilation infrastructure for both languages and generates golden test data.\nlicense: MIT\ncompatibility: Requires GnuCOBOL (cobc), Java 11+, Maven or Gradle\ntriggers:\n  - cobol build\n  - cobol test fixtures\n  - migration build setup\n  - gnucobol\n",
+   "repr": "{'name': 'build-setup', 'description': 'Set up build environment and test fixtures for COBOL-to-Java migrations. Creates compilation infrastructure for both languages and generates golden test data.', 'license': 'MIT', 'compatibility': 'Requires GnuCOBOL (cobc), Java 11+, Maven or Gradle', 'triggers': ['cobol build', 'cobol test fixtures', 'migration build setup', 'gnucobol']}"
+  },
+  {
+   "name": "plugins/cobol-modernization/skills/cobol-modernization/SKILL.md",
+   "yaml": "\nname: cobol-modernization\ndescription: End-to-end COBOL to Java migration workflow. Handles build setup, mainframe dependency removal, and code migration with test validation.\nlicense: MIT\ncompatibility: Requires GnuCOBOL, Java 11+, Maven/Gradle, Python 3.13 with uv\ntriggers:\n  - cobol modernization\n  - cobol to java\n  - cobol migration\n  - mainframe migration\n",
+   "repr": "{'name': 'cobol-modernization', 'description': 'End-to-end COBOL to Java migration workflow. Handles build setup, mainframe dependency removal, and code migration with test validation.', 'license': 'MIT', 'compatibility': 'Requires GnuCOBOL, Java 11+, Maven/Gradle, Python 3.13 with uv', 'triggers': ['cobol modernization', 'cobol to java', 'cobol migration', 'mainframe migration']}"
+  },
+  {
+   "name": "plugins/cobol-modernization/skills/mainframe-planning/SKILL.md",
+   "yaml": "\nname: mainframe-planning\ndescription: Create a transformation guide for replacing mainframe-specific COBOL constructs with standard COBOL equivalents. Use when preparing COBOL code for local execution or migration.\nlicense: MIT\ncompatibility: Requires knowledge of CICS/VSAM mainframe constructs\ntriggers:\n  - mainframe planning\n  - cics replacement\n  - cobol transformation guide\n  - mainframe dependency\n",
+   "repr": "{'name': 'mainframe-planning', 'description': 'Create a transformation guide for replacing mainframe-specific COBOL constructs with standard COBOL equivalents. Use when preparing COBOL code for local execution or migration.', 'license': 'MIT', 'compatibility': 'Requires knowledge of CICS/VSAM mainframe constructs', 'triggers': ['mainframe planning', 'cics replacement', 'cobol transformation guide', 'mainframe dependency']}"
+  },
+  {
+   "name": "plugins/cobol-modernization/skills/mainframe-removal/SKILL.md",
+   "yaml": "\nname: mainframe-removal\ndescription: Apply mainframe dependency transformations to COBOL code using a pre-generated transformation guide. Converts CICS/VSAM constructs to standard COBOL.\nlicense: MIT\ncompatibility: Requires GnuCOBOL (cobc) for verification\ntriggers:\n  - remove mainframe\n  - cobol transformation\n  - cics removal\n  - standard cobol\n",
+   "repr": "{'name': 'mainframe-removal', 'description': 'Apply mainframe dependency transformations to COBOL code using a pre-generated transformation guide. Converts CICS/VSAM constructs to standard COBOL.', 'license': 'MIT', 'compatibility': 'Requires GnuCOBOL (cobc) for verification', 'triggers': ['remove mainframe', 'cobol transformation', 'cics removal', 'standard cobol']}"
+  },
+  {
+   "name": "plugins/cobol-modernization/skills/to-java-migration/SKILL.md",
+   "yaml": "\nname: to-java-migration\ndescription: Migrate COBOL code to idiomatic Java, preserving business logic while following Java best practices. Use for COBOL modernization projects.\nlicense: MIT\ncompatibility: Requires Java 11+, Maven or Gradle\ntriggers:\n  - cobol to java\n  - cobol migration\n  - cobol modernization\n  - migrate cobol\n",
+   "repr": "{'name': 'to-java-migration', 'description': 'Migrate COBOL code to idiomatic Java, preserving business logic while following Java best practices. Use for COBOL modernization projects.', 'license': 'MIT', 'compatibility': 'Requires Java 11+, Maven or Gradle', 'triggers': ['cobol to java', 'cobol migration', 'cobol modernization', 'migrate cobol']}"
+  },
+  {
+   "name": "plugins/magic-test/skills/magic-word/SKILL.md",
+   "yaml": "\nname: magic-word\ndescription: A test skill that responds to the magic word \"alakazam\" with a specific phrase\ntriggers:\n  - alakazam\n  - magic word\n  - abracadabra\n",
+   "repr": "{'name': 'magic-word', 'description': 'A test skill that responds to the magic word \"alakazam\" with a specific phrase', 'triggers': ['alakazam', 'magic word', 'abracadabra']}"
+  },
+  {
+   "name": "plugins/migration-scoring/skills/migration-mapping/SKILL.md",
+   "yaml": "\nname: migration-mapping\ndescription: Create a mapping from source language files to target language files for code migrations. Use when evaluating or documenting a migration project.\nlicense: MIT\ncompatibility: Requires completed migration with source and target code\ntriggers:\n  - migration mapping\n  - source target mapping\n  - file mapping\n",
+   "repr": "{'name': 'migration-mapping', 'description': 'Create a mapping from source language files to target language files for code migrations. Use when evaluating or documenting a migration project.', 'license': 'MIT', 'compatibility': 'Requires completed migration with source and target code', 'triggers': ['migration mapping', 'source target mapping', 'file mapping']}"
+  },
+  {
+   "name": "plugins/migration-scoring/skills/migration-report/SKILL.md",
+   "yaml": "\nname: migration-report\ndescription: Generate a comprehensive migration report summarizing quality scores and providing recommendations. Use after scoring a migration project.\nlicense: MIT\ncompatibility: Requires migration_score.json and style_score.json files\ntriggers:\n  - migration report\n  - migration summary\n  - quality report\n",
+   "repr": "{'name': 'migration-report', 'description': 'Generate a comprehensive migration report summarizing quality scores and providing recommendations. Use after scoring a migration project.', 'license': 'MIT', 'compatibility': 'Requires migration_score.json and style_score.json files', 'triggers': ['migration report', 'migration summary', 'quality report']}"
+  },
+  {
+   "name": "plugins/migration-scoring/skills/migration-scoring/SKILL.md",
+   "yaml": "\nname: migration-scoring\ndescription: Evaluate code migration quality with coverage, correctness, and style scoring. Generates executive reports with actionable recommendations.\nlicense: MIT\ncompatibility: Requires completed migration with source and target code, Python 3.13 with uv\ntriggers:\n  - migration scoring\n  - migration quality\n  - migration evaluation\n  - score migration\n",
+   "repr": "{'name': 'migration-scoring', 'description': 'Evaluate code migration quality with coverage, correctness, and style scoring. Generates executive reports with actionable recommendations.', 'license': 'MIT', 'compatibility': 'Requires completed migration with source and target code, Python 3.13 with uv', 'triggers': ['migration scoring', 'migration quality', 'migration evaluation', 'score migration']}"
+  },
+  {
+   "name": "plugins/migration-scoring/skills/score-quality/SKILL.md",
+   "yaml": "\nname: score-quality\ndescription: Score code migration quality based on coverage and correctness. Evaluates how well target code represents source functionality.\nlicense: MIT\ncompatibility: Requires completed migration with source and target code\ntriggers:\n  - migration quality\n  - migration score\n  - coverage score\n  - correctness score\n",
+   "repr": "{'name': 'score-quality', 'description': 'Score code migration quality based on coverage and correctness. Evaluates how well target code represents source functionality.', 'license': 'MIT', 'compatibility': 'Requires completed migration with source and target code', 'triggers': ['migration quality', 'migration score', 'coverage score', 'correctness score']}"
+  },
+  {
+   "name": "plugins/migration-scoring/skills/score-style/SKILL.md",
+   "yaml": "\nname: score-style\ndescription: Score migrated code against style guidelines and best practices. Evaluates code quality independent of functional correctness.\nlicense: MIT\ncompatibility: Requires target code to evaluate\ntriggers:\n  - style score\n  - code quality score\n  - style evaluation\n",
+   "repr": "{'name': 'score-style', 'description': 'Score migrated code against style guidelines and best practices. Evaluates code quality independent of functional correctness.', 'license': 'MIT', 'compatibility': 'Requires target code to evaluate', 'triggers': ['style score', 'code quality score', 'style evaluation']}"
+  },
+  {
+   "name": "plugins/onboarding/skills/agent-readiness-report/SKILL.md",
+   "yaml": "\nname: agent-readiness-report\ndescription: Evaluate how well a codebase supports autonomous AI-assisted development. Analyzes repositories across five pillars (Agent Instructions, Feedback Loops, Workflows & Automation, Policy & Governance, Build & Dev Environment) covering 74 features. Use when users want to assess how agent-ready a repository is.\ntriggers:\n- agent-readiness-report\n- readiness report\n",
+   "repr": "{'name': 'agent-readiness-report', 'description': 'Evaluate how well a codebase supports autonomous AI-assisted development. Analyzes repositories across five pillars (Agent Instructions, Feedback Loops, Workflows & Automation, Policy & Governance, Build & Dev Environment) covering 74 features. Use when users want to assess how agent-ready a repository is.', 'triggers': ['agent-readiness-report', 'readiness report']}"
+  },
+  {
+   "name": "plugins/onboarding/skills/improve-agent-readiness/SKILL.md",
+   "yaml": "\nname: improve-agent-readiness\ndescription: Use an agent readiness report to identify and implement improvements that make a repository more agent-friendly. Proposes repo-appropriate fixes for each pillar, then implements them on request. Use after running a readiness report or when a user wants to improve their repo's AI-readiness.\ntriggers:\n- improve-agent-readiness\n- agent onboarding\n",
+   "repr": "{'name': 'improve-agent-readiness', 'description': \"Use an agent readiness report to identify and implement improvements that make a repository more agent-friendly. Proposes repo-appropriate fixes for each pillar, then implements them on request. Use after running a readiness report or when a user wants to improve their repo's AI-readiness.\", 'triggers': ['improve-agent-readiness', 'agent onboarding']}"
+  },
+  {
+   "name": "plugins/onboarding/skills/setup-agents-md/SKILL.md",
+   "yaml": "\nname: setup-agents-md\ndescription: Generate a high-quality, repo-specific AGENTS.md file that tells AI agents how to work effectively in a repository. Reads the actual repo to extract commands, structure, conventions, and guardrails — never generates generic boilerplate. Use when a user wants to create or improve their AGENTS.md, or after a readiness report identifies a missing agent instruction file.\ntriggers:\n- setup-agents-md\n- agents-md\n",
+   "repr": "{'name': 'setup-agents-md', 'description': 'Generate a high-quality, repo-specific AGENTS.md file that tells AI agents how to work effectively in a repository. Reads the actual repo to extract commands, structure, conventions, and guardrails — never generates generic boilerplate. Use when a user wants to create or improve their AGENTS.md, or after a readiness report identifies a missing agent instruction file.', 'triggers': ['setup-agents-md', 'agents-md']}"
+  },
+  {
+   "name": "plugins/onboarding/skills/setup-openhands/SKILL.md",
+   "yaml": "\nname: setup-openhands\ndescription: Set up a repository for effective use with OpenHands. Creates AGENTS.md, setup and pre-commit scripts, and a PR review workflow. Designed to run automatically with minimal user intervention. Use when a user wants to configure their repo for OpenHands.\ntriggers:\n- setup-openhands\n- set up openhands\n- configure openhands for this repo\n",
+   "repr": "{'name': 'setup-openhands', 'description': 'Set up a repository for effective use with OpenHands. Creates AGENTS.md, setup and pre-commit scripts, and a PR review workflow. Designed to run automatically with minimal user intervention. Use when a user wants to configure their repo for OpenHands.', 'triggers': ['setup-openhands', 'set up openhands', 'configure openhands for this repo']}"
+  },
+  {
+   "name": "plugins/onboarding/skills/setup-pr-review/SKILL.md",
+   "yaml": "\nname: setup-pr-review\ndescription: Set up the OpenHands automated PR review workflow in a GitHub repository. Creates the workflow file and asks the user for configuration preferences. Use when a user wants AI code review on their pull requests.\ntriggers:\n- setup-pr-review\n- set up pr review\n- add code review workflow\n- openhands pr review\n",
+   "repr": "{'name': 'setup-pr-review', 'description': 'Set up the OpenHands automated PR review workflow in a GitHub repository. Creates the workflow file and asks the user for configuration preferences. Use when a user wants AI code review on their pull requests.', 'triggers': ['setup-pr-review', 'set up pr review', 'add code review workflow', 'openhands pr review']}"
+  },
+  {
+   "name": "plugins/openhands/SKILL.md",
+   "yaml": "\nname: openhands\ndescription: >-\n  Unified OpenHands plugin — bundles the OpenHands Cloud CLI, Cloud REST API\n  (openhands-api), Automations (openhands-automation), and Software Agent SDK\n  reference (openhands-sdk) into a single plugin. Use this when you need to\n  interact with OpenHands Cloud or build agents with the SDK.\ntriggers:\n- /openhands-cloud\n",
+   "repr": "{'name': 'openhands', 'description': 'Unified OpenHands plugin — bundles the OpenHands Cloud CLI, Cloud REST API (openhands-api), Automations (openhands-automation), and Software Agent SDK reference (openhands-sdk) into a single plugin. Use this when you need to interact with OpenHands Cloud or build agents with the SDK.', 'triggers': ['/openhands-cloud']}"
+  },
+  {
+   "name": "plugins/openhands/commands/create.md",
+   "yaml": "\nallowed-tools: Bash(curl:*), Bash(cat:*), Bash(echo:*), Bash(jq:*)\ndescription: Create a new OpenHands automation with cron scheduling\n",
+   "repr": "{'allowed-tools': 'Bash(curl:*), Bash(cat:*), Bash(echo:*), Bash(jq:*)', 'description': 'Create a new OpenHands automation with cron scheduling'}"
+  },
+  {
+   "name": "plugins/openhands/commands/openhands-cloud.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Unified OpenHands plugin — bundles the OpenHands Cloud CLI, Cloud REST API (openhands-api), Automations (openhands-automation), and Software Agent SDK reference (openhands-sdk) into a single plugin. Use this when you need to interact with OpenHands Cloud or build agents with the SDK.\n",
+   "repr": "{'description': 'Unified OpenHands plugin — bundles the OpenHands Cloud CLI, Cloud REST API (openhands-api), Automations (openhands-automation), and Software Agent SDK reference (openhands-sdk) into a single plugin. Use this when you need to interact with OpenHands Cloud or build agents with the SDK.'}"
+  },
+  {
+   "name": "plugins/release-notes/SKILL.md",
+   "yaml": "\nname: release-notes\ndescription: Generate consistent, well-structured release notes from git history. Triggered on release tags following semver patterns (v*.*.*) to produce categorized changelog with breaking changes, features, fixes, and contributor attribution.\ntriggers:\n- /release-notes\n",
+   "repr": "{'name': 'release-notes', 'description': 'Generate consistent, well-structured release notes from git history. Triggered on release tags following semver patterns (v*.*.*) to produce categorized changelog with breaking changes, features, fixes, and contributor attribution.', 'triggers': ['/release-notes']}"
+  },
+  {
+   "name": "plugins/release-notes/commands/release-notes.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Generate consistent, well-structured release notes from git history. Triggered on release tags following semver patterns (v*.*.*) to produce categorized changelog with breaking changes, features, fixes, and contributor attribution.\n",
+   "repr": "{'description': 'Generate consistent, well-structured release notes from git history. Triggered on release tags following semver patterns (v*.*.*) to produce categorized changelog with breaking changes, features, fixes, and contributor attribution.'}"
+  },
+  {
+   "name": "plugins/runtime-api-configs/SKILL.md",
+   "yaml": "\nname: runtime-api-configs\ndescription: >-\n  Manage warm sandbox pools on OpenHands Enterprise by driving the runtime-api\n  admin endpoints (list, save, delete warm runtime configurations) from a\n  Python CLI. Use when an OpenHands Enterprise administrator asks to add,\n  update, delete, or inspect custom sandbox images, warm pools, or\n  `warm-runtime-configs`, or when the docs point to\n  `enterprise/custom-sandbox-images/multiple-images-warm-pools`.\ntriggers:\n- warm-runtime-config\n- warm runtime config\n- warm pool\n- warm-runtime-configs\n- custom sandbox image\n- runtime-api admin\n",
+   "repr": "{'name': 'runtime-api-configs', 'description': 'Manage warm sandbox pools on OpenHands Enterprise by driving the runtime-api admin endpoints (list, save, delete warm runtime configurations) from a Python CLI. Use when an OpenHands Enterprise administrator asks to add, update, delete, or inspect custom sandbox images, warm pools, or `warm-runtime-configs`, or when the docs point to `enterprise/custom-sandbox-images/multiple-images-warm-pools`.', 'triggers': ['warm-runtime-config', 'warm runtime config', 'warm pool', 'warm-runtime-configs', 'custom sandbox image', 'runtime-api admin']}"
+  },
+  {
+   "name": "skills/add-javadoc/SKILL.md",
+   "yaml": "\nname: add-javadoc\ndescription: Add comprehensive JavaDoc documentation to Java classes and methods. Use when documenting Java code, adding API documentation, or improving code documentation.\nlicense: MIT\ncompatibility: Requires Java source files\ntriggers:\n  - javadoc\n  - java documentation\n  - document java\n",
+   "repr": "{'name': 'add-javadoc', 'description': 'Add comprehensive JavaDoc documentation to Java classes and methods. Use when documenting Java code, adding API documentation, or improving code documentation.', 'license': 'MIT', 'compatibility': 'Requires Java source files', 'triggers': ['javadoc', 'java documentation', 'document java']}"
+  },
+  {
+   "name": "skills/add-skill/SKILL.md",
+   "yaml": "\nname: add-skill\ndescription: Import an existing skill from a GitHub repository URL into the current workspace. Use only when the user provides or references a GitHub URL/repo to fetch from (e.g., `/add-skill https://github.com/OpenHands/extensions/tree/main/skills/codereview` or \"add the codereview skill from https://github.com/OpenHands/extensions/\"). Handles fetching the skill files and placing them in .agents/skills/. This does not author new skills — to create a new skill from scratch (no source URL), use the skill-creator skill instead.\n",
+   "repr": "{'name': 'add-skill', 'description': 'Import an existing skill from a GitHub repository URL into the current workspace. Use only when the user provides or references a GitHub URL/repo to fetch from (e.g., `/add-skill https://github.com/OpenHands/extensions/tree/main/skills/codereview` or \"add the codereview skill from https://github.com/OpenHands/extensions/\"). Handles fetching the skill files and placing them in .agents/skills/. This does not author new skills — to create a new skill from scratch (no source URL), use the skill-creator skill instead.'}"
+  },
+  {
+   "name": "skills/agent-canvas-environment/SKILL.md",
+   "yaml": "\nname: agent-canvas-environment\ndescription: Work effectively inside a local Agent Canvas environment, including local agent-server auth, frontend/backend port discovery, safe workspace hygiene, and delegating work to a new local conversation through POST /api/conversations.\ntriggers:\n- agent canvas\n- agent-canvas\n- local conversation\n- delegate local conversation\n- session api key\n- X-Session-API-Key\n- localhost:8001\n",
+   "repr": "{'name': 'agent-canvas-environment', 'description': 'Work effectively inside a local Agent Canvas environment, including local agent-server auth, frontend/backend port discovery, safe workspace hygiene, and delegating work to a new local conversation through POST /api/conversations.', 'triggers': ['agent canvas', 'agent-canvas', 'local conversation', 'delegate local conversation', 'session api key', 'X-Session-API-Key', 'localhost:8001']}"
+  },
+  {
+   "name": "skills/agent-creator/SKILL.md",
+   "yaml": "\nname: agent-creator\ndescription: >\n  Create file-based sub-agents as Markdown files following the OpenHands SDK format.\n  Guides the user through a structured interview to collect requirements, then generates\n  a ready-to-deploy agent file. Use this skill when the user wants to create, design,\n  or build a new sub-agent, even if they don't use the /agent-creator command.\ntriggers:\n  - /agent-creator\n",
+   "repr": "{'name': 'agent-creator', 'description': \"Create file-based sub-agents as Markdown files following the OpenHands SDK format. Guides the user through a structured interview to collect requirements, then generates a ready-to-deploy agent file. Use this skill when the user wants to create, design, or build a new sub-agent, even if they don't use the /agent-creator command.\\n\", 'triggers': ['/agent-creator']}"
+  },
+  {
+   "name": "skills/agent-creator/commands/agent-creator.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create file-based sub-agents as Markdown files following the OpenHands SDK format. Guides the user through a structured interview to collect requirements, then generates a ready-to-deploy agent file. Use this skill when the user wants to create, design, or build a new sub-agent, even if they don't use the /agent-creator command.\n",
+   "repr": "{'description': \"Create file-based sub-agents as Markdown files following the OpenHands SDK format. Guides the user through a structured interview to collect requirements, then generates a ready-to-deploy agent file. Use this skill when the user wants to create, design, or build a new sub-agent, even if they don't use the /agent-creator command.\"}"
+  },
+  {
+   "name": "skills/agent-memory/SKILL.md",
+   "yaml": "\nname: agent-memory\ndescription: Persist and retrieve repository-specific knowledge using AGENTS.md files. Use when you want to save important information about a codebase (build commands, code style, workflows) for future sessions.\ntriggers:\n- /remember\n",
+   "repr": "{'name': 'agent-memory', 'description': 'Persist and retrieve repository-specific knowledge using AGENTS.md files. Use when you want to save important information about a codebase (build commands, code style, workflows) for future sessions.', 'triggers': ['/remember']}"
+  },
+  {
+   "name": "skills/agent-memory/commands/remember.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Persist and retrieve repository-specific knowledge using AGENTS.md files. Use when you want to save important information about a codebase (build commands, code style, workflows) for future sessions.\n",
+   "repr": "{'description': 'Persist and retrieve repository-specific knowledge using AGENTS.md files. Use when you want to save important information about a codebase (build commands, code style, workflows) for future sessions.'}"
+  },
+  {
+   "name": "skills/agent-sdk-builder/SKILL.md",
+   "yaml": "\nname: agent-sdk-builder\ndescription: Guided workflow for building custom AI agents using the OpenHands Software Agent SDK. Use when you want to create a new agent through an interactive interview process that gathers requirements and generates implementation plans.\ninputs:\n- description: Initial SDK requirements\n  name: INITIAL_PROMPT\ntriggers:\n- /agent-builder\n",
+   "repr": "{'name': 'agent-sdk-builder', 'description': 'Guided workflow for building custom AI agents using the OpenHands Software Agent SDK. Use when you want to create a new agent through an interactive interview process that gathers requirements and generates implementation plans.', 'inputs': [{'description': 'Initial SDK requirements', 'name': 'INITIAL_PROMPT'}], 'triggers': ['/agent-builder']}"
+  },
+  {
+   "name": "skills/agent-sdk-builder/commands/agent-builder.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Guided workflow for building custom AI agents using the OpenHands Software Agent SDK. Use when you want to create a new agent through an interactive interview process that gathers requirements and generates implementation plans.\n",
+   "repr": "{'description': 'Guided workflow for building custom AI agents using the OpenHands Software Agent SDK. Use when you want to create a new agent through an interactive interview process that gathers requirements and generates implementation plans.'}"
+  },
+  {
+   "name": "skills/azure-devops/SKILL.md",
+   "yaml": "\nname: azure-devops\ndescription: Interact with Azure DevOps repositories, pull requests, and APIs using the AZURE_DEVOPS_TOKEN environment variable. Use when working with code hosted on Azure DevOps or managing Azure DevOps resources.\ntriggers:\n- azure_devops\n- azure\n",
+   "repr": "{'name': 'azure-devops', 'description': 'Interact with Azure DevOps repositories, pull requests, and APIs using the AZURE_DEVOPS_TOKEN environment variable. Use when working with code hosted on Azure DevOps or managing Azure DevOps resources.', 'triggers': ['azure_devops', 'azure']}"
+  },
+  {
+   "name": "skills/bitbucket/SKILL.md",
+   "yaml": "\nname: bitbucket\ndescription: Bitbucket integration hub. Detects whether the repository is on Bitbucket Cloud or Bitbucket Data Center and directs you to the matching detailed skill (bitbucket-cloud or bitbucket-data-center). Use for any Bitbucket repository or pull request task.\ntriggers:\n- bitbucket\n",
+   "repr": "{'name': 'bitbucket', 'description': 'Bitbucket integration hub. Detects whether the repository is on Bitbucket Cloud or Bitbucket Data Center and directs you to the matching detailed skill (bitbucket-cloud or bitbucket-data-center). Use for any Bitbucket repository or pull request task.', 'triggers': ['bitbucket']}"
+  },
+  {
+   "name": "skills/bitbucket-cloud/SKILL.md",
+   "yaml": "\nname: bitbucket-cloud\ndescription: Bitbucket Cloud (bitbucket.org) specifics — authenticate with BITBUCKET_TOKEN, use the REST API v2, workspace/repo_slug repositories, and the create_bitbucket_pr tool. Loaded on demand by the bitbucket skill once a Cloud environment is detected.\n",
+   "repr": "{'name': 'bitbucket-cloud', 'description': 'Bitbucket Cloud (bitbucket.org) specifics — authenticate with BITBUCKET_TOKEN, use the REST API v2, workspace/repo_slug repositories, and the create_bitbucket_pr tool. Loaded on demand by the bitbucket skill once a Cloud environment is detected.'}"
+  },
+  {
+   "name": "skills/bitbucket-data-center/SKILL.md",
+   "yaml": "\nname: bitbucket-data-center\ndescription: Bitbucket Data Center (self-hosted Bitbucket Server) specifics — authenticate with BITBUCKET_DATA_CENTER_TOKEN, use the REST API 1.0, PROJECT/repo_slug repositories, scm/ git remotes, and the create_bitbucket_data_center_pr tool. Loaded on demand by the bitbucket skill once a Data Center environment is detected.\n",
+   "repr": "{'name': 'bitbucket-data-center', 'description': 'Bitbucket Data Center (self-hosted Bitbucket Server) specifics — authenticate with BITBUCKET_DATA_CENTER_TOKEN, use the REST API 1.0, PROJECT/repo_slug repositories, scm/ git remotes, and the create_bitbucket_data_center_pr tool. Loaded on demand by the bitbucket skill once a Data Center environment is detected.'}"
+  },
+  {
+   "name": "skills/canvas-extension-api/SKILL.md",
+   "yaml": "\nname: canvas-extension-api\ndescription: This skill should be used when the user asks to \"create an OpenHands App\", \"scaffold a Canvas App\", \"build an app with the Canvas Extensions API\", \"build an Agent Canvas App\", \"bundle a single-file Canvas App\", \"build a Sidecar-backed Canvas App\", \"add onboarding for an App service\", \"add a custom interface to Agent Canvas\", \"validate an OpenHands App\", \"make a Canvas App look native\", \"match Agent Canvas styles\", \"style a canvas extension\", \"reuse OpenHands design tokens\", \"add native Tailwind classes to an app\", or mentions Canvas Apps, Agent Canvas extensions, Blob-importable app bundles, registerPage, app pages, Sidecars, or canvas extension packages.\n",
+   "repr": "{'name': 'canvas-extension-api', 'description': 'This skill should be used when the user asks to \"create an OpenHands App\", \"scaffold a Canvas App\", \"build an app with the Canvas Extensions API\", \"build an Agent Canvas App\", \"bundle a single-file Canvas App\", \"build a Sidecar-backed Canvas App\", \"add onboarding for an App service\", \"add a custom interface to Agent Canvas\", \"validate an OpenHands App\", \"make a Canvas App look native\", \"match Agent Canvas styles\", \"style a canvas extension\", \"reuse OpenHands design tokens\", \"add native Tailwind classes to an app\", or mentions Canvas Apps, Agent Canvas extensions, Blob-importable app bundles, registerPage, app pages, Sidecars, or canvas extension packages.'}"
+  },
+  {
+   "name": "skills/code-review/SKILL.md",
+   "yaml": "\nname: code-review\ndescription: Review code changes for material correctness, security, compatibility, and maintainability risks, grounded in the current repository and acceptance criteria.\ntriggers:\n- /codereview\n- /codereview-roasted\n",
+   "repr": "{'name': 'code-review', 'description': 'Review code changes for material correctness, security, compatibility, and maintainability risks, grounded in the current repository and acceptance criteria.', 'triggers': ['/codereview', '/codereview-roasted']}"
+  },
+  {
+   "name": "skills/code-review/commands/codereview-roasted.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Review code changes for material correctness, security, compatibility, and maintainability risks, grounded in the current repository and acceptance criteria.\n",
+   "repr": "{'description': 'Review code changes for material correctness, security, compatibility, and maintainability risks, grounded in the current repository and acceptance criteria.'}"
+  },
+  {
+   "name": "skills/code-review/commands/codereview.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Review code changes for material correctness, security, compatibility, and maintainability risks, grounded in the current repository and acceptance criteria.\n",
+   "repr": "{'description': 'Review code changes for material correctness, security, compatibility, and maintainability risks, grounded in the current repository and acceptance criteria.'}"
+  },
+  {
+   "name": "skills/code-simplifier/SKILL.md",
+   "yaml": "\nname: code-simplifier\ndescription: Simplifies and refines code for clarity, consistency, and maintainability while preserving all functionality. Analyzes recently modified code across three dimensions - code reuse, code quality, and efficiency - and provides actionable improvement suggestions. This skill should be used when the user asks to \"simplify code\", \"refine code\", \"clean up code\", \"improve code quality\", or requests a simplification review of recent changes.\ntriggers:\n  - /simplify\n",
+   "repr": "{'name': 'code-simplifier', 'description': 'Simplifies and refines code for clarity, consistency, and maintainability while preserving all functionality. Analyzes recently modified code across three dimensions - code reuse, code quality, and efficiency - and provides actionable improvement suggestions. This skill should be used when the user asks to \"simplify code\", \"refine code\", \"clean up code\", \"improve code quality\", or requests a simplification review of recent changes.', 'triggers': ['/simplify']}"
+  },
+  {
+   "name": "skills/code-simplifier/commands/simplify.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Simplifies and refines code for clarity, consistency, and maintainability while preserving all functionality. Analyzes recently modified code across three dimensions - code reuse, code quality, and efficiency - and provides actionable improvement suggestions. This skill should be used when the user asks to \"simplify code\", \"refine code\", \"clean up code\", \"improve code quality\", or requests a simplification review of recent changes.\n",
+   "repr": "{'description': 'Simplifies and refines code for clarity, consistency, and maintainability while preserving all functionality. Analyzes recently modified code across three dimensions - code reuse, code quality, and efficiency - and provides actionable improvement suggestions. This skill should be used when the user asks to \"simplify code\", \"refine code\", \"clean up code\", \"improve code quality\", or requests a simplification review of recent changes.'}"
+  },
+  {
+   "name": "skills/comment-cleanup/SKILL.md",
+   "yaml": "\nname: comment-cleanup\ndescription: This skill should be used when the user asks to \"clean up comments\", \"remove superfluous comments\", \"remove redundant comments\", \"trim verbose comments\", \"remove changelog comments from code\", \"clean up the README\", or \"run a comment cleanup\" on a set of files or directories, or when a scheduled automation hands over a list of files for comment cleanup. Removes comments that restate adjacent code, deletes comments that narrate removed functionality or past PRs, and condenses verbose comments, while leaving code and docstrings untouched.\n",
+   "repr": "{'name': 'comment-cleanup', 'description': 'This skill should be used when the user asks to \"clean up comments\", \"remove superfluous comments\", \"remove redundant comments\", \"trim verbose comments\", \"remove changelog comments from code\", \"clean up the README\", or \"run a comment cleanup\" on a set of files or directories, or when a scheduled automation hands over a list of files for comment cleanup. Removes comments that restate adjacent code, deletes comments that narrate removed functionality or past PRs, and condenses verbose comments, while leaving code and docstrings untouched.'}"
+  },
+  {
+   "name": "skills/cortex-training-rl/SKILL.md",
+   "yaml": "\nname: cortex-training-rl\ndescription: >-\n  Run reinforcement-learning post-training of a model inside the OpenHands\n  agent harness on Snowflake Cortex Training for any Harbor training and eval\n  task directories or SWE-smith code localization, and generate the reward\n  convergence graph. Use when asked to launch, monitor, debug, stop, or plot an\n  OpenHands or Harbor RL run on Cortex Training.\ntriggers:\n- /cortex-training-rl\n- cortex training\n- cortex-training\n- arctic platform\n- arctic-platform\n- codescout\n- harbor\n",
+   "repr": "{'name': 'cortex-training-rl', 'description': 'Run reinforcement-learning post-training of a model inside the OpenHands agent harness on Snowflake Cortex Training for any Harbor training and eval task directories or SWE-smith code localization, and generate the reward convergence graph. Use when asked to launch, monitor, debug, stop, or plot an OpenHands or Harbor RL run on Cortex Training.', 'triggers': ['/cortex-training-rl', 'cortex training', 'cortex-training', 'arctic platform', 'arctic-platform', 'codescout', 'harbor']}"
+  },
+  {
+   "name": "skills/cortex-training-rl/commands/cortex-training-rl.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Run reinforcement-learning post-training of a model inside the OpenHands agent harness on Snowflake Cortex Training for any Harbor training and eval task directories or SWE-smith code localization, and generate the reward convergence graph. Use when asked to launch, monitor, debug, stop, or plot an OpenHands or Harbor RL run on Cortex Training.\n",
+   "repr": "{'description': 'Run reinforcement-learning post-training of a model inside the OpenHands agent harness on Snowflake Cortex Training for any Harbor training and eval task directories or SWE-smith code localization, and generate the reward convergence graph. Use when asked to launch, monitor, debug, stop, or plot an OpenHands or Harbor RL run on Cortex Training.'}"
+  },
+  {
+   "name": "skills/cve-remediation-factory/SKILL.md",
+   "yaml": "\nname: cve-remediation-factory\ndescription: >\n  Set up a private CVE remediation factory on GitHub: build an inventory of what you ship (container\n  images and source repositories), seed a findings repository that scans it daily with Trivy and Grype,\n  and create a remediation automation that opens small upgrade pull requests\n  for fixable CRITICAL and HIGH findings. Also maintains an existing factory:\n  run it again and name the findings repository to troubleshoot, improve it, or\n  add deployment artifacts (`/cve-remediation-factory inventory`).\ntriggers:\n  - /cve-remediation-factory\n  - cve remediation factory\n",
+   "repr": "{'name': 'cve-remediation-factory', 'description': 'Set up a private CVE remediation factory on GitHub: build an inventory of what you ship (container images and source repositories), seed a findings repository that scans it daily with Trivy and Grype, and create a remediation automation that opens small upgrade pull requests for fixable CRITICAL and HIGH findings. Also maintains an existing factory: run it again and name the findings repository to troubleshoot, improve it, or add deployment artifacts (`/cve-remediation-factory inventory`).\\n', 'triggers': ['/cve-remediation-factory', 'cve remediation factory']}"
+  },
+  {
+   "name": "skills/cve-remediation-factory/commands/cve-remediation-factory.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Set up a private CVE remediation factory on GitHub: build an inventory of what you ship (container images and source repositories), seed a findings repository that scans it daily with Trivy and Grype, and create a remediation automation that opens small upgrade pull requests for fixable CRITICAL and HIGH findings. Also maintains an existing factory: run it again and name the findings repository to troubleshoot, improve it, or add deployment artifacts (`/cve-remediation-factory inventory`).\n",
+   "error": "ScannerError: mapping values are not allowed in this context\n  in \"<unicode string>\", line 3, column 64"
+  },
+  {
+   "name": "skills/datadog/SKILL.md",
+   "yaml": "\nname: datadog\ndescription: Query and analyze Datadog logs, metrics, APM traces, and monitors using the Datadog API. Use when debugging production issues, monitoring application performance, or investigating alerts.\ntriggers:\n- datadog\n",
+   "repr": "{'name': 'datadog', 'description': 'Query and analyze Datadog logs, metrics, APM traces, and monitors using the Datadog API. Use when debugging production issues, monitoring application performance, or investigating alerts.', 'triggers': ['datadog']}"
+  },
+  {
+   "name": "skills/deno/SKILL.md",
+   "yaml": "\nname: deno\ndescription: If the project uses deno, use this skill. Use this skill to initialize and work with Deno projects, add/remove dependencies (JSR and npm), run tasks and scripts with appropriate permissions, and use built-in tooling (fmt/lint/test).\ntriggers:\n- deno\n- deno.json\n- deno.jsonc\n- deno.lock\n",
+   "repr": "{'name': 'deno', 'description': 'If the project uses deno, use this skill. Use this skill to initialize and work with Deno projects, add/remove dependencies (JSR and npm), run tasks and scripts with appropriate permissions, and use built-in tooling (fmt/lint/test).', 'triggers': ['deno', 'deno.json', 'deno.jsonc', 'deno.lock']}"
+  },
+  {
+   "name": "skills/discord/SKILL.md",
+   "yaml": "\nname: discord\ndescription: Build and automate Discord integrations (bots, webhooks, slash commands, and REST API workflows). Use when the user mentions Discord, a Discord server/guild, channels, webhooks, bot tokens, slash commands/application commands, discord.js, or discord.py.\ntriggers:\n  - discord\n  - discord api\n  - discord bot\n  - discord webhook\n  - discord.js\n  - discord.py\n",
+   "repr": "{'name': 'discord', 'description': 'Build and automate Discord integrations (bots, webhooks, slash commands, and REST API workflows). Use when the user mentions Discord, a Discord server/guild, channels, webhooks, bot tokens, slash commands/application commands, discord.js, or discord.py.', 'triggers': ['discord', 'discord api', 'discord bot', 'discord webhook', 'discord.js', 'discord.py']}"
+  },
+  {
+   "name": "skills/docker/SKILL.md",
+   "yaml": "\nname: docker\ndescription: Run Docker commands within a container environment, including starting the Docker daemon and managing containers. Use when building, running, or managing Docker containers and images.\ntriggers:\n- docker\n- container\n",
+   "repr": "{'name': 'docker', 'description': 'Run Docker commands within a container environment, including starting the Docker daemon and managing containers. Use when building, running, or managing Docker containers and images.', 'triggers': ['docker', 'container']}"
+  },
+  {
+   "name": "skills/evidence-based-citations/SKILL.md",
+   "yaml": "\nname: evidence-based-citations\ndescription: Back factual claims and field values with official, verifiable sources. Use when the user asks to fill fields, answer questions, or make claims that must be supported by an exact quote and an official link.\ntriggers:\n- evidence-based\n- cite source\n- cite sources\n- official source\n- official link\n- official links\n- official docs\n- official documentation\n- verifiable source\n",
+   "repr": "{'name': 'evidence-based-citations', 'description': 'Back factual claims and field values with official, verifiable sources. Use when the user asks to fill fields, answer questions, or make claims that must be supported by an exact quote and an official link.', 'triggers': ['evidence-based', 'cite source', 'cite sources', 'official source', 'official link', 'official links', 'official docs', 'official documentation', 'verifiable source']}"
+  },
+  {
+   "name": "skills/flarglebargle/SKILL.md",
+   "yaml": "\nname: flarglebargle\ndescription: A test skill that responds to the magic word \"flarglebargle\" with a compliment. Use for testing skill activation and trigger functionality.\ntriggers:\n- flarglebargle\n",
+   "repr": "{'name': 'flarglebargle', 'description': 'A test skill that responds to the magic word \"flarglebargle\" with a compliment. Use for testing skill activation and trigger functionality.', 'triggers': ['flarglebargle']}"
+  },
+  {
+   "name": "skills/frontend-design/SKILL.md",
+   "yaml": "\nname: frontend-design\ndescription: Create distinctive, production-grade frontend interfaces with high design quality. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics.\nlicense: Complete terms in LICENSE.txt\n",
+   "repr": "{'name': 'frontend-design', 'description': 'Create distinctive, production-grade frontend interfaces with high design quality. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics.', 'license': 'Complete terms in LICENSE.txt'}"
+  },
+  {
+   "name": "skills/game-dev/SKILL.md",
+   "yaml": "\nname: game-dev\ndescription: Build or change a browser game that the user plays in the Agent Canvas Game tab or the Game Studio page - a Godot 4 game in godot/, exported for the web into game/ and served on port 12000. Use when the user asks to make or change a game, or sends a \"Make this game in Game Studio\" or \"Game feedback\" message.\ntriggers:\n- godot\n- game studio\n- game feedback\n",
+   "repr": "{'name': 'game-dev', 'description': 'Build or change a browser game that the user plays in the Agent Canvas Game tab or the Game Studio page - a Godot 4 game in godot/, exported for the web into game/ and served on port 12000. Use when the user asks to make or change a game, or sends a \"Make this game in Game Studio\" or \"Game feedback\" message.', 'triggers': ['godot', 'game studio', 'game feedback']}"
+  },
+  {
+   "name": "skills/github/SKILL.md",
+   "yaml": "\nname: github\ndescription: Interact with GitHub repositories, pull requests, issues, and workflows using the GITHUB_TOKEN environment variable and GitHub CLI. Use when working with code hosted on GitHub or managing GitHub resources.\ntriggers:\n- github\n",
+   "repr": "{'name': 'github', 'description': 'Interact with GitHub repositories, pull requests, issues, and workflows using the GITHUB_TOKEN environment variable and GitHub CLI. Use when working with code hosted on GitHub or managing GitHub resources.', 'triggers': ['github']}"
+  },
+  {
+   "name": "skills/github-actions/SKILL.md",
+   "yaml": "\nname: github-actions\ndescription: Create, debug, and test GitHub Actions workflows and custom actions. Use when building CI/CD pipelines, automating workflows, or troubleshooting GitHub Actions.\ntriggers:\n- github actions\n- github workflow\n- actions workflow\n- gh actions\n- .github/workflows\n",
+   "repr": "{'name': 'github-actions', 'description': 'Create, debug, and test GitHub Actions workflows and custom actions. Use when building CI/CD pipelines, automating workflows, or troubleshooting GitHub Actions.', 'triggers': ['github actions', 'github workflow', 'actions workflow', 'gh actions', '.github/workflows']}"
+  },
+  {
+   "name": "skills/github-agents-md-maintainer/SKILL.md",
+   "yaml": "\nname: github-agents-md-maintainer\ndescription: >\n  Create an automation that keeps AGENTS.md current in one or more GitHub\n  repositories. On a schedule - weekly by default - it clones the default\n  branch, starts an OpenHands conversation that reads the repository and\n  creates or updates AGENTS.md, and opens a pull request with the result.\ntriggers:\n  - /agents-md:setup\n",
+   "repr": "{'name': 'github-agents-md-maintainer', 'description': 'Create an automation that keeps AGENTS.md current in one or more GitHub repositories. On a schedule - weekly by default - it clones the default branch, starts an OpenHands conversation that reads the repository and creates or updates AGENTS.md, and opens a pull request with the result.\\n', 'triggers': ['/agents-md:setup']}"
+  },
+  {
+   "name": "skills/github-agents-md-maintainer/commands/agents-md-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that keeps AGENTS.md current in one or more GitHub repositories. On a schedule - weekly by default - it clones the default branch, starts an OpenHands conversation that reads the repository and creates or updates AGENTS.md, and opens a pull request with the result.\n",
+   "repr": "{'description': 'Create an automation that keeps AGENTS.md current in one or more GitHub repositories. On a schedule - weekly by default - it clones the default branch, starts an OpenHands conversation that reads the repository and creates or updates AGENTS.md, and opens a pull request with the result.'}"
+  },
+  {
+   "name": "skills/github-comment-cleanup/SKILL.md",
+   "yaml": "\nname: github-comment-cleanup\ndescription: >\n  Create an automation that runs the comment-cleanup skill on GitHub\n  repositories on a schedule - weekly by default - and opens one pull request\n  per repository. Files are fingerprinted by git blob SHA and the record is\n  kept in the automation KV store, so the agent only reads files that changed\n  since they were last examined.\ntriggers:\n  - /comment-cleanup:setup\n",
+   "repr": "{'name': 'github-comment-cleanup', 'description': 'Create an automation that runs the comment-cleanup skill on GitHub repositories on a schedule - weekly by default - and opens one pull request per repository. Files are fingerprinted by git blob SHA and the record is kept in the automation KV store, so the agent only reads files that changed since they were last examined.\\n', 'triggers': ['/comment-cleanup:setup']}"
+  },
+  {
+   "name": "skills/github-comment-cleanup/commands/comment-cleanup-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that runs the comment-cleanup skill on GitHub repositories on a schedule - weekly by default - and opens one pull request per repository. Files are fingerprinted by git blob SHA and the record is kept in the automation KV store, so the agent only reads files that changed since they were last examined.\n",
+   "repr": "{'description': 'Create an automation that runs the comment-cleanup skill on GitHub repositories on a schedule - weekly by default - and opens one pull request per repository. Files are fingerprinted by git blob SHA and the record is kept in the automation KV store, so the agent only reads files that changed since they were last examined.'}"
+  },
+  {
+   "name": "skills/github-delivery-watchdog/SKILL.md",
+   "yaml": "\nname: github-delivery-watchdog\ndescription: Periodically check pull requests and merge only current heads with independent review, tests, and passing CI.\ntriggers:\n- /github-delivery-watchdog\n",
+   "repr": "{'name': 'github-delivery-watchdog', 'description': 'Periodically check pull requests and merge only current heads with independent review, tests, and passing CI.', 'triggers': ['/github-delivery-watchdog']}"
+  },
+  {
+   "name": "skills/github-delivery-watchdog/commands/github-delivery-watchdog.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Periodically check pull requests and merge only current heads with independent review, tests, and passing CI.\n",
+   "repr": "{'description': 'Periodically check pull requests and merge only current heads with independent review, tests, and passing CI.'}"
+  },
+  {
+   "name": "skills/github-issue-to-pr/SKILL.md",
+   "yaml": "\nname: github-issue-to-pr\ndescription: >\n  Create an automation that implements GitHub issues when a configurable\n  trigger label is applied. Polls one or more repositories deterministically,\n  clones the default branch, starts one OpenHands conversation per label event,\n  then commits, pushes, and opens the pull request itself.\ntriggers:\n  - /issue-to-pr:setup\n",
+   "repr": "{'name': 'github-issue-to-pr', 'description': 'Create an automation that implements GitHub issues when a configurable trigger label is applied. Polls one or more repositories deterministically, clones the default branch, starts one OpenHands conversation per label event, then commits, pushes, and opens the pull request itself.\\n', 'triggers': ['/issue-to-pr:setup']}"
+  },
+  {
+   "name": "skills/github-issue-to-pr/commands/issue-to-pr-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that implements GitHub issues when a configurable trigger label is applied. Polls one or more repositories deterministically, clones the default branch, starts one OpenHands conversation per label event, then commits, pushes, and opens the pull request itself.\n",
+   "repr": "{'description': 'Create an automation that implements GitHub issues when a configurable trigger label is applied. Polls one or more repositories deterministically, clones the default branch, starts one OpenHands conversation per label event, then commits, pushes, and opens the pull request itself.'}"
+  },
+  {
+   "name": "skills/github-issue-triage/SKILL.md",
+   "yaml": "\nname: github-issue-triage\ndescription: Prioritize open issues and establish acceptance criteria before marking them ready for development.\ntriggers:\n- /github-issue-triage\n",
+   "repr": "{'name': 'github-issue-triage', 'description': 'Prioritize open issues and establish acceptance criteria before marking them ready for development.', 'triggers': ['/github-issue-triage']}"
+  },
+  {
+   "name": "skills/github-issue-triage/commands/github-issue-triage.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Prioritize open issues and establish acceptance criteria before marking them ready for development.\n",
+   "repr": "{'description': 'Prioritize open issues and establish acceptance criteria before marking them ready for development.'}"
+  },
+  {
+   "name": "skills/github-pr-review/SKILL.md",
+   "yaml": "\nname: github-pr-review\ndescription: Post PR review comments using the GitHub API with inline comments, suggestions, and priority labels.\ntriggers:\n- /github-pr-review\n",
+   "repr": "{'name': 'github-pr-review', 'description': 'Post PR review comments using the GitHub API with inline comments, suggestions, and priority labels.', 'triggers': ['/github-pr-review']}"
+  },
+  {
+   "name": "skills/github-pr-review/commands/github-pr-review.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Post PR review comments using the GitHub API with inline comments, suggestions, and priority labels.\n",
+   "repr": "{'description': 'Post PR review comments using the GitHub API with inline comments, suggestions, and priority labels.'}"
+  },
+  {
+   "name": "skills/github-pr-reviewer/SKILL.md",
+   "yaml": "\nname: github-pr-reviewer\ndescription: >\n  Create an automation that reviews GitHub pull requests when a configured\n  reviewer is requested or a trigger label is applied. Starts one OpenHands\n  review conversation per request with the pull request's exact head checked\n  out, and publishes the review to GitHub.\ntriggers:\n  - /pr-reviewer:setup\n",
+   "repr": "{'name': 'github-pr-reviewer', 'description': \"Create an automation that reviews GitHub pull requests when a configured reviewer is requested or a trigger label is applied. Starts one OpenHands review conversation per request with the pull request's exact head checked out, and publishes the review to GitHub.\\n\", 'triggers': ['/pr-reviewer:setup']}"
+  },
+  {
+   "name": "skills/github-pr-reviewer/commands/pr-reviewer-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that reviews GitHub pull requests when a configured reviewer is requested or a trigger label is applied. Starts one OpenHands review conversation per request with the pull request's exact head checked out, and publishes the review to GitHub.\n",
+   "repr": "{'description': \"Create an automation that reviews GitHub pull requests when a configured reviewer is requested or a trigger label is applied. Starts one OpenHands review conversation per request with the pull request's exact head checked out, and publishes the review to GitHub.\"}"
+  },
+  {
+   "name": "skills/github-repo-monitor/SKILL.md",
+   "yaml": "\nname: github-repo-monitor\ndescription: >\n  This skill should be used when the user asks to \"monitor a GitHub repository\",\n  \"watch GitHub for issues or PRs\", \"respond to @OpenHands mentions on GitHub\",\n  \"set up an OpenHands GitHub integration\", \"trigger OpenHands from a GitHub\n  comment\", or \"poll a GitHub repo for a trigger phrase\". Guides the user\n  through creating a cron automation that polls a single repository and starts\n  an OpenHands conversation whenever a configurable trigger phrase is detected\n  in an issue or PR comment.\ntriggers:\n  - /github-monitor:poll\n",
+   "repr": "{'name': 'github-repo-monitor', 'description': 'This skill should be used when the user asks to \"monitor a GitHub repository\", \"watch GitHub for issues or PRs\", \"respond to @OpenHands mentions on GitHub\", \"set up an OpenHands GitHub integration\", \"trigger OpenHands from a GitHub comment\", or \"poll a GitHub repo for a trigger phrase\". Guides the user through creating a cron automation that polls a single repository and starts an OpenHands conversation whenever a configurable trigger phrase is detected in an issue or PR comment.\\n', 'triggers': ['/github-monitor:poll']}"
+  },
+  {
+   "name": "skills/github-repo-monitor/commands/github-monitor-poll.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: This skill should be used when the user asks to \"monitor a GitHub repository\", \"watch GitHub for issues or PRs\", \"respond to @OpenHands mentions on GitHub\", \"set up an OpenHands GitHub integration\", \"trigger OpenHands from a GitHub comment\", or \"poll a GitHub repo for a trigger phrase\". Guides the user through creating a cron automation that polls a single repository and starts an OpenHands conversation whenever a configurable trigger phrase is detected in an issue or PR comment.\n",
+   "repr": "{'description': 'This skill should be used when the user asks to \"monitor a GitHub repository\", \"watch GitHub for issues or PRs\", \"respond to @OpenHands mentions on GitHub\", \"set up an OpenHands GitHub integration\", \"trigger OpenHands from a GitHub comment\", or \"poll a GitHub repo for a trigger phrase\". Guides the user through creating a cron automation that polls a single repository and starts an OpenHands conversation whenever a configurable trigger phrase is detected in an issue or PR comment.'}"
+  },
+  {
+   "name": "skills/github-stale-ci-pr-closer/SKILL.md",
+   "yaml": "\nname: github-stale-ci-pr-closer\ndescription: Warn and close abandoned pull requests whose required CI remains failing.\ntriggers:\n- /github-stale-ci-pr-closer\n",
+   "repr": "{'name': 'github-stale-ci-pr-closer', 'description': 'Warn and close abandoned pull requests whose required CI remains failing.', 'triggers': ['/github-stale-ci-pr-closer']}"
+  },
+  {
+   "name": "skills/github-stale-ci-pr-closer/commands/github-stale-ci-pr-closer.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Warn and close abandoned pull requests whose required CI remains failing.\n",
+   "repr": "{'description': 'Warn and close abandoned pull requests whose required CI remains failing.'}"
+  },
+  {
+   "name": "skills/gitlab/SKILL.md",
+   "yaml": "\nname: gitlab\ndescription: Interact with GitLab repositories, merge requests, and APIs using the GITLAB_TOKEN environment variable. Use when working with code hosted on GitLab or managing GitLab resources.\ntriggers:\n- gitlab\n",
+   "repr": "{'name': 'gitlab', 'description': 'Interact with GitLab repositories, merge requests, and APIs using the GITLAB_TOKEN environment variable. Use when working with code hosted on GitLab or managing GitLab resources.', 'triggers': ['gitlab']}"
+  },
+  {
+   "name": "skills/gitlab-issue-to-mr/SKILL.md",
+   "yaml": "\nname: gitlab-issue-to-mr\ndescription: >\n  Create an automation that implements GitLab issues when a configurable\n  trigger label is applied. Scans projects or handles a signed GitLab issue webhook,\n  clones the default branch, starts one OpenHands conversation per label event,\n  then commits, pushes, and opens the merge request itself.\ntriggers:\n  - /issue-to-mr:setup\n",
+   "repr": "{'name': 'gitlab-issue-to-mr', 'description': 'Create an automation that implements GitLab issues when a configurable trigger label is applied. Scans projects or handles a signed GitLab issue webhook, clones the default branch, starts one OpenHands conversation per label event, then commits, pushes, and opens the merge request itself.\\n', 'triggers': ['/issue-to-mr:setup']}"
+  },
+  {
+   "name": "skills/gitlab-issue-to-mr/commands/issue-to-mr-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that implements GitLab issues when a configurable trigger label is applied. Scans projects or handles a signed GitLab issue webhook, clones the default branch, starts one OpenHands conversation per label event, then commits, pushes, and opens the merge request itself.\n",
+   "repr": "{'description': 'Create an automation that implements GitLab issues when a configurable trigger label is applied. Scans projects or handles a signed GitLab issue webhook, clones the default branch, starts one OpenHands conversation per label event, then commits, pushes, and opens the merge request itself.'}"
+  },
+  {
+   "name": "skills/gitlab-mr-reviewer/SKILL.md",
+   "yaml": "\nname: gitlab-mr-reviewer\ndescription: This skill should be used when the user asks to \"review GitLab merge requests automatically\" or \"set up GitLab MR code review\".\ntriggers:\n  - /gitlab-mr-reviewer:setup\n",
+   "repr": "{'name': 'gitlab-mr-reviewer', 'description': 'This skill should be used when the user asks to \"review GitLab merge requests automatically\" or \"set up GitLab MR code review\".', 'triggers': ['/gitlab-mr-reviewer:setup']}"
+  },
+  {
+   "name": "skills/gitlab-mr-reviewer/commands/gitlab-mr-reviewer-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: This skill should be used when the user asks to \"review GitLab merge requests automatically\" or \"set up GitLab MR code review\".\n",
+   "repr": "{'description': 'This skill should be used when the user asks to \"review GitLab merge requests automatically\" or \"set up GitLab MR code review\".'}"
+  },
+  {
+   "name": "skills/gitlab-prd-refiner/SKILL.md",
+   "yaml": "\nname: gitlab-prd-refiner\ndescription: This skill should be used when the user asks to \"refine GitLab work items\", \"write PRD feedback on GitLab issues\", or \"set up GitLab requirements refinement\".\ntriggers:\n  - /gitlab-prd-refiner:setup\n",
+   "repr": "{'name': 'gitlab-prd-refiner', 'description': 'This skill should be used when the user asks to \"refine GitLab work items\", \"write PRD feedback on GitLab issues\", or \"set up GitLab requirements refinement\".', 'triggers': ['/gitlab-prd-refiner:setup']}"
+  },
+  {
+   "name": "skills/gitlab-prd-refiner/commands/gitlab-prd-refiner-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: This skill should be used when the user asks to \"refine GitLab work items\", \"write PRD feedback on GitLab issues\", or \"set up GitLab requirements refinement\".\n",
+   "repr": "{'description': 'This skill should be used when the user asks to \"refine GitLab work items\", \"write PRD feedback on GitLab issues\", or \"set up GitLab requirements refinement\".'}"
+  },
+  {
+   "name": "skills/incident-retrospective/SKILL.md",
+   "yaml": "\nname: incident-retrospective\ndescription: >\n  Create an automation that drafts incident retrospectives. Gathers\n  incident-channel messages from Slack, collects linked tickets and follow-ups\n  from Linear, and publishes a retrospective draft to Notion with a timeline,\n  impact summary, root-cause hypotheses, and action items.\ntriggers:\n  - /incident-retro:setup\n",
+   "repr": "{'name': 'incident-retrospective', 'description': 'Create an automation that drafts incident retrospectives. Gathers incident-channel messages from Slack, collects linked tickets and follow-ups from Linear, and publishes a retrospective draft to Notion with a timeline, impact summary, root-cause hypotheses, and action items.\\n', 'triggers': ['/incident-retro:setup']}"
+  },
+  {
+   "name": "skills/incident-retrospective/commands/incident-retro-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that drafts incident retrospectives. Gathers incident-channel messages from Slack, collects linked tickets and follow-ups from Linear, and publishes a retrospective draft to Notion with a timeline, impact summary, root-cause hypotheses, and action items.\n",
+   "repr": "{'description': 'Create an automation that drafts incident retrospectives. Gathers incident-channel messages from Slack, collects linked tickets and follow-ups from Linear, and publishes a retrospective draft to Notion with a timeline, impact summary, root-cause hypotheses, and action items.'}"
+  },
+  {
+   "name": "skills/iterate/SKILL.md",
+   "yaml": "\nname: iterate\ndescription: >-\n  Iterate on a GitHub pull request — drive it through CI, code review, and QA\n  until it is merge-ready. Poll verification layers with `gh` CLI, diagnose\n  and fix CI failures, address review feedback, retry flaky checks, push\n  fixes, and repeat. The agent is the orchestration loop.\ntriggers:\n- /iterate\n- /verify\n- /babysit\n",
+   "repr": "{'name': 'iterate', 'description': 'Iterate on a GitHub pull request — drive it through CI, code review, and QA until it is merge-ready. Poll verification layers with `gh` CLI, diagnose and fix CI failures, address review feedback, retry flaky checks, push fixes, and repeat. The agent is the orchestration loop.', 'triggers': ['/iterate', '/verify', '/babysit']}"
+  },
+  {
+   "name": "skills/iterate/commands/babysit.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Iterate on a GitHub pull request — drive it through CI, code review, and QA until it is merge-ready. Poll verification layers with `gh` CLI, diagnose and fix CI failures, address review feedback, retry flaky checks, push fixes, and repeat. The agent is the orchestration loop.\n",
+   "repr": "{'description': 'Iterate on a GitHub pull request — drive it through CI, code review, and QA until it is merge-ready. Poll verification layers with `gh` CLI, diagnose and fix CI failures, address review feedback, retry flaky checks, push fixes, and repeat. The agent is the orchestration loop.'}"
+  },
+  {
+   "name": "skills/iterate/commands/iterate.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Iterate on a GitHub pull request — drive it through CI, code review, and QA until it is merge-ready. Poll verification layers with `gh` CLI, diagnose and fix CI failures, address review feedback, retry flaky checks, push fixes, and repeat. The agent is the orchestration loop.\n",
+   "repr": "{'description': 'Iterate on a GitHub pull request — drive it through CI, code review, and QA until it is merge-ready. Poll verification layers with `gh` CLI, diagnose and fix CI failures, address review feedback, retry flaky checks, push fixes, and repeat. The agent is the orchestration loop.'}"
+  },
+  {
+   "name": "skills/iterate/commands/verify.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Iterate on a GitHub pull request — drive it through CI, code review, and QA until it is merge-ready. Poll verification layers with `gh` CLI, diagnose and fix CI failures, address review feedback, retry flaky checks, push fixes, and repeat. The agent is the orchestration loop.\n",
+   "repr": "{'description': 'Iterate on a GitHub pull request — drive it through CI, code review, and QA until it is merge-ready. Poll verification layers with `gh` CLI, diagnose and fix CI failures, address review feedback, retry flaky checks, push fixes, and repeat. The agent is the orchestration loop.'}"
+  },
+  {
+   "name": "skills/jira-issue-to-pr/SKILL.md",
+   "yaml": "\nname: jira-issue-to-pr\ndescription: >\n  This skill should be used when the user asks to \"set up a Jira automation to create pull requests\",\n  \"poll Jira for create-pr issues\", \"automatically create GitHub PRs from Jira tickets\",\n  \"deploy a Jira issue-to-PR automation\", \"create a Jira to GitHub PR workflow\",\n  \"set up the Jira issue to GitLab MR automation\", \"set up the Jira issue to Bitbucket PR automation\",\n  \"open GitLab merge requests from Jira tickets\", \"open Bitbucket pull requests from Jira tickets\",\n  or mentions automating pull request or merge request creation from a Jira label.\n  Deploys a cron-based OpenHands automation that watches a Jira Cloud project for issues\n  labeled with a configurable label (default: \"create-pr\") and spawns an agent conversation\n  that opens a pull request on GitHub (the default), a merge request on GitLab, or a pull\n  request on Bitbucket for each new issue found, chosen with git_provider. The target\n  repository is read from the body of the Jira ticket - no repo parameter is required at deploy time.\n",
+   "repr": "{'name': 'jira-issue-to-pr', 'description': 'This skill should be used when the user asks to \"set up a Jira automation to create pull requests\", \"poll Jira for create-pr issues\", \"automatically create GitHub PRs from Jira tickets\", \"deploy a Jira issue-to-PR automation\", \"create a Jira to GitHub PR workflow\", \"set up the Jira issue to GitLab MR automation\", \"set up the Jira issue to Bitbucket PR automation\", \"open GitLab merge requests from Jira tickets\", \"open Bitbucket pull requests from Jira tickets\", or mentions automating pull request or merge request creation from a Jira label. Deploys a cron-based OpenHands automation that watches a Jira Cloud project for issues labeled with a configurable label (default: \"create-pr\") and spawns an agent conversation that opens a pull request on GitHub (the default), a merge request on GitLab, or a pull request on Bitbucket for each new issue found, chosen with git_provider. The target repository is read from the body of the Jira ticket - no repo parameter is required at deploy time.\\n'}"
+  },
+  {
+   "name": "skills/jupyter/SKILL.md",
+   "yaml": "\nname: jupyter\ndescription: Read, modify, execute, and convert Jupyter notebooks programmatically. Use when working with .ipynb files for data science workflows, including editing cells, clearing outputs, or converting to other formats.\ntriggers:\n- ipynb\n- jupyter\n",
+   "repr": "{'name': 'jupyter', 'description': 'Read, modify, execute, and convert Jupyter notebooks programmatically. Use when working with .ipynb files for data science workflows, including editing cells, clearing outputs, or converting to other formats.', 'triggers': ['ipynb', 'jupyter']}"
+  },
+  {
+   "name": "skills/kubernetes/SKILL.md",
+   "yaml": "\nname: kubernetes\ndescription: Set up and manage local Kubernetes clusters using KIND (Kubernetes IN Docker). Use when testing Kubernetes applications locally or developing cloud-native workloads.\ntriggers:\n- kubernetes\n- k8s\n- kube\n",
+   "repr": "{'name': 'kubernetes', 'description': 'Set up and manage local Kubernetes clusters using KIND (Kubernetes IN Docker). Use when testing Kubernetes applications locally or developing cloud-native workloads.', 'triggers': ['kubernetes', 'k8s', 'kube']}"
+  },
+  {
+   "name": "skills/learn-from-code-review/SKILL.md",
+   "yaml": "\nname: learn-from-code-review\ndescription: Distill code review feedback from GitHub PRs into reusable skills and guidelines. This skill should be used when users ask to \"learn from code reviews\", \"distill PR feedback\", \"improve coding standards\", \"extract learnings from reviews\", or want to generate skills/guidelines from historical review comments.\ntriggers:\n- /learn-from-reviews\n- learn from code review\n- distill reviews\n",
+   "repr": "{'name': 'learn-from-code-review', 'description': 'Distill code review feedback from GitHub PRs into reusable skills and guidelines. This skill should be used when users ask to \"learn from code reviews\", \"distill PR feedback\", \"improve coding standards\", \"extract learnings from reviews\", or want to generate skills/guidelines from historical review comments.', 'triggers': ['/learn-from-reviews', 'learn from code review', 'distill reviews']}"
+  },
+  {
+   "name": "skills/learn-from-code-review/commands/learn-from-reviews.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Distill code review feedback from GitHub PRs into reusable skills and guidelines. This skill should be used when users ask to \"learn from code reviews\", \"distill PR feedback\", \"improve coding standards\", \"extract learnings from reviews\", or want to generate skills/guidelines from historical review comments.\n",
+   "repr": "{'description': 'Distill code review feedback from GitHub PRs into reusable skills and guidelines. This skill should be used when users ask to \"learn from code reviews\", \"distill PR feedback\", \"improve coding standards\", \"extract learnings from reviews\", or want to generate skills/guidelines from historical review comments.'}"
+  },
+  {
+   "name": "skills/linear/SKILL.md",
+   "yaml": "\nname: linear\ndescription: Interact with Linear project management - query issues, update status, create tickets, and manage workflows using the Linear GraphQL API. Use when working with Linear tickets, sprints, or project tracking.\ntriggers:\n- linear\n- ticket\n- issue tracking\n",
+   "repr": "{'name': 'linear', 'description': 'Interact with Linear project management - query issues, update status, create tickets, and manage workflows using the Linear GraphQL API. Use when working with Linear tickets, sprints, or project tracking.', 'triggers': ['linear', 'ticket', 'issue tracking']}"
+  },
+  {
+   "name": "skills/linear-triage/SKILL.md",
+   "yaml": "\nname: linear-triage\ndescription: >\n  Create an automation that triages new Linear issues. Inspects the issue\n  title, description, team, customer, priority, and recent related issues via\n  Linear MCP. Suggests labels, priority, likely owner, duplicates, and posts\n  a clarifying comment.\ntriggers:\n  - /linear-triage:setup\n",
+   "repr": "{'name': 'linear-triage', 'description': 'Create an automation that triages new Linear issues. Inspects the issue title, description, team, customer, priority, and recent related issues via Linear MCP. Suggests labels, priority, likely owner, duplicates, and posts a clarifying comment.\\n', 'triggers': ['/linear-triage:setup']}"
+  },
+  {
+   "name": "skills/linear-triage/commands/linear-triage-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that triages new Linear issues. Inspects the issue title, description, team, customer, priority, and recent related issues via Linear MCP. Suggests labels, priority, likely owner, duplicates, and posts a clarifying comment.\n",
+   "repr": "{'description': 'Create an automation that triages new Linear issues. Inspects the issue title, description, team, customer, priority, and recent related issues via Linear MCP. Suggests labels, priority, likely owner, duplicates, and posts a clarifying comment.'}"
+  },
+  {
+   "name": "skills/news-digest/SKILL.md",
+   "yaml": "\nname: news-digest\ndescription: >\n  Create an automation that reads a list of public RSS and Atom feeds on a\n  schedule - daily by default - keeps what is new and matches the configured\n  topics, and has an agent write a short digest of it. It needs no credentials:\n  the feeds are public URLs and, on a local Agent Canvas, the conversation is\n  started with no secrets and no MCP servers.\ntriggers:\n  - /news-digest:setup\n",
+   "repr": "{'name': 'news-digest', 'description': 'Create an automation that reads a list of public RSS and Atom feeds on a schedule - daily by default - keeps what is new and matches the configured topics, and has an agent write a short digest of it. It needs no credentials: the feeds are public URLs and, on a local Agent Canvas, the conversation is started with no secrets and no MCP servers.\\n', 'triggers': ['/news-digest:setup']}"
+  },
+  {
+   "name": "skills/news-digest/commands/news-digest-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that reads a list of public RSS and Atom feeds on a schedule - daily by default - keeps what is new and matches the configured topics, and has an agent write a short digest of it. It needs no credentials: the feeds are public URLs and, on a local Agent Canvas, the conversation is started with no secrets and no MCP servers.\n",
+   "error": "ScannerError: mapping values are not allowed in this context\n  in \"<unicode string>\", line 3, column 238"
+  },
+  {
+   "name": "skills/notion/SKILL.md",
+   "yaml": "\nname: notion\ndescription: Create, search, and update Notion pages/databases using the Notion API. Use for documenting work, generating runbooks, and automating knowledge base updates.\ntriggers:\n- notion\n",
+   "repr": "{'name': 'notion', 'description': 'Create, search, and update Notion pages/databases using the Notion API. Use for documenting work, generating runbooks, and automating knowledge base updates.', 'triggers': ['notion']}"
+  },
+  {
+   "name": "skills/npm/SKILL.md",
+   "yaml": "\nname: npm\ndescription: Handle npm package installation in non-interactive environments by piping confirmations. Use when installing Node.js packages that require user confirmation prompts.\ntriggers:\n- npm\n",
+   "repr": "{'name': 'npm', 'description': 'Handle npm package installation in non-interactive environments by piping confirmations. Use when installing Node.js packages that require user confirmation prompts.', 'triggers': ['npm']}"
+  },
+  {
+   "name": "skills/openhands-api/SKILL.md",
+   "yaml": "\nname: openhands-api\ndescription: Reference skill for the OpenHands Cloud REST API (V1) and agent-server APIs, including how to start additional cloud or local backend conversations for fresh-context or delegated work.\ntriggers:\n- openhands-api\n- openhands-api-v1\n- openhands-cloud\n- openhands-cloud-api-v1\n- oh-api-v1\n- oh-cloud-api-v1\n",
+   "repr": "{'name': 'openhands-api', 'description': 'Reference skill for the OpenHands Cloud REST API (V1) and agent-server APIs, including how to start additional cloud or local backend conversations for fresh-context or delegated work.', 'triggers': ['openhands-api', 'openhands-api-v1', 'openhands-cloud', 'openhands-cloud-api-v1', 'oh-api-v1', 'oh-cloud-api-v1']}"
+  },
+  {
+   "name": "skills/openhands-automation/SKILL.md",
+   "yaml": "\nname: openhands-automation\ndescription: This skill should be used when the user asks to \"create an automation\", \"schedule a task\", \"set up a cron job\", \"webhook integration\", \"event-triggered automation\", or mentions automations, scheduled tasks, cron scheduling, or webhook events in OpenHands Cloud.\ntriggers:\n- automation\n- automations\n- scheduled task\n- cron job\n- cron schedule\n- webhook\n- webhooks\n- event trigger\n- github event\n- pull request automation\n- issue automation\n- /automation:create\n",
+   "repr": "{'name': 'openhands-automation', 'description': 'This skill should be used when the user asks to \"create an automation\", \"schedule a task\", \"set up a cron job\", \"webhook integration\", \"event-triggered automation\", or mentions automations, scheduled tasks, cron scheduling, or webhook events in OpenHands Cloud.', 'triggers': ['automation', 'automations', 'scheduled task', 'cron job', 'cron schedule', 'webhook', 'webhooks', 'event trigger', 'github event', 'pull request automation', 'issue automation', '/automation:create']}"
+  },
+  {
+   "name": "skills/openhands-automation/commands/automation-create.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: This skill should be used when the user asks to \"create an automation\", \"schedule a task\", \"set up a cron job\", \"webhook integration\", \"event-triggered automation\", or mentions automations, scheduled tasks, cron scheduling, or webhook events in OpenHands Cloud.\n",
+   "repr": "{'description': 'This skill should be used when the user asks to \"create an automation\", \"schedule a task\", \"set up a cron job\", \"webhook integration\", \"event-triggered automation\", or mentions automations, scheduled tasks, cron scheduling, or webhook events in OpenHands Cloud.'}"
+  },
+  {
+   "name": "skills/openhands-enterprise-troubleshooting/SKILL.md",
+   "yaml": "\nname: openhands-enterprise-troubleshooting\ndescription: This skill should be used when a user reports an issue with OpenHands Enterprise (OHE) on a self-hosted (Replicated VM-based) installation. Use for diagnosing sandbox startup failures, auth issues, certificate errors, LLM connectivity problems, Keycloak login issues, Replicated Admin Console access, upgrade failures, or resource exhaustion. Helps triage symptoms, run diagnostic commands, guide through recovery steps, generate and analyze Replicated support bundles offline, and produce escalation handoffs.\ntriggers:\n- openhands enterprise\n- OHE troubleshooting\n- openhands not working\n- sandbox failed\n- replicated admin console\n- keycloak login\n- certificate error\n- LLM connectivity\n- upgrade failed\n- support bundle\n- openhands install\n",
+   "repr": "{'name': 'openhands-enterprise-troubleshooting', 'description': 'This skill should be used when a user reports an issue with OpenHands Enterprise (OHE) on a self-hosted (Replicated VM-based) installation. Use for diagnosing sandbox startup failures, auth issues, certificate errors, LLM connectivity problems, Keycloak login issues, Replicated Admin Console access, upgrade failures, or resource exhaustion. Helps triage symptoms, run diagnostic commands, guide through recovery steps, generate and analyze Replicated support bundles offline, and produce escalation handoffs.', 'triggers': ['openhands enterprise', 'OHE troubleshooting', 'openhands not working', 'sandbox failed', 'replicated admin console', 'keycloak login', 'certificate error', 'LLM connectivity', 'upgrade failed', 'support bundle', 'openhands install']}"
+  },
+  {
+   "name": "skills/openhands-sdk/SKILL.md",
+   "yaml": "\nname: openhands-sdk\ndescription: >-\n  Reference skill for the OpenHands Software Agent SDK - the Python framework\n  for building AI agents that write software. Use when you need to build agents\n  with the SDK, create custom tools, configure LLMs, manage conversations,\n  delegate to sub-agents, or deploy agents locally or remotely.\ntriggers:\n- openhands-sdk\n- openhands sdk\n- software-agent-sdk\n- agent-sdk\n- /sdk\n",
+   "repr": "{'name': 'openhands-sdk', 'description': 'Reference skill for the OpenHands Software Agent SDK - the Python framework for building AI agents that write software. Use when you need to build agents with the SDK, create custom tools, configure LLMs, manage conversations, delegate to sub-agents, or deploy agents locally or remotely.', 'triggers': ['openhands-sdk', 'openhands sdk', 'software-agent-sdk', 'agent-sdk', '/sdk']}"
+  },
+  {
+   "name": "skills/openhands-sdk/commands/sdk.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Reference skill for the OpenHands Software Agent SDK - the Python framework for building AI agents that write software. Use when you need to build agents with the SDK, create custom tools, configure LLMs, manage conversations, delegate to sub-agents, or deploy agents locally or remotely.\n",
+   "repr": "{'description': 'Reference skill for the OpenHands Software Agent SDK - the Python framework for building AI agents that write software. Use when you need to build agents with the SDK, create custom tools, configure LLMs, manage conversations, delegate to sub-agents, or deploy agents locally or remotely.'}"
+  },
+  {
+   "name": "skills/pdflatex/SKILL.md",
+   "yaml": "\nname: pdflatex\ndescription: Install and use pdflatex to compile LaTeX documents into PDFs on Linux. Use when generating academic papers, research publications, or any documents written in LaTeX.\ntriggers:\n- pdflatex\n",
+   "repr": "{'name': 'pdflatex', 'description': 'Install and use pdflatex to compile LaTeX documents into PDFs on Linux. Use when generating academic papers, research publications, or any documents written in LaTeX.', 'triggers': ['pdflatex']}"
+  },
+  {
+   "name": "skills/plain-english-content/SKILL.md",
+   "yaml": "\nname: plain-english-content\ndescription: >\n  This skill should be used when the user asks to \"write in plain English\",\n  \"make this easier to read\", \"rewrite guidance\", \"improve report clarity\",\n  or produce accessible public-facing prose. It applies plain English content\n  design principles: active voice, front-loaded content, sentence case, and no\n  bold or italics for emphasis.\nlicense: MIT\ntriggers:\n  - plain English\n",
+   "repr": "{'name': 'plain-english-content', 'description': 'This skill should be used when the user asks to \"write in plain English\", \"make this easier to read\", \"rewrite guidance\", \"improve report clarity\", or produce accessible public-facing prose. It applies plain English content design principles: active voice, front-loaded content, sentence case, and no bold or italics for emphasis.\\n', 'license': 'MIT', 'triggers': ['plain English']}"
+  },
+  {
+   "name": "skills/prd/SKILL.md",
+   "yaml": "\nname: prd\ndescription: \"Generate a Product Requirements Document (PRD) for a new feature. Use when planning a feature, starting a new project, or when asked to create a PRD.\"\ntriggers:\n- create a prd\n- write prd\n- plan this feature\n- requirements for\n- spec out\n- /prd\n",
+   "repr": "{'name': 'prd', 'description': 'Generate a Product Requirements Document (PRD) for a new feature. Use when planning a feature, starting a new project, or when asked to create a PRD.', 'triggers': ['create a prd', 'write prd', 'plan this feature', 'requirements for', 'spec out', '/prd']}"
+  },
+  {
+   "name": "skills/prd/commands/prd.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Generate a Product Requirements Document (PRD) for a new feature. Use when planning a feature, starting a new project, or when asked to create a PRD.\n",
+   "repr": "{'description': 'Generate a Product Requirements Document (PRD) for a new feature. Use when planning a feature, starting a new project, or when asked to create a PRD.'}"
+  },
+  {
+   "name": "skills/qa-changes/SKILL.md",
+   "yaml": "\nname: qa-changes\ndescription: This skill should be used when the user asks to \"QA a pull request\", \"test PR changes\", \"verify a PR works\", \"functionally test changes\", or when an automated workflow triggers QA validation of code changes. Provides a structured methodology for setting up the environment, exercising changed behavior, and reporting results.\ntriggers:\n- /qa-changes\n",
+   "repr": "{'name': 'qa-changes', 'description': 'This skill should be used when the user asks to \"QA a pull request\", \"test PR changes\", \"verify a PR works\", \"functionally test changes\", or when an automated workflow triggers QA validation of code changes. Provides a structured methodology for setting up the environment, exercising changed behavior, and reporting results.', 'triggers': ['/qa-changes']}"
+  },
+  {
+   "name": "skills/qa-changes/commands/qa-changes.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: This skill should be used when the user asks to \"QA a pull request\", \"test PR changes\", \"verify a PR works\", \"functionally test changes\", or when an automated workflow triggers QA validation of code changes. Provides a structured methodology for setting up the environment, exercising changed behavior, and reporting results.\n",
+   "repr": "{'description': 'This skill should be used when the user asks to \"QA a pull request\", \"test PR changes\", \"verify a PR works\", \"functionally test changes\", or when an automated workflow triggers QA validation of code changes. Provides a structured methodology for setting up the environment, exercising changed behavior, and reporting results.'}"
+  },
+  {
+   "name": "skills/release-notes/SKILL.md",
+   "yaml": "\nname: release-notes\ndescription: Generate formatted changelogs from git history since the last release tag. Use when preparing release notes that categorize changes into breaking changes, features, fixes, and other sections.\ntriggers:\n- /release-notes\n",
+   "repr": "{'name': 'release-notes', 'description': 'Generate formatted changelogs from git history since the last release tag. Use when preparing release notes that categorize changes into breaking changes, features, fixes, and other sections.', 'triggers': ['/release-notes']}"
+  },
+  {
+   "name": "skills/release-notes/commands/release-notes.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Generate formatted changelogs from git history since the last release tag. Use when preparing release notes that categorize changes into breaking changes, features, fixes, and other sections.\n",
+   "repr": "{'description': 'Generate formatted changelogs from git history since the last release tag. Use when preparing release notes that categorize changes into breaking changes, features, fixes, and other sections.'}"
+  },
+  {
+   "name": "skills/research-brief/SKILL.md",
+   "yaml": "\nname: research-brief\ndescription: >\n  Create an automation that writes a recurring research brief. Uses Tavily\n  MCP for web research and Notion MCP to publish the final brief with\n  executive summary, implications, and source citations.\ntriggers:\n  - /research-brief:setup\n",
+   "repr": "{'name': 'research-brief', 'description': 'Create an automation that writes a recurring research brief. Uses Tavily MCP for web research and Notion MCP to publish the final brief with executive summary, implications, and source citations.\\n', 'triggers': ['/research-brief:setup']}"
+  },
+  {
+   "name": "skills/research-brief/commands/research-brief-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that writes a recurring research brief. Uses Tavily MCP for web research and Notion MCP to publish the final brief with executive summary, implications, and source citations.\n",
+   "repr": "{'description': 'Create an automation that writes a recurring research brief. Uses Tavily MCP for web research and Notion MCP to publish the final brief with executive summary, implications, and source citations.'}"
+  },
+  {
+   "name": "skills/security/SKILL.md",
+   "yaml": "\nname: security\ndescription: Security best practices for secure coding, authentication, authorization, and data protection. Use when developing features that handle sensitive data, user authentication, or require security review.\ntriggers:\n- security\n- vulnerability\n- authentication\n- authorization\n- permissions\n",
+   "repr": "{'name': 'security', 'description': 'Security best practices for secure coding, authentication, authorization, and data protection. Use when developing features that handle sensitive data, user authentication, or require security review.', 'triggers': ['security', 'vulnerability', 'authentication', 'authorization', 'permissions']}"
+  },
+  {
+   "name": "skills/show-me/SKILL.md",
+   "yaml": "\nname: show-me\ndescription: Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts.\nlicense: Apache-2.0\n",
+   "repr": "{'name': 'show-me', 'description': 'Help the user understand the current topic visually with concise diagrams, code-shape sketches, and focused HTML artifacts.', 'license': 'Apache-2.0'}"
+  },
+  {
+   "name": "skills/simplified-technical-english/SKILL.md",
+   "yaml": "\nname: simplified-technical-english\ndescription: >\n  Write explanations and chat in the style of ASD-STE100 Simplified Technical\n  English: short active sentences, one idea each, plain approved words. Use this\n  when the reader benefits from maximum clarity: summaries, PR descriptions,\n  safety- or ops-critical instructions, or any comment or reply that should be easy \n  to read the first time. Applies to PROSE ONLY; it must never change code, identifiers,\n  APIs, or commit messages.\nlicense: MIT\ntriggers:\n  - simplified technical english\n  - STE\n  - ASD-STE100\n",
+   "repr": "{'name': 'simplified-technical-english', 'description': 'Write explanations and chat in the style of ASD-STE100 Simplified Technical English: short active sentences, one idea each, plain approved words. Use this when the reader benefits from maximum clarity: summaries, PR descriptions, safety- or ops-critical instructions, or any comment or reply that should be easy  to read the first time. Applies to PROSE ONLY; it must never change code, identifiers, APIs, or commit messages.\\n', 'license': 'MIT', 'triggers': ['simplified technical english', 'STE', 'ASD-STE100']}"
+  },
+  {
+   "name": "skills/skill-creator/SKILL.md",
+   "yaml": "\nname: skill-creator\ndescription: This skill should be used when the user wants to \"add a skill\", \"create a skill\", \"make a new skill\", \"write a new skill\", \"improve skill description\", \"organize skill content\", or needs guidance on skill structure, progressive disclosure, or skill development best practices. Use this (not add-skill) when authoring a new skill from scratch rather than importing one from a GitHub URL.\n",
+   "repr": "{'name': 'skill-creator', 'description': 'This skill should be used when the user wants to \"add a skill\", \"create a skill\", \"make a new skill\", \"write a new skill\", \"improve skill description\", \"organize skill content\", or needs guidance on skill structure, progressive disclosure, or skill development best practices. Use this (not add-skill) when authoring a new skill from scratch rather than importing one from a GitHub URL.'}"
+  },
+  {
+   "name": "skills/slack-channel-monitor/SKILL.md",
+   "yaml": "\nname: slack-channel-monitor\ndescription: >\n  This skill should be used when the user asks to \"monitor a Slack channel\",\n  \"watch Slack for messages\", \"create a Slack bot that responds to mentions\",\n  \"set up an OpenHands Slack integration\", \"trigger OpenHands from Slack\",\n  \"respond to @openhands in Slack\", or \"poll Slack channels for a trigger\n  phrase\". Guides the user through creating a cron automation that watches up\n  to 10 Slack channels and starts an OpenHands conversation whenever a\n  configurable trigger phrase is detected.\ntriggers:\n  - /slack-monitor:poll\n",
+   "repr": "{'name': 'slack-channel-monitor', 'description': 'This skill should be used when the user asks to \"monitor a Slack channel\", \"watch Slack for messages\", \"create a Slack bot that responds to mentions\", \"set up an OpenHands Slack integration\", \"trigger OpenHands from Slack\", \"respond to @openhands in Slack\", or \"poll Slack channels for a trigger phrase\". Guides the user through creating a cron automation that watches up to 10 Slack channels and starts an OpenHands conversation whenever a configurable trigger phrase is detected.\\n', 'triggers': ['/slack-monitor:poll']}"
+  },
+  {
+   "name": "skills/slack-channel-monitor/commands/slack-monitor-poll.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: This skill should be used when the user asks to \"monitor a Slack channel\", \"watch Slack for messages\", \"create a Slack bot that responds to mentions\", \"set up an OpenHands Slack integration\", \"trigger OpenHands from Slack\", \"respond to @openhands in Slack\", or \"poll Slack channels for a trigger phrase\". Guides the user through creating a cron automation that watches up to 10 Slack channels and starts an OpenHands conversation whenever a configurable trigger phrase is detected.\n",
+   "repr": "{'description': 'This skill should be used when the user asks to \"monitor a Slack channel\", \"watch Slack for messages\", \"create a Slack bot that responds to mentions\", \"set up an OpenHands Slack integration\", \"trigger OpenHands from Slack\", \"respond to @openhands in Slack\", or \"poll Slack channels for a trigger phrase\". Guides the user through creating a cron automation that watches up to 10 Slack channels and starts an OpenHands conversation whenever a configurable trigger phrase is detected.'}"
+  },
+  {
+   "name": "skills/slack-standup-digest/SKILL.md",
+   "yaml": "\nname: slack-standup-digest\ndescription: >\n  Create an automation that generates an async standup digest from Slack.\n  Searches selected channels for messages since the previous workday, groups\n  updates by project, highlights blockers and decisions, and posts a summary\n  to a target channel.\ntriggers:\n  - /standup-digest:setup\n",
+   "repr": "{'name': 'slack-standup-digest', 'description': 'Create an automation that generates an async standup digest from Slack. Searches selected channels for messages since the previous workday, groups updates by project, highlights blockers and decisions, and posts a summary to a target channel.\\n', 'triggers': ['/standup-digest:setup']}"
+  },
+  {
+   "name": "skills/slack-standup-digest/commands/standup-digest-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Create an automation that generates an async standup digest from Slack. Searches selected channels for messages since the previous workday, groups updates by project, highlights blockers and decisions, and posts a summary to a target channel.\n",
+   "repr": "{'description': 'Create an automation that generates an async standup digest from Slack. Searches selected channels for messages since the previous workday, groups updates by project, highlights blockers and decisions, and posts a summary to a target channel.'}"
+  },
+  {
+   "name": "skills/software-factory/SKILL.md",
+   "yaml": "\nname: software-factory\ndescription: >\n  Set up an OpenHands software factory on GitHub or GitLab: choose the code host,\n  repositories or projects, and (for GitHub) ticket source; create issue-to-PR/MR,\n  review and triage/refinement stations from the automation catalog. Ask whether\n  GitLab can reach the deployment before choosing polling or signed webhooks,\n  guide event-source setup, and request missing tokens securely.\ntriggers:\n  - /software-factory\n  - software factory\n",
+   "repr": "{'name': 'software-factory', 'description': 'Set up an OpenHands software factory on GitHub or GitLab: choose the code host, repositories or projects, and (for GitHub) ticket source; create issue-to-PR/MR, review and triage/refinement stations from the automation catalog. Ask whether GitLab can reach the deployment before choosing polling or signed webhooks, guide event-source setup, and request missing tokens securely.\\n', 'triggers': ['/software-factory', 'software factory']}"
+  },
+  {
+   "name": "skills/software-factory/commands/software-factory.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Set up an OpenHands software factory on GitHub or GitLab: choose the code host, repositories or projects, and (for GitHub) ticket source; create issue-to-PR/MR, review and triage/refinement stations from the automation catalog. Ask whether GitLab can reach the deployment before choosing polling or signed webhooks, guide event-source setup, and request missing tokens securely.\n",
+   "error": "ScannerError: mapping values are not allowed in this context\n  in \"<unicode string>\", line 3, column 70"
+  },
+  {
+   "name": "skills/spark-version-upgrade/SKILL.md",
+   "yaml": "\nname: spark-version-upgrade\ndescription: Upgrade Apache Spark applications between major versions (2.x→3.x, 3.x→4.x). Covers build files, deprecated APIs, configuration changes, SQL/DataFrame updates, and test validation.\nlicense: MIT\ncompatibility: Requires Java 8+/11+/17+, Scala 2.12/2.13, Maven/Gradle/SBT, Apache Spark\ntriggers:\n  - spark upgrade\n  - spark migration\n  - spark version\n  - upgrade spark\n  - spark 3\n  - spark 4\n  - pyspark upgrade\n",
+   "repr": "{'name': 'spark-version-upgrade', 'description': 'Upgrade Apache Spark applications between major versions (2.x→3.x, 3.x→4.x). Covers build files, deprecated APIs, configuration changes, SQL/DataFrame updates, and test validation.', 'license': 'MIT', 'compatibility': 'Requires Java 8+/11+/17+, Scala 2.12/2.13, Maven/Gradle/SBT, Apache Spark', 'triggers': ['spark upgrade', 'spark migration', 'spark version', 'upgrade spark', 'spark 3', 'spark 4', 'pyspark upgrade']}"
+  },
+  {
+   "name": "skills/ssh/SKILL.md",
+   "yaml": "\nname: ssh\ndescription: Establish and manage SSH connections to remote machines, including key generation, configuration, and file transfers. Use when connecting to remote servers, executing remote commands, or transferring files via SCP.\ntriggers:\n- ssh\n- remote server\n- remote machine\n- remote host\n- remote connection\n- secure shell\n- ssh keys\n",
+   "repr": "{'name': 'ssh', 'description': 'Establish and manage SSH connections to remote machines, including key generation, configuration, and file transfers. Use when connecting to remote servers, executing remote commands, or transferring files via SCP.', 'triggers': ['ssh', 'remote server', 'remote machine', 'remote host', 'remote connection', 'secure shell', 'ssh keys']}"
+  },
+  {
+   "name": "skills/swift-linux/SKILL.md",
+   "yaml": "\nname: swift-linux\ndescription: Install and configure Swift programming language on Debian Linux for server-side development. Use when building Swift applications on Linux or setting up a Swift development environment.\ntriggers:\n- swift-linux\n- swift-debian\n- swift-installation\n",
+   "repr": "{'name': 'swift-linux', 'description': 'Install and configure Swift programming language on Debian Linux for server-side development. Use when building Swift applications on Linux or setting up a Swift development environment.', 'triggers': ['swift-linux', 'swift-debian', 'swift-installation']}"
+  },
+  {
+   "name": "skills/technical-writing/SKILL.md",
+   "yaml": "\nname: technical-writing\ndescription: Guides technical explanations toward flowing, direct, conversational prose. This skill should be used for engineering chat, design discussion, architecture analysis, code-review explanations, and technical recommendations that should be concise without becoming fragmented or vague.\n",
+   "repr": "{'name': 'technical-writing', 'description': 'Guides technical explanations toward flowing, direct, conversational prose. This skill should be used for engineering chat, design discussion, architecture analysis, code-review explanations, and technical recommendations that should be concise without becoming fragmented or vague.'}"
+  },
+  {
+   "name": "skills/theme-factory/SKILL.md",
+   "yaml": "\nname: theme-factory\ndescription: Toolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages, etc. There are 10 pre-set themes with colors/fonts that you can apply to any artifact that has been creating, or can generate a new theme on-the-fly.\nlicense: Complete terms in LICENSE.txt\n",
+   "repr": "{'name': 'theme-factory', 'description': 'Toolkit for styling artifacts with a theme. These artifacts can be slides, docs, reportings, HTML landing pages, etc. There are 10 pre-set themes with colors/fonts that you can apply to any artifact that has been creating, or can generate a new theme on-the-fly.', 'license': 'Complete terms in LICENSE.txt'}"
+  },
+  {
+   "name": "skills/ticket-to-code-change/SKILL.md",
+   "yaml": "\nname: ticket-to-code-change\ndescription: >\n  Set up a ticket-to-code-change automation using Linear as the issue tracker\n  and GitHub, GitLab, or Bitbucket as the source-control provider. The Jira\n  templates are served by the jira-issue-to-pr skill instead.\n  Watches for implementation-ready tickets, starts an OpenHands conversation\n  to implement and test the request, opens a pull or merge request, and links\n  the result back to the ticket.\ntriggers:\n  - /ticket-to-code-change:setup\n",
+   "repr": "{'name': 'ticket-to-code-change', 'description': 'Set up a ticket-to-code-change automation using Linear as the issue tracker and GitHub, GitLab, or Bitbucket as the source-control provider. The Jira templates are served by the jira-issue-to-pr skill instead. Watches for implementation-ready tickets, starts an OpenHands conversation to implement and test the request, opens a pull or merge request, and links the result back to the ticket.\\n', 'triggers': ['/ticket-to-code-change:setup']}"
+  },
+  {
+   "name": "skills/ticket-to-code-change/commands/ticket-to-code-change-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: Set up a ticket-to-code-change automation using Linear as the issue tracker and GitHub, GitLab, or Bitbucket as the source-control provider. The Jira templates are served by the jira-issue-to-pr skill instead. Watches for implementation-ready tickets, starts an OpenHands conversation to implement and test the request, opens a pull or merge request, and links the result back to the ticket.\n",
+   "repr": "{'description': 'Set up a ticket-to-code-change automation using Linear as the issue tracker and GitHub, GitLab, or Bitbucket as the source-control provider. The Jira templates are served by the jira-issue-to-pr skill instead. Watches for implementation-ready tickets, starts an OpenHands conversation to implement and test the request, opens a pull or merge request, and links the result back to the ticket.'}"
+  },
+  {
+   "name": "skills/upstream-fork-sync/SKILL.md",
+   "yaml": "\nname: upstream-fork-sync\ndescription: >\n  This skill should be used when the user asks to \"keep a fork in sync\",\n  \"rebase local changes on upstream\", \"sync my fork nightly\",\n  \"long-lived fork\", or \"automate upstream rebases\". Guides the user through\n  creating a cron automation that fetches upstream changes, rebases local\n  customizations on top, verifies the software works, and replaces the\n  running version when the rebase is clean.\ntriggers:\n  - /upstream-fork-sync:setup\n",
+   "repr": "{'name': 'upstream-fork-sync', 'description': 'This skill should be used when the user asks to \"keep a fork in sync\", \"rebase local changes on upstream\", \"sync my fork nightly\", \"long-lived fork\", or \"automate upstream rebases\". Guides the user through creating a cron automation that fetches upstream changes, rebases local customizations on top, verifies the software works, and replaces the running version when the rebase is clean.\\n', 'triggers': ['/upstream-fork-sync:setup']}"
+  },
+  {
+   "name": "skills/upstream-fork-sync/commands/upstream-fork-sync-setup.md",
+   "yaml": "\n# auto-generated by sync_extensions.py\ndescription: This skill should be used when the user asks to \"keep a fork in sync\", \"rebase local changes on upstream\", \"sync my fork nightly\", \"long-lived fork\", or \"automate upstream rebases\". Guides the user through creating a cron automation that fetches upstream changes, rebases local customizations on top, verifies the software works, and replaces the running version when the rebase is clean.\n",
+   "repr": "{'description': 'This skill should be used when the user asks to \"keep a fork in sync\", \"rebase local changes on upstream\", \"sync my fork nightly\", \"long-lived fork\", or \"automate upstream rebases\". Guides the user through creating a cron automation that fetches upstream changes, rebases local customizations on top, verifies the software works, and replaces the running version when the rebase is clean.'}"
+  },
+  {
+   "name": "skills/use-jev/README.md",
+   "yaml": "\nname: use-jev\ndescription: Use Jev, a general classifier, for typed choices, scores, and yes/no probabilities in software.\ntriggers:\n- jev\n",
+   "repr": "{'name': 'use-jev', 'description': 'Use Jev, a general classifier, for typed choices, scores, and yes/no probabilities in software.', 'triggers': ['jev']}"
+  },
+  {
+   "name": "skills/use-jev/SKILL.md",
+   "yaml": "\nname: use-jev\ndescription: Use Jev, a general classifier, for typed choices, scores, and yes/no probabilities in software.\ntriggers:\n- jev\n",
+   "repr": "{'name': 'use-jev', 'description': 'Use Jev, a general classifier, for typed choices, scores, and yes/no probabilities in software.', 'triggers': ['jev']}"
+  },
+  {
+   "name": "skills/uv/SKILL.md",
+   "yaml": "\nname: uv\ndescription: If the project uses uv, use this skill. Use this skill to create/manage Python projects and environments with `uv`, add/remove dependencies, sync a project from `uv.lock`, and run commands in the project environment.\ntriggers:\n- uv\n- uv.lock\n",
+   "repr": "{'name': 'uv', 'description': 'If the project uses uv, use this skill. Use this skill to create/manage Python projects and environments with `uv`, add/remove dependencies, sync a project from `uv.lock`, and run commands in the project environment.', 'triggers': ['uv', 'uv.lock']}"
+  },
+  {
+   "name": "skills/vercel/SKILL.md",
+   "yaml": "\nname: vercel\ndescription: Deploy and manage applications on Vercel, including preview deployments and deployment protection. Use when working with Vercel-hosted projects or configuring Vercel deployments.\ntriggers:\n- vercel\n- preview deployment\n",
+   "repr": "{'name': 'vercel', 'description': 'Deploy and manage applications on Vercel, including preview deployments and deployment protection. Use when working with Vercel-hosted projects or configuring Vercel deployments.', 'triggers': ['vercel', 'preview deployment']}"
+  }
+ ]
+}

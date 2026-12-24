@@ -16,7 +16,7 @@ A pass count includes Preconditions when they pass.
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle (step 2): `POST /api/conversations` (with an `initial_message` it runs: see F05), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets run the agent on a real model (no key in the sandbox; see F05). Lifecycle against recorded Python answers and files (126 requests, 6 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
-| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (35 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
+| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (36 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05). Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
@@ -199,7 +199,7 @@ Not matched:
   over a conversation actor-box has loaded; actor-box then reads the state
   again (its cached state is dropped when `base_state.json` changed).
 - 501 instead of Python's answer: an `initial_message` for an agent the
-  run cannot drive yet (see F05: skills, MCP tools, tool parameters, a
+  run cannot drive yet (see F05: MCP tools, tool parameters, a
   model with no recorded features and no `base_url`, images, a message
   from another conversation), ACP agents (and ACP agent profiles),
   subscription LLMs, a worktree in a repository with commits (one with
@@ -248,8 +248,8 @@ one `available_llm_profile_refs` offers), loaded with its provider
 connection applied, `stream` on and the picked reasoning effort; the
 server's MCP servers filtered by `mcp_server_refs`; the meta-profile and
 the LLM profiles it routes to; the settings `_build_openhands_settings`
-builds (an `AgentContext` with `load_project_skills` and the profile's
-suffix and `disabled_skills`, the persona, tools with sub-agent scope, the
+builds (an `AgentContext` with the skill catalog, `load_project_skills`
+and the profile's suffix and `disabled_skills`, the persona, tools with sub-agent scope, the
 condenser, the critic with the server's key), then `create_agent` and the
 launch-time fields as for `agent_settings`. `meta.json` records
 `launched_agent_profile` (id, revision, `secret_refs`, `integration_refs`
@@ -287,13 +287,9 @@ request to the first agent reply.
 
 Not matched:
 
-- The skill catalog a profile launch adds is empty: user skills
-  (`~/.agents/skills`, `<persistence>/skills`, installed skills) and the
-  public extensions repository are not loaded (the recordings run with
-  `OH_PUBLIC_SKILLS_ENABLED=false`). Python adds them to every profile
-  launch, so its system prompt lists them and its agent gets
-  `invoke_skill`. Project skills (`AGENTS.md` and the like in the
-  workspace, `load_project_skills`) are not loaded at run time either.
+- Skills (see "Skills"): ambient plugins (installed, user or project
+  plugin directories) answer 501 when the agent gets ready; organization,
+  sandbox and registered-marketplace skills are not loaded.
 - `autotitle` is not ported: no title is generated after the first
   message (the UI sends `autotitle: true`; the run recording turns it off).
 - 501: an ACP agent profile, a profile with more than one LLM route
@@ -323,7 +319,7 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Thirty-five scenarios on an in-process Python server (`autotitle` off):
+sent. Thirty-six scenarios on an in-process Python server (`autotitle` off):
 
 1. a conversation created with an `initial_message`, its reply, a second
    message with `run` (non-ASCII text), the final response each time, and
@@ -462,6 +458,19 @@ sent. Thirty-five scenarios on an in-process Python server (`autotitle` off):
     the `task` tool the model is offered lists the sub-agents those
     tools cover (bash-runner, code-explorer, general-purpose; not
     web-researcher, which needs the browser).
+36. skills from a profile, the workspace and keywords: a user AgentSkills
+    skill (with a keyword, inline commands), a legacy knowledge skill and
+    one the profile disables, from the profile's catalog; `AGENTS.md` and
+    a project skill from the workspace (loaded when the agent gets ready,
+    the state's agent updated); the repository context and the available
+    skills in the system prompt, `invoke_skill` attached; the first
+    message's keywords adding both skills' knowledge (`extended_content`,
+    `activated_skills`); three `invoke_skill` calls (a rendered skill with
+    its commands run, an escaped one and a failing one, and the footer; a
+    project skill, its directory relative; an unknown skill); a second
+    message whose keyword was already activated, and two `file_editor`
+    creates: the first observation gets a project path rule, the second
+    (an error) does not.
 
 The retry scenarios wait one second between attempts (`retry_min_wait`
 and `retry_max_wait` 1, `retry_multiplier` 0); 16 and 17 wait three.
@@ -613,7 +622,7 @@ Not matched:
 - Streaming is read whole: no `progress` frames on the session socket and
   no token callbacks; the reply arrives as one event, as in Python.
 - A message's image content, a message from another conversation
-  (`sender_conversation_id`), skills, MCP tools and tools with parameters
+  (`sender_conversation_id`), MCP tools and tools with parameters
   answer 501 (or a `NotImplementedError` frame on a socket) before
   anything is logged. A signed-in member's `author` is not recorded on the
   message.
@@ -737,6 +746,64 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_binaryornot.py > $ACTOR_BOX/lib/actor_box/tools/binary_check.ex
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_cjk_codecs.py > $ACTOR_BOX/lib/actor_box/tools/cjk_codecs.ex
 ```
+
+### F05, skills
+
+The skill loading layer (`ActorBox.Skills`) ports the SDK's
+`skills/skill.py` and `skills/utils.py`, plus the public and user tiers of
+the server's `skills_service.py`:
+- `SKILL.md` (AgentSkills) and legacy `.md` skills, with their triggers
+  (keyword, task, path), inputs, resources, `.mcp.json` and validators.
+- Third-party files (`AGENTS.md`, `.cursorrules`, `CLAUDE.md`, ...), nested
+  ones included.
+- User skills (`~/.agents/skills`, `<persistence>/skills`,
+  `microagents`, installed skills) and project skills.
+- Public skills: a clone of the extensions repository, kept with git
+  under `<persistence>/cache/skills` as Python keeps it, or
+  `EXTENSIONS_PATH`; `OH_PUBLIC_SKILLS_ENABLED=false` turns them off.
+- `to_prompt`, and `discover_profile_skills` with
+  `discover_public_skill_names`.
+
+Frontmatter goes through a YAML parser written for this purpose
+(`ActorBox.Skills.YAML`), which matches PyYAML's safe loader. No
+dependency was added for it.
+
+How it is checked (`gen_skills.py`):
+- 437 YAML documents (every frontmatter in the extensions repository, plus
+  edge cases), compared with PyYAML's result.
+- Loader runs over prepared trees: precedence, duplicates, disabled and
+  invalid files, truncated descriptions, the marketplace filter, triggers,
+  prompts, and the git cache against a local bare repository.
+- The 77 public skills at a fixed commit, compared byte for byte.
+
+Wired into the run:
+- A profile launch's catalog is `_select_skills` over the user and public
+  skills.
+- Project skills are loaded once per process when the agent gets ready,
+  ahead of same-named context skills, with the deny-list applied. The
+  state's agent is updated, which logs a `ConversationStateUpdateEvent`.
+- `_partition_skills` and the model-family gate decide the
+  `<REPO_CONTEXT>` and `<SKILLS>` sections.
+- `InvokeSkillTool` is attached when an AgentSkills skill can be invoked.
+- `get_user_message_suffix` adds keyword knowledge to a user message once
+  per skill (`activated_knowledge_skills`).
+- A path rule (a `PathTrigger` skill) is added to the first observation
+  of an action whose `path` in the workspace it matches
+  (`activated_path_rules`).
+- `invoke_skill` renders a skill: inline commands run through
+  `/bin/sh -c` in the working directory, with a 10 s timeout and a 50 KB
+  output cap. The invoked name goes into the state's `invoked_skills`.
+
+Agent-run scenario 36 checks this against Python.
+
+Not ported:
+- Ambient plugins (they answer 501).
+- Organization, sandbox and registered-marketplace skills.
+- Updating the public clone with an empty `EXTENSIONS_REF`.
+- YAML that PyYAML accepts but this parser refuses (`!!binary`, complex
+  keys, `!!set`/`!!omap`/`!!pairs`, `%` directives); such a skill fails to
+  load.
+- The `/api/skills` routes.
 
 ## F06 and F07, how it was run
 

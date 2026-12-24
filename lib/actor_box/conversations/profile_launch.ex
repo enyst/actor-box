@@ -22,8 +22,7 @@ defmodule ActorBox.Conversations.ProfileLaunch do
 
   Not ported (501): ACP profiles, a profile with more than one LLM route
   (a `RouterLLM`), marketplaces the conversation would auto-load. The skill
-  catalog is empty: user skills and the public extensions repository are
-  not loaded (see docs/conformance.md).
+  catalog is the user and public skills (`ActorBox.Skills.Loader`).
   """
 
   alias ActorBox.{FileLock, PyErrors, PyJSON}
@@ -31,6 +30,7 @@ defmodule ActorBox.Conversations.ProfileLaunch do
   alias ActorBox.Profiles.{AgentStore, LLMStore, MetaStore}
   alias ActorBox.Settings.{Migrations, Model, Validators}
   alias ActorBox.Settings.Store, as: SettingsStore
+  alias ActorBox.Skills.Loader, as: SkillLoader
 
   @schema_version 11
   @delegation ~w(task_tool_set workflow_tool_set workflow)
@@ -322,12 +322,40 @@ defmodule ActorBox.Conversations.ProfileLaunch do
 
   ## _build_openhands_settings
 
+  # `discover_profile_skills` (user and public skills) through
+  # `_select_skills`: de-duplicated by name (the last wins, in the first's
+  # place), the profile's `disabled_skills` denied, its `public_skills` an
+  # allow-list over the public tier only.
+  defp profile_skills(profile) do
+    catalog = SkillLoader.discover_profile_skills()
+    denied = MapSet.new(Model.get(profile, "disabled_skills") || [])
+    allowed = Model.get(profile, "public_skills")
+
+    public_names =
+      if allowed != nil, do: MapSet.new(SkillLoader.discover_public_skill_names())
+
+    by_name =
+      Enum.reduce(catalog, [], fn skill, acc ->
+        name = Model.get(skill, "name")
+
+        if List.keymember?(acc, name, 0),
+          do: List.keyreplace(acc, name, 0, {name, skill}),
+          else: acc ++ [{name, skill}]
+      end)
+
+    for {name, skill} <- by_name,
+        not MapSet.member?(denied, name),
+        allowed == nil or name in allowed or
+          (public_names != nil and not MapSet.member?(public_names, name)),
+        do: skill
+  end
+
   defp build(profile, llm, mcp, meta, meta_llms, settings) do
     context =
       Model.nested!(
         "AgentContext",
         PyJSON.object(
-          skills: [],
+          skills: Enum.map(profile_skills(profile), &Model.dump(&1, :plaintext)),
           system_message_suffix: Model.get(profile, "system_message_suffix"),
           load_project_skills: true,
           disabled_skills: Model.get(profile, "disabled_skills"),

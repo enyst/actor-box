@@ -1330,7 +1330,7 @@ defmodule ActorBox.Settings.Model do
           not (field in meta.exclude_if_falsy and falsy?(value)) do
         case Map.fetch(meta.secrets, field) do
           {:ok, opts_} -> {field, write_secret(opts_, value, mode, opts)}
-          :error -> {field, dump(value, mode, opts)}
+          :error -> {field, dump_field(name, field, value, mode, opts)}
         end
       end
 
@@ -1357,6 +1357,46 @@ defmodule ActorBox.Settings.Model do
 
   def dump(list, mode, opts) when is_list(list), do: Enum.map(list, &dump(&1, mode, opts))
   def dump(value, _mode, _opts), do: value
+
+  # Skill._serialize_mcp_tools: dump_mcp_config, each server without its
+  # None and default fields.
+  defp dump_field("Skill", "mcp_tools", %Object{pairs: pairs}, mode, opts),
+    do: %Object{
+      pairs: Enum.map(pairs, fn {k, server} -> {k, dump_non_default(server, mode, opts)} end)
+    }
+
+  defp dump_field(_model, _field, value, mode, opts), do: dump(value, mode, opts)
+
+  @doc """
+  `model_dump(mode="json", exclude_none=True, exclude_defaults=True)` of a
+  model: `dump/3` without the fields (at any depth of nested models) whose
+  value is None or the field's default.
+  """
+  def dump_non_default(%__MODULE__{name: name, fields: fields} = model, mode, opts) do
+    properties = @defs |> Map.fetch!(name) |> Object.get("properties", %Object{})
+
+    keep =
+      for {field, value} <- fields,
+          value != nil,
+          not match?(
+            {:ok, ^value},
+            Object.fetch(Object.get(properties, field, %Object{}), "default")
+          ),
+          into: MapSet.new(),
+          do: field
+
+    %Object{pairs: pairs} = dump(model, mode, opts)
+
+    %Object{
+      pairs:
+        for {k, v} <- pairs, MapSet.member?(keep, k) do
+          case get(model, k) do
+            %__MODULE__{} = nested -> {k, dump_non_default(nested, mode, opts)}
+            _ -> {k, v}
+          end
+        end
+    }
+  end
 
   defp tool_name(%__MODULE__{name: "ClientTool"} = model), do: get(model, "client_tool_name")
 

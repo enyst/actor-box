@@ -610,6 +610,9 @@ defmodule ActorBox.Settings.Validators do
     end
   end
 
+  # Skill's model validators, in ActorBox.Skills.Skill.
+  def after_model("Skill", model, _data, _loc, _ctx), do: ActorBox.Skills.Skill.after_model(model)
+
   def after_model(_name, model, _data, _loc, _ctx), do: ok(model)
 
   ## Field validators
@@ -721,6 +724,12 @@ defmodule ActorBox.Settings.Validators do
         {:ok, value}
     end
   end
+
+  # Skill._parse_allowed_tools, _convert_metadata_values and
+  # _validate_mcp_tools, in ActorBox.Skills.Skill.
+  def before_field("Skill", field, value, _loc)
+      when field in ~w(allowed_tools metadata mcp_tools),
+      do: ActorBox.Skills.Skill.before_field(field, value)
 
   def before_field(_model, _field, value, _loc), do: {:ok, value}
 
