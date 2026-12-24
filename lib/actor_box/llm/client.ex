@@ -97,7 +97,7 @@ defmodule ActorBox.LLM.Client do
           adapter.parse(call, body)
 
         {:ok, status, _headers, body} ->
-          {:error, status_error(status, body)}
+          {:error, status_error(status, body, call.llm)}
 
         {:error, :timeout} ->
           {:error, %Error{kind: :timeout, message: "Request timed out"}}
@@ -201,7 +201,14 @@ defmodule ActorBox.LLM.Client do
       "usage=Usage(completion_tokens=#{r.(usage[:completion_tokens])}, prompt_tokens=#{r.(usage[:prompt_tokens])}))"
   end
 
-  defp status_error(status, body) do
+  # LiteLLM's exception_type for an OpenAI-compatible endpoint: the class
+  # by status code, and the message the endpoint's error object carries
+  # (`{"error": {"message": ...}}`, the OpenAI SDK's error body), as
+  # `str()` of the exception reads: "litellm.InternalServerError:
+  # InternalServerError: OpenAIException - <message>". Only the status
+  # branch is ported (not the checks on the error's text that come before
+  # it); without a message the text is "HTTP <status>: <body>".
+  defp status_error(status, body, llm) do
     kind =
       cond do
         status in [401, 403] -> :auth
@@ -210,11 +217,53 @@ defmodule ActorBox.LLM.Client do
         true -> :bad_request
       end
 
-    %Error{
-      kind: kind,
-      status: status,
-      message: "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
-    }
+    message =
+      case error_message(body) do
+        nil ->
+          "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
+
+        text ->
+          {class, prefix} = litellm_class(status)
+          "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
+      end
+
+    %Error{kind: kind, status: status, message: message}
+  end
+
+  defp error_message(body) do
+    with {:ok, %Object{} = data} <- ActorBox.PyJSON.decode(to_string(body)) do
+      error = Object.get(data, "error")
+      inner = if match?(%Object{}, error), do: error, else: data
+
+      case Object.get(inner, "message") do
+        text when is_binary(text) and text != "" -> text
+        _ -> nil
+      end
+    else
+      _ -> nil
+    end
+  end
+
+  defp litellm_class(status) do
+    case status do
+      s when s in [400, 422] -> {"BadRequestError", ""}
+      401 -> {"AuthenticationError", "AuthenticationError: "}
+      404 -> {"NotFoundError", "NotFoundError: "}
+      408 -> {"Timeout", "Timeout Error: "}
+      429 -> {"RateLimitError", "RateLimitError: "}
+      500 -> {"InternalServerError", "InternalServerError: "}
+      502 -> {"BadGatewayError", "BadGatewayError: "}
+      503 -> {"ServiceUnavailableError", "ServiceUnavailableError: "}
+      504 -> {"Timeout", "Timeout Error: "}
+      _ -> {"APIError", "APIError: "}
+    end
+  end
+
+  defp exception_provider(llm) do
+    case Features.provider(Object.get(llm, "model") || "") || "openai" do
+      "openai" -> "OpenAIException"
+      <<first::utf8, rest::binary>> -> String.upcase(<<first::utf8>>) <> rest <> "Exception"
+    end
   end
 
   defp timeout_ms(llm) do

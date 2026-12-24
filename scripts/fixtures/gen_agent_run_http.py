@@ -118,6 +118,7 @@ from pathlib import Path
 import anyio
 from fastapi.testclient import TestClient
 
+import openhands.sdk.llm.llm_profile_store as llm_profile_store
 import openhands.sdk.skills.skill as skill_module
 from openhands.agent_server.api import create_app
 from openhands.agent_server.config import Config
@@ -182,6 +183,13 @@ IDS.update(canvas="c0ffee90-0000-4000-8000-000000000090", pcanvas="c0ffee91-0000
 IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
 # Skills: a profile launch's catalog, the workspace's, keywords, invoke_skill.
 IDS.update(skills="c0ffee94-0000-4000-8000-000000000094", pskills="c0ffee95-0000-4000-8000-000000000095")
+# Automatic titles.
+IDS.update(
+    titled="c0ffee96-0000-4000-8000-000000000096",
+    untitled="c0ffee97-0000-4000-8000-000000000097",
+    titlelater="c0ffee98-0000-4000-8000-000000000098",
+    titleprofile="c0ffee99-0000-4000-8000-000000000099",
+)
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -241,10 +249,19 @@ class Norm:
 ## The fake LLM
 
 
+# Title requests (the server's automatic title) are told apart by their
+# system prompt and answered from their own script, so they cannot take an
+# agent reply whichever comes first. A reply with `"after_agent": true` is
+# held until the agent's first request has come (the run has started).
+TITLE_MARK = "generates concise, descriptive titles"
+
+
 class FakeLLM:
     def __init__(self):
         self.script = []
         self.requests = []
+        self.title_script = []
+        self.title_requests = []
         self.gate = threading.Event()
         self.lock = threading.Lock()
         fake = self
@@ -256,8 +273,9 @@ class FakeLLM:
                 n = int(self.headers.get("content-length", 0))
                 body = self.rfile.read(n).decode()
                 headers = {k.lower(): v for k, v in self.headers.items()}
+                title = TITLE_MARK in body
                 with fake.lock:
-                    fake.requests.append(
+                    (fake.title_requests if title else fake.requests).append(
                         {
                             "method": "POST",
                             "path": self.path,
@@ -265,7 +283,12 @@ class FakeLLM:
                             "body": body,
                         }
                     )
-                    reply = fake.script.pop(0) if fake.script else {"status": 500, "json": {"error": "script exhausted"}}
+                    script = fake.title_script if title else fake.script
+                    reply = script.pop(0) if script else {"status": 500, "json": {"error": "script exhausted"}}
+                if reply.get("after_agent"):
+                    deadline = time.time() + 30
+                    while not fake.requests and time.time() < deadline:
+                        time.sleep(0.01)
                 if reply.get("gate"):
                     fake.gate.wait(30)
                 fake.answer(self, reply)
@@ -277,9 +300,11 @@ class FakeLLM:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def reset(self, script):
+    def reset(self, script, title_script=()):
         self.script = [dict(r) for r in script]
         self.requests = []
+        self.title_script = [dict(r) for r in title_script]
+        self.title_requests = []
         self.gate = threading.Event()
 
     @staticmethod
@@ -519,6 +544,19 @@ def frames(ws, norm):
             return out
 
 
+def wait_title(client, conv):
+    """Until the conversation has a title (the automatic one is saved in the
+    background)."""
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        response = client.get(f"/api/conversations/{conv}", headers={"X-Session-API-Key": SESSION_KEY})
+        if response.json().get("title") is not None:
+            time.sleep(0.3)
+            return
+        time.sleep(0.05)
+    raise SystemExit(f"{conv} got no title")
+
+
 def wait_run(client, conv):
     """Until the conversation's run task is gone and it is not running."""
     service = client.app.state.conversation_service if hasattr(client.app.state, "conversation_service") else None
@@ -557,7 +595,7 @@ def _refused_call(log, error):
     return any(e.get("id") == error.get("action_id") and e.get("action") is None for e in log if e.get("kind") == "ActionEvent")
 
 
-def ordered(root, retried=False, paused_in_wait=False):
+def ordered(root, retried=False, paused_in_wait=False, titled=False):
     """Whether every stats update comes right before the agent's reply (or a failed call's error status).
 
     For a reply that calls tools Python writes the action events first (and
@@ -572,6 +610,9 @@ def ordered(root, retried=False, paused_in_wait=False):
     during the retry wait (`paused_in_wait`), the first attempt's stats
     update comes right before the `paused` status instead (it is written
     when the answer comes, before the wait).
+
+    In a scenario with an automatic title (`titled`), the title call's stats
+    update comes right before the agent call's.
     """
     for events in (root / "conversations").glob("*/events"):
         log = [json.loads(p.read_text()) for p in sorted(events.glob("event-*.json"))]
@@ -596,7 +637,8 @@ def ordered(root, retried=False, paused_in_wait=False):
                     and after.get("value") == "paused"
                     and _prompt_tokens(event) > 0
                 )
-                if not (reply or actions or failed or again or paused):
+                title = titled and after.get("key") == "stats"
+                if not (reply or actions or failed or again or paused or title):
                     return False
     return True
 
@@ -604,7 +646,12 @@ def ordered(root, retried=False, paused_in_wait=False):
 def run_ordered(fake, scenario):
     for _ in range(ATTEMPTS):
         result, root = run(fake, scenario)
-        if ordered(root, scenario.get("retried", False), scenario.get("paused_in_wait", False)):
+        if ordered(
+            root,
+            scenario.get("retried", False),
+            scenario.get("paused_in_wait", False),
+            "title_llm" in scenario,
+        ):
             return result
     raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")
 
@@ -627,9 +674,16 @@ def run(fake, scenario):
     # OH_PERSISTENCE_DIR then); a server started for this scenario would
     # have them under its root, as the replay reads them.
     skill_module.USER_SKILLS_DIRS = [root / "home" / ".agents" / "skills", root / "persist" / "skills", root / "persist" / "microagents"]
+    # Likewise the default LLM profile store (switch_llm's list of profiles):
+    # a server started with OH_PERSISTENCE_DIR set lists the profiles saved
+    # through its API.
+    llm_profile_store._DEFAULT_PROFILE_DIR = root / "persist" / "profiles"
     (root / "conversations").mkdir()
     # `{root}` in the script (paths in tool calls) is the scenario's root.
-    fake.reset(json.loads(resolve(json.dumps(scenario["llm"]), root, fake.url)))
+    fake.reset(
+        json.loads(resolve(json.dumps(scenario["llm"]), root, fake.url)),
+        json.loads(resolve(json.dumps(scenario.get("title_llm", [])), root, fake.url)),
+    )
     norm = Norm(root, fake.url)
     setup_files(root, scenario.get("files", {}))
     steps = []
@@ -706,6 +760,8 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
                 out["response"] = body_json(response.text, norm)
             elif kind == "wait":
                 wait_run(client, resolve("{" + step["conv"] + "}", root, fake.url))
+            elif kind == "wait_title":
+                wait_title(client, resolve("{" + step["conv"] + "}", root, fake.url))
             elif kind == "release":
                 fake.gate.set()
                 time.sleep(step.get("sleep", 0.5))
@@ -749,6 +805,12 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
         "steps": steps,
         "llm_requests": requests,
     }
+    if "title_llm" in scenario:
+        out["title_llm"] = scenario["title_llm"]
+        out["title_requests"] = [
+            {**r, "headers": {k: norm(v) for k, v in r["headers"].items()}, "body": norm(r["body"])}
+            for r in fake.title_requests
+        ]
     if "files" in scenario:
         out["files"] = scenario["files"]
     return out
@@ -1669,6 +1731,106 @@ SCENARIOS = [
 ]
 
 
+def gated(reply):
+    return {**reply, "gate": True}
+
+
+def after_agent(reply):
+    return {**reply, "after_agent": True}
+
+
+def titled(conv):
+    return {"op": "wait_title", "name": f"wait for the title of {conv}", "conv": conv}
+
+
+def release(name):
+    return {"op": "release", "name": name}
+
+
+# The automatic title (`autotitle`): asked of the agent's LLM in the
+# background after the first user message. The title's answer waits for the
+# agent's request (the run is going) and the agent's answer is held
+# (`gated`) until the title is saved, so the two cannot interleave.
+LONG = "Please look into why the nightly export job sometimes writes an empty CSV file."
+TITLE_SCENARIOS = [
+    {
+        "name": "an automatic title from the first message",
+        "title_llm": [after_agent(completion("<think>Login, then a bug.</think>  Fix the login bug  ", 1, 120, 8))],
+        "llm": [gated(completion("Looking into it.", 1)), completion("Still on it.", 2, 1500, 10)],
+        "steps": [
+            create("create with an initial message", "titled", "The login page throws an error.", autotitle=True),
+            titled("titled"),
+            release("the agent's answer comes"),
+            wait("titled"),
+            http("get it", A + "/{titled}"),
+            http("second message: no new title", A + "/{titled}/events", "POST", message("Any news?"), True),
+            wait("titled"),
+            http("search", A + "/search"),
+        ],
+    },
+    {
+        "name": "an automatic title falls back to the message when the model fails",
+        "title_llm": [after_agent({"status": 500, "json": {"error": {"message": "title model down", "type": "server_error"}}})],
+        "llm": [gated(completion("On it.", 1))],
+        "steps": [
+            create(
+                "create with a long initial message",
+                "untitled",
+                LONG,
+                llm_extra={"num_retries": 1},
+                autotitle=True,
+            ),
+            titled("untitled"),
+            release("the agent's answer comes"),
+            wait("untitled"),
+            http("get it", A + "/{untitled}"),
+        ],
+    },
+    {
+        # The stored `prompt` is the title request's template.
+        "name": "an automatic title for a message sent after creation, cut to fit",
+        "title_llm": [after_agent(completion("A very long title that the model wrote, well past fifty characters", 1, 90, 12))],
+        "llm": [gated(completion("Sure.", 1))],
+        "steps": [
+            create(
+                "create without a message",
+                "titlelater",
+                autotitle=True,
+                prompt="  Title this ({max_length} characters at most): {conversation_content}  ",
+            ),
+            http("get it untitled", A + "/{titlelater}"),
+            http("send a message", A + "/{titlelater}/events", "POST", message("Rename the module."), True),
+            titled("titlelater"),
+            release("the agent's answer comes"),
+            wait("titlelater"),
+            http("get it", A + "/{titlelater}"),
+        ],
+    },
+    {
+        # The profile's LLM answers (metered by its usage id, as the
+        # agent's would be); a template without the message gets it appended.
+        "name": "an automatic title from the title LLM profile",
+        "title_llm": [after_agent(completion("Profile title", 1, 70, 3))],
+        "llm": [gated(completion("Fine.", 1))],
+        "steps": [
+            http("a title LLM profile", "/api/profiles/qa-title", "POST", {"llm": llm(temperature=0.2, max_output_tokens=64), "include_secrets": True}),
+            create(
+                "create with a title profile",
+                "titleprofile",
+                "Tidy the docs.",
+                autotitle=True,
+                title_llm_profile="qa-title",
+                prompt="Name this conversation.",
+            ),
+            titled("titleprofile"),
+            release("the agent's answer comes"),
+            wait("titleprofile"),
+            http("get it", A + "/{titleprofile}"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -1685,7 +1847,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
