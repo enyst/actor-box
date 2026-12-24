@@ -244,7 +244,7 @@ pins (`config/defaults.json`, `agentServerSource.ref`) first.
 the `PATH`, in the standard install locations, or in a Playwright browser
 cache such as `PLAYWRIGHT_BROWSERS_PATH`): the server's tool preload starts the
 browser tool, and when that fails the server carries on with a smaller
-document (579 schemas instead of 636 at `637b267`). The script then exits 1
+document (579 schemas instead of 636 at `325dc3d`). The script then exits 1
 and prints nothing. Write each file next to its destination and rename it
 only after the script succeeds, so a failed run leaves the old file alone,
 stops there and returns its status:
@@ -259,7 +259,8 @@ regen $C/openapi.json $PY $ACTOR_BOX/scripts/fixtures/gen_contract.py &&
   cp $AGENT_SERVER/tests/agent_server/reader_routes.txt $C/
 ```
 
-Every other fixture in this folder regenerates unchanged at `637b267`.
+Every other fixture in this folder regenerates the same at `325dc3d`, apart
+from its random values (ids, Fernet tokens, times, temporary paths).
 
 ## Store locks
 

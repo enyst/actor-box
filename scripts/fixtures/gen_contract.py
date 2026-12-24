@@ -9,7 +9,7 @@ from openhands.agent_server.config import Config
 # The document lists the tool schemas loaded by the time it is first built.
 # The server goes on when the tool preload fails (no Chromium, say), and its
 # document then lacks every tool the preload makes (579 schemas instead of
-# 636 at 637b267), so refuse to print one unless the preload succeeded.
+# 636 at 325dc3d), so refuse to print one unless the preload succeeded.
 preloads = []
 _start = tool_preload_service.ToolPreloadService.start
 
