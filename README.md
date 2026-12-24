@@ -48,8 +48,8 @@ Phase 0 (bootstrap) is under way. What runs today:
   server left in `conversations_path` (`meta.json`, `base_state.json`),
   broken ones included, with `ConversationInfo` validated and serialized
   by the SDK's own models as data.
-- The conversation lifecycle without a run (Phase 2, step 2):
-  `POST /api/conversations` (without an `initial_message`), `PATCH`,
+- The conversation lifecycle (Phase 2, step 2):
+  `POST /api/conversations`, `PATCH`,
   `DELETE`, `POST .../archive` and `GET .../agent_final_response`, writing
   `meta.json`, `base_state.json`, `archived.json`, the event log's state
   updates and pauses, and the owner lease as the Python server does.
@@ -59,9 +59,16 @@ Phase 0 (bootstrap) is under way. What runs today:
   and the events and session WebSockets (`/sockets/events/{id}`,
   `/sockets/session/{id}`: snapshot, replay by time or seq, live state
   updates, pause on archive, close codes), with the SDK's event models
-  generated as data. `POST .../events` (sending a message) answers 501, and
-  a message sent on a socket gets an error frame: running conversations
-  comes next.
+  generated as data.
+- The first agent turn, text only (Phase 2, step 4): an `initial_message`,
+  `POST .../events`, `POST .../run`, `/pause`, `/interrupt` and a message
+  on either socket run the agent: the system prompt and tool declarations
+  generated from the SDK, an OpenAI-compatible Chat Completions call
+  (`ActorBox.LLM`, over OTP's `:httpc`; Responses and Anthropic Messages
+  adapters are declared but not done), the agent's reply, status
+  transitions, token and cost stats, the lease held while running.
+  Executing tool calls comes next; a reply that calls a tool ends the run
+  in `error` for now.
 - The workspace-session cookie (`POST`/`DELETE /api/auth/workspace-session`):
   a random, in-memory, hour-long session that never outlives the minting
   token, with Python's exact `Set-Cookie` per secure context and root path.

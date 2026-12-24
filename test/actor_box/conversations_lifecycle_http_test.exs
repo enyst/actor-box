@@ -55,7 +55,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     end
   end
 
-  test "a conversation that would run the agent is not created" do
+  test "a conversation whose agent cannot run here yet is not created" do
     root = start(PyJSON.object(session_key: true))
 
     body =
@@ -65,7 +65,10 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
       )
 
     {501, answer} = send_json(:post, "/api/conversations", body)
-    assert Object.get(answer, "detail") =~ "initial_message"
+
+    assert Object.get(answer, "detail") =~
+             "Not implemented in actor-box yet: the model placeholder/model"
+
     assert File.ls!(Path.join(root, "conversations")) == []
   end
 

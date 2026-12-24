@@ -1,7 +1,7 @@
 defmodule ActorBox.Sockets.ConversationSocket do
   @moduledoc """
   A conversation's event sockets, once authenticated, as the Python server
-  serves them without running the agent:
+  serves them:
 
     * `/sockets/events/{id}` (`sockets.py`, the legacy socket): the
       `full_state` snapshot first, then the replay (`resend_mode=all`, or
@@ -25,15 +25,17 @@ defmodule ActorBox.Sockets.ConversationSocket do
   (`ActorBox.Conversations.Subscribers`).
 
   Inbound frames: a redundant auth frame is ignored. Anything else is a
-  write: a reader is refused (`Forbidden`), as in Python. A writer's message
-  would run the agent, which actor-box does not have yet: it gets a
-  `NotImplementedError` error (a `ServerErrorEvent` on the events socket, an
-  `error` frame on the session socket) and nothing is logged. Python would
-  log the message and start a run.
+  write: a reader is refused (`Forbidden`), as in Python. A writer's frame
+  is validated as a `Message` and delivered with a run, as
+  `send_message(message, run=True)` (`ActorBox.Conversations.Run`). Errors
+  come back as a `ServerErrorEvent` on the events socket, an `error` frame
+  on the session socket: pydantic's `ValidationError` text, or
+  `NotImplementedError` for what the run cannot do yet (nothing logged).
   """
 
-  alias ActorBox.{Access, Config, Lax, PyDatetime, PyJSON, Wire}
-  alias ActorBox.Conversations.{API, Events, EventLog, Lifecycle, Loaded, Store, Subscribers}
+  alias ActorBox.{Access, Config, Lax, PyDatetime, PyErrors, PyJSON, Wire}
+  alias ActorBox.Conversations.{API, Events, EventLog, Lifecycle, Loaded, Run, Store}
+  alias ActorBox.Conversations.Subscribers
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Model
 
@@ -149,10 +151,13 @@ defmodule ActorBox.Sockets.ConversationSocket do
     snapshot = entry.state |> Events.full_state() |> shown(reader)
     index = EventLog.index(conv_dir)
 
-    case route.path do
-      @events -> start_events(index, snapshot, options, reader)
-      @session -> start_session(index, snapshot, options, reader)
-    end
+    result =
+      case route.path do
+        @events -> start_events(index, snapshot, options, reader)
+        @session -> start_session(index, snapshot, options, reader)
+      end
+
+    with {:ok, frames, sub} <- result, do: {:ok, frames, Map.put(sub, :conv_dir, conv_dir)}
   end
 
   defp start_events(index, snapshot, options, reader) do
@@ -272,14 +277,72 @@ defmodule ActorBox.Sockets.ConversationSocket do
           [error(sub, "Unavailable", "The write could not be logged, so it was refused")]
 
         :ok ->
-          [
-            error(
-              sub,
-              "NotImplementedError",
-              "Sending a message runs the agent, which actor-box does not run yet"
-            )
-          ]
+          deliver(sub, data)
       end
+    end
+  end
+
+  # Message.model_validate(data), then send_message(message, run=True).
+  defp deliver(sub, data) do
+    with {:ok, message} <- validate_message(data),
+         {:ok, message} <- ported(Run.message(message)),
+         :ok <- send_and_run(Path.basename(sub.conv_dir), message) do
+      []
+    else
+      {:error, code, detail} -> [error(sub, code, detail)]
+    end
+  end
+
+  defp validate_message(%Object{} = data) do
+    case Model.validate("Message", data) do
+      {:ok, model} ->
+        {:ok, Model.dump(model, :plaintext, exclude_none: true)}
+
+      {:error, {:validation, errors}} ->
+        {:error, "ValidationError", PyErrors.validation_error("Message", errors)}
+
+      {:error, {:exception, type, message}} ->
+        {:error, type, message}
+    end
+  end
+
+  defp validate_message(data) do
+    error = %{
+      type: "model_type",
+      loc: [],
+      msg: "Input should be a valid dictionary or instance of Message",
+      input: data
+    }
+
+    {:error, "ValidationError", PyErrors.validation_error("Message", [error])}
+  end
+
+  defp ported({:ok, message}), do: {:ok, message}
+
+  defp ported({:error, {:json, _, body}}),
+    do: {:error, "NotImplementedError", Object.get(body, "detail")}
+
+  defp send_and_run(hex, message) do
+    result =
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, entry ->
+          case Run.deliver(dir, hex, cipher, entry, message) do
+            {:ok, _entry} ->
+              Run.request(dir, hex)
+              :ok
+
+            {:error, response} ->
+              ported({:error, response})
+          end
+        end,
+        :gone
+      )
+
+    case result do
+      :ok -> :ok
+      {:error, _, _} = error -> error
+      _ -> {:error, "ServiceInactive", "inactive_service"}
     end
   end
 

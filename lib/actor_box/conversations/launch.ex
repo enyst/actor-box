@@ -245,7 +245,16 @@ defmodule ActorBox.Conversations.Launch do
     config.extra["enable_browser"] != false and chromium() != nil
   end
 
+  # The `:chromium` application setting overrides the search (tests): a
+  # path, or false for none.
   defp chromium do
+    case Application.fetch_env(:actor_box, :chromium) do
+      {:ok, value} -> value || nil
+      :error -> find_chromium()
+    end
+  end
+
+  defp find_chromium do
     standard =
       ~w(/usr/bin/google-chrome /usr/bin/google-chrome-stable /usr/bin/chromium
          /usr/bin/chromium-browser /usr/bin/microsoft-edge /usr/bin/microsoft-edge-stable)

@@ -4,7 +4,8 @@ defmodule ActorBox.Conversations.Loaded do
   write (`PATCH`, a writer's `agent_final_response`, `DELETE`). Python
   keeps each in an `EventService` with its `ConversationState` in memory
   until it is archived, deleted, or idle for `conversation_idle_ttl_seconds`
-  (20 minutes by default, and never while a socket is subscribed to it),
+  (20 minutes by default, and never while a socket is subscribed to it or
+  a run is going),
   swept every max(60, ttl / 2) seconds; so does actor-box, without a
   runtime.
 
@@ -37,7 +38,9 @@ defmodule ActorBox.Conversations.Loaded do
 
       entry ->
         fresh =
-          (Subscribers.any?(Path.join(dir, id)) or not idle?(entry, idle_ttl(), now())) and
+          (Subscribers.any?(Path.join(dir, id)) or
+             ActorBox.Conversations.Run.running?(Path.join(dir, id)) or
+             not idle?(entry, idle_ttl(), now())) and
             Store.state_signature(Path.join([dir, id, "base_state.json"])) == entry.signature
 
         if fresh, do: entry, else: drop(dir, id)
@@ -93,7 +96,8 @@ defmodule ActorBox.Conversations.Loaded do
     now = now()
 
     Map.reject(state, fn {{dir, id}, entry} ->
-      idle?(entry, ttl, now) and not Subscribers.any?(Path.join(dir, id))
+      idle?(entry, ttl, now) and not Subscribers.any?(Path.join(dir, id)) and
+        not ActorBox.Conversations.Run.running?(Path.join(dir, id))
     end)
   end
 

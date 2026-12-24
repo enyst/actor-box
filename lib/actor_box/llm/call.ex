@@ -1,0 +1,79 @@
+defmodule ActorBox.LLM.Call do
+  @moduledoc """
+  A provider-neutral LLM call, what `LLM.agenerate` receives:
+
+  - `llm`: the LLM's settings, its plaintext dump (an `Object`);
+  - `features`: `ActorBox.LLM.Features` for its model;
+  - `messages`: `[%{role:, content: [part], ...}]`, each part
+    `%{type: "text", text:, cache_prompt:}`;
+  - `tools`: the declared tools (`ActorBox.Agent.Tools.Tool`);
+  - `context`: the call context (`session_id` and `prompt_cache_key`, the
+    conversation id, as `LLMCallContext.for_conversation` makes them).
+  """
+
+  defstruct [:llm, :features, messages: [], tools: [], context: %{}]
+
+  @type t :: %__MODULE__{}
+end
+
+defmodule ActorBox.LLM.Response do
+  @moduledoc """
+  A model's answer: `id`, the assistant `content` (text or nil), the
+  `reasoning_content` (text or nil, as LiteLLM normalizes it), the
+  `thinking_blocks` (Anthropic-style blocks, as the SDK's `ThinkingBlock`
+  and `RedactedThinkingBlock` keep them: `Object`s, a thinking block's
+  `signature` nil when absent), the
+  `tool_calls` (raw, as the provider sent them), the `usage`
+  (`%{prompt_tokens:, completion_tokens:, cache_read_tokens:,
+  cache_write_tokens:, reasoning_tokens:, cost:}`, or nil) and the
+  `finish_reason`. `choices` is false for an answer without a choice (the
+  rest then empty but `id` and `usage`): it is metered, then fails as
+  `LLMNoResponseError`.
+  """
+
+  defstruct [
+    :id,
+    :content,
+    :reasoning_content,
+    :finish_reason,
+    :usage,
+    tool_calls: [],
+    thinking_blocks: [],
+    choices: true
+  ]
+
+  @type t :: %__MODULE__{}
+end
+
+defmodule ActorBox.LLM.Error do
+  @moduledoc """
+  A failed call: `kind` (`:not_implemented`, `:bad_request`, `:auth`,
+  `:rate_limit`, `:server`, `:timeout`, `:connection`, `:malformed`,
+  `:no_response`), the
+  HTTP `status` if any, and a `message`. `code/1` names it as the SDK's
+  exception classes do (`ConversationErrorEvent.code`). `answered` lists,
+  in order, the `{response, info}` of the call's attempts the model did
+  answer (an empty answer is still metered, as the SDK's telemetry does).
+  """
+
+  defexception [:kind, :status, :message, answered: []]
+
+  @doc "Whether the SDK's retry policy retries it."
+  def retryable?(%__MODULE__{kind: kind}),
+    do: kind in [:rate_limit, :server, :timeout, :connection, :no_response]
+
+  @doc "The SDK exception class name for the error."
+  def code(%__MODULE__{kind: kind}) do
+    case kind do
+      :not_implemented -> "NotImplementedError"
+      :bad_request -> "LLMBadRequestError"
+      :auth -> "LLMAuthenticationError"
+      :rate_limit -> "LLMRateLimitError"
+      :server -> "LLMServiceUnavailableError"
+      :timeout -> "LLMTimeoutError"
+      :connection -> "LLMServiceUnavailableError"
+      :malformed -> "LLMResponseError"
+      :no_response -> "LLMNoResponseError"
+    end
+  end
+end

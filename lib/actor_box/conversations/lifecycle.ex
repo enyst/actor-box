@@ -1,15 +1,16 @@
 defmodule ActorBox.Conversations.Lifecycle do
   @moduledoc """
   The write routes of a conversation's life, as the Python server's
-  `conversation_router.py` and `ConversationService` answer them, without
-  running an agent:
+  `conversation_router.py` and `ConversationService` answer them:
 
   - `POST /api/conversations`: create one (201), or answer for the
     existing one with that id (200; 410 once archived). The agent is
     launched as `ActorBox.Conversations.Launch` builds it; `meta.json`
     (the `StoredConversation`) and `base_state.json` (the
     `ConversationState`) are written, the workspace made and `git init`ed.
-    A request with an `initial_message` answers 501: it would run the agent.
+    An `initial_message` is delivered and a run started
+    (`ActorBox.Conversations.Run`); an agent the port cannot run yet
+    answers 501 before anything is written.
   - `PATCH /api/conversations/{id}`: title, tags, budget. `meta.json` is
     saved with a new `updated_at` every time; a tag or budget change saves
     the state and logs a `ConversationStateUpdateEvent`.
@@ -29,7 +30,7 @@ defmodule ActorBox.Conversations.Lifecycle do
   require Logger
 
   alias ActorBox.{Config, FileLock, PyDatetime, PyJSON, Requests}
-  alias ActorBox.Conversations.{API, Catalog, EventLog, Events, Launch, Lease, Loaded, Store}
+  alias ActorBox.Conversations.{API, Catalog, EventLog, Events, Launch, Lease, Loaded, Run, Store}
   alias ActorBox.Conversations.Subscribers
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Model
@@ -204,7 +205,7 @@ defmodule ActorBox.Conversations.Lifecycle do
 
     with :ok <- check_parent(request, hex, catalog),
          {:ok, agent} <- Launch.agent(request, cipher, settings),
-         :ok <- no_initial_message(request) do
+         {:ok, message} <- initial_message(request) do
       qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
       stored = stored_conversation(request, hex, qualnames, cipher)
       conv_dir = Path.join(dir, hex)
@@ -212,35 +213,55 @@ defmodule ActorBox.Conversations.Lifecycle do
       initial = initial_state(request, stored, agent, hex)
       state = initial |> with_policies(stored) |> with_secrets(stored)
 
-      File.mkdir_p!(conv_dir)
+      with :ok <- ready_to_run(state, message) do
+        File.mkdir_p!(conv_dir)
 
-      {:ok, entry} =
-        Lease.with_lease(conv_dir, fn ->
-          write_state(conv_dir, initial, cipher)
+        {:ok, entry} =
+          Lease.with_lease(conv_dir, fn ->
+            write_state(conv_dir, initial, cipher)
 
-          if Model.dump(state, :redact) |> policies() !=
-               Model.dump(initial, :redact) |> policies(),
-             do: write_state(conv_dir, state, cipher)
+            if Model.dump(state, :redact) |> policies() !=
+                 Model.dump(initial, :redact) |> policies(),
+               do: write_state(conv_dir, state, cipher)
 
-          prepare_workspace(stored)
-          write_meta(conv_dir, stored, cipher)
-          %{stored: stored, state: state, signature: signature(conv_dir)}
-        end)
+            prepare_workspace(stored)
+            write_meta(conv_dir, stored, cipher)
+            %{stored: stored, state: state, signature: signature(conv_dir), launched: true}
+          end)
 
-      Loaded.put(dir, hex, entry)
-      Catalog.put(dir, record(hex, stored))
-      {:json, 201, render(compose!(stored, state, []), include)}
+        Loaded.put(dir, hex, entry)
+        Catalog.put(dir, record(hex, stored))
+
+        if message do
+          # _launch_prepared_conversation: the message delivered, the run
+          # started, the answer composed before the run takes a step.
+          with_woken(hex, fn dir, cipher, entry ->
+            {:ok, entry} = Run.deliver(dir, hex, cipher, entry, message)
+            answer = {:json, 201, render(compose!(entry.stored, entry.state, []), include)}
+            Run.start(dir, hex)
+            answer
+          end)
+        else
+          {:json, 201, render(compose!(stored, state, []), include)}
+        end
+      end
     end
   end
 
-  defp no_initial_message(request) do
-    if Model.get(request, "initial_message") == nil,
-      do: :ok,
-      else:
-        detail(
-          501,
-          "Not implemented in actor-box yet: starting a conversation with an initial_message (it runs the agent)"
-        )
+  # The first message, checked for what is ported.
+  defp initial_message(request) do
+    case Model.get(request, "initial_message") do
+      nil -> {:ok, nil}
+      message -> message |> Model.dump(:plaintext) |> Run.message()
+    end
+  end
+
+  # A conversation that would run is refused before anything is written
+  # when its agent cannot run here yet.
+  defp ready_to_run(_state, nil), do: :ok
+
+  defp ready_to_run(state, _message) do
+    with {:ok, _} <- Run.prepare(state, true), do: :ok
   end
 
   defp check_parent(request, hex, catalog) do
@@ -480,6 +501,7 @@ defmodule ActorBox.Conversations.Lifecycle do
         end
       else
         with_woken(hex, fn dir, _cipher, _entry ->
+          Run.stop(conv_dir)
           File.rm_rf(conv_dir)
           Loaded.drop(dir, hex)
           Catalog.remove(dir, hex)
@@ -536,31 +558,10 @@ defmodule ActorBox.Conversations.Lifecycle do
             entry = Loaded.get(dir, hex)
 
             result =
-              Lease.with_lease(conv_dir, fn ->
-                stored =
-                  if entry do
-                    entry = pause(conv_dir, entry, cipher)
-                    # EventService.pause publishes the state afterwards.
-                    Subscribers.publish(conv_dir, nil, Events.full_state(entry.state))
-                    current = refreshed_metadata(dir, hex, entry.stored, cipher)
-                    stored = Model.put(current, "updated_at", utc_now())
-                    write_meta(conv_dir, stored, cipher)
-                    Loaded.drop(dir, hex)
-                    stored
-                  else
-                    record.stored
-                  end
-
-                archived_at =
-                  PyDatetime.from_ns(System.os_time(:nanosecond))
-                  |> String.replace_suffix("Z", "+00:00")
-
-                FileLock.atomic_write(
-                  Path.join(conv_dir, "archived.json"),
-                  PyJSON.encode_spaced!(PyJSON.object(archived_at: archived_at))
-                )
-
-                stored
+              Run.locked(conv_dir, fn ->
+                Lease.with_lease(conv_dir, fn ->
+                  archive_locked(dir, hex, conv_dir, entry, record, cipher)
+                end)
               end)
 
             case result do
@@ -577,31 +578,34 @@ defmodule ActorBox.Conversations.Lifecycle do
     end
   end
 
-  # LocalConversation.pause: idle or running becomes paused, then a
-  # PauseEvent, which becomes the active leaf.
-  defp pause(conv_dir, entry, cipher) do
-    if Model.get(entry.state, "execution_status") in ["idle", "running"] do
-      entry = set_field(conv_dir, entry, "execution_status", "paused", cipher)
-      state = entry.state
+  defp archive_locked(dir, hex, conv_dir, entry, record, cipher) do
+    entry = if entry, do: Loaded.get(dir, hex) || entry
 
-      event =
-        EventLog.append(
-          conv_dir,
-          EventLog.pause_event(),
-          Model.get(state, "leaf_event_id"),
-          Model.get(state, "head_is_empty")
-        )
+    stored =
+      if entry do
+        Run.stop(conv_dir)
+        entry = Run.pause_entry(dir, hex, cipher, entry)
+        # EventService.pause publishes the state afterwards.
+        Subscribers.publish(conv_dir, nil, Events.full_state(entry.state))
+        current = refreshed_metadata(dir, hex, entry.stored, cipher)
+        stored = Model.put(current, "updated_at", utc_now())
+        write_meta(conv_dir, stored, cipher)
+        Loaded.drop(dir, hex)
+        stored
+      else
+        record.stored
+      end
 
-      state =
-        state
-        |> Model.put("leaf_event_id", Object.get(event, "id"))
-        |> Model.put("head_is_empty", false)
+    archived_at =
+      PyDatetime.from_ns(System.os_time(:nanosecond))
+      |> String.replace_suffix("Z", "+00:00")
 
-      write_state(conv_dir, state, cipher)
-      %{entry | state: state, signature: signature(conv_dir)}
-    else
-      entry
-    end
+    FileLock.atomic_write(
+      Path.join(conv_dir, "archived.json"),
+      PyJSON.encode_spaced!(PyJSON.object(archived_at: archived_at))
+    )
+
+    stored
   end
 
   ## GET /api/conversations/{conversation_id}/agent_final_response
@@ -682,11 +686,13 @@ defmodule ActorBox.Conversations.Lifecycle do
           detail(410, @archived)
         else
           result =
-            Lease.with_lease(conv_dir, fn ->
-              case wake(dir, hex, record, cipher) do
-                {:ok, entry} -> fun.(dir, cipher, entry)
-                {:error, response} -> response
-              end
+            Run.locked(conv_dir, fn ->
+              Lease.with_lease(conv_dir, fn ->
+                case wake(dir, hex, record, cipher) do
+                  {:ok, entry} -> fun.(dir, cipher, entry)
+                  {:error, response} -> response
+                end
+              end)
             end)
 
           case result do
@@ -709,7 +715,7 @@ defmodule ActorBox.Conversations.Lifecycle do
           prepare_workspace(stored)
           state = with_secrets(state, stored)
           entry = %{stored: stored, state: state, signature: signature(conv_dir)}
-          {:ok, Loaded.put(dir, hex, entry)}
+          {:ok, Loaded.put(dir, hex, recover_running(conv_dir, entry, cipher))}
         else
           {:error, :enoent} ->
             {:error,
@@ -728,6 +734,39 @@ defmodule ActorBox.Conversations.Lifecycle do
         entry = %{entry | stored: refreshed_metadata(dir, hex, entry.stored, cipher)}
         {:ok, Loaded.put(dir, hex, entry)}
     end
+  end
+
+  # EventService._recover_stale_running_status: a state loaded as running
+  # was left by a crash or a shutdown mid-run (no run of this server is
+  # going, and no other server holds the lease): it becomes error. A run
+  # with tool calls would also get errors for its unanswered calls; this
+  # port does not run tools yet.
+  defp recover_running(conv_dir, entry, cipher) do
+    if Model.get(entry.state, "execution_status") == "running" and not Run.running?(conv_dir),
+      do: set_field(conv_dir, entry, "execution_status", "error", cipher),
+      else: entry
+  end
+
+  @doc """
+  `ConversationService.__aenter__`'s crash recovery: every conversation
+  stored as `running` is loaded (and so marked `error`, see `with_woken/3`).
+  """
+  def recover_running_conversations do
+    {dir, _cipher, catalog} = API.catalog()
+
+    for {hex, _record} <- catalog.records,
+        Store.read_status(Path.join([dir, hex, "base_state.json"])) == "running" do
+      try do
+        with_woken(hex, fn _dir, _cipher, _entry -> :ok end)
+      rescue
+        error ->
+          Logger.error(
+            "error_recovering_running_conversation:#{Store.dashed(hex)}: #{Exception.message(error)}"
+          )
+      end
+    end
+
+    :ok
   end
 
   # Loading reads meta.json again: another server may have renamed or
@@ -788,7 +827,8 @@ defmodule ActorBox.Conversations.Lifecycle do
 
   # ConversationState.__setattr__: a changed field saves the state and logs
   # a ConversationStateUpdateEvent.
-  defp set_field(conv_dir, entry, field, value, cipher) do
+  @doc false
+  def set_field(conv_dir, entry, field, value, cipher) do
     if py_equal(
          Model.dump(Model.get(entry.state, field), :plaintext),
          Model.dump(value, :plaintext)
@@ -822,8 +862,9 @@ defmodule ActorBox.Conversations.Lifecycle do
   defp mode(nil), do: :redact
   defp mode(cipher), do: {:encrypted, cipher}
 
-  defp write_state(conv_dir, state, cipher) do
-    text = state |> Model.dump(mode(cipher), exclude_none: true) |> PyJSON.encode!()
+  @doc false
+  def write_state(conv_dir, state, cipher) do
+    text = state |> Model.dump(mode(cipher), exclude_none: true) |> PyJSON.encode_pydantic!()
     :ok = FileLock.atomic_write(Path.join(conv_dir, "base_state.json"), text)
   end
 
@@ -841,11 +882,12 @@ defmodule ActorBox.Conversations.Lifecycle do
         end
       end)
 
-    text = PyJSON.encode!(data)
+    text = PyJSON.encode_pydantic!(data)
     :ok = FileLock.atomic_write(Path.join(conv_dir, "meta.json"), text)
   end
 
-  defp signature(conv_dir), do: Store.state_signature(Path.join(conv_dir, "base_state.json"))
+  @doc false
+  def signature(conv_dir), do: Store.state_signature(Path.join(conv_dir, "base_state.json"))
 
   defp record(hex, stored),
     do: %{id: hex, stored: stored, status: "idle", signature: nil, cache: nil}

@@ -66,6 +66,10 @@ defmodule ActorBox.Router do
     {"GET", "/api/conversations/{conversation_id}/events/{event_id}"} => :event_get,
     {"GET", "/api/conversations/{conversation_id}/events"} => :events_batch,
     {"POST", "/api/conversations/{conversation_id}/events/batch"} => :events_batch,
+    {"POST", "/api/conversations/{conversation_id}/events"} => :send_message,
+    {"POST", "/api/conversations/{conversation_id}/run"} => :conversation_run,
+    {"POST", "/api/conversations/{conversation_id}/pause"} => :conversation_pause,
+    {"POST", "/api/conversations/{conversation_id}/interrupt"} => :conversation_interrupt,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
     {"DELETE", "/api/auth/workspace-session"} => :workspace_session_clear,
     {"GET", "/api/settings"} => :settings_get,
@@ -436,6 +440,18 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:events_batch, conn, %{"conversation_id" => id}),
     do: render(conn, Events.batch(id, conn.private[:body], conn.private.principal))
+
+  defp apply_handler(:send_message, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.RunRoutes.send_message(id, conn.private[:body]))
+
+  defp apply_handler(:conversation_run, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.RunRoutes.run(id))
+
+  defp apply_handler(:conversation_pause, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.RunRoutes.pause(id))
+
+  defp apply_handler(:conversation_interrupt, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.RunRoutes.interrupt(id))
 
   defp apply_handler(:workspace_session_mint, conn, _params),
     do: ActorBox.WorkspaceCookie.mint(conn, conn.private.principal)

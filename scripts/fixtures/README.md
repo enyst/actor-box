@@ -199,6 +199,22 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversation_events_http.py > $ACTOR_BOX/test/fixtures/conversation_events_http.json
 ```
 
+`priv/python/agent_data.json` is what the agent needs from the SDK to run:
+the system prompt template's sections and model variants, every tool's
+declaration (system prompt event entry, Chat Completions function, prompt
+guidance), the built-in tools, and the model features the SDK computes for
+the catalog's verified models and an unknown OpenAI-compatible one.
+`test/fixtures/agent_run_http.json` records the Python server running agent
+turns against a scripted fake OpenAI-compatible model (every answer,
+frame, file change and LLM request; see the script's docstring and
+docs/conformance.md, "F05"). About half a minute.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_data.py $ACTOR_BOX/priv/python/llm_catalog.json > $ACTOR_BOX/priv/python/agent_data.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_run_http.py > $ACTOR_BOX/test/fixtures/agent_run_http.json
+```
+
 ## Cross-check
 
 The cross-checks, the Python server's `FileSettingsStore` loading a

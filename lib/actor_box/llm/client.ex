@@ -1,0 +1,234 @@
+defmodule ActorBox.LLM.Client do
+  @moduledoc """
+  `LLM.agenerate`, on the adapters of `ActorBox.LLM.Adapter`: pick the
+  protocol for the model, send the request, retry as the SDK's
+  `RetryMixin` does, and time the answer for the metrics.
+
+  The adapter: Responses for a model whose features say
+  `uses_responses_api`, Anthropic Messages for `anthropic/` models, Chat
+  Completions otherwise. A model whose features are unknown (not recorded,
+  and no OpenAI-compatible endpoint) is not called.
+
+  Retries: rate limits, server errors, timeouts, dropped connections and
+  answers that are no response (`LLMNoResponseError`: no choice, or no
+  text, tool calls, reasoning or thinking blocks) are retried; `num_retries` is the number
+  of attempts in all (tenacity's `stop_after_attempt`: 1 is a single
+  attempt, as is 0). Between attempts the wait is
+  `retry_multiplier * 2^(n - 1)` seconds after attempt n, bounded by
+  `retry_min_wait` and `retry_max_wait` (tenacity's `wait_exponential`);
+  after a no-response answer at temperature 0 the next attempts go at
+  temperature 1.0. The per-attempt timeout is the LLM's `timeout`. Every
+  answered attempt is handed to the `:on_answer` callback as it is
+  answered, before any retry wait (`Telemetry.on_response` and its stats
+  callback fire inside the retry boundary), and returned for metering,
+  whatever the outcome.
+  """
+
+  require Logger
+
+  alias ActorBox.LLM.{
+    AnthropicMessages,
+    Call,
+    ChatCompletions,
+    Error,
+    Features,
+    HTTP,
+    Response,
+    Responses
+  }
+
+  alias ActorBox.PyJSON.Object
+
+  @doc "The adapter module for an LLM's call."
+  def adapter(%Call{llm: llm, features: features}) do
+    cond do
+      Features.get(features, "uses_responses_api") == true -> Responses
+      Features.provider(Object.get(llm, "model") || "") == "anthropic" -> AnthropicMessages
+      true -> ChatCompletions
+    end
+  end
+
+  @doc """
+  Call the model: `{:ok, response, info, metered}` or `{:error, %Error{}}`.
+  `info` is `%{latency: seconds, attempt_id: hex}`; `metered` lists the
+  `{response, info}` of every attempt the model answered, in order, the
+  last one included (an error's `answered` lists them likewise): each is
+  metered as `Telemetry.on_response` does, even one that was retried.
+
+  Options: `on_answer: fun(response, info)`, called for each answered
+  attempt when it is answered, before the checks that make it no response
+  and before a retry's wait (so an interrupt during the wait finds it
+  recorded).
+  """
+  def generate(%Call{llm: llm} = call, opts \\ []) do
+    on_answer = Keyword.get(opts, :on_answer, fn _response, _info -> :ok end)
+
+    case Features.for_llm(llm) do
+      nil ->
+        {:error,
+         %Error{
+           kind: :not_implemented,
+           message:
+             "Not implemented in actor-box yet: the model #{Object.get(llm, "model")} (no recorded features)"
+         }}
+
+      features ->
+        call = %{call | features: features}
+        adapter = adapter(call)
+
+        with {:ok, req} <- adapter.request(call) do
+          attempt(adapter, call, req, 1, [], on_answer)
+        end
+    end
+  end
+
+  # Attempt `n` (from 1). tenacity's stop_after_attempt(num_retries): the
+  # call makes at most `num_retries` attempts in all (one when it is 0).
+  defp attempt(adapter, call, req, n, answered, on_answer) do
+    attempt_id = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
+    started = System.monotonic_time(:microsecond)
+
+    result =
+      case HTTP.request(req, timeout_ms(call.llm)) do
+        {:ok, status, _headers, {:events, events}} when status in 200..299 ->
+          adapter.parse_stream(call, events)
+
+        {:ok, status, _headers, body} when status in 200..299 ->
+          adapter.parse(call, body)
+
+        {:ok, status, _headers, body} ->
+          {:error, status_error(status, body)}
+
+        {:error, :timeout} ->
+          {:error, %Error{kind: :timeout, message: "Request timed out"}}
+
+        {:error, reason} ->
+          {:error, %Error{kind: :connection, message: "Connection error: #{inspect(reason)}"}}
+      end
+
+    latency = (System.monotonic_time(:microsecond) - started) / 1_000_000
+    info = %{latency: latency, attempt_id: attempt_id}
+
+    # LLM._post_process_chat_response: telemetry first (every answer is
+    # metered), then the checks that make an answer no response.
+    result =
+      case result do
+        {:ok, response} ->
+          answered = answered ++ [{response, info}]
+          on_answer.(response, info)
+
+          case no_response(response) do
+            nil -> {:ok, response, info, answered}
+            message -> {:error, %Error{kind: :no_response, message: message, answered: answered}}
+          end
+
+        {:error, error} ->
+          {:error, %{error | answered: answered}}
+      end
+
+    with {:error, error} <- result do
+      attempts = Object.get(call.llm, "num_retries") || 0
+
+      if Error.retryable?(error) and n < attempts do
+        wait = wait_seconds(call.llm, n)
+        Logger.warning("LLM call failed (#{error.message}); retrying in #{wait}s")
+        Process.sleep(round(wait * 1000))
+        {call, req} = before_retry(adapter, call, req, error)
+        attempt(adapter, call, req, n + 1, error.answered, on_answer)
+      else
+        result
+      end
+    end
+  end
+
+  # RetryMixin's before_sleep: after an LLMNoResponseError at temperature
+  # 0, the next attempts go at temperature 1.0 (an unset temperature stays
+  # unset; any other stays).
+  defp before_retry(adapter, call, req, %Error{kind: :no_response}) do
+    temperature = Object.get(call.llm, "temperature")
+
+    if is_number(temperature) and temperature == 0 do
+      Logger.warning(
+        "LLMNoResponseError with temperature=0, setting temperature to 1.0 for next attempt."
+      )
+
+      call = %{call | llm: Object.put(call.llm, "temperature", 1.0)}
+
+      case adapter.request(call) do
+        {:ok, req} -> {call, req}
+        {:error, _} -> {call, req}
+      end
+    else
+      {call, req}
+    end
+  end
+
+  defp before_retry(_adapter, call, req, _error), do: {call, req}
+
+  # The message of the LLMNoResponseError an answer is, or nil: no choice
+  # at all, or a choice with no text, no tool calls, no reasoning and no
+  # thinking blocks (unless it was cut off by the output-token cap).
+  defp no_response(%Response{choices: false} = response),
+    do: "Response choices is less than 1. Response: " <> repr(response)
+
+  defp no_response(response) do
+    text = response.content
+
+    if response.finish_reason == "length" or (is_binary(text) and String.trim(text) != "") or
+         response.tool_calls != [] or response.reasoning_content not in [nil, ""] or
+         response.thinking_blocks != [] do
+      nil
+    else
+      "Response choices[0] message has no content, tool calls, or reasoning. Response: " <>
+        repr(response)
+    end
+  end
+
+  # A short Python-style repr of the answer, in the shape of LiteLLM's
+  # ModelResponse repr (which the SDK puts in the detail).
+  defp repr(response) do
+    r = &ActorBox.Settings.Validators.py_repr/1
+    usage = response.usage || %{}
+
+    choices =
+      if response.choices,
+        do:
+          "[Choices(finish_reason=#{r.(response.finish_reason)}, " <>
+            "index=0, message=Message(content=#{r.(response.content)}, role='assistant', tool_calls=None))]",
+        else: "[]"
+
+    "ModelResponse(id=#{r.(response.id)}, choices=#{choices}, " <>
+      "usage=Usage(completion_tokens=#{r.(usage[:completion_tokens])}, prompt_tokens=#{r.(usage[:prompt_tokens])}))"
+  end
+
+  defp status_error(status, body) do
+    kind =
+      cond do
+        status in [401, 403] -> :auth
+        status == 429 -> :rate_limit
+        status >= 500 -> :server
+        true -> :bad_request
+      end
+
+    %Error{
+      kind: kind,
+      status: status,
+      message: "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
+    }
+  end
+
+  defp timeout_ms(llm) do
+    case Object.get(llm, "timeout") do
+      n when is_number(n) and n > 0 -> round(n * 1000)
+      _ -> 300_000
+    end
+  end
+
+  # tenacity wait_exponential(multiplier, min, max) after attempt n.
+  defp wait_seconds(llm, n) do
+    multiplier = Object.get(llm, "retry_multiplier") || 8
+    min = Object.get(llm, "retry_min_wait") || 8
+    max = Object.get(llm, "retry_max_wait") || 64
+    (multiplier * :math.pow(2, n - 1)) |> max(min) |> min(max)
+  end
+end

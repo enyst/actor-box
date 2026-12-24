@@ -1,0 +1,103 @@
+defmodule ActorBox.Conversations.RunRoutes do
+  @moduledoc """
+  The routes that run the agent, as the Python server answers them:
+
+  - `POST /api/conversations/{id}/events` (`send_message`): the
+    conversation is woken first (404 `Conversation not found: <id>`), then
+    the `SendMessageRequest` validated (422), then the message delivered
+    and, with `run`, a run started (or asked of the one going).
+  - `POST /api/conversations/{id}/run`: 409 while a run is going.
+  - `POST /api/conversations/{id}/pause` and `/interrupt`.
+
+  Unknown conversations answer 404 `Not Found` on the last three. See
+  `ActorBox.Conversations.Run`.
+  """
+
+  alias ActorBox.{PyJSON, Requests}
+  alias ActorBox.Conversations.{API, Lifecycle, Run, Store}
+  alias ActorBox.Settings.Model
+
+  @already_running "Conversation already running. Wait for completion or pause first."
+
+  @doc "`POST /api/conversations/{conversation_id}/events`."
+  def send_message(conversation_id, body) do
+    case API.uuid(conversation_id, ["path", "conversation_id"]) do
+      {:error, path_errors} ->
+        body_errors =
+          case Requests.body("SendMessageRequest", body) do
+            {:errors, errors} -> errors
+            _ -> []
+          end
+
+        Requests.unprocessable(path_errors ++ body_errors)
+
+      {:ok, hex} ->
+        not_found =
+          {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
+
+        Lifecycle.with_woken(
+          hex,
+          fn dir, cipher, entry ->
+            case Requests.body("SendMessageRequest", body) do
+              {:error, response} ->
+                response
+
+              {:errors, errors} ->
+                Requests.unprocessable(errors)
+
+              {:ok, request} ->
+                with {:ok, message} <- Run.message(Model.dump(request, :plaintext)),
+                     {:ok, _entry} <- Run.deliver(dir, hex, cipher, entry, message) do
+                  if Model.get(request, "run"), do: Run.request(dir, hex)
+                  success()
+                else
+                  {:error, response} -> response
+                end
+            end
+          end,
+          not_found
+        )
+    end
+  end
+
+  @doc "`POST /api/conversations/{conversation_id}/run`."
+  def run(conversation_id) do
+    with_id(conversation_id, fn hex ->
+      Lifecycle.with_woken(hex, fn dir, _cipher, _entry ->
+        case Run.start(dir, hex) do
+          :ok -> success()
+          :already_running -> {:json, 409, PyJSON.object(detail: @already_running)}
+        end
+      end)
+    end)
+  end
+
+  @doc "`POST /api/conversations/{conversation_id}/pause`."
+  def pause(conversation_id) do
+    with_id(conversation_id, fn hex ->
+      Lifecycle.with_woken(hex, fn dir, cipher, _entry ->
+        Run.pause(dir, hex, cipher)
+        success()
+      end)
+    end)
+  end
+
+  @doc "`POST /api/conversations/{conversation_id}/interrupt`."
+  def interrupt(conversation_id) do
+    with_id(conversation_id, fn hex ->
+      Lifecycle.with_woken(hex, fn dir, cipher, _entry ->
+        Run.interrupt(dir, hex, cipher)
+        success()
+      end)
+    end)
+  end
+
+  defp with_id(conversation_id, fun) do
+    case API.uuid(conversation_id, ["path", "conversation_id"]) do
+      {:ok, hex} -> fun.(hex)
+      {:error, errors} -> Requests.unprocessable(errors)
+    end
+  end
+
+  defp success, do: {:json, 200, PyJSON.object(success: true)}
+end

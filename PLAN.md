@@ -105,7 +105,10 @@ providers. We implement a small `ActorBox.LLM` behaviour with adapters for:
 - OpenAI Responses;
 - Anthropic Messages.
 
-Streaming is SSE over `req`/`finch`. For the rest of LiteLLM's catalogue,
+Requests go through OTP's `:httpc` (TLS verified against the OS trust
+store), server-sent events included; no HTTP client dependency. Each
+adapter turns a provider-neutral `ActorBox.LLM.Call` into a request and
+the answer into an `ActorBox.LLM.Response`. For the rest of LiteLLM's catalogue,
 point a profile at a LiteLLM proxy; nothing in the server needs to know.
 Prices and context windows come from LiteLLM's published model table, pinned
 as data. Retries, timeouts and the error taxonomy (context window exceeded,
@@ -304,11 +307,37 @@ Matched against 97 recorded requests and 37 recorded socket sessions in 6
 scenarios (every frame text and close code), plus a live check where both
 servers read events and replays the other appended. `POST .../events` and
 a message frame on a socket need the agent loop: 501 and an error frame.
-Next: the run. It appends through `EventLog.append` (subscribers then get
-each event live), publishes `execution_status` and `full_state` updates
-through `Subscribers.publish`, takes over the inbound message frames in
-`ActorBox.Sockets.ConversationSocket.inbound/4`, and adds the session
-socket's progress frames and its byte-bounded writer.
+The run (step 4) appends through `EventLog.append`, publishes `full_state`
+through `Subscribers.publish` and takes over the inbound message frames;
+the session socket's progress frames and byte-bounded writer remain.
+
+Step 4 done: the first agent turn, text only. `POST /api/conversations`
+with an `initial_message`, `POST .../events` (with or without `run`),
+`POST .../run`, `/pause`, `/interrupt`, and a writer's message on either
+socket deliver the message and run the agent
+(`ActorBox.Conversations.Run`): the `SystemPromptEvent` with the system
+prompt, tool declarations and dynamic context generated from the SDK
+(`gen_agent_data.py`, `ActorBox.Agent.Prompt`, `ActorBox.Agent.Tools`),
+the Chat Completions call (`ActorBox.LLM`: a provider-neutral call, an
+adapter behaviour with Chat Completions done and Responses and Anthropic
+Messages declared, `:httpc`, the SDK's retries), the stats update, the
+agent's message, the status transitions and the `full_state` frames; the
+lease held and renewed while running; a stored `running` recovered as
+`error` on load and at startup. Matched against 6 recorded Python runs on a
+scripted fake model (every answer, frame, file and LLM request body), plus
+a live check that records Python again and replays it. Next: tools. A
+reply with tool calls now ends the run `error` (`NotImplementedError`,
+after the call's stats); the tools slice turns `response.tool_calls`
+(raw, as the provider sent them, in `ActorBox.LLM.Response`) into
+`ActionEvent`s, runs them, appends `ObservationEvent`s, and adds them to
+`Run`'s events-to-messages conversion (`to_messages/1`: assistant
+`tool_calls`, `tool` messages) and its step loop (`after_step/8` keeps
+going while the step is not `finished`). The declarations are already
+sent byte for byte; their executors, the `security_risk` and `summary`
+arguments, the interrupt's synthetic errors for unanswered calls and the
+restart recovery of such calls (`recover_running/3`) come with them.
+Autotitle, progress frames, stuck detection, budgets and the condenser are
+still to do.
 
 ### Phase 3: The agent features
 
