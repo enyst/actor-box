@@ -14,7 +14,14 @@ A conversation's LLM points at it with `base_url` and the model
 to `<base_url>/chat/completions` with no lookups elsewhere).
 
 Each scenario starts a fresh in-process server (`create_app`, FastAPI's
-TestClient) on a fresh directory and sends its steps in order:
+TestClient) on a fresh directory, always the same one (`ROOT`,
+`/tmp/actor-box-qa-run`, removed and made again before each scenario and
+removed after the last; not under TMPDIR), so outputs, the points where a
+long one is cut and the hash names of saved outputs are the same on every
+machine. The recorder holds an flock on `/tmp/actor-box-qa-run.lock`
+for its whole run, and the replay holds it while a scenario runs, so runs
+on one machine wait for each other instead of sharing the directory. It
+sends the steps in order:
 
 - `http`: a request; its status, content type and body are recorded;
 - `wait`: poll the conversation until its run is over (the status is not
@@ -40,8 +47,9 @@ At the end the LLM requests of the whole scenario are recorded in order.
 
 Normalized in answers, frames, files and LLM requests alike (`Norm`):
 
-- the scenario's root directory becomes `{root}` and the fake LLM's
-  `http://127.0.0.1:<port>` becomes `{llm}`;
+- the scenario's root directory becomes `{root}` (only whole: a piece of
+  it a truncation leaves is kept as it is, the same on every machine) and
+  the fake LLM's `http://127.0.0.1:<port>` becomes `{llm}`;
 - a date and time (`YYYY-MM-DDTHH:MM` with optional seconds and fraction)
   becomes `{time}`, its zone suffix kept;
 - every UUID that is not a fixed conversation id becomes `{uuid:N}`, N
@@ -49,19 +57,11 @@ Normalized in answers, frames, files and LLM requests alike (`Norm`):
   (so an event id and the `parent_id`, `leaf_event_id` or
   `last_user_message_id` that name it read the same); 32-hex ids that are
   not conversation ids (`attempt_id`) become `{hex:N}` likewise;
-- a root path cut by an output's middle truncation reads `{root-head}`
-  before the `<response clipped>` notice and `{root-tail}` after it
-  (`clipped_root`);
 - a response latency or a cost's timestamp (`"latency": <float>`,
   `"timestamp": <float>`) becomes `"{latency}"` / `"{timestamp}"`;
 - the host name and user a terminal's prompt reports (`"hostname"`,
-  `"username"`) become `{hostname}` and `{username}`, and a saved long
-  output's `terminal_output_<sha8>.txt` name becomes
-  `terminal_output_{sha8:N}.txt`, N numbering the saved outputs in the
-  order of the ObservationEvents that made them (`label_saved_outputs`:
-  the event whose prefix, text and suffix start the file), so neither the
-  hash nor a directory listing decides it; changed files are sorted by
-  their normalized names;
+  `"username"`) become `{hostname}` and `{username}`; changed files are
+  sorted by their normalized names;
 - a file's mode is `"{0o666-umask}"` when it is the default mode (0o666
   less the umask, which the recorder pins to 022): the replay's umask may
   differ.
@@ -69,7 +69,9 @@ Normalized in answers, frames, files and LLM requests alike (`Norm`):
 Each scenario runs with an environment that is the same everywhere
 (`pinned_env`): `{root}/bin` (an empty executable `python`) first on PATH,
 so the interpreter a terminal's prompt reports, and with it where a long
-output is cut, is `{root}/bin/python` on every machine; HOME an empty
+output is cut and the hash a saved output is named by, is
+`{root}/bin/python` on every machine (a saved output's
+`terminal_output_<sha8>.txt` name is so recorded as it is); HOME an empty
 `{root}/home` (no ~/.bashrc); LANG and LC_ALL `C.UTF-8`; no TMUX or
 CDPATH. No terminal command prints a host's own text (a command-not-found
 message, a tool version, a listing of system files).
@@ -105,7 +107,8 @@ import os
 import re
 import stat
 import sys
-import tempfile
+import fcntl
+import shutil
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -186,51 +189,16 @@ LATENCY = re.compile(r'"(latency|timestamp)": ?[0-9][0-9.e\-]*')
 # The machine's host name and Python, as a terminal's prompt reports them.
 HOSTNAME = re.compile(r'("hostname": ?")[^"\\]*(")')
 USERNAME = re.compile(r'("username": ?")[^"\\]*(")')
-# A saved long output is named by the hash of the whole output, which names
-# the scenario's root (the prompt's Python interpreter, see `pinned_env`).
-SAVED_OUTPUT = re.compile(r"terminal_output_[0-9a-f]{8}\.txt")
+# Every scenario runs in this directory, on the recorder and on the replay:
+# a fixed path (not under TMPDIR) keeps outputs, where a long one is cut and
+# saved outputs' hash names the same on every machine. The lock beside it
+# keeps two runs on one machine from sharing it.
+ROOT = Path("/tmp/actor-box-qa-run")
+LOCK = Path("/tmp/actor-box-qa-run.lock")
 # The umask the recorder runs under, and the mode recorded for a file created
 # with the default mode (0o666 less the umask): the replay's umask may differ.
 UMASK = 0o022
 DEFAULT_MODE = "{0o666-umask}"
-
-
-CLIP_START = "<response clipped>"
-CLIP_END = "</NOTE>"
-# A cut root piece only counts when it stands where a path would: the head
-# piece after a separator (or a JSON-escaped newline or tab), the tail piece
-# before one (or a "/" or a backslash starting an escape), so that
-# ordinary text such as "a line" never reads as the end of a root ending in
-# "a".
-PATH_EDGE = " \t\n'\"`:=("
-
-
-def clipped_root(text, root):
-    """A root path cut by an output's middle truncation: the piece before
-    the notice is `{root-head}`, the piece after it `{root-tail}`, as the
-    two ends of a path list cut there name a random root (see PATH_EDGE)."""
-    out, rest = "", text
-    while (i := rest.find(CLIP_START)) != -1:
-        head = rest[:i]
-        for k in range(len(root) - 1, 0, -1):
-            before = head[:-k]
-            if head.endswith(root[:k]) and (before == "" or before[-1] in PATH_EDGE or before.endswith(("\\n", "\\t"))):
-                head = head[:-k] + "{root-head}"
-                break
-        j = rest.find(CLIP_END, i)
-        if j == -1:
-            out += head + rest[i:]
-            rest = ""
-            break
-        j += len(CLIP_END)
-        tail = rest[j:]
-        for k in range(len(root) - 1, 0, -1):
-            if tail.startswith(root[-k:]) and (len(tail) == k or tail[k] in PATH_EDGE + "/\\"):
-                tail = "{root-tail}" + tail[k:]
-                break
-        out += head + rest[i:j]
-        rest = tail
-    return out + rest
 
 
 class Norm:
@@ -239,25 +207,16 @@ class Norm:
         self.llm_url = llm_url
         self.uuids = {}
         self.hexes = {}
-        self.sha8s = {}
 
     def __call__(self, text):
         text = NO_RESPONSE.sub(r"\1{response}", text)
         text = text.replace(self.root, "{root}").replace(self.llm_url, "{llm}")
-        text = clipped_root(text, self.root)
         text = UUID.sub(self._uuid, text)
         text = HEX32.sub(self._hex, text)
         text = TIME.sub("{time}", text)
         text = HOSTNAME.sub(r"\1{hostname}\2", text)
         text = USERNAME.sub(r"\1{username}\2", text)
-        text = SAVED_OUTPUT.sub(self._sha8, text)
         return LATENCY.sub(lambda m: m.group(0).split(":")[0] + ': "{' + m.group(1) + '}"', text)
-
-    def _sha8(self, m):
-        return "terminal_output_{sha8:%d}.txt" % self.label(m.group(0))
-
-    def label(self, name):
-        return self.sha8s.setdefault(name, len(self.sha8s) + 1)
 
     def _uuid(self, m):
         value = m.group(0)
@@ -494,50 +453,9 @@ def _files(root):
     return out
 
 
-def saved_output_order(name, snapshot):
-    """The name of the ObservationEvent whose output a saved long output
-    holds (its text starts with the observation's prefix, text and suffix),
-    so that saved outputs are numbered in the order of the commands that
-    made them; None when no event of its conversation matches."""
-    conv = name.split("/observations/")[0]
-    data = snapshot[name].get("text")
-    for event_name in sorted(snapshot):
-        if not (event_name.startswith(conv + "/events/") and EVENT_FILE.search(event_name)):
-            continue
-        try:
-            event = json.loads(snapshot[event_name].get("text") or "")
-        except ValueError:
-            continue
-        observation = event.get("observation") or {}
-        if event.get("kind") != "ObservationEvent" or not observation.get("full_output_save_dir"):
-            continue
-        metadata = observation.get("metadata") or {}
-        text = "".join(c.get("text", "") for c in observation.get("content", []))
-        whole = metadata.get("prefix", "") + text + metadata.get("suffix", "")
-        if data is not None and whole and data.startswith(whole):
-            return event_name
-    return None
-
-
-def label_saved_outputs(names, after, norm):
-    """Number the step's new saved long outputs (`terminal_output_{sha8:N}`)
-    by the events that made them, not by their hash names."""
-    keyed = []
-    for name in names:
-        m = SAVED_OUTPUT.search(name)
-        if m and name in after and m.group(0) not in norm.sha8s:
-            order = saved_output_order(name, after)
-            if order is None:
-                raise SystemExit(f"{name}: no observation event holds this saved output")
-            keyed.append((order, m.group(0)))
-    for _, sha8 in sorted(keyed):
-        norm.label(sha8)
-
-
 def changes(before, after, norm):
     out = {}
     names = sorted(set(before) | set(after))
-    label_saved_outputs([n for n in names if before.get(n) != after.get(n)], after, norm)
     for name in names:
         if name not in after:
             out[norm(name)] = None
@@ -546,8 +464,7 @@ def changes(before, after, norm):
             if "text" in entry:
                 entry["text"] = norm(entry["text"])
             out[norm(name)] = entry
-    # Sorted again once normalized: a saved output's name hashes text that
-    # names the machine, so its place among the real names can move.
+    # Sorted again once normalized ({root} sorts unlike the path).
     return dict(sorted(out.items()))
 
 
@@ -685,8 +602,17 @@ def run_ordered(fake, scenario):
     raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")
 
 
+def fresh_root():
+    """`ROOT`, empty: whatever an earlier run left there is removed."""
+    shutil.rmtree(ROOT, ignore_errors=True)
+    if ROOT.exists():
+        raise SystemExit(f"{ROOT}: cannot be removed")
+    ROOT.mkdir()
+    return ROOT
+
+
 def run(fake, scenario):
-    root = Path(tempfile.mkdtemp(prefix="qa-run-"))
+    root = fresh_root()
     os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
     (root / "conversations").mkdir()
     # `{root}` in the script (paths in tool calls) is the scenario's root.
@@ -713,9 +639,9 @@ def pinned_env(root):
     made the same on every machine; returns the undo.
 
     The prompt reports `command -v python`, and that path is part of a long
-    output's text, so of where its truncation cuts: an empty executable
-    `{root}/bin/python` (the root is as long on the replay) comes first on
-    PATH. HOME is an empty `{root}/home`, so no ~/.bashrc runs; the locale is
+    output's text, so of where its truncation cuts and of the hash a saved
+    output is named by: an empty executable `{root}/bin/python` (the same
+    `ROOT` on the replay) comes first on PATH. HOME is an empty `{root}/home`, so no ~/.bashrc runs; the locale is
     C.UTF-8; TMUX and CDPATH are unset."""
     (root / "bin").mkdir()
     python = root / "bin" / "python"
@@ -806,9 +732,6 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
     out = {
         "name": scenario["name"],
         "config": scenario.get("config", {}),
-        # Output that is cut at a length (the file editor's) depends on the
-        # root's length: the replay makes its root as long.
-        "root_length": len(str(root)),
         "llm": scenario["llm"],
         "steps": steps,
         "llm_requests": requests,
@@ -1585,6 +1508,10 @@ SCENARIOS = [
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
+    # Held until the process exits: a replay or another recording on this
+    # machine waits for it instead of sharing `ROOT`.
+    lock = open(LOCK, "a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
     fake = FakeLLM()
     out = {
         "generated_from": {
@@ -1596,6 +1523,7 @@ def main():
         "ids": IDS,
         "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS if only is None or s["name"] in only],
     }
+    shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
     print()
     sys.stdout.flush()

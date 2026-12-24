@@ -229,15 +229,17 @@ docs/conformance.md, "F05"), tool calls included, the terminal among them
 half minutes (the terminal's soft timeout waits 30 seconds). It replays on
 any machine: the recorder pins its umask (022) and records a file created
 with the default mode as `"{0o666-umask}"`, which the replay matches with
-its own umask's default; each scenario runs with the same environment on
-both sides (an empty executable `{root}/bin/python` first on PATH, so the
+its own umask's default; each scenario runs in the same fixed directory
+on both sides, `/tmp/actor-box-qa-run` (made afresh per scenario, not
+under TMPDIR; an flock on `/tmp/actor-box-qa-run.lock` keeps a recording
+and a replay on one machine apart), so outputs, where a long one is cut
+and saved outputs' `terminal_output_<sha8>.txt` names are the same
+everywhere; with the same environment on both sides (an empty executable `{root}/bin/python` first on PATH, so the
 interpreter the terminal's prompt reports, part of the text a long output
 is cut from, is `{root}/bin/python`; HOME an empty `{root}/home`; a
 C.UTF-8 locale; no TMUX or CDPATH); no terminal command prints a host's
-own text (a command-not-found message, versions, system files); and a
-saved long output `terminal_output_<sha8>.txt` is numbered
-(`terminal_output_{sha8:N}.txt`) in the order of the ObservationEvents
-that made it, not by its hash.
+own text (a command-not-found message, versions, system files). Two
+recordings on one machine are byte-identical.
 `test/fixtures/terminal_bash_cases.json` records what the terminal's
 command helpers (tree-sitter-bash) make of 57 commands: the statements a
 multi-line input is refused as, the escaped text, the heredoc boundary,
@@ -247,7 +249,9 @@ The tools' own outputs come from the tools directly:
 `test/fixtures/file_editor_cases.json` is openhands-tools' file editor run
 on small cases (each case's files, its actions on one editor, every
 observation and the files left behind, plus byte chunks with binaryornot's
-verdict); `lib/actor_box/tools/binary_check.ex` is binaryornot's decision
+verdict), each case in the fixed root `/tmp/actor-box-qa-fe` (the replay
+uses the same one, so a cut path reads the same on every host);
+`lib/actor_box/tools/binary_check.ex` is binaryornot's decision
 tree, extension and signature lists translated; and
 `lib/actor_box/tools/cjk_codecs.ex` holds Python's CJK codecs (gb2312,
 big5, shift_jis, euc-jp, euc-kr) as bit tables, which the tree's features
