@@ -12,12 +12,17 @@ defmodule ActorBox.Agent.Tools do
   `switch_llm` lists the saved LLM profiles, read when the agent starts, as
   `SwitchLLMTool.create` does.
 
+  A client tool (`client_tools` of the start request, `ClientTool`) is
+  declared with the client's own schema. Running one is not ported.
+
   `ActorBox.Agent.ToolCalls` runs the calls. A spec with parameters, a spec the
   recording could not resolve, MCP tools and the automatic built-ins
   (`invoke_skill`, `vision_inspect`, `condense`) answer `{:error, reason}`.
   """
 
   alias ActorBox.Agent.Data
+  alias ActorBox.Conversations.ClientTools
+  alias ActorBox.PyJSON
   alias ActorBox.Profiles.LLMStore
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Store, as: SettingsStore
@@ -26,6 +31,22 @@ defmodule ActorBox.Agent.Tools do
   @specs Object.get(@tools, "specs")
   @builtins Object.get(@tools, "builtins")
   @unsupported Object.get(@tools, "unsupported")
+  # The SDK's meta fields as every tool declares them (the terminal's).
+  @meta_properties (
+                     [terminal | _] = Object.get(@specs, "terminal")
+
+                     props =
+                       terminal
+                       |> Object.get("openai")
+                       |> Object.get("function")
+                       |> Object.get("parameters")
+                       |> Object.get("properties")
+
+                     PyJSON.object(
+                       security_risk: Object.get(props, "security_risk"),
+                       summary: Object.get(props, "summary")
+                     )
+                   )
 
   defmodule Tool do
     @moduledoc "A resolved tool definition."
@@ -80,8 +101,12 @@ defmodule ActorBox.Agent.Tools do
   defp spec_tools(%Object{} = spec) do
     name = Object.get(spec, "name")
     params = Object.get(spec, "params") || %Object{}
+    client = ClientTools.spec(spec)
 
     cond do
+      client != nil ->
+        {:ok, [client_tool(client)]}
+
       params.pairs != [] ->
         {:error, "Not implemented in actor-box yet: tool parameters (#{name})"}
 
@@ -92,6 +117,59 @@ defmodule ActorBox.Agent.Tools do
         {:error, "Not implemented in actor-box yet: the #{name} tool (#{reason(name)})"}
     end
   end
+
+  # ClientTool: the client's schema as given, the SDK's `security_risk`
+  # (unless the client says the tool is read-only) and `summary` first.
+  defp client_tool(spec) do
+    name = Object.get(spec, "name")
+    schema = Object.get(spec, "parameters")
+    annotations = Object.get(spec, "annotations")
+
+    read_only? =
+      match?(%Object{}, annotations) and Object.get(annotations, "readOnlyHint") == true
+
+    meta =
+      if read_only?,
+        do: Object.delete(@meta_properties, "security_risk"),
+        else: @meta_properties
+
+    own = Object.get(schema, "properties") || %Object{}
+    rest = Enum.reject(own.pairs, fn {k, _} -> Object.has_key?(meta, k) end)
+
+    parameters =
+      schema
+      |> Object.put_new("type", "object")
+      |> Object.put("properties", %Object{pairs: meta.pairs ++ rest})
+
+    event =
+      [
+        description: Object.get(spec, "description"),
+        action_type: "ClientAction_" <> name,
+        observation_type: "ClientToolObservation"
+      ] ++
+        if(match?(%Object{}, annotations),
+          do: [annotations: without_nones(annotations)],
+          else: []
+        ) ++
+        [client_tool_name: name, input_schema: schema, kind: "ClientTool", title: name]
+
+    function =
+      PyJSON.object(
+        name: name,
+        description: Object.get(spec, "description"),
+        parameters: parameters
+      )
+
+    PyJSON.object(
+      name: name,
+      event: PyJSON.object(event),
+      openai: PyJSON.object(type: "function", function: function),
+      prompt_guidance: nil
+    )
+  end
+
+  defp without_nones(%Object{pairs: pairs}),
+    do: %Object{pairs: Enum.reject(pairs, fn {_, v} -> v == nil end)}
 
   defp builtin_tools(name) do
     if Object.has_key?(@builtins, name),

@@ -735,6 +735,19 @@ defmodule ActorBox.Settings.Validators do
 
   @doc false
   # Tool.validate_name.
+  # LookupSecret._normalize_url: a URL with no scheme or host is joined to
+  # OH_INTERNAL_SERVER_URL (the serving address), else http://127.0.0.1:8000.
+  def after_field("LookupSecret", "url", url, _input, _loc) when is_binary(url) do
+    parsed = URI.parse(url)
+
+    if parsed.scheme || parsed.host do
+      ok(url)
+    else
+      base = System.get_env("OH_INTERNAL_SERVER_URL") || "http://127.0.0.1:8000"
+      ok(base |> String.trim_trailing("/") |> Kernel.<>("/") |> URI.merge(url) |> to_string())
+    end
+  end
+
   def after_field("Tool", "name", value, input, loc) do
     if blank?(value),
       do: Model.value_error(loc, "Tool name cannot be empty", input),

@@ -204,10 +204,10 @@ defmodule ActorBox.Conversations.Lifecycle do
     settings = load_settings(cipher)
 
     with :ok <- check_parent(request, hex, catalog),
-         {:ok, agent} <- Launch.agent(request, cipher, settings),
+         {:ok, agent, launched} <- Launch.launch(request, cipher, settings),
          {:ok, message} <- initial_message(request) do
       qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
-      stored = stored_conversation(request, hex, qualnames, cipher)
+      stored = stored_conversation(request, hex, qualnames, cipher, launched)
       conv_dir = Path.join(dir, hex)
 
       initial = initial_state(request, stored, agent, hex)
@@ -305,15 +305,26 @@ defmodule ActorBox.Conversations.Lifecycle do
 
   # The request, dumped in plaintext without the launch-only fields, as a
   # StoredConversation (its secrets decrypted when the request says they
-  # are encrypted).
-  defp stored_conversation(request, hex, qualnames, cipher) do
+  # are encrypted, and only those the launched profile allows).
+  defp stored_conversation(request, hex, qualnames, cipher, launched) do
     data = Model.dump(request, :plaintext)
     data = Enum.reduce(@not_stored, data, &Object.delete(&2, &1))
     data = Object.put(data, "tool_module_qualnames", qualnames)
-    input = %Object{pairs: [{"id", hex} | data.pairs] ++ [{"launched_agent_profile", nil}]}
+    data = Object.put(data, "secrets", scoped_secrets(Object.get(data, "secrets"), launched))
+    profile = launched && Model.dump(launched, :plaintext)
+    input = %Object{pairs: [{"id", hex} | data.pairs] ++ [{"launched_agent_profile", profile}]}
     context = if Model.get(request, "secrets_encrypted"), do: %{cipher: cipher}, else: %{}
     {:ok, stored} = Model.validate("StoredConversation", input, context)
     stored
+  end
+
+  defp scoped_secrets(secrets, nil), do: secrets
+
+  defp scoped_secrets(secrets, launched) do
+    case Model.get(launched, "secret_refs") do
+      nil -> secrets
+      allowed -> %Object{pairs: Enum.filter(secrets.pairs, fn {k, _} -> k in allowed end)}
+    end
   end
 
   # ConversationState.create: the policies at their defaults (set after);

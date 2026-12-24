@@ -30,6 +30,10 @@ times, event ids and tokens still read as they did).
 A step's path and body may hold `{root}` and `{name}` (a conversation's
 hex id), `{dashed:name}`; auth is "key" (default), "none", "write" or
 "read" (signed tokens).
+A `write` step lays a file down under the root (`persist/...`: an LLM,
+agent or meta-profile, a provider connection) with fixed ids; it is
+recorded as given and answers nothing. Profile launches add the public
+skill catalog, so it is turned off (`OH_PUBLIC_SKILLS_ENABLED=false`).
 
 Run with the agent-server's venv:
   cd /tmp
@@ -49,6 +53,11 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from joserfc import jwk, jwt
 
+# A profile launch adds the discovered skill catalog: user skills (none
+# under the scenario's persistence directory) and the public ones, which
+# would be fetched from GitHub. Keep the catalog empty and offline.
+os.environ["OH_PUBLIC_SKILLS_ENABLED"] = "false"
+
 from openhands.agent_server.api import create_app
 from openhands.agent_server.config import Config
 
@@ -61,6 +70,10 @@ signing_key = jwk.ECKey.generate_key("P-384")
 NAMES = [
     "plain", "rich", "agent", "tools", "child", "orphan", "tagged",
     "archived", "secret", "fresh", "other",
+    # Conversations launched from agent profiles, and the profiles' ids.
+    "basic", "scoped", "picked", "uipick", "linked", "meta", "canvas",
+    "pbasic", "prich", "pavail", "pdangling", "pnometa", "pmeta", "pacp",
+    "plinked", "pgone", "pcorrupt", "pbroken", "pmetabad", "canvas2",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
@@ -198,6 +211,14 @@ def run(scenario):
     with TestClient(create_app(make_config(root, config)), raise_server_exceptions=False) as client:
         before = files(root)
         for step in scenario["steps"]:
+            if "write" in step:
+                # A file laid down under the root (a store the API cannot
+                # write as needed); nothing is answered.
+                target = root / step["write"]
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(resolve(step["text"], root), encoding="utf-8")
+                steps.append(step)
+                continue
             path, response = send(client, step, root)
             after = files(root)
             out = {"name": step["name"], "method": step.get("method", "GET"), "path": step["path"]}
@@ -425,6 +446,169 @@ tokens = [
     step("final response, reader, archived", A + "/{fresh}/agent_final_response", auth="read"),
 ]
 
+# ── Launching agent profiles (`agent_profile_id`) ─────────────────────────
+
+
+def write(name, target, text):
+    return {"name": name, "write": target, "text": text}
+
+
+def profile(name, key, **fields):
+    # Written as the store saves it, so the id is fixed (a save through the
+    # API mints one).
+    data = {"schema_version": 4, "agent_kind": "openhands", "id": IDS[key], "name": name, "revision": 0, **fields}
+    return write(f"agent profile {name}", f"persist/agent-profiles/{name}.json", json.dumps(data, indent=2))
+
+
+def launch(name, conv, key, **extra):
+    return create(name, conv, agent_profile_id="{dashed:" + key + "}", **extra)
+
+
+P = "/api/profiles"
+CONNECTIONS = json.dumps(
+    {
+        "schema_version": 1,
+        "connections": [
+            {"id": "qa-conn", "display_name": "QA", "provider": "custom", "api_key": None, "base_url": "https://conn.example.test/v1", "created_at": 1700000000, "updated_at": 1700000000},
+        ],
+    },
+    indent=2,
+)
+META = {"classifier_model": "qa-llm", "classes": [{"description": "UI work", "model": "qa-llm-2"}, {"description": "other", "model": "qa-llm"}]}
+CANVAS_TOOLS = [
+    {
+        "name": "canvas_ui",
+        "description": "Show something in the Canvas UI.",
+        "parameters": {"type": "object", "properties": {"view": {"type": "string", "enum": ["files", "browser"]}}, "required": ["view"], "additionalProperties": False},
+    },
+    {
+        "name": "launch_child_conversation",
+        "description": "Start a child conversation.",
+        "parameters": {"type": "object", "properties": {"task": {"type": "string"}}},
+        "annotations": {"readOnlyHint": False, "destructiveHint": False},
+    },
+    {"name": "request_secret", "description": "Ask the user for a secret."},
+]
+
+profiles = [
+    step("an LLM profile", P + "/qa-llm", "POST", {"llm": {"model": "openai/gpt-4o", "api_key": "sk-qa", "temperature": 0.2}, "include_secrets": True}),
+    step("another LLM profile", P + "/qa-llm-2", "POST", {"llm": {"model": "anthropic/claude-sonnet-4-5-20250929", "api_key": "sk-qa-2"}, "include_secrets": True}),
+    step("an MCP server", "/api/settings/mcp/qa-mcp", "POST", {"transport": "http", "url": "https://example.invalid/mcp"}),
+    step("another MCP server", "/api/settings/mcp/qa-mcp-2", "POST", {"transport": "http", "url": "https://example.invalid/mcp2"}),
+    write("a provider connection", "persist/provider-connections/provider_connections.json", CONNECTIONS),
+    write("an LLM profile on the connection", "persist/profiles/qa-linked.json", json.dumps({"model": "openai/qa-linked", "provider_connection_id": "qa-conn", "schema_version": 1}, indent=2)),
+    write("an LLM profile on a lost connection", "persist/profiles/qa-gone.json", json.dumps({"model": "openai/qa-gone", "provider_connection_id": "qa-lost", "schema_version": 1}, indent=2)),
+    write("a corrupt LLM profile", "persist/profiles/qa-corrupt.json", "{not json"),
+    write("a meta-profile file", "persist/meta-profiles/qa-meta.json", json.dumps(META)),
+    profile("qa-basic", "pbasic", llm_profile_ref="qa-llm"),
+    profile(
+        "qa-rich",
+        "prich",
+        llm_profile_ref="qa-llm",
+        tools=[{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tool_set"}],
+        mcp_server_refs=["qa-mcp"],
+        secret_refs=["ALLOWED"],
+        integration_refs=["github"],
+        system_message_suffix="Profile suffix.",
+        persona="You are the QA persona.",
+        disabled_skills=["qa-skill"],
+        public_skills=[],
+        condenser={"condenser_kind": "no_op"},
+        verification={"critic_enabled": True, "critic_threshold": 0.5},
+        tool_concurrency_limit=2,
+    ),
+    profile("qa-avail", "pavail", llm_profile_ref="qa-llm", available_llm_profile_refs=["qa-llm-2"]),
+    profile("qa-dangling", "pdangling", llm_profile_ref="qa-missing", mcp_server_refs=["qa-mcp", "qa-nope"]),
+    profile("qa-nometa", "pnometa", llm_profile_ref="qa-llm", enable_classify_and_switch_llm_tool=True, meta_profile_ref="qa-meta-missing"),
+    profile(
+        "qa-meta",
+        "pmeta",
+        llm_profile_ref="qa-llm",
+        enable_classify_and_switch_llm_tool=True,
+        meta_profile_ref="qa-meta",
+        tools=[],
+        condenser={"enabled": True, "condenser_kind": "llm_summarizing", "max_size": 100, "max_tokens": None},
+    ),
+    write("a meta-profile routing to a missing LLM profile", "persist/meta-profiles/qa-meta-bad.json", json.dumps({"classifier_model": "qa-llm", "classes": [{"description": "x", "model": "qa-missing-2"}]})),
+    profile("qa-meta-bad", "pmetabad", llm_profile_ref="qa-llm", enable_classify_and_switch_llm_tool=True, meta_profile_ref="qa-meta-bad"),
+    write("agent profile qa-acp", "persist/agent-profiles/qa-acp.json", json.dumps({"schema_version": 4, "agent_kind": "acp", "id": IDS["pacp"], "name": "qa-acp", "revision": 0, "acp_server": "codex"}, indent=2)),
+    profile("qa-linked", "plinked", llm_profile_ref="qa-linked", tools=[{"name": "file_editor"}]),
+    profile("qa-gone", "pgone", llm_profile_ref="qa-gone"),
+    profile("qa-corrupt", "pcorrupt", llm_profile_ref="qa-corrupt"),
+    profile("qa-broken", "pbroken", llm_profile_ref="qa-llm", tool_concurrency_limit=0),
+    # Launches.
+    launch("an unknown profile", "basic", "basic"),
+    launch("the basic profile", "basic", "pbasic"),
+    launch("the basic profile again: reused", "basic", "pbasic"),
+    step("get it", A + "/{basic}"),
+    launch(
+        "a profile scoping secrets, tools, MCP servers",
+        "scoped",
+        "prich",
+        secrets={
+            "ALLOWED": {"kind": "StaticSecret", "value": "yes"},
+            "DENIED": {"kind": "StaticSecret", "value": "no"},
+        },
+    ),
+    launch(
+        "an LLM, an effort, a suffix and skills picked at launch",
+        "picked",
+        "pbasic",
+        agent_launch_additions={
+            "selected_llm_profile_ref": "qa-llm-2",
+            "selected_reasoning_effort": "low",
+            "system_message_suffix_append": "  Launch suffix.  ",
+            "skills": [{"name": "launch-skill", "content": "Use the launch skill."}],
+        },
+    ),
+    launch("the UI's llm_profile_ref", "uipick", "pbasic", agent_launch_additions={"llm_profile_ref": "qa-llm-2"}),
+    launch(
+        "selected and llm_profile_ref disagree",
+        "orphan",
+        "pbasic",
+        agent_launch_additions={"selected_llm_profile_ref": "qa-llm", "llm_profile_ref": "qa-llm-2"},
+    ),
+    launch("an ACP profile with an LLM picked", "orphan", "pacp", agent_launch_additions={"selected_llm_profile_ref": "qa-llm"}),
+    launch("an ACP profile with an effort picked", "orphan", "pacp", agent_launch_additions={"selected_reasoning_effort": "low"}),
+    launch("an LLM the profile does not offer", "orphan", "pavail", agent_launch_additions={"selected_llm_profile_ref": "qa-linked"}),
+    launch("dangling LLM profile and MCP server", "orphan", "pdangling"),
+    launch("a dangling meta-profile", "orphan", "pnometa"),
+    launch("a meta-profile", "meta", "pmeta"),
+    launch("a meta-profile routing to a missing LLM profile", "orphan", "pmetabad"),
+    launch("an LLM profile on a provider connection", "linked", "plinked"),
+    launch("an LLM profile on a lost connection", "orphan", "pgone"),
+    launch("a corrupt LLM profile", "orphan", "pcorrupt"),
+    launch("an agent profile that does not load", "orphan", "pbroken"),
+    launch("a profile and an agent", "orphan", "pbasic", agent={"llm": llm()}),
+    launch(
+        "as the UI sends it",
+        "canvas",
+        "pbasic",
+        agent_launch_additions={"system_message_suffix_append": "Runtime services: none.", "llm_profile_ref": "qa-llm-2"},
+        client_tools=CANVAS_TOOLS,
+        confirmation_policy={"kind": "NeverConfirm"},
+        max_iterations=500,
+        stuck_detection=True,
+        autotitle=True,
+        title_llm_profile="qa-llm-2",
+        worktree=True,
+        tags={"clientsource": "canvas"},
+        secrets={"GITHUB_TOKEN": {"kind": "LookupSecret", "url": "/api/settings/secrets/GITHUB_TOKEN", "description": "GitHub"}},
+        user_id="qa-telemetry",
+    ),
+    launch("a worktree in a repository with no commit", "canvas2", "pbasic", ws="canvas", worktree=True),
+    launch("a client tool named like a built-in", "orphan", "pbasic", client_tools=[{"name": "terminal", "description": "x"}]),
+    launch("the same client tool twice", "orphan", "pbasic", client_tools=[{"name": "qa_tool", "description": "x"}, {"name": "qa_tool", "description": "y"}]),
+    launch(
+        "a client tool with another schema",
+        "orphan",
+        "pbasic",
+        client_tools=[{"name": "canvas_ui", "description": "x", "parameters": {"type": "object", "properties": {}}}],
+    ),
+    launch("client tool parameters not an object", "orphan", "pbasic", client_tools=[{"name": "qa_tool", "description": "x", "parameters": {"type": "string"}}]),
+    step("search", A + "/search?sort_order=CREATED_AT"),
+]
+
 KEYED = {"session_key": True}
 
 scenarios = [
@@ -433,6 +617,7 @@ scenarios = [
     {"name": "encrypted secrets", "config": {"session_key": True, "secret_key": True}, "steps": encrypted},
     {"name": "no key", "config": KEYED, "setup": auth_setup, "steps": no_key},
     {"name": "signed tokens", "config": {"jwt": True}, "setup": auth_setup, "steps": tokens},
+    {"name": "agent profiles", "config": {"session_key": True, "secret_key": True}, "steps": profiles},
 ]
 
 result = {

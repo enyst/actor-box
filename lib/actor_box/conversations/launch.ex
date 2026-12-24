@@ -8,7 +8,15 @@ defmodule ActorBox.Conversations.Launch do
     and `enable_browser` is on), then `OpenHandsAgentSettings.create_agent`
     (built-in tools folded into `include_default_tools`, the condenser and
     critic built from their settings);
-  - from `agent`: the agent as the request gave it.
+  - from `agent`: the agent as the request gave it;
+  - from `agent_profile_id`: the profile resolved against the profile,
+    LLM-profile, MCP and meta-profile stores
+    (`ActorBox.Conversations.ProfileLaunch`), then built as from settings.
+
+  The request's `client_tools` are registered
+  (`ActorBox.Conversations.ClientTools`). `worktree` asks for a Git
+  worktree: a workspace outside a repository, or in one with no commit,
+  gets none, as in Python.
 
   Then the launch-time fields: `current_datetime` set to now (in the
   timezone of the value it replaces), `load_memory` from the server's
@@ -23,6 +31,7 @@ defmodule ActorBox.Conversations.Launch do
   """
 
   alias ActorBox.{Config, PyJSON}
+  alias ActorBox.Conversations.{ClientTools, ProfileLaunch}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Model
 
@@ -36,29 +45,85 @@ defmodule ActorBox.Conversations.Launch do
 
   @doc """
   The launched agent (`%Model{}` of `Agent`) for a validated
-  `StartConversationRequest`, or `{:error, response}`. `settings` is the
-  server's `PersistedSettings` (or nil).
+  `StartConversationRequest` and the `LaunchedAgentProfile` it records (nil
+  without a profile), or `{:error, response}`. `settings` is the server's
+  `PersistedSettings` (or nil).
   """
-  def agent(request, cipher, settings) do
-    cond do
-      Model.get(request, "agent_profile_id") != nil ->
-        not_ported("launching an Agent Profile (agent_profile_id)")
+  def launch(request, cipher, settings) do
+    additions = Model.get(request, "agent_launch_additions")
 
-      Model.get(request, "client_tools") != [] ->
-        not_ported("client tools (client_tools)")
-
-      Model.get(request, "worktree") ->
-        not_ported("conversation worktrees (worktree)")
-
-      true ->
-        with {:ok, agent} <- source(request, cipher) do
-          finalize(agent, Model.get(request, "agent_launch_additions"), settings)
-        end
+    with {:ok, agent, launched} <- source(request, cipher, settings),
+         {:ok, client_tools} <-
+           ClientTools.register(Model.get(request, "client_tools"), Map.keys(@tool_modules)),
+         :ok <- worktree(request) do
+      {:ok, finalize(agent, additions, settings, client_tools), launched}
     end
   end
 
   defp not_ported(what),
     do: {:error, {:json, 501, %{detail: "Not implemented in actor-box yet: #{what}"}}}
+
+  defp source(request, cipher, settings) do
+    case Model.get(request, "agent_profile_id") do
+      nil ->
+        with {:ok, agent} <- source(request, cipher), do: {:ok, agent, nil}
+
+      id ->
+        additions = Model.get(request, "agent_launch_additions")
+
+        with {:ok, resolved} <- ProfileLaunch.resolve(id, additions, settings, cipher),
+             {:ok, agent} <- create_agent(resolved.settings, resolved.raw) do
+          {:ok, agent, resolved.launched}
+        end
+    end
+  end
+
+  # _plan_conversation_worktree: a workspace that is not in a Git
+  # repository, or one with no commit to branch from, gets none and the
+  # launch goes on. Creating a worktree is not ported.
+  defp worktree(request) do
+    dir = request |> Model.get("workspace") |> Model.get("working_dir") |> Path.expand()
+    options = Model.get(request, "worktree_options")
+
+    cond do
+      not Model.get(request, "worktree") ->
+        :ok
+
+      not File.dir?(dir) ->
+        :ok
+
+      not git_ok?(dir, ~w(rev-parse --show-toplevel)) ->
+        :ok
+
+      options && Model.get(options, "base") == "ref" ->
+        not_ported("conversation worktrees")
+
+      git_output(dir, ~w(remote)) != "" ->
+        not_ported("conversation worktrees")
+
+      git_ok?(dir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) ->
+        not_ported("conversation worktrees")
+
+      true ->
+        :ok
+    end
+  end
+
+  defp git_ok?(dir, args) do
+    {_, status} = System.cmd("git", args, cd: dir, stderr_to_stdout: true)
+    status == 0
+  rescue
+    _ -> false
+  end
+
+  defp git_output(dir, args) do
+    case System.cmd("git", args, cd: dir, stderr_to_stdout: true) do
+      {out, 0} -> String.trim(out)
+      _ -> ""
+    end
+  rescue
+    _ -> ""
+  end
 
   # launch_source: the request's agent, or one built from its settings.
   defp source(request, cipher) do
@@ -388,7 +453,7 @@ defmodule ActorBox.Conversations.Launch do
 
   ## finalize
 
-  defp finalize(agent, additions, settings) do
+  defp finalize(agent, additions, settings, client_tools) do
     agent = with_current_datetime(agent)
     agent = if load_memory?(settings), do: update_context(agent, "load_memory", true), else: agent
 
@@ -407,7 +472,7 @@ defmodule ActorBox.Conversations.Launch do
         _ -> agent
       end
 
-    {:ok, with_tools(agent, experimental_tools(settings))}
+    agent |> with_tools(client_tools) |> with_tools(experimental_tools(settings))
   end
 
   defp context(agent) do

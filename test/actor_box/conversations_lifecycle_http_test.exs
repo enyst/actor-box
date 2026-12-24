@@ -43,8 +43,10 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
 
       ActorBox.Conversations.Catalog.reset()
       ActorBox.Conversations.Loaded.reset()
+      ActorBox.Conversations.ClientTools.reset()
     end)
 
+    ActorBox.Conversations.ClientTools.reset()
     :ok
   end
 
@@ -72,7 +74,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.ls!(Path.join(root, "conversations")) == []
   end
 
-  test "ACP agents and agent profiles are not launched yet" do
+  test "ACP agents are not launched yet, nor ACP agent profiles" do
     root = start(PyJSON.object(session_key: true))
 
     acp =
@@ -88,8 +90,115 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
       |> Object.delete("agent_settings")
       |> Object.put("agent_profile_id", "ffffffff-ffff-4fff-bfff-ffffffffffff")
 
+    assert {404, _} = send_json(:post, "/api/conversations", profile)
+
+    acp_profile =
+      PyJSON.object(
+        schema_version: 4,
+        agent_kind: "acp",
+        id: "ffffffff-ffff-4fff-bfff-ffffffffffff",
+        name: "qa-acp",
+        acp_server: "codex"
+      )
+
+    dir = Path.join([root, "persist", "agent-profiles"])
+    File.mkdir_p!(dir)
+    File.write!(Path.join(dir, "qa-acp.json"), PyJSON.encode!(acp_profile))
     assert {501, _} = send_json(:post, "/api/conversations", profile)
     assert File.ls!(Path.join(root, "conversations")) == []
+  end
+
+  test "a profile with several LLM routes and a worktree in a repository with commits answer 501" do
+    root = start(PyJSON.object(session_key: true))
+    persist = Path.join(root, "persist")
+
+    for name <- ~w(qa-a qa-b) do
+      File.mkdir_p!(Path.join(persist, "profiles"))
+
+      File.write!(
+        Path.join([persist, "profiles", name <> ".json"]),
+        PyJSON.encode!(PyJSON.object(model: "openai/gpt-4o", api_key: "sk", schema_version: 1))
+      )
+    end
+
+    File.mkdir_p!(Path.join(persist, "agent-profiles"))
+    id = "ffffffff-ffff-4fff-bfff-ffffffffffff"
+
+    File.write!(
+      Path.join([persist, "agent-profiles", "qa-router.json"]),
+      PyJSON.encode!(
+        PyJSON.object(
+          schema_version: 4,
+          id: id,
+          name: "qa-router",
+          llm_profile_ref: "qa-a",
+          available_llm_profile_refs: ["qa-b"]
+        )
+      )
+    )
+
+    body =
+      root
+      |> create_body("plain", [])
+      |> Object.delete("agent_settings")
+      |> Object.put("agent_profile_id", id)
+
+    {501, answer} = send_json(:post, "/api/conversations", body)
+    assert Object.get(answer, "detail") =~ "RouterLLM"
+
+    # A repository with a commit: Python would make a worktree.
+    repo = Path.join(root, "ws/repo")
+    File.mkdir_p!(repo)
+    git = fn args -> {_, 0} = System.cmd("git", args, cd: repo, stderr_to_stdout: true) end
+    git.(~w(init -q))
+    git.(~w(-c user.email=qa@example.test -c user.name=qa commit -q --allow-empty -m init))
+
+    worktree =
+      root
+      |> create_body("plain", worktree: true)
+      |> Object.put("workspace", PyJSON.object(working_dir: repo))
+
+    {501, answer} = send_json(:post, "/api/conversations", worktree)
+    assert Object.get(answer, "detail") =~ "worktrees"
+    assert File.ls!(Path.join(root, "conversations")) == []
+  end
+
+  test "a launch while the agent-profile store is locked answers Busy (503)" do
+    root = start(PyJSON.object(session_key: true))
+    lock = Path.join([root, "persist", "agent-profiles", ".agent-profiles.lock"])
+    File.mkdir_p!(Path.dirname(lock))
+    Application.put_env(:actor_box, :file_lock_timeout_ms, 300)
+    on_exit(fn -> Application.delete_env(:actor_box, :file_lock_timeout_ms) end)
+    test = self()
+
+    holder =
+      spawn(fn ->
+        ActorBox.FileLock.with_lock(lock, fn ->
+          send(test, :held)
+
+          receive do
+            :release -> :ok
+          end
+        end)
+      end)
+
+    assert_receive :held, 5_000
+
+    body =
+      root
+      |> create_body("plain", [])
+      |> Object.delete("agent_settings")
+      |> Object.put("agent_profile_id", "ffffffff-ffff-4fff-bfff-ffffffffffff")
+
+    assert {503, answer} = send_json(:post, "/api/conversations", body)
+
+    assert answer ==
+             PyJSON.object(
+               detail: "Internal Server Error",
+               exception: "503: Agent profile store is busy"
+             )
+
+    send(holder, :release)
   end
 
   test "a lease another live server holds keeps the conversation from this one" do
@@ -403,42 +512,58 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     signer = configure(root, config)
 
     Enum.reduce(Object.get(scenario, "steps"), expected, fn step, expected ->
-      name = Object.get(step, "name")
-      conn = request(step, root, signer)
+      if Object.has_key?(step, "write") do
+        lay_file(root, step)
+        expected
+      else
+        check_step(step, root, signer, expected)
+      end
+    end)
+  end
 
-      assert conn.status == Object.get(step, "status"),
-             "#{name}: status #{conn.status} #{conn.resp_body}"
+  # A file the generator laid down under the root; nothing is answered.
+  defp lay_file(root, step) do
+    path = Path.join(root, Object.get(step, "write"))
+    File.mkdir_p!(Path.dirname(path))
+    File.write!(path, resolve(Object.get(step, "text"), root))
+  end
 
-      assert content_type(conn) == Object.get(step, "content_type"), "#{name}: content type"
+  defp check_step(step, root, signer, expected) do
+    name = Object.get(step, "name")
+    conn = request(step, root, signer)
 
-      want = Object.get(step, "response")
-      got = answer(normalize(conn.resp_body, root))
+    assert conn.status == Object.get(step, "status"),
+           "#{name}: status #{conn.status} #{conn.resp_body}"
+
+    assert content_type(conn) == Object.get(step, "content_type"), "#{name}: content type"
+
+    want = Object.get(step, "response")
+    got = answer(normalize(conn.resp_body, root))
+
+    assert got == want,
+           "#{name}: body differs\n#{diff(PyJSON.encode!(want), PyJSON.encode!(got))}"
+
+    expected =
+      Enum.reduce(Object.get(step, "changes").pairs, expected, fn
+        {file, nil}, acc ->
+          Map.delete(acc, file)
+
+        {file, entry}, acc ->
+          Map.put(acc, file, {Object.get(entry, "text"), Object.get(entry, "mode")})
+      end)
+
+    actual = tree(root)
+
+    for file <- Enum.uniq(Map.keys(expected) ++ Map.keys(actual)) |> Enum.sort() do
+      want = Map.get(expected, file)
+      got = Map.get(actual, file)
 
       assert got == want,
-             "#{name}: body differs\n#{diff(PyJSON.encode!(want), PyJSON.encode!(got))}"
+             "#{name}: #{file} differs\n" <>
+               diff(inspect(want), inspect(got))
+    end
 
-      expected =
-        Enum.reduce(Object.get(step, "changes").pairs, expected, fn
-          {file, nil}, acc ->
-            Map.delete(acc, file)
-
-          {file, entry}, acc ->
-            Map.put(acc, file, {Object.get(entry, "text"), Object.get(entry, "mode")})
-        end)
-
-      actual = tree(root)
-
-      for file <- Enum.uniq(Map.keys(expected) ++ Map.keys(actual)) |> Enum.sort() do
-        want = Map.get(expected, file)
-        got = Map.get(actual, file)
-
-        assert got == want,
-               "#{name}: #{file} differs\n" <>
-                 diff(inspect(want), inspect(got))
-      end
-
-      expected
-    end)
+    expected
   end
 
   defp new_root do

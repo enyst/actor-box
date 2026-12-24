@@ -194,7 +194,12 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 `test/fixtures/conversations_lifecycle_http.json` records the Python
 server creating, patching, archiving and deleting conversations, with its
 answers and every file change (see the script's docstring and
-docs/conformance.md). `priv/python/launch.json` records what launching an
+docs/conformance.md), conversations launched from agent profiles included
+(the LLM, agent and meta-profile stores laid down by `write` steps, the
+public skill catalog off with `OH_PUBLIC_SKILLS_ENABLED=false`);
+`gen_agent_run_http.py` runs one such launch, as the UI sends it, to the
+first agent reply (its scenarios can be recorded alone by naming them on
+the command line). `priv/python/launch.json` records what launching an
 agent needs from the SDK's registries: the module of each registered tool
 and each known model's context window.
 
