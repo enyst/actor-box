@@ -235,6 +235,8 @@ def snapshot(root):
             W + "/conversations/" + CONV
         ):
             continue
+        if not git_kept(rel):
+            continue
         st = path.lstat()
         if stat.S_ISLNK(st.st_mode):
             out.append({"path": rel, "kind": "symlink", "target": os.readlink(path)})
@@ -245,6 +247,18 @@ def snapshot(root):
         else:
             out.append({"path": rel, "kind": "file", **content(path.read_bytes())})
     return out
+
+
+# Creating a conversation runs `git init` in its workspace, and what that
+# lays down depends on the installed git (its template folder, default
+# branch). Keep only the layout every git makes: the `.git`, `objects` and
+# `refs` folders.
+def git_kept(rel):
+    parts = rel.split("/")
+    if ".git" not in parts[:-1]:
+        return True
+    below = parts[parts.index(".git") + 1 :]
+    return len(below) == 1 and below[0] in ("objects", "refs")
 
 
 def conversations_listing(root):

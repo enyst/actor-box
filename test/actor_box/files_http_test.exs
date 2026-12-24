@@ -263,6 +263,7 @@ defmodule ActorBox.FilesHTTPTest do
       Enum.any?(@skip_after, &(rel == &1 or String.starts_with?(rel, &1 <> "/"))) and
         not String.starts_with?(rel, @trajectory_dir)
     end)
+    |> Enum.filter(&git_kept?/1)
     |> Enum.map(fn rel ->
       path = Path.join(root, rel)
 
@@ -280,6 +281,18 @@ defmodule ActorBox.FilesHTTPTest do
           PyJSON.object(path: rel, kind: "fifo")
       end
     end)
+  end
+
+  # Creating a conversation runs `git init`, whose files depend on the
+  # installed git; keep only the `.git`, `objects` and `refs` folders, as the
+  # recorder does.
+  defp git_kept?(rel) do
+    parts = String.split(rel, "/")
+
+    case Enum.find_index(Enum.drop(parts, -1), &(&1 == ".git")) do
+      nil -> true
+      i -> Enum.drop(parts, i + 1) in [["objects"], ["refs"]]
+    end
   end
 
   # `Path.rglob("*")`: every entry, not descending into symlinked folders.
