@@ -12,7 +12,7 @@ defmodule ActorBox.Agent.Tools do
   `switch_llm` lists the saved LLM profiles, read when the agent starts, as
   `SwitchLLMTool.create` does.
 
-  Executing tools is not ported yet; a spec with parameters, a spec the
+  `ActorBox.Agent.ToolCalls` runs the calls. A spec with parameters, a spec the
   recording could not resolve, MCP tools and the automatic built-ins
   (`invoke_skill`, `vision_inspect`, `condense`) answer `{:error, reason}`.
   """

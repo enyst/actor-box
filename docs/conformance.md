@@ -16,7 +16,7 @@ A pass count includes Preconditions when they pass.
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle (step 2): `POST /api/conversations` (with an `initial_message` it runs: see F05), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets run the agent on a real model (no key in the sandbox; see F05). Lifecycle against recorded Python answers and files (95 requests, 5 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
-| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (20 scenarios: 50 HTTP requests, 4 sockets and 38 frames, 31 LLM requests; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box. Executing tool calls is the next slice | see below |
+| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (28 scenarios: 63 HTTP requests, 4 sockets and 38 frames, 48 LLM requests; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker` and `file_editor` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`); the terminal and the browser fail as a Python tool with no executor does. The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05). Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
@@ -233,7 +233,7 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Twenty scenarios on an in-process Python server (`autotitle` off):
+sent. Twenty-eight scenarios on an in-process Python server (`autotitle` off):
 
 1. a conversation created with an `initial_message`, its reply, a second
    message with `run` (non-ASCII text), the final response each time, and
@@ -290,12 +290,45 @@ sent. Twenty scenarios on an in-process Python server (`autotitle` off):
     `finished`, as Python does;
 15. `/interrupt` while the call is held: `paused` with an `InterruptEvent`,
     the held answer dropped; then pause when paused, unknown ids on
-    `/run`, `/pause` and `/events`, and a message with no content.
+    `/run`, `/pause` and `/events`, and a message with no content;
+21. a `finish` call with a thought, a `summary` and `security_risk: LOW`:
+    the `ActionEvent` (the summary kept, the risk `UNKNOWN` with no
+    analyzer, the stored call's arguments re-dumped with `json.dumps`),
+    the `FinishObservation`, `finished`, the final response; then another
+    message and a text reply whose request carries the assistant tool
+    call and its tool message;
+22. `think` (the agent's tools set to `file_editor` and `think`);
+23. `task_tracker` in one reply: view with no list, a plan of three
+    (status aliases `in-progress` and `completed`, non-ASCII, notes on two
+    lines), view, a plan refused by validation (pydantic's text,
+    `validation_errors`), finish; `TASKS.json` as `json.dump(indent=2)`;
+24. `file_editor`: 13 calls in one reply (view of a directory and of
+    ranges, create, `str_replace`, insert, `undo_edit`, relative paths
+    against the workspace, `~`), then text;
+25. the file editor's errors and limits over two replies (27 calls): every
+    error text, CRLF and a latin-1 file kept as they were, a binary file,
+    a file over 10 MB, a file too long to show whole, a read-only file, a
+    directory of 300 files cut in the middle;
+26. eleven malformed calls in one reply: arguments that are not JSON,
+    raw control characters, a JSON array, an unknown tool, the
+    `str_replace_editor` alias, `file_editor` with no command (inferred,
+    or refused), missing and invalid fields, a blank summary, a list sent
+    as a JSON string;
+27. two calls with a thought and reasoning (one assistant message with two
+    tool calls in the next request), then `finish` followed by a create:
+    the create's `ActionEvent` is logged but the call runs only when the
+    next message starts a run, before the model is called, and the user
+    message moves after the batch's results in the request;
+28. a `terminal` call with the terminal registered without an executor:
+    `Error executing tool 'terminal': Tool 'terminal' has no executor`
+    (classified `internal`), and the run goes on.
 
 The retry scenarios wait one second between attempts (`retry_min_wait`
 and `retry_max_wait` 1, `retry_multiplier` 0); 16 and 17 wait three.
 
-After each step the conversations directory is compared with the one
+After each step the conversations directory and the scenario's
+workspaces (`{root}/ws/...`, written before the server starts; bytes as
+base64, files over 1 MiB as size and SHA-256) are compared with the ones
 before (a step that starts a run is recorded with the next step that
 waits for it). A snapshot is taken, on both sides, once no event append is
 half done: each events directory has one `.eventlog-len-N.marker` naming
@@ -316,7 +349,8 @@ text byte for byte (key order, compact separators, non-ASCII kept, the
 tool declarations). `owner_lease.json` is left out, as in F04.
 `test/actor_box/agent_run_test.exs` covers what the recording does not
 show: a failing model (`LLMBadRequestError`), a rejected key
-(`LLMAuthenticationError`, the SDK's sentence), a reply that calls a tool,
+(`LLMAuthenticationError`, the SDK's sentence), a call to a tool that is
+not ported (`switch_llm`: `NotImplementedError`, after the stats),
 `/run` while running (409), a message with `run` during a run (the run
 takes another step), the lease held while running and released after, a
 conversation stored as `running` loaded as `error`, pydantic's float
@@ -367,9 +401,11 @@ Not matched:
 
 - The `stats` update is appended by a worker thread in Python, usually
   right before the agent's reply and sometimes after `finished`.
-  actor-box always writes it right after the model answers; the recorder
-  records a scenario again (up to 8 times) until Python's order is that
-  one, and says so.
+  actor-box always writes it right after the model answers, or, for a
+  reply with tool calls, after the reply's `ActionEvent`s and before the
+  first result (where Python's lands once the batch releases the state
+  lock); the recorder records a scenario again (up to 8 times) until
+  Python's order is that one, and says so.
 - The retry policy's other stops are not ported: a provider
   `Retry-After` longer than `retry_max_wait` (Python stops retrying), the
   timeout budget (twice the per-attempt `timeout`) and its message, and
@@ -386,9 +422,30 @@ Not matched:
   `Message.from_llm_chat_message` (not recorded). Secret masking of the
   agent's message (`_mask_secrets`, which drops a masked thinking block's
   signature) is not ported for text, reasoning or thinking blocks.
-- Tool calls in a reply are not executed (the next slice): the run ends
-  `error` with a `ConversationErrorEvent` (`NotImplementedError`), after
-  the call's stats.
+- Tools other than `finish`, `think`, `task_tracker` and `file_editor`
+  are not run. The terminal and the browser tools fail each call as a
+  Python tool without an executor does (an internal `AgentErrorEvent`,
+  the run goes on); a call to any other tool (`switch_llm`, `ask_user`,
+  ...) ends the run `error` with `NotImplementedError` before its events
+  are logged, after the call's stats. Calls run one after another, as
+  with the SDK's default `tool_concurrency_limit` of 1. The task tracker
+  reads `TASKS.json` at each call where Python keeps the list in memory
+  from when the agent started (the same unless something else writes the
+  file). Confirmation mode, a security analyzer, hooks that block an
+  action, the critic, `ends_turn` tools and iterative refinement do not
+  act.
+- The file editor's binary check is binaryornot's own (translated
+  decision tree, extension and signature lists, Python's CJK codecs as
+  tables). A file that is neither UTF-8 nor cp1252 is read as latin-1, as
+  the tool reads it; the `charset_normalizer` guess the tool tries first
+  is not ported, so a file it would read in another encoding (a Big5 or
+  Shift-JIS one, say) shows differently.
+- Tool calls in a streamed reply are assembled by index (first id and
+  name, argument pieces joined), as LiteLLM's stream builder does; no
+  recording streams a tool call. Images in tool results are dropped from
+  the request (vision is off for the recorded model); a model with vision
+  would get them in Python. The SDK's `grep` fallback without `rg` or
+  `grep` on the path (a Python script) is not ported.
 - Autotitle (on by default) is not ported: Python asks the model for a
   title in parallel; actor-box leaves the title unset.
 - The error text of a failed call is actor-box's (`HTTP 400: <body>`), not
@@ -422,6 +479,9 @@ Not matched:
 cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_data.py $ACTOR_BOX/priv/python/llm_catalog.json > $ACTOR_BOX/priv/python/agent_data.json
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_run_http.py > $ACTOR_BOX/test/fixtures/agent_run_http.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_file_editor.py > $ACTOR_BOX/test/fixtures/file_editor_cases.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_binaryornot.py > $ACTOR_BOX/lib/actor_box/tools/binary_check.ex
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_cjk_codecs.py > $ACTOR_BOX/lib/actor_box/tools/cjk_codecs.ex
 ```
 
 ## F06 and F07, how it was run

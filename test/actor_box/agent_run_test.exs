@@ -1,6 +1,6 @@
 defmodule ActorBox.AgentRunTest do
   # What the recorded runs (agent_run_http_test.exs) do not show: failed
-  # calls, a reply that calls a tool, a second run refused while one is
+  # calls, a call to a tool that is not ported, a second run refused while one is
   # going, a message sent with `run` during a run, the lease held for the
   # run, and pydantic's float format in the files.
   use ExUnit.Case, async: false
@@ -81,23 +81,25 @@ defmodule ActorBox.AgentRunTest do
     FakeLLM.stop(fake)
   end
 
-  test "a reply that calls a tool is refused until tools are ported", ctx do
+  test "a call to a tool actor-box does not run yet ends the run, metered", ctx do
     call =
       PyJSON.object(
         id: "call_1",
         type: "function",
-        function: PyJSON.object(name: "finish", arguments: ~s({"message":"done"}))
+        function:
+          PyJSON.object(name: "switch_llm", arguments: ~s({"profile_name":"x","reason":"y"}))
       )
 
     reply =
       completion(PyJSON.object(role: "assistant", content: nil, tool_calls: [call]), "tool_calls")
 
     fake = FakeLLM.start([reply])
-    create(ctx, fake, "Finish.")
+    create(ctx, fake, "Switch.")
     wait(ctx)
     [error] = kinds(ctx, "ConversationErrorEvent")
     assert Object.get(error, "code") == "NotImplementedError"
-    assert Object.get(error, "detail") =~ "executing tool calls (the model called finish)"
+    assert Object.get(error, "detail") =~ "executing the switch_llm tool"
+    assert kinds(ctx, "ActionEvent") == []
     # The call was made: its tokens are counted.
     assert [_] =
              kinds(ctx, "ConversationStateUpdateEvent")
