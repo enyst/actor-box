@@ -250,7 +250,8 @@ The tools' own outputs come from the tools directly:
 on small cases (each case's files, its actions on one editor, every
 observation and the files left behind, plus byte chunks with binaryornot's
 verdict), each case in the fixed root `/tmp/actor-box-qa-fe` (the replay
-uses the same one, so a cut path reads the same on every host);
+uses the same one, so a cut path reads the same on every host; both
+hold an flock on `/tmp/actor-box-qa-fe.lock`, so runs wait for each other);
 `lib/actor_box/tools/binary_check.ex` is binaryornot's decision
 tree, extension and signature lists translated; and
 `lib/actor_box/tools/cjk_codecs.ex` holds Python's CJK codecs (gb2312,

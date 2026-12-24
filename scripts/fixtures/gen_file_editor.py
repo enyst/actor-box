@@ -18,6 +18,7 @@ Run with the agent-server's venv:
 """
 
 import base64
+import fcntl
 import json
 import os
 import re
@@ -30,6 +31,7 @@ from pathlib import Path
 import random
 
 ROOT = Path("/tmp/actor-box-qa-fe")
+LOCK = Path("/tmp/actor-box-qa-fe.lock")
 
 from binaryornot.helpers import is_binary_string
 
@@ -424,6 +426,10 @@ def chunks():
 
 
 def main():
+    # The replay takes the same lock around each case: runs on one machine
+    # share ROOT, so they wait for each other instead of colliding.
+    lock = open(LOCK, "a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
     only = sys.argv[1:] or None
     out = {
         "generated_from": {"openhands-tools": version("openhands-tools"), "binaryornot": version("binaryornot")},

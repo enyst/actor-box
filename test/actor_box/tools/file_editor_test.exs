@@ -50,6 +50,7 @@ defmodule ActorBox.Tools.FileEditorTest do
   end
 
   defp replay(c) do
+    lock = lock_root()
     root = new_root()
     key = make_ref()
 
@@ -76,14 +77,36 @@ defmodule ActorBox.Tools.FileEditorTest do
     after
       FileEditor.forget(key)
       File.rm_rf!(root)
+      if lock, do: Port.close(lock)
     end
   end
 
   defp norm(text, root),
     do: Regex.replace(@tmp, String.replace(text, root, "{root}"), "\\1{tmp}\\2")
 
-  # The recorder's fixed root (gen_file_editor.py ROOT), whatever TMPDIR is.
+  # The recorder's fixed root (gen_file_editor.py ROOT), whatever TMPDIR is,
+  # and the flock beside it that keeps runs on one machine apart (the
+  # recorder holds it for its whole run). util-linux `flock` holds it while
+  # the port is open; where there is none, as on macOS, runs are not kept
+  # apart.
   @root "/tmp/actor-box-qa-fe"
+  @lock "/tmp/actor-box-qa-fe.lock"
+
+  defp lock_root do
+    if flock = System.find_executable("flock") do
+      port =
+        Port.open({:spawn_executable, flock}, [
+          :binary,
+          :exit_status,
+          args: [@lock, "sh", "-c", "echo locked; exec cat >/dev/null"]
+        ])
+
+      receive do
+        {^port, {:data, _}} -> port
+        {^port, {:exit_status, status}} -> flunk("flock #{@lock} failed (#{status})")
+      end
+    end
+  end
 
   defp new_root do
     File.rm_rf!(@root)
