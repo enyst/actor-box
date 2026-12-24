@@ -16,7 +16,7 @@ A pass count includes Preconditions when they pass.
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle (step 2): `POST /api/conversations` (with an `initial_message` it runs: see F05), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets run the agent on a real model (no key in the sandbox; see F05). Lifecycle against recorded Python answers and files (95 requests, 5 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
-| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (32 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
+| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (33 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05). Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
@@ -233,7 +233,7 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Thirty-two scenarios on an in-process Python server (`autotitle` off):
+sent. Thirty-three scenarios on an in-process Python server (`autotitle` off):
 
 1. a conversation created with an `initial_message`, its reply, a second
    message with `run` (non-ASCII text), the final response each time, and
@@ -353,6 +353,16 @@ sent. Thirty-two scenarios on an in-process Python server (`autotitle` off):
     argument text. As LiteLLM's `stream_chunk_builder` assembles them (the
     last nonempty id and name of each index, missing arguments `{}`), the
     thought is logged and the task list viewed, then streamed text.
+33. the terminal: a function whose header (`say_hello()`) and body
+    (`{ echo hello; }`) are on two lines, accepted as one command, then
+    called (`hello`); then `sleep 6`, and during it a writer's
+    `events/search` (the first event, the latest `ActionEvent`) and
+    `events/count`: the count is the one before the command's result,
+    as the history is read without waiting for the state lock the step
+    holds; then a pause, answered at once with the status still
+    `running`, that lands when the step ends (`paused` and the
+    `PauseEvent` after the command's result, no further model call);
+    then a message with `run` resumes it to a text reply.
 
 The retry scenarios wait one second between attempts (`retry_min_wait`
 and `retry_max_wait` 1, `retry_multiplier` 0); 16 and 17 wait three.
@@ -537,11 +547,31 @@ which also owns `TMUX_TMPDIR` and the stale-socket cleanup).
 The SDK reads commands with tree-sitter-bash (the multiple-commands
 refusal, the `\;` escape, the heredoc boundary);
 `ActorBox.Tools.Terminal.Bash` is a scanner for the same structure,
-checked against tree-sitter's answers on 57 commands
+checked against tree-sitter's answers on 167 commands
 (`test/fixtures/terminal_bash_cases.json`, `gen_terminal_bash.py`; quotes,
-substitutions, comments, compound commands, heredocs, parse errors).
+substitutions, comments, compound commands and groups across lines,
+function definitions whose body comes on a later line (`name()` and
+`function name`; a group, a subshell, `[[ ]]`, `(( ))` or an `if` as the
+body, a loop or `case` there a parse error, as tree-sitter-bash reads
+it), line continuations, operators at a line's end, heredocs, parse
+errors).
 tree-sitter reports parse errors for more inputs than the scanner does;
-such inputs fall back the way Python's helpers do.
+such inputs fall back the way Python's helpers do (`echo f()` on one
+line and more on the next is one such input: Python sends it whole,
+actor-box refuses it as two commands).
+
+The state lock during a call: Python's step holds the conversation's
+state lock while its tools run (`arun` releases it only for the model
+call, secret lookups and stop hooks), and so does actor-box's. Python's
+event reads (`search_events`, `count_events`, `get_event`) read the
+`EventLog` without that lock; so do actor-box's: while a run is going
+here, a writer's `events/search`, `/count`, `/{event_id}` and batch get
+only touch the loaded conversation (the idle timer) instead of waking it
+under the lock, so they answer during a long command (a unit test times
+them during `sleep 4`, and scenario 33 records the count). A pause while
+the step's tools run is parked as Python's `_park_or_lock_state` parks
+it (`ActorBox.Conversations.Run.park_pause_or_lock/2`): answered at once,
+applied when the batch ends, before the next model call.
 
 Normalized in the recording, and why: the host name and Python
 interpreter the prompt reports (`{hostname}`, `{python}`) belong to the
@@ -557,7 +587,12 @@ terminal tool parameters (`no_change_timeout_seconds`,
 `max_observation_wait_seconds`, `env`, `username`, `shell_path`); the
 foreground timeout cap (`OH_RUNTIME_IDLE_TIMEOUT_SECONDS`); an interrupt
 during a terminal command (Python sends Ctrl+C to the panes; actor-box's
-interrupt waits for the call to end, as it holds the state lock); the
+interrupt waits for the state lock the step holds, so it lands after the
+call, at the run's next model call or its end); a message during a
+terminal command (Python parks it and answers at once, the message
+joining the log when the step ends and the run going on with it;
+actor-box's request waits for the state lock, which the run may hold
+until it ends); the
 recovery after a shell that exits or kills tmux answers with the SDK's
 recovery text and a fresh pool but is not recorded; lookup secrets are
 neither exported nor masked (static ones are); calls run one at a time,

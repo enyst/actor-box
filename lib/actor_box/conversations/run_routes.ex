@@ -7,7 +7,8 @@ defmodule ActorBox.Conversations.RunRoutes do
     the `SendMessageRequest` validated (422), then the message delivered
     and, with `run`, a run started (or asked of the one going).
   - `POST /api/conversations/{id}/run`: 409 while a run is going.
-  - `POST /api/conversations/{id}/pause` and `/interrupt`.
+  - `POST /api/conversations/{id}/pause` and `/interrupt`; a pause during
+    a step's tool calls is parked for the step's end.
 
   Unknown conversations answer 404 `Not Found` on the last three. See
   `ActorBox.Conversations.Run`.
@@ -75,10 +76,19 @@ defmodule ActorBox.Conversations.RunRoutes do
   @doc "`POST /api/conversations/{conversation_id}/pause`."
   def pause(conversation_id) do
     with_id(conversation_id, fn hex ->
-      Lifecycle.with_woken(hex, fn dir, cipher, _entry ->
-        Run.pause(dir, hex, cipher)
-        success()
-      end)
+      {dir, _cipher, _catalog} = API.catalog()
+
+      # During a step's tool calls the pause is parked for the step's end
+      # and answered at once, as Python's is.
+      case Run.park_pause_or_lock(Path.join(dir, hex), fn ->
+             Lifecycle.with_woken(hex, fn dir, cipher, _entry ->
+               Run.pause(dir, hex, cipher)
+               success()
+             end)
+           end) do
+        :parked -> success()
+        {:ok, response} -> response
+      end
     end)
   end
 

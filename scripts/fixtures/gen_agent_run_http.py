@@ -157,6 +157,7 @@ NAMES = [
     "terminal",
     "termwait",
     "termsecret",
+    "termfn",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
@@ -1161,6 +1162,43 @@ TERMINAL_SCENARIOS = [
                 secrets={"API_TOKEN": {"kind": "StaticSecret", "value": "tok-12345-secret"}},
             ),
             wait("termsecret"),
+        ],
+    },
+    {
+        # The step holds the state lock while the command runs; the history
+        # is read without it, so the count is the one before the command's
+        # result. A pause lands when the step ends.
+        "name": "the terminal: a function defined over two lines, the history read during a command",
+        "llm": [
+            tool_reply(
+                [
+                    terminal("call_fn_1", "say_hello()\n{ echo hello; }"),
+                    terminal("call_fn_2", "say_hello"),
+                ],
+                1,
+            ),
+            tool_reply([terminal("call_fn_3", "sleep 6 && echo slept")], 2),
+            completion("Defined, slept and paused.", 3, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "termfn", "Define a function."),
+            {"op": "sleep", "name": "the command is running", "seconds": 3.0, "async": True},
+            http("the first event, during the command", A + "/{termfn}/events/search?limit=1", async_=True),
+            http("the count, during the command", A + "/{termfn}/events/count", async_=True),
+            http(
+                "the actions, during the command",
+                A + "/{termfn}/events/search?kind=ActionEvent&sort_order=TIMESTAMP_DESC&limit=1",
+                async_=True,
+            ),
+            # A pause during the command is answered at once and waits for
+            # the step to end: the PauseEvent after the command's result,
+            # no further model call.
+            http("pause during the command", A + "/{termfn}/pause", "POST", async_=True),
+            http("still running", A + "/{termfn}", async_=True),
+            wait("termfn"),
+            http("paused after the command", A + "/{termfn}"),
+            http("resume", A + "/{termfn}/events", "POST", message("Go on."), True),
+            wait("termfn"),
         ],
     },
 ]

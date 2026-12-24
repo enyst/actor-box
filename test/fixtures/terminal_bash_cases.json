@@ -468,6 +468,935 @@
    ],
    "escaped": "seq 1 15000",
    "heredoc_boundary": false
+  },
+  {
+   "command": "say_hello()\n{ echo hello; }",
+   "split": [
+    "say_hello()\n{ echo hello; }"
+   ],
+   "escaped": "say_hello()\n{ echo hello; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "say_hello()\n{ echo hello; }\nsay_hello",
+   "split": [
+    "say_hello()\n{ echo hello; }",
+    "say_hello"
+   ],
+   "escaped": "say_hello()\n{ echo hello; }\nsay_hello",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "say_hello() { echo hello; }\nsay_hello",
+   "split": [
+    "say_hello() { echo hello; }",
+    "say_hello"
+   ],
+   "escaped": "say_hello() { echo hello; }\nsay_hello",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "say_hello()\n\n{ echo hello; }",
+   "split": [
+    "say_hello()\n\n{ echo hello; }"
+   ],
+   "escaped": "say_hello()\n\n{ echo hello; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "say_hello ( )\n{ echo hello; }",
+   "split": [
+    "say_hello ( )\n{ echo hello; }"
+   ],
+   "escaped": "say_hello ( )\n{ echo hello; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function say_hello\n{ echo hello; }",
+   "split": [
+    "function say_hello\n{ echo hello; }"
+   ],
+   "escaped": "function say_hello\n{ echo hello; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function say_hello()\n{ echo hello; }",
+   "split": [
+    "function say_hello()\n{ echo hello; }"
+   ],
+   "escaped": "function say_hello()\n{ echo hello; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function say_hello { echo hi; }\nsay_hello",
+   "split": [
+    "function say_hello { echo hi; }",
+    "say_hello"
+   ],
+   "escaped": "function say_hello { echo hi; }\nsay_hello",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n(echo sub)",
+   "split": [
+    "f()\n(echo sub)"
+   ],
+   "escaped": "f()\n(echo sub)",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nif true; then echo y; fi",
+   "split": [
+    "f()\nif true; then echo y; fi"
+   ],
+   "escaped": "f()\nif true; then echo y; fi",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nfor i in 1; do echo $i; done",
+   "split": [
+    "f()\nfor i in 1; do echo $i; done"
+   ],
+   "escaped": "f()\nfor i in 1; do echo $i; done",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n# comment\n{ echo hi; }",
+   "split": [
+    "f()\n# comment\n{ echo hi; }"
+   ],
+   "escaped": "f()\n# comment\n{ echo hi; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\necho hi",
+   "split": [
+    "f()\necho hi"
+   ],
+   "escaped": "f()\necho hi",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() {\n  echo a\n  echo b\n}\nf",
+   "split": [
+    "f() {\n  echo a\n  echo b\n}",
+    "f"
+   ],
+   "escaped": "f() {\n  echo a\n  echo b\n}\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n{\n  echo a\n}",
+   "split": [
+    "f()\n{\n  echo a\n}"
+   ],
+   "escaped": "f()\n{\n  echo a\n}",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "if true\nthen\n  echo y\nelse\n  echo n\nfi",
+   "split": [
+    "if true\nthen\n  echo y\nelse\n  echo n\nfi"
+   ],
+   "escaped": "if true\nthen\n  echo y\nelse\n  echo n\nfi",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "if true; then echo y; elif false; then echo z; fi\necho after",
+   "split": [
+    "if true; then echo y; elif false; then echo z; fi",
+    "echo after"
+   ],
+   "escaped": "if true; then echo y; elif false; then echo z; fi\necho after",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "for i in 1 2\ndo\n  echo $i\ndone",
+   "split": [
+    "for i in 1 2\ndo\n  echo $i\ndone"
+   ],
+   "escaped": "for i in 1 2\ndo\n  echo $i\ndone",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "for i in \\\n 1 2; do echo $i; done",
+   "split": [
+    "for i in \\\n 1 2; do echo $i; done"
+   ],
+   "escaped": "for i in \\\n 1 2; do echo $i; done",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "for ((i=0; i<2; i++)); do\n  echo $i\ndone",
+   "split": [
+    "for ((i=0; i<2; i++)); do\n  echo $i\ndone"
+   ],
+   "escaped": "for ((i=0; i<2; i++)); do\n  echo $i\ndone",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "while true\ndo\n  break\ndone",
+   "split": [
+    "while true\ndo\n  break\ndone"
+   ],
+   "escaped": "while true\ndo\n  break\ndone",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "until false\ndo break; done\necho x",
+   "split": [
+    "until false\ndo break; done",
+    "echo x"
+   ],
+   "escaped": "until false\ndo break; done\necho x",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "case x in\n a)\n  echo a\n  ;;\nesac\necho z",
+   "split": [
+    "case x in\n a)\n  echo a\n  ;;\nesac",
+    "echo z"
+   ],
+   "escaped": "case x in\n a)\n  echo a\n  ;;\nesac\necho z",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "case x in a|b) echo ab;; esac",
+   "split": [
+    "case x in a|b) echo ab;; esac"
+   ],
+   "escaped": "case x in a|b) echo ab;; esac",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "{\n echo a\n}\necho b",
+   "split": [
+    "{\n echo a\n}",
+    "echo b"
+   ],
+   "escaped": "{\n echo a\n}\necho b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "(\n echo a\n)\necho b",
+   "split": [
+    "(\n echo a\n)",
+    "echo b"
+   ],
+   "escaped": "(\n echo a\n)\necho b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a \\\n  b \\\n  c",
+   "split": [
+    "echo a \\\n  b \\\n  c"
+   ],
+   "escaped": "echo a \\\n  b \\\n  c",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a ||\necho b",
+   "split": [
+    "echo a ||\necho b"
+   ],
+   "escaped": "echo a ||\necho b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a |&\ncat",
+   "split": [
+    "echo a |&\ncat"
+   ],
+   "escaped": "echo a |&\ncat",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a &\necho b",
+   "split": [
+    "echo a &",
+    "echo b"
+   ],
+   "escaped": "echo a &\necho b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a && \\\necho b",
+   "split": [
+    "echo a && \\\necho b"
+   ],
+   "escaped": "echo a && \\\necho b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a\n&& echo b",
+   "split": [
+    "echo a\n&& echo b"
+   ],
+   "escaped": "echo a\n&& echo b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "select x in a b; do echo $x; break; done",
+   "split": [
+    "select x in a b; do echo $x; break; done"
+   ],
+   "escaped": "select x in a b; do echo $x; break; done",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() { echo hi; }; f",
+   "split": [
+    "f() { echo hi; }; f"
+   ],
+   "escaped": "f() { echo hi; }; f",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "if [ 1 ]; then\n  f() {\n    echo nested\n  }\nfi",
+   "split": [
+    "if [ 1 ]; then\n  f() {\n    echo nested\n  }\nfi"
+   ],
+   "escaped": "if [ 1 ]; then\n  f() {\n    echo nested\n  }\nfi",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "x=(1\n2\n3)\necho ${x[@]}",
+   "split": [
+    "x=(1\n2\n3)",
+    "echo ${x[@]}"
+   ],
+   "escaped": "x=(1\n2\n3)\necho ${x[@]}",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "x=(1 2)\necho ${x[0]}",
+   "split": [
+    "x=(1 2)",
+    "echo ${x[0]}"
+   ],
+   "escaped": "x=(1 2)\necho ${x[0]}",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo $( echo a\n echo b )",
+   "split": [
+    "echo $( echo a\n echo b )"
+   ],
+   "escaped": "echo $( echo a\n echo b )",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "cat <<EOF | grep a\na\nEOF\necho next",
+   "split": [
+    "cat <<EOF | grep a\na\nEOF\necho next"
+   ],
+   "escaped": "cat <<EOF | grep a\na\nEOF\necho next",
+   "heredoc_boundary": true
+  },
+  {
+   "command": "[[ a == a &&\n b == b ]] && echo y",
+   "split": [
+    "[[ a == a &&\n b == b ]] && echo y"
+   ],
+   "escaped": "[[ a == a &&\n b == b ]] && echo y",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo {a,b}\necho c",
+   "split": [
+    "echo {a,b}",
+    "echo c"
+   ],
+   "escaped": "echo {a,b}\necho c",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "{ echo a; } | cat\necho b",
+   "split": [
+    "{ echo a; } | cat",
+    "echo b"
+   ],
+   "escaped": "{ echo a; } | cat\necho b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() ( echo sub )\nf",
+   "split": [
+    "f() ( echo sub )",
+    "f"
+   ],
+   "escaped": "f() ( echo sub )\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "! true\necho x",
+   "split": [
+    "! true",
+    "echo x"
+   ],
+   "escaped": "! true\necho x",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "time sleep 0\necho x",
+   "split": [
+    "time sleep 0",
+    "echo x"
+   ],
+   "escaped": "time sleep 0\necho x",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "coproc cat\necho x",
+   "split": [
+    "coproc cat",
+    "echo x"
+   ],
+   "escaped": "coproc cat\necho x",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "declare -f f\nf()\n{ :; }",
+   "split": [
+    "declare -f f",
+    "f()\n{ :; }"
+   ],
+   "escaped": "declare -f f\nf()\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f ()\n{\necho a\n}\nf",
+   "split": [
+    "f ()\n{\necho a\n}",
+    "f"
+   ],
+   "escaped": "f ()\n{\necho a\n}\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()",
+   "split": [
+    "f()"
+   ],
+   "escaped": "f()",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() ",
+   "split": [
+    "f() "
+   ],
+   "escaped": "f() ",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function f",
+   "split": [
+    "function f"
+   ],
+   "escaped": "function f",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function f()",
+   "split": [
+    "function f()"
+   ],
+   "escaped": "function f()",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "x=()\necho a",
+   "split": [
+    "x=()",
+    "echo a"
+   ],
+   "escaped": "x=()\necho a",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo()\n{ :; }\necho()",
+   "split": [
+    "echo()\n{ :; }\necho()"
+   ],
+   "escaped": "echo()\n{ :; }\necho()",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n\n\n(echo)",
+   "split": [
+    "f()\n\n\n(echo)"
+   ],
+   "escaped": "f()\n\n\n(echo)",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() # c\n{ :; }",
+   "split": [
+    "f() # c\n{ :; }"
+   ],
+   "escaped": "f() # c\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() {\n:\n} > /tmp/out\nf",
+   "split": [
+    "f() {\n:\n} > /tmp/out",
+    "f"
+   ],
+   "escaped": "f() {\n:\n} > /tmp/out\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n((1))",
+   "split": [
+    "f()\n((1))"
+   ],
+   "escaped": "f()\n((1))",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n[[ 1 ]]",
+   "split": [
+    "f()\n[[ 1 ]]"
+   ],
+   "escaped": "f()\n[[ 1 ]]",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() \\\n{ :; }",
+   "split": [
+    "f() \\\n{ :; }"
+   ],
+   "escaped": "f() \\\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function f\n\n{ :; }\nf",
+   "split": [
+    "function f\n\n{ :; }",
+    "f"
+   ],
+   "escaped": "function f\n\n{ :; }\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function\nf",
+   "split": [
+    "function\nf"
+   ],
+   "escaped": "function\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "a=b()\n{ :; }",
+   "split": [
+    "a=b()\n{ :; }"
+   ],
+   "escaped": "a=b()\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n{ :; } &\nf",
+   "split": [
+    "f()\n{ :; } &",
+    "f"
+   ],
+   "escaped": "f()\n{ :; } &\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nf2()\n{ :; }",
+   "split": [
+    "f()\nf2()\n{ :; }"
+   ],
+   "escaped": "f()\nf2()\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f(x)\n{ :; }",
+   "split": [
+    "f(x)",
+    "{ :; }"
+   ],
+   "escaped": "f(x)\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() ; { :; }",
+   "split": [
+    "f() ; { :; }"
+   ],
+   "escaped": "f() ; { :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nselect x in a; do :; done",
+   "split": [
+    "f()\nselect x in a; do :; done"
+   ],
+   "escaped": "f()\nselect x in a; do :; done",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nwhile :; do :; done\nf",
+   "split": [
+    "f()\nwhile :; do :; done\nf"
+   ],
+   "escaped": "f()\nwhile :; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nuntil :; do :; done",
+   "split": [
+    "f()\nuntil :; do :; done"
+   ],
+   "escaped": "f()\nuntil :; do :; done",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\ncase a in a) ;; esac",
+   "split": [
+    "f()\ncase a in a) ;; esac"
+   ],
+   "escaped": "f()\ncase a in a) ;; esac",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function f()\n(echo)\nf",
+   "split": [
+    "function f()\n(echo)",
+    "f"
+   ],
+   "escaped": "function f()\n(echo)\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nuntil :; do :; done\nf",
+   "split": [
+    "f()\nuntil :; do :; done\nf"
+   ],
+   "escaped": "f()\nuntil :; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nselect x in a; do :; done\nf",
+   "split": [
+    "f()\nselect x in a; do :; done\nf"
+   ],
+   "escaped": "f()\nselect x in a; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\ncase a in a) ;; esac\nf",
+   "split": [
+    "f()\ncase a in a) ;; esac\nf"
+   ],
+   "escaped": "f()\ncase a in a) ;; esac\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n((1))\nf",
+   "split": [
+    "f()\n((1))",
+    "f"
+   ],
+   "escaped": "f()\n((1))\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n[[ 1 ]]\nf",
+   "split": [
+    "f()\n[[ 1 ]]",
+    "f"
+   ],
+   "escaped": "f()\n[[ 1 ]]\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nif true; then :; fi\nf",
+   "split": [
+    "f()\nif true; then :; fi",
+    "f"
+   ],
+   "escaped": "f()\nif true; then :; fi\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nfor i in 1; do :; done\nf",
+   "split": [
+    "f()\nfor i in 1; do :; done\nf"
+   ],
+   "escaped": "f()\nfor i in 1; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\nfor ((;;)); do :; done\nf",
+   "split": [
+    "f()\nfor ((;;)); do :; done\nf"
+   ],
+   "escaped": "f()\nfor ((;;)); do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()\n(echo)\nf",
+   "split": [
+    "f()\n(echo)",
+    "f"
+   ],
+   "escaped": "f()\n(echo)\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() while :; do :; done\nf",
+   "split": [
+    "f() while :; do :; done\nf"
+   ],
+   "escaped": "f() while :; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() if :; then :; fi\nf",
+   "split": [
+    "f() if :; then :; fi",
+    "f"
+   ],
+   "escaped": "f() if :; then :; fi\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() [[ 1 ]]\nf",
+   "split": [
+    "f() [[ 1 ]]",
+    "f"
+   ],
+   "escaped": "f() [[ 1 ]]\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() ((1))\nf",
+   "split": [
+    "f() ((1))",
+    "f"
+   ],
+   "escaped": "f() ((1))\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() case a in a) ;; esac\nf",
+   "split": [
+    "f() case a in a) ;; esac\nf"
+   ],
+   "escaped": "f() case a in a) ;; esac\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() for i in 1; do :; done\nf",
+   "split": [
+    "f() for i in 1; do :; done\nf"
+   ],
+   "escaped": "f() for i in 1; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() until :; do :; done\nf",
+   "split": [
+    "f() until :; do :; done\nf"
+   ],
+   "escaped": "f() until :; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() select x in a; do :; done\nf",
+   "split": [
+    "f() select x in a; do :; done\nf"
+   ],
+   "escaped": "f() select x in a; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function f while :; do :; done\nf",
+   "split": [
+    "function f while :; do :; done\nf"
+   ],
+   "escaped": "function f while :; do :; done\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "a=b()\necho",
+   "split": [
+    "a=b()\necho"
+   ],
+   "escaped": "a=b()\necho",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "x=(1)\necho",
+   "split": [
+    "x=(1)",
+    "echo"
+   ],
+   "escaped": "x=(1)\necho",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "x+=(1)\necho",
+   "split": [
+    "x+=(1)",
+    "echo"
+   ],
+   "escaped": "x+=(1)\necho",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "a[1]=b\necho",
+   "split": [
+    "a[1]=b",
+    "echo"
+   ],
+   "escaped": "a[1]=b\necho",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() { :; }\n\n# c\nf",
+   "split": [
+    "f() { :; }\n\n# c",
+    "f"
+   ],
+   "escaped": "f() { :; }\n\n# c\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f(){ :; }\nf",
+   "split": [
+    "f(){ :; }",
+    "f"
+   ],
+   "escaped": "f(){ :; }\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f(){\n:\n}\nf",
+   "split": [
+    "f(){\n:\n}",
+    "f"
+   ],
+   "escaped": "f(){\n:\n}\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f()(echo)\nf",
+   "split": [
+    "f()(echo)",
+    "f"
+   ],
+   "escaped": "f()(echo)\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function f{ :; }\nf",
+   "split": [
+    "function f{ :; }",
+    "f"
+   ],
+   "escaped": "function f{ :; }\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "function f() { :; }\nf",
+   "split": [
+    "function f() { :; }",
+    "f"
+   ],
+   "escaped": "function f() { :; }\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "if true; then\n  g()\n  {\n    :\n  }\nfi\ng",
+   "split": [
+    "if true; then\n  g()\n  {\n    :\n  }\nfi",
+    "g"
+   ],
+   "escaped": "if true; then\n  g()\n  {\n    :\n  }\nfi\ng",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() {\n  if true; then\n    echo y\n  fi\n}\nf",
+   "split": [
+    "f() {\n  if true; then\n    echo y\n  fi\n}",
+    "f"
+   ],
+   "escaped": "f() {\n  if true; then\n    echo y\n  fi\n}\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "x=()\ny=()",
+   "split": [
+    "x=()",
+    "y=()"
+   ],
+   "escaped": "x=()\ny=()",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "ls ()\n{ :; }",
+   "split": [
+    "ls ()\n{ :; }"
+   ],
+   "escaped": "ls ()\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "time()\n{ :; }",
+   "split": [
+    "time()\n{ :; }"
+   ],
+   "escaped": "time()\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f\\\n()\n{ :; }",
+   "split": [
+    "f\\\n()\n{ :; }"
+   ],
+   "escaped": "f\\\n()\n{ :; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "f() {  # c\n :\n}\nf",
+   "split": [
+    "f() {  # c\n :\n}",
+    "f"
+   ],
+   "escaped": "f() {  # c\n :\n}\nf",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "say_hello()\n{ echo hello; }\n\nsay_hello",
+   "split": [
+    "say_hello()\n{ echo hello; }",
+    "say_hello"
+   ],
+   "escaped": "say_hello()\n{ echo hello; }\n\nsay_hello",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "for f in a; do\n  g() { :; }\ndone\necho",
+   "split": [
+    "for f in a; do\n  g() { :; }\ndone",
+    "echo"
+   ],
+   "escaped": "for f in a; do\n  g() { :; }\ndone\necho",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "{ f() { :; }\n}\nf",
+   "split": [
+    "{ f() { :; }\n}",
+    "f"
+   ],
+   "escaped": "{ f() { :; }\n}\nf",
+   "heredoc_boundary": false
   }
  ]
 }

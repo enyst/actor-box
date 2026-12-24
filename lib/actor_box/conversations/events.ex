@@ -25,11 +25,14 @@ defmodule ActorBox.Conversations.Events do
   Which log answers follows `get_event_service`: a reader, or any caller of
   an archived conversation, reads the saved log; a writer wakes the
   conversation (`ActorBox.Conversations.Lifecycle.with_woken/3`, which
-  loads it under its lease) and reads the same files.
+  loads it under its lease) and reads the same files. The log is read
+  without the state lock, as Python's `EventService` reads it: while a run
+  is going (its step holding the lock through a long tool call) a writer
+  only touches the loaded conversation, without waking it again.
   """
 
   alias ActorBox.{PyDatetime, PyJSON, Requests}
-  alias ActorBox.Conversations.{API, EventLog, Lifecycle, Store}
+  alias ActorBox.Conversations.{API, EventLog, Lifecycle, Loaded, Run, Store}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Model
 
@@ -148,6 +151,14 @@ defmodule ActorBox.Conversations.Events do
     cond do
       reader or (known and Store.archived?(dir, hex)) ->
         if known, do: {:ok, source}, else: not_found
+
+      # A run going here holds the lease and keeps the conversation
+      # loaded, and its step holds the state lock while its tools run (as
+      # Python's does): the log is read without waiting for it, as
+      # _search_events_sync reads the EventLog, the access touched as
+      # _get_or_load_event_service touches a loaded service.
+      known and Run.running?(source.conv_dir) and Loaded.touch(dir, hex) ->
+        {:ok, %{source | loaded: true}}
 
       true ->
         case Lifecycle.with_woken(hex, fn _dir, _cipher, _entry -> :woken end, not_found) do

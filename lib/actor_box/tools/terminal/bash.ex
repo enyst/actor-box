@@ -15,11 +15,15 @@ defmodule ActorBox.Tools.Terminal.Bash do
   (`${…}`, `$name`), comments, line continuations, heredocs (`<<`, `<<-`,
   quoted delimiters) and the compound commands whose newlines do not end
   a statement (`if`…`fi`, `case`…`esac`, loops to `done`, `{ … }`,
-  `( … )`). Input it cannot read (an unclosed quote, substitution, group
-  or heredoc, a stray closer, a dangling operator) counts as a parse
-  error, where Python's helpers fall back as they do on tree-sitter's
-  errors. tree-sitter reports errors for more than this (the test fixture
-  `terminal_bash_cases.json` pins the cases checked against it).
+  `( … )`), and function definitions (`name()`, `function name`), whose
+  body may come on a later line (a group, a subshell, `[[ … ]]`, `(( … ))`
+  or an `if`, as tree-sitter-bash reads them). Input it cannot read (an
+  unclosed quote, substitution, group or heredoc, a stray closer, a
+  dangling operator, a function header without a body it takes) counts as
+  a parse error, where Python's helpers fall back as they do on
+  tree-sitter's errors. tree-sitter reports errors for more than this
+  (`echo f()`, say; the test fixture `terminal_bash_cases.json` pins the
+  cases checked against it).
   """
 
   alias ActorBox.Tools.Terminal.Text
@@ -110,7 +114,8 @@ defmodule ActorBox.Tools.Terminal.Bash do
   # State: the source, the position, the stack of expected closers, the
   # statement in progress (start, end of its last token, whether that token
   # is a heredoc terminator), whether the next word is in command position,
-  # whether an operator waits for more (`&&`, `|`), the heredocs waiting for
+  # whether an operator waits for more (`&&`, `|`), whether a function
+  # header (`name()`, `function name`) waits for its body, the heredocs waiting for
   # their bodies, the statements found and the preserved regions.
   defmodule S do
     @moduledoc false
@@ -122,6 +127,7 @@ defmodule ActorBox.Tools.Terminal.Bash do
               last_heredoc: false,
               command_pos: true,
               dangling: false,
+              fn_body: false,
               pending: [],
               statements: [],
               preserved: [],
@@ -183,7 +189,7 @@ defmodule ActorBox.Tools.Terminal.Bash do
   end
 
   defp finish(state) do
-    if state.stack != [] or state.dangling or state.pending != [] do
+    if state.stack != [] or state.dangling or state.fn_body or state.pending != [] do
       fail(state)
     else
       end_statement(state)
@@ -205,7 +211,7 @@ defmodule ActorBox.Tools.Terminal.Bash do
     state = bodies(state)
 
     cond do
-      state.dangling or state.stack != [] ->
+      state.dangling or state.fn_body or state.stack != [] ->
         scan(%{state | command_pos: true})
 
       true ->
@@ -306,6 +312,14 @@ defmodule ActorBox.Tools.Terminal.Bash do
     end)
   end
 
+  # A function's body may be a subshell (`(…)`, `((…))`), nothing else
+  # tree-sitter-bash reads as one is an operator.
+  defp apply_operator(%S{fn_body: true} = state, op, len) do
+    if op == "(",
+      do: apply_operator(%{state | fn_body: false}, op, len),
+      else: fail(state)
+  end
+
   defp apply_operator(state, op, len) do
     pos = state.i
     state = %{state | i: pos + len}
@@ -390,12 +404,33 @@ defmodule ActorBox.Tools.Terminal.Bash do
   }
   @after_reserved ~w(if then else elif do while until { ! time)
 
+  # The bodies tree-sitter-bash takes for a function definition: a group,
+  # a test command or an `if` (a subshell is an operator); a loop or a
+  # `case` there is a parse error.
+  @function_bodies ~w({ [[ if)
+  @assignment ~r/\A[A-Za-z_][A-Za-z0-9_]*(\[[^\]]*\])?\+?=/
+
   defp word(state) do
     from = state.i
     state = word_chars(state)
     text = binary_part(state.src, from, state.i - from)
 
+    if state.fn_body and text not in @function_bodies, do: fail(state)
+    state = %{state | fn_body: false}
+    assignment = Regex.run(@assignment, text)
+
     cond do
+      state.command_pos and text == "function" ->
+        function_keyword(touch(state, from, state.i))
+
+      # `name=value(`: tree-sitter-bash's error; `name=(` is an array.
+      assignment != nil and peek(state) == ?( and hd(assignment) != text ->
+        fail(state)
+
+      state.command_pos and assignment == nil and not Map.has_key?(@reserved_open, text) and
+        text not in ["fi", "esac", "done", "}"] and function_parens(state) != nil ->
+        function_header(touch(state, from, state.i), function_parens(state))
+
       state.command_pos and Map.has_key?(@reserved_open, text) ->
         state = touch(state, from, state.i)
         %{state | stack: [@reserved_open[text] | state.stack], command_pos: true}
@@ -415,6 +450,44 @@ defmodule ActorBox.Tools.Terminal.Bash do
       true ->
         %{touch(state, from, state.i) | command_pos: false}
     end
+  end
+
+  # `function name`, its `()` optional: a function header.
+  defp function_keyword(state) do
+    state = skip_blanks(state)
+    from = state.i
+    state = word_chars(state)
+    if state.i == from, do: fail(state)
+
+    # tree-sitter-bash ends the name at a `{` (`function f{ :; }`).
+    state =
+      case :binary.match(state.src, "{", scope: {from, state.i - from}) do
+        {at, _} when at > from -> %{state | i: at}
+        _ -> state
+      end
+
+    state = touch(state, from, state.i)
+
+    case function_parens(state) do
+      nil -> %{state | fn_body: true, command_pos: true}
+      stop -> function_header(state, stop)
+    end
+  end
+
+  # After a name: `(`, `)` (blanks allowed around them): where the `)` ends.
+  defp function_parens(state) do
+    state = skip_blanks(state)
+
+    if peek(state) == ?( do
+      state = skip_blanks(%{state | i: state.i + 1})
+      if peek(state) == ?), do: state.i + 1
+    end
+  end
+
+  # The header read to its `)`: its body comes next, newlines and comments
+  # before it allowed.
+  defp function_header(state, stop) do
+    %{touch(state, stop - 1, stop) | i: stop, fn_body: true, command_pos: true}
   end
 
   # The characters of one word: up to a blank, a newline or an operator,

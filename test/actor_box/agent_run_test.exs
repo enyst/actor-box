@@ -108,6 +108,56 @@ defmodule ActorBox.AgentRunTest do
     FakeLLM.stop(fake)
   end
 
+  # Python's step holds the state lock while its tools run, but the event
+  # history is read without it: a writer's search answers during a long
+  # terminal command, as the status read does.
+  @tag :tmux
+  @tag timeout: 120_000
+  test "the event history answers while a terminal command runs", ctx do
+    on_exit(fn -> ActorBox.Tools.Terminal.Sessions.close_all() end)
+
+    call =
+      PyJSON.object(
+        id: "call_sleep",
+        type: "function",
+        function:
+          PyJSON.object(
+            name: "terminal",
+            arguments: PyJSON.encode!(PyJSON.object(command: "sleep 4 && echo slept"))
+          )
+      )
+
+    calls = PyJSON.object(role: "assistant", content: nil, tool_calls: [call])
+    done = PyJSON.object(role: "assistant", content: "Slept.")
+    fake = FakeLLM.start([completion(calls, "tool_calls"), completion(done)])
+    create(ctx, fake, "Sleep a while.")
+
+    wait_for(fn -> kinds(ctx, "ActionEvent") != [] end)
+    Process.sleep(500)
+    assert Run.running?(ctx.conv_dir)
+
+    for path <- ["/events/search?limit=1", "/events/count", "/events/search?kind=ActionEvent"] do
+      started = System.monotonic_time(:millisecond)
+      {code, answer} = get("/api/conversations/#{@hex}" <> path)
+      elapsed = System.monotonic_time(:millisecond) - started
+      assert code == 200, "#{path}: #{inspect(answer)}"
+      assert elapsed < 1500, "#{path} took #{elapsed} ms during the command"
+    end
+
+    {200, page} = get("/api/conversations/#{@hex}/events/search?kind=ActionEvent")
+    assert [action] = Object.get(page, "items")
+    assert Object.get(action, "tool_call_id") == "call_sleep"
+    # Still during the command: its observation is not logged yet.
+    assert Run.running?(ctx.conv_dir)
+    assert kinds(ctx, "ObservationEvent") == []
+
+    wait(ctx)
+    assert [observation] = kinds(ctx, "ObservationEvent")
+    assert PyJSON.encode!(observation) =~ "slept"
+    assert status(ctx) == "finished"
+    FakeLLM.stop(fake)
+  end
+
   test "a run holds the lease; /run while it goes is 409; a message with run starts another",
        ctx do
     gated =
@@ -241,6 +291,24 @@ defmodule ActorBox.AgentRunTest do
     conn = conn |> Plug.Conn.put_req_header("x-session-api-key", @key) |> ActorBox.Router.call([])
     {:ok, answer} = PyJSON.decode(conn.resp_body)
     {conn.status, answer}
+  end
+
+  defp get(path) do
+    conn =
+      conn(:get, path)
+      |> Plug.Conn.put_req_header("x-session-api-key", @key)
+      |> ActorBox.Router.call([])
+
+    {:ok, answer} = PyJSON.decode(conn.resp_body)
+    {conn.status, answer}
+  end
+
+  defp wait_for(fun, n \\ 200) do
+    cond do
+      fun.() -> :ok
+      n == 0 -> flunk("timed out")
+      true -> Process.sleep(50) && wait_for(fun, n - 1)
+    end
   end
 
   defp wait(ctx, n \\ 400) do
