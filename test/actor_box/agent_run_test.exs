@@ -81,6 +81,107 @@ defmodule ActorBox.AgentRunTest do
     FakeLLM.stop(fake)
   end
 
+  # LiteLLM's status branch, then the SDK's map_provider_exception
+  # (litellm_core_utils/exception_mapping_utils.py, sdk/llm/exceptions).
+  defp error_reply(status, message),
+    do:
+      PyJSON.object(
+        status: status,
+        json: PyJSON.object(error: PyJSON.object(message: message, type: "x"))
+      )
+
+  @fast_retries [num_retries: 2, retry_min_wait: 0, retry_max_wait: 0, retry_multiplier: 0]
+
+  test "a 408 is LiteLLM's Timeout: retried, then LLMTimeoutError", ctx do
+    fake = FakeLLM.start([error_reply(408, "slow"), error_reply(408, "slow")])
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "LLMTimeoutError"
+    assert Object.get(error, "detail") == "litellm.Timeout: Timeout Error: OpenAIException - slow"
+    assert length(FakeLLM.requests(fake)) == 2
+    FakeLLM.stop(fake)
+  end
+
+  test "a neutral 403 stays LiteLLM's APIError, not retried", ctx do
+    fake = FakeLLM.start([error_reply(403, "not for you"), error_reply(403, "not for you")])
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "APIError"
+
+    assert Object.get(error, "detail") ==
+             "litellm.APIError: APIError: OpenAIException - not for you"
+
+    assert length(FakeLLM.requests(fake)) == 1
+    FakeLLM.stop(fake)
+  end
+
+  test "a 403 stays an APIError even when its text reads as an auth failure", ctx do
+    fake = FakeLLM.start([error_reply(403, "Access denied for this key")])
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "APIError"
+    FakeLLM.stop(fake)
+  end
+
+  test "a 400 whose text reads as an authentication failure is one", ctx do
+    fake = FakeLLM.start([error_reply(400, "Invalid API key provided")])
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "LLMAuthenticationError"
+    FakeLLM.stop(fake)
+  end
+
+  test "a 409 is a transient status: retried", ctx do
+    fake =
+      FakeLLM.start([
+        error_reply(409, "busy"),
+        completion(PyJSON.object(role: "assistant", content: "Fine."))
+      ])
+
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    assert kinds(ctx, "ConversationErrorEvent") == []
+    assert length(FakeLLM.requests(fake)) == 2
+    FakeLLM.stop(fake)
+  end
+
+  test "a 501 is a transient status: retried", ctx do
+    fake =
+      FakeLLM.start([
+        error_reply(501, "busy"),
+        completion(PyJSON.object(role: "assistant", content: "Fine."))
+      ])
+
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    assert kinds(ctx, "ConversationErrorEvent") == []
+    assert length(FakeLLM.requests(fake)) == 2
+    FakeLLM.stop(fake)
+  end
+
+  test "an exhausted quota is not retried", ctx do
+    reply =
+      PyJSON.object(
+        status: 429,
+        json:
+          PyJSON.object(
+            error: PyJSON.object(message: "You exceeded your quota", code: "insufficient_quota")
+          )
+      )
+
+    fake = FakeLLM.start([reply, reply])
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "LLMRateLimitError"
+    assert length(FakeLLM.requests(fake)) == 1
+    FakeLLM.stop(fake)
+  end
+
   test "a call to a tool actor-box does not run yet ends the run, metered", ctx do
     call =
       PyJSON.object(

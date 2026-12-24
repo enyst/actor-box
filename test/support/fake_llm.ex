@@ -7,16 +7,34 @@ defmodule ActorBox.Test.FakeLLM do
   script: `{"json": body}` or `{"sse": [chunk]}` (server-sent events ending
   with `data: [DONE]`), with an optional `status`; a reply with
   `"gate": true` is held until `release/1`. An exhausted script answers 500.
+
+  Title requests (the automatic title's, told apart by their system
+  prompt) are answered from a script of their own (`start/2`) and listed
+  apart (`title_requests/1`); a reply with `"after_agent": true` is held
+  until the first agent request has come.
   """
 
   alias ActorBox.PyJSON
   alias ActorBox.PyJSON.Object
 
   @headers ~w(content-type accept authorization http-referer x-title x-litellm-session-id)
+  @title_mark "generates concise, descriptive titles"
 
-  @doc "Start a server with `script` (a list of reply objects): `%{url:, agent:, pid:}`."
-  def start(script) do
-    {:ok, agent} = Agent.start(fn -> %{script: script, requests: [], open: false} end)
+  @doc """
+  Start a server with `script` (a list of reply objects) and the title
+  requests' `title_script`: `%{url:, agent:, pid:}`.
+  """
+  def start(script, title_script \\ []) do
+    {:ok, agent} =
+      Agent.start(fn ->
+        %{
+          script: script,
+          requests: [],
+          title_script: title_script,
+          title_requests: [],
+          open: false
+        }
+      end)
 
     {:ok, pid} =
       Bandit.start_link(
@@ -42,8 +60,14 @@ defmodule ActorBox.Test.FakeLLM do
   @doc "The requests so far, in order: `%{method:, path:, headers: [{k, v}], body:}`."
   def requests(%{agent: agent}), do: Agent.get(agent, &Enum.reverse(&1.requests))
 
+  @doc "The title requests so far, in order, as `requests/1` lists them."
+  def title_requests(%{agent: agent}), do: Agent.get(agent, &Enum.reverse(&1.title_requests))
+
   @doc false
   def headers, do: @headers
+
+  @doc false
+  def title_mark, do: @title_mark
 
   defmodule Plug do
     @moduledoc false
@@ -65,10 +89,15 @@ defmodule ActorBox.Test.FakeLLM do
 
       request = %{method: conn.method, path: conn.request_path, headers: headers, body: body}
 
+      {script, requests} =
+        if String.contains?(body, FakeLLM.title_mark()),
+          do: {:title_script, :title_requests},
+          else: {:script, :requests}
+
       reply =
         Agent.get_and_update(agent, fn state ->
           {reply, rest} =
-            case state.script do
+            case Map.fetch!(state, script) do
               [reply | rest] ->
                 {reply, rest}
 
@@ -76,11 +105,23 @@ defmodule ActorBox.Test.FakeLLM do
                 {PyJSON.object(status: 500, json: PyJSON.object(error: "script exhausted")), []}
             end
 
-          {reply, %{state | script: rest, requests: [request | state.requests]}}
+          state = Map.put(state, script, rest)
+          {reply, Map.update!(state, requests, &[request | &1])}
         end)
+
+      if Object.get(reply, "after_agent"), do: wait_agent(agent, 600)
 
       if Object.get(reply, "gate"), do: wait_open(agent, 600)
       answer(conn, reply)
+    end
+
+    defp wait_agent(_agent, 0), do: :ok
+
+    defp wait_agent(agent, n) do
+      if Agent.get(agent, & &1.requests) == [] do
+        Process.sleep(10)
+        wait_agent(agent, n - 1)
+      end
     end
 
     defp wait_open(_agent, 0), do: :ok

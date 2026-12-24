@@ -140,7 +140,12 @@ defmodule ActorBox.AgentRunHTTPTest do
     {:ok, script} =
       PyJSON.decode(String.replace(PyJSON.encode!(Object.get(scenario, "llm")), "{root}", root))
 
-    fake = FakeLLM.start(script)
+    {:ok, title_script} =
+      PyJSON.decode(
+        String.replace(PyJSON.encode!(Object.get(scenario, "title_llm") || []), "{root}", root)
+      )
+
+    fake = FakeLLM.start(script, title_script)
     restore_env = pin_env(root)
     configure(root, Object.get(scenario, "config"))
     {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}} end)
@@ -170,6 +175,14 @@ defmodule ActorBox.AgentRunHTTPTest do
 
       for {_, socket} <- ctx.sockets, do: :gen_tcp.close(socket)
       check_requests(Object.get(scenario, "llm_requests"), FakeLLM.requests(fake), ctx)
+
+      if Object.has_key?(scenario, "title_requests"),
+        do:
+          check_requests(
+            Object.get(scenario, "title_requests"),
+            FakeLLM.title_requests(fake),
+            ctx
+          )
     after
       FakeLLM.stop(fake)
       restore_env.()
@@ -227,6 +240,10 @@ defmodule ActorBox.AgentRunHTTPTest do
         # A socket frame sent just before may not have reached the server.
         Process.sleep(200)
         wait_run(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
+        ctx
+
+      "wait_title" ->
+        wait_title(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
         ctx
 
       "release" ->
@@ -288,6 +305,30 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   # Until the run is over: no run process and a status other than running,
   # read under the state lock.
+  # Until the conversation has a title (the automatic one is saved in the
+  # background).
+  defp wait_title(hex, deadline \\ System.monotonic_time(:millisecond) + 60_000) do
+    {dir, _cipher, _catalog} = ActorBox.Conversations.API.catalog()
+
+    titled =
+      case ActorBox.Conversations.Loaded.get(dir, hex) do
+        nil -> false
+        entry -> ActorBox.Settings.Model.get(entry.stored, "title") != nil
+      end
+
+    cond do
+      titled ->
+        Process.sleep(300)
+
+      System.monotonic_time(:millisecond) > deadline ->
+        flunk("#{hex} got no title")
+
+      true ->
+        Process.sleep(50)
+        wait_title(hex, deadline)
+    end
+  end
+
   defp wait_run(hex, deadline \\ System.monotonic_time(:millisecond) + 60_000) do
     {dir, _cipher, _catalog} = ActorBox.Conversations.API.catalog()
     conv_dir = Path.join(dir, hex)

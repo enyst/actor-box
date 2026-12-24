@@ -290,8 +290,6 @@ Not matched:
 - Skills (see "Skills"): ambient plugins (installed, user or project
   plugin directories) answer 501 when the agent gets ready; organization,
   sandbox and registered-marketplace skills are not loaded.
-- `autotitle` is not ported: no title is generated after the first
-  message (the UI sends `autotitle: true`; the run recording turns it off).
 - 501: an ACP agent profile, a profile with more than one LLM route
   (`available_llm_profile_refs` naming others, or `all` with several saved
   profiles: a `RouterLLM`), marketplaces the conversation would auto-load
@@ -319,7 +317,8 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Thirty-six scenarios on an in-process Python server (`autotitle` off):
+sent. Forty-one scenarios on an in-process Python server (`autotitle` off
+but in 37 to 41):
 
 1. a conversation created with an `initial_message`, its reply, a second
    message with `run` (non-ASCII text), the final response each time, and
@@ -471,6 +470,24 @@ sent. Thirty-six scenarios on an in-process Python server (`autotitle` off):
     message whose keyword was already activated, and two `file_editor`
     creates: the first observation gets a project path rule, the second
     (an error) does not.
+37. an automatic title from the first message: the title request (no
+    tools, not streamed) answered with a `<think>` block and spaces, the
+    title saved in `meta.json` with its stats logged; a second message asks
+    for none.
+38. the title request fails (HTTP 500): a `ConversationErrorEvent` with
+    LiteLLM's text, and the message cut to 50 characters as the title.
+39. a conversation created without a message, titled after its first one
+    through the stored `prompt` template; the model's long title cut.
+40. `title_llm_profile`: the title asked of a saved LLM profile (its own
+    `temperature` and token cap), the template without the message
+    placeholder getting it appended.
+41. a title profile with a usage id of its own: titled, its answer not
+    metered (the conversation never registered that usage id).
+
+The title's answer waits for the agent's request and the agent's answer
+waits for the title (the fake model tells the title request apart by its
+system prompt and answers it from a script of its own), so the two calls
+cannot interleave.
 
 The retry scenarios wait one second between attempts (`retry_min_wait`
 and `retry_max_wait` 1, `retry_multiplier` 0); 16 and 17 wait three.
@@ -600,12 +617,18 @@ Not matched:
   the request (vision is off for the recorded model); a model with vision
   would get them in Python. The SDK's `grep` fallback without `rg` or
   `grep` on the path (a Python script) is not ported.
-- Autotitle (on by default) is not ported: Python asks the model for a
-  title in parallel; actor-box leaves the title unset.
-- The error text of a failed call is actor-box's (`HTTP 400: <body>`), not
-  LiteLLM's exception message; the class names follow the SDK's mapping
-  (`LLMBadRequestError`, `LLMAuthenticationError`, `LLMRateLimitError`,
-  `LLMServiceUnavailableError`, `LLMTimeoutError`). Context-window errors
+- Autotitle: see "F05, automatic titles".
+- A failed call's class follows LiteLLM's status branch and the SDK's
+  mapping: 400 and 422 `LLMBadRequestError`, 401 `LLMAuthenticationError`,
+  408 and 504 `LLMTimeoutError` (retried), 429 `LLMRateLimitError`, 500 and
+  503 `LLMServiceUnavailableError`, 502 `BadGatewayError` (retried), 404
+  `NotFoundError`, any other `APIError`; a 400 or 422 whose text reads as
+  an authentication failure is `LLMAuthenticationError` (a 403 or 404
+  keeps its class). Retries follow `transient_error_condition`: the
+  retried classes or a 408, 409, 429 or 5xx status, never an exhausted
+  quota (`insufficient_quota`, `usage_limit_reached`, a spent budget). The
+  text is LiteLLM's when the error body carries a message, else
+  `HTTP <status>: <body>`. Context-window errors
   are not told apart (no condensation), and stuck detection, budgets
   (`max_budget_per_run`), hooks, the condenser and confirmation mode do not
   act.
@@ -746,6 +769,32 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_binaryornot.py > $ACTOR_BOX/lib/actor_box/tools/binary_check.ex
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_cjk_codecs.py > $ACTOR_BOX/lib/actor_box/tools/cjk_codecs.ex
 ```
+
+### F05, automatic titles
+
+`ActorBox.Conversations.AutoTitle` ports `AutoTitleSubscriber`,
+`schedule_auto_title` and the SDK's `title_utils`: after a user message with
+text, a conversation with `autotitle` and no title gets one in the
+background (one at a time), from `title_llm_profile` when it loads, else
+the agent's LLM; the answer loses `<think>` blocks and is cut to 50 code
+points; an empty answer, the ACP sentinel or a failed call fall back to the
+message, and a failed call also logs a `ConversationErrorEvent`. An answer
+is metered when the LLM's usage id is one the conversation registered (the
+agent's, or a title profile sharing it; scenario 41 has one with its own)
+and logged as a stats update without saving the state, as Python's
+telemetry callback does. The title goes to
+`meta.json` with a new `updated_at`, and to the search catalog.
+
+An HTTP error from the model now reads as LiteLLM's exception does for an
+OpenAI-compatible endpoint (`litellm.InternalServerError:
+InternalServerError: OpenAIException - <message>`), when the error body
+carries a message, and its class (and so its retries) follows LiteLLM's
+status branch (see "Not matched" under F05 above); the checks LiteLLM makes
+on the error's text before that branch are not ported.
+
+Not matched: a title profile that fails to load for another reason than
+a missing file or a bad value ends Python's job without a title; here it
+falls back to the agent's LLM.
 
 ### F05, skills
 

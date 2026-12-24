@@ -621,6 +621,27 @@ defmodule ActorBox.Conversations.Lifecycle do
     stored
   end
 
+  @doc """
+  `schedule_auto_title`'s save: `title` and a new `updated_at` in
+  `meta.json`, unless the conversation has a title by now or is not
+  loaded (deleted, archived).
+  """
+  def save_title(dir, hex, title) do
+    conv_dir = Path.join(dir, hex)
+
+    Run.locked(conv_dir, fn ->
+      with %{stored: stored} = entry <- Loaded.get(dir, hex),
+           nil <- Model.get(stored, "title") do
+        stored = stored |> Model.put("title", title) |> Model.put("updated_at", utc_now())
+        write_meta(conv_dir, stored, Store.cipher())
+        Loaded.put(dir, hex, %{entry | stored: stored})
+        Catalog.put(dir, record(hex, stored))
+      end
+
+      :ok
+    end)
+  end
+
   ## GET /api/conversations/{conversation_id}/agent_final_response
 
   @doc "`get_conversation_agent_final_response`; a reader does not wake a conversation."

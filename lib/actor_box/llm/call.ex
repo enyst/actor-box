@@ -48,19 +48,29 @@ end
 defmodule ActorBox.LLM.Error do
   @moduledoc """
   A failed call: `kind` (`:not_implemented`, `:bad_request`, `:auth`,
-  `:rate_limit`, `:server`, `:timeout`, `:connection`, `:malformed`,
-  `:no_response`), the
-  HTTP `status` if any, and a `message`. `code/1` names it as the SDK's
+  `:rate_limit`, `:server`, `:bad_gateway`, `:timeout`, `:connection`,
+  `:malformed`, `:no_response`, `:not_found`, `:api_error`), the
+  HTTP `status` if any, a `message`, and `quota` (the provider says an
+  allowance is exhausted: never retried). `code/1` names it as the SDK's
   exception classes do (`ConversationErrorEvent.code`). `answered` lists,
   in order, the `{response, info}` of the call's attempts the model did
   answer (an empty answer is still metered, as the SDK's telemetry does).
   """
 
-  defexception [:kind, :status, :message, answered: []]
+  defexception [:kind, :status, :message, quota: false, answered: []]
 
-  @doc "Whether the SDK's retry policy retries it."
-  def retryable?(%__MODULE__{kind: kind}),
-    do: kind in [:rate_limit, :server, :timeout, :connection, :no_response]
+  @doc """
+  Whether the SDK's retry policy retries it (`transient_error_condition`):
+  its retried classes, or an HTTP status that is transient (408, 409, 429,
+  5xx), unless the error is quota exhaustion (`quota`).
+  """
+  def retryable?(%__MODULE__{kind: kind, status: status, quota: quota}) do
+    transient =
+      kind in [:rate_limit, :server, :bad_gateway, :timeout, :connection, :no_response] or
+        status in [408, 409, 429] or (is_integer(status) and status in 500..599)
+
+    transient and not quota
+  end
 
   @doc "The SDK exception class name for the error."
   def code(%__MODULE__{kind: kind}) do
@@ -74,6 +84,10 @@ defmodule ActorBox.LLM.Error do
       :connection -> "LLMServiceUnavailableError"
       :malformed -> "LLMResponseError"
       :no_response -> "LLMNoResponseError"
+      # Not mapped by the SDK: LiteLLM's own class.
+      :bad_gateway -> "BadGatewayError"
+      :not_found -> "NotFoundError"
+      :api_error -> "APIError"
     end
   end
 end

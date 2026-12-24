@@ -97,7 +97,7 @@ defmodule ActorBox.LLM.Client do
           adapter.parse(call, body)
 
         {:ok, status, _headers, body} ->
-          {:error, status_error(status, body)}
+          {:error, status_error(status, body, call.llm)}
 
         {:error, :timeout} ->
           {:error, %Error{kind: :timeout, message: "Request timed out"}}
@@ -201,20 +201,104 @@ defmodule ActorBox.LLM.Client do
       "usage=Usage(completion_tokens=#{r.(usage[:completion_tokens])}, prompt_tokens=#{r.(usage[:prompt_tokens])}))"
   end
 
-  defp status_error(status, body) do
-    kind =
-      cond do
-        status in [401, 403] -> :auth
-        status == 429 -> :rate_limit
-        status >= 500 -> :server
-        true -> :bad_request
+  # LiteLLM's exception_type for an OpenAI-compatible endpoint, then the
+  # SDK's map_provider_exception: the class by status code (only LiteLLM's
+  # status branch is ported, not the checks on the error's text before it),
+  # and the text `str()` of it reads: "litellm.InternalServerError:
+  # InternalServerError: OpenAIException - <message>", the message the
+  # endpoint's error object carries (`{"error": {"message": ...}}`). Without
+  # one the text is "HTTP <status>: <body>". A 400 or 422 whose text reads
+  # as an authentication failure (looks_like_auth_error) is one; a 403 or
+  # another status LiteLLM has no class for stays its APIError and a 404
+  # its NotFoundError, whatever the text; a 502 stays a BadGatewayError.
+  # Retries are Error.retryable?/1's; an exhausted quota
+  # (is_quota_exhaustion_error) is never retried.
+  defp status_error(status, body, llm) do
+    {class, prefix, kind} = litellm_class(status)
+
+    message =
+      case error_message(body) do
+        nil -> "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
+        text -> "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
       end
 
-    %Error{
-      kind: kind,
-      status: status,
-      message: "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
-    }
+    kind = if kind == :bad_request and auth_text?(message), do: :auth, else: kind
+
+    %Error{kind: kind, status: status, message: message, quota: quota?(status, message, body)}
+  end
+
+  @quota_patterns ["usage_limit_reached", "insufficient_quota"]
+
+  # is_quota_exhaustion_error: the patterns in the text, or a rate limit
+  # whose error code or type names them (or a spent budget).
+  defp quota?(status, message, body) do
+    text = String.downcase(message)
+
+    Enum.any?(@quota_patterns, &String.contains?(text, &1)) or
+      (status == 429 and
+         (String.contains?(text, "budget_exceeded") or
+            String.contains?(text, "budget has been exceeded") or
+            error_codes(body) |> Enum.any?(&(&1 in ["budget_exceeded" | @quota_patterns]))))
+  end
+
+  defp error_codes(body) do
+    with {:ok, %Object{} = data} <- ActorBox.PyJSON.decode(to_string(body)),
+         %Object{} = error <- Object.get(data, "error") do
+      [Object.get(error, "code"), Object.get(error, "type")]
+    else
+      _ -> []
+    end
+  end
+
+  @auth_patterns [
+    "invalid api key",
+    "unauthorized",
+    "missing api key",
+    "invalid authentication",
+    "access denied",
+    "status 401",
+    "status 403"
+  ]
+
+  defp auth_text?(message) do
+    text = String.downcase(message)
+    Enum.any?(@auth_patterns, &String.contains?(text, &1))
+  end
+
+  defp error_message(body) do
+    with {:ok, %Object{} = data} <- ActorBox.PyJSON.decode(to_string(body)) do
+      error = Object.get(data, "error")
+      inner = if match?(%Object{}, error), do: error, else: data
+
+      case Object.get(inner, "message") do
+        text when is_binary(text) and text != "" -> text
+        _ -> nil
+      end
+    else
+      _ -> nil
+    end
+  end
+
+  defp litellm_class(status) do
+    case status do
+      s when s in [400, 422] -> {"BadRequestError", "", :bad_request}
+      401 -> {"AuthenticationError", "AuthenticationError: ", :auth}
+      404 -> {"NotFoundError", "NotFoundError: ", :not_found}
+      408 -> {"Timeout", "Timeout Error: ", :timeout}
+      429 -> {"RateLimitError", "RateLimitError: ", :rate_limit}
+      500 -> {"InternalServerError", "InternalServerError: ", :server}
+      502 -> {"BadGatewayError", "BadGatewayError: ", :bad_gateway}
+      503 -> {"ServiceUnavailableError", "ServiceUnavailableError: ", :server}
+      504 -> {"Timeout", "Timeout Error: ", :timeout}
+      _ -> {"APIError", "APIError: ", :api_error}
+    end
+  end
+
+  defp exception_provider(llm) do
+    case Features.provider(Object.get(llm, "model") || "") || "openai" do
+      "openai" -> "OpenAIException"
+      <<first::utf8, rest::binary>> -> String.upcase(<<first::utf8>>) <> rest <> "Exception"
+    end
   end
 
   defp timeout_ms(llm) do
