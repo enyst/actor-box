@@ -622,8 +622,11 @@ Not matched:
   mapping: 400 and 422 `LLMBadRequestError`, 401 `LLMAuthenticationError`,
   408 and 504 `LLMTimeoutError` (retried), 429 `LLMRateLimitError`, 500 and
   503 `LLMServiceUnavailableError`, 502 `BadGatewayError` (retried), 404
-  `NotFoundError`, any other `APIError`; a 400, 404 or other status whose
-  text reads as an authentication failure is `LLMAuthenticationError`. The
+  `NotFoundError`, any other `APIError`; a 400 or 422 whose text reads as
+  an authentication failure is `LLMAuthenticationError` (a 403 or 404
+  keeps its class). Retries follow `transient_error_condition`: the
+  retried classes or a 408, 409, 429 or 5xx status, never an exhausted
+  quota (`insufficient_quota`, `usage_limit_reached`, a spent budget). The
   text is LiteLLM's when the error body carries a message, else
   `HTTP <status>: <body>`. Context-window errors
   are not told apart (no condensation), and stuck detection, budgets
