@@ -179,7 +179,12 @@ defmodule ActorBox.FilesHTTPTest do
       for path <- immutable, do: System.cmd("chattr", ["-i", path])
     end
 
-    assert snapshot(root) == Object.get(scenario, "after"), "the tree afterwards"
+    actual = snapshot(root)
+    expected = Object.get(scenario, "after")
+
+    assert actual == expected,
+           "the tree afterwards: only actor-box #{inspect(actual -- expected, limit: 5, printable_limit: 300)}; only Python #{inspect(expected -- actual, limit: 5, printable_limit: 300)}"
+
     File.rm_rf!(root)
   end
 
