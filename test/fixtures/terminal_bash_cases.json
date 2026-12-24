@@ -1,0 +1,473 @@
+{
+ "ps1": "\n###PS1JSON###\n{\n  \\\"pid\\\": \\\"$!\\\",\n  \\\"exit_code\\\": \\\"$?\\\",\n  \\\"username\\\": \\\"\\\\u\\\",\n  \\\"hostname\\\": \\\"\\\\h\\\",\n  \\\"working_dir\\\": \\\"$(pwd)\\\",\n  \\\"py_interpreter_path\\\": \\\"$(command -v python || echo \\\\\"\\\\\")\\\"\n}\n###PS1END###\n",
+ "cases": [
+  {
+   "command": "",
+   "split": [
+    ""
+   ],
+   "escaped": "",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "   ",
+   "split": [
+    ""
+   ],
+   "escaped": "",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "ls",
+   "split": [
+    "ls"
+   ],
+   "escaped": "ls",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo hello && pwd",
+   "split": [
+    "echo hello && pwd"
+   ],
+   "escaped": "echo hello && pwd",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo one\necho two",
+   "split": [
+    "echo one",
+    "echo two"
+   ],
+   "escaped": "echo one\necho two",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo one\n\necho two\n",
+   "split": [
+    "echo one",
+    "echo two"
+   ],
+   "escaped": "echo one\n\necho two\n",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a; echo b",
+   "split": [
+    "echo a; echo b"
+   ],
+   "escaped": "echo a; echo b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a;\necho b",
+   "split": [
+    "echo a;",
+    "echo b"
+   ],
+   "escaped": "echo a;\necho b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a &&\necho b",
+   "split": [
+    "echo a &&\necho b"
+   ],
+   "escaped": "echo a &&\necho b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a |\n  grep a",
+   "split": [
+    "echo a |\n  grep a"
+   ],
+   "escaped": "echo a |\n  grep a",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "ls # a comment\npwd",
+   "split": [
+    "ls # a comment",
+    "pwd"
+   ],
+   "escaped": "ls # a comment\npwd",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "# only a comment",
+   "split": [
+    "# only a comment"
+   ],
+   "escaped": "# only a comment",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "# comment\nls",
+   "split": [
+    "ls"
+   ],
+   "escaped": "# comment\nls",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "ls\n# trailing comment",
+   "split": [
+    "ls\n# trailing comment"
+   ],
+   "escaped": "ls\n# trailing comment",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo 'one\ntwo'",
+   "split": [
+    "echo 'one\ntwo'"
+   ],
+   "escaped": "echo 'one\ntwo'",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo \"one\ntwo\"",
+   "split": [
+    "echo \"one\ntwo\""
+   ],
+   "escaped": "echo \"one\ntwo\"",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo $'a\\nb'\necho c",
+   "split": [
+    "echo $'a\\nb'",
+    "echo c"
+   ],
+   "escaped": "echo $'a\\nb'\necho c",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo 'unclosed",
+   "split": [
+    "echo 'unclosed"
+   ],
+   "escaped": "echo 'unclosed",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo \"unclosed",
+   "split": [
+    "echo \"unclosed"
+   ],
+   "escaped": "echo \"unclosed",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo $(date\necho x)",
+   "split": [
+    "echo $(date\necho x)"
+   ],
+   "escaped": "echo $(date\necho x)",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo `date`\npwd",
+   "split": [
+    "echo `date`",
+    "pwd"
+   ],
+   "escaped": "echo `date`\npwd",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "if true; then\n  echo yes\nfi",
+   "split": [
+    "if true; then\n  echo yes\nfi"
+   ],
+   "escaped": "if true; then\n  echo yes\nfi",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "if true; then\n  echo yes\nfi\necho after",
+   "split": [
+    "if true; then\n  echo yes\nfi",
+    "echo after"
+   ],
+   "escaped": "if true; then\n  echo yes\nfi\necho after",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "for i in 1 2 3; do\n  echo $i\ndone",
+   "split": [
+    "for i in 1 2 3; do\n  echo $i\ndone"
+   ],
+   "escaped": "for i in 1 2 3; do\n  echo $i\ndone",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "while false; do :; done\necho end",
+   "split": [
+    "while false; do :; done",
+    "echo end"
+   ],
+   "escaped": "while false; do :; done\necho end",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "case $x in\n  a) echo a;;\n  *) echo other;;\nesac",
+   "split": [
+    "case $x in\n  a) echo a;;\n  *) echo other;;\nesac"
+   ],
+   "escaped": "case $x in\n  a) echo a;;\n  *) echo other;;\nesac",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "{ echo a\necho b; }",
+   "split": [
+    "{ echo a\necho b; }"
+   ],
+   "escaped": "{ echo a\necho b; }",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "( cd /tmp\npwd )",
+   "split": [
+    "( cd /tmp\npwd )"
+   ],
+   "escaped": "( cd /tmp\npwd )",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "fi",
+   "split": [
+    "fi"
+   ],
+   "escaped": "fi",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo )",
+   "split": [
+    "echo )"
+   ],
+   "escaped": "echo )",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a &&",
+   "split": [
+    "echo a &&"
+   ],
+   "escaped": "echo a &&",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "cat <<EOF\nhello\nEOF",
+   "split": [
+    "cat <<EOF\nhello\nEOF"
+   ],
+   "escaped": "cat <<EOF\nhello\nEOF",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "cat <<EOF\nhello\nEOF\necho after",
+   "split": [
+    "cat <<EOF\nhello\nEOF\necho after"
+   ],
+   "escaped": "cat <<EOF\nhello\nEOF\necho after",
+   "heredoc_boundary": true
+  },
+  {
+   "command": "cat <<'EOF' > notes.txt\nfirst line\n  indented $HOME\nEOF\ncat notes.txt",
+   "split": [
+    "cat <<'EOF' > notes.txt\nfirst line\n  indented $HOME\nEOF\ncat notes.txt"
+   ],
+   "escaped": "cat <<'EOF' > notes.txt\nfirst line\n  indented $HOME\nEOF\ncat notes.txt",
+   "heredoc_boundary": true
+  },
+  {
+   "command": "cat <<-EOF\n\thello\n\tEOF\necho after",
+   "split": [
+    "cat <<-EOF\n\thello\n\tEOF\necho after"
+   ],
+   "escaped": "cat <<-EOF\n\thello\n\tEOF\necho after",
+   "heredoc_boundary": true
+  },
+  {
+   "command": "cat <<\"END\"\n$not_expanded\nEND\nls",
+   "split": [
+    "cat <<\"END\"\n$not_expanded\nEND\nls"
+   ],
+   "escaped": "cat <<\"END\"\n$not_expanded\nEND\nls",
+   "heredoc_boundary": true
+  },
+  {
+   "command": "cat <<EOF\nunterminated",
+   "split": [
+    "cat <<EOF\nunterminated"
+   ],
+   "escaped": "cat <<EOF\nunterminated",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "python - <<'EOF'\nprint('hi')\nEOF",
+   "split": [
+    "python - <<'EOF'\nprint('hi')\nEOF"
+   ],
+   "escaped": "python - <<'EOF'\nprint('hi')\nEOF",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "find . -name '*.py' -exec grep -l foo {} \\;",
+   "split": [
+    "find . -name '*.py' -exec grep -l foo {} \\;"
+   ],
+   "escaped": "find . -name '*.py' -exec grep -l foo {} \\\\;",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo x; echo y\\;z",
+   "split": [
+    "echo x; echo y\\;z"
+   ],
+   "escaped": "echo x; echo y\\\\;z",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo 'a\\;b' \"c\\;d\" e\\;f",
+   "split": [
+    "echo 'a\\;b' \"c\\;d\" e\\;f"
+   ],
+   "escaped": "echo 'a\\;b' \"c\\;d\" e\\\\;f",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a\\|b a\\&b a\\<b a\\>b",
+   "split": [
+    "echo a\\|b a\\&b a\\<b a\\>b"
+   ],
+   "escaped": "echo a\\\\|b a\\\\&b a\\\\<b a\\\\>b",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo ${HOME}\\; $(echo \\;) `echo \\;`",
+   "split": [
+    "echo ${HOME}\\; $(echo \\;) `echo \\;`"
+   ],
+   "escaped": "echo ${HOME}\\\\; $(echo \\;) `echo \\;`",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo hi # tail \\; comment",
+   "split": [
+    "echo hi # tail \\; comment"
+   ],
+   "escaped": "echo hi # tail \\; comment",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo ${#API_TOKEN}",
+   "split": [
+    "echo ${#API_TOKEN}"
+   ],
+   "escaped": "echo ${#API_TOKEN}",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "read -p 'Name? ' name && echo \"Hello, $name\"",
+   "split": [
+    "read -p 'Name? ' name && echo \"Hello, $name\""
+   ],
+   "escaped": "read -p 'Name? ' name && echo \"Hello, $name\"",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "printf '\\033[31mred\\033[0m\\n'",
+   "split": [
+    "printf '\\033[31mred\\033[0m\\n'"
+   ],
+   "escaped": "printf '\\033[31mred\\033[0m\\n'",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "ls missing-file",
+   "split": [
+    "ls missing-file"
+   ],
+   "escaped": "ls missing-file",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo hi &> /dev/null",
+   "split": [
+    "echo hi &> /dev/null"
+   ],
+   "escaped": "echo hi &> /dev/null",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo a\\\nb",
+   "split": [
+    "echo a\\\nb"
+   ],
+   "escaped": "echo a\\\nb",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "x=1\ny=2",
+   "split": [
+    "x=1",
+    "y=2"
+   ],
+   "escaped": "x=1\ny=2",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "sleep 1 &\nwait",
+   "split": [
+    "sleep 1 &",
+    "wait"
+   ],
+   "escaped": "sleep 1 &\nwait",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo $((1 + 2))\necho $(( 3 ))",
+   "split": [
+    "echo $((1 + 2))",
+    "echo $(( 3 ))"
+   ],
+   "escaped": "echo $((1 + 2))\necho $(( 3 ))",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "[[ -f x ]] && echo yes",
+   "split": [
+    "[[ -f x ]] && echo yes"
+   ],
+   "escaped": "[[ -f x ]] && echo yes",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "echo \"$(echo \"nested\")\"\npwd",
+   "split": [
+    "echo \"$(echo \"nested\")\"",
+    "pwd"
+   ],
+   "escaped": "echo \"$(echo \"nested\")\"\npwd",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "git commit -m 'msg' && git push",
+   "split": [
+    "git commit -m 'msg' && git push"
+   ],
+   "escaped": "git commit -m 'msg' && git push",
+   "heredoc_boundary": false
+  },
+  {
+   "command": "seq 1 15000",
+   "split": [
+    "seq 1 15000"
+   ],
+   "escaped": "seq 1 15000",
+   "heredoc_boundary": false
+  }
+ ]
+}

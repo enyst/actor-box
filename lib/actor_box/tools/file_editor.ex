@@ -622,7 +622,8 @@ defmodule ActorBox.Tools.FileEditor do
     byte_size(text) - continuation
   end
 
-  defp cp_slice(text, start, count) do
+  @doc false
+  def cp_slice(text, start, count) do
     from = cp_offset(text, start)
     to = cp_offset(text, start + count)
     binary_part(text, from, to - from)

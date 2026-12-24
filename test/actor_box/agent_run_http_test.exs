@@ -36,12 +36,16 @@ defmodule ActorBox.AgentRunHTTPTest do
   @uuid ~r/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
   @hex32 ~r/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/
   @latency ~r/"(latency|timestamp)": ?[0-9][0-9.e\-]*/
+  @hostname ~r/("hostname": ?")[^"\\]*(")/
+  @python ~r/("py_interpreter_path": ?")[^"\\]+(")/
+  @python_line ~r/\[Python interpreter: [^\]\\]+\]/
   @quiet_ms 1000
 
   setup do
     previous = ActorBox.Config.current()
     previous_dir = System.get_env("OH_PERSISTENCE_DIR")
     previous_chromium = Application.fetch_env(:actor_box, :chromium)
+    previous_terminal = Application.fetch_env(:actor_box, :terminal_executor)
 
     on_exit(fn ->
       ActorBox.Config.put(previous)
@@ -55,8 +59,14 @@ defmodule ActorBox.AgentRunHTTPTest do
         :error -> Application.delete_env(:actor_box, :chromium)
       end
 
+      case previous_terminal do
+        {:ok, value} -> Application.put_env(:actor_box, :terminal_executor, value)
+        :error -> Application.delete_env(:actor_box, :terminal_executor)
+      end
+
       ActorBox.Conversations.Catalog.reset()
       ActorBox.Conversations.Loaded.reset()
+      ActorBox.Tools.Terminal.Sessions.close_all()
     end)
 
     pid =
@@ -70,13 +80,19 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   for scenario <- @scenarios do
     @scenario scenario
+    # The terminal runs in tmux, as Python's does where it is installed.
+    if String.starts_with?(Object.get(scenario, "name"), "the terminal:") do
+      @tag :tmux
+      @tag timeout: 300_000
+    end
+
     test "the Python server's run: #{Object.get(scenario, "name")}", %{port: port} do
       replay(@scenario, port)
     end
   end
 
   @tag :python
-  @tag timeout: 600_000
+  @tag timeout: 1_200_000
   test "live: Python and actor-box run the same turns against the same fake model", %{
     port: port
   } do
@@ -341,6 +357,9 @@ defmodule ActorBox.AgentRunHTTPTest do
       end)
 
     text = Regex.replace(@time, text, "{time}")
+    text = Regex.replace(@hostname, text, "\\1{hostname}\\2")
+    text = Regex.replace(@python, text, "\\1{python}\\2")
+    text = Regex.replace(@python_line, text, "[Python interpreter: {python}]")
 
     Regex.replace(@latency, text, fn whole, name ->
       (whole |> String.split(":") |> hd()) <> ~s(: "{) <> name <> ~s(}")
@@ -468,6 +487,13 @@ defmodule ActorBox.AgentRunHTTPTest do
     # A Chromium is "found" so that enable_browser alone decides, as it did
     # where the recording was made.
     Application.put_env(:actor_box, :chromium, "/usr/bin/chromium")
+
+    # The recorder's `terminal_without_executor`: a terminal that cannot run.
+    Application.put_env(
+      :actor_box,
+      :terminal_executor,
+      Object.get(config, "terminal_without_executor") != true
+    )
 
     env = %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")}
     ActorBox.Config.put(ActorBox.Config.load(env, root <> "-config.json"))

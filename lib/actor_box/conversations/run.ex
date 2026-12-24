@@ -40,7 +40,7 @@ defmodule ActorBox.Conversations.Run do
   - Errors end the run `error` with a `ConversationErrorEvent` (the SDK
     exception's class name and message; an authentication failure says
     the key is invalid); so do the iteration limit (`MaxIterationsReached`)
-    and, until tools are ported, a reply that calls a tool.
+    and a reply that calls a tool actor-box does not run.
 
   The state lock (`locked/2`) is Python's `with state:`: every change to a
   conversation's state and log, here and in `ActorBox.Conversations.Lifecycle`,
@@ -708,19 +708,25 @@ defmodule ActorBox.Conversations.Run do
 
       "ObservationEvent" ->
         observation = Object.get(event, "observation")
-
-        header =
-          if Object.get(observation, "is_error") == true,
-            do: [%{type: "text", text: @error_header, cache_prompt: false}],
-            else: []
+        extended = Enum.map(Object.get(event, "extended_content") || [], &part/1)
 
         content =
-          header ++
+          if Object.get(observation, "kind") == "TerminalObservation" do
+            # TerminalObservation.to_llm_content: one text built from the
+            # output and the prompt's metadata (its truncation saves the
+            # full text under the conversation's observations/).
             Enum.map(
-              (Object.get(observation, "content") || []) ++
-                (Object.get(event, "extended_content") || []),
-              &part/1
-            )
+              ActorBox.Tools.Terminal.llm_content(observation),
+              &%{type: "text", text: &1, cache_prompt: false}
+            ) ++ extended
+          else
+            header =
+              if Object.get(observation, "is_error") == true,
+                do: [%{type: "text", text: @error_header, cache_prompt: false}],
+                else: []
+
+            header ++ Enum.map(Object.get(observation, "content") || [], &part/1) ++ extended
+          end
 
         [tool_message(event, content)]
 
@@ -850,7 +856,8 @@ defmodule ActorBox.Conversations.Run do
 
     context = %{
       conv_dir: conv_dir,
-      working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir")
+      working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir"),
+      secrets: secrets(entry.state)
     }
 
     results = Enum.map(actions, &ToolCalls.execute(&1, context))
@@ -867,6 +874,21 @@ defmodule ActorBox.Conversations.Run do
         else: entry
 
     Loaded.put(dir, hex, entry)
+  end
+
+  # The conversation's secret values (static ones; a lookup secret is not
+  # resolved here), in the registry's order.
+  defp secrets(state) do
+    with %Model{} = registry <- Model.get(state, "secret_registry"),
+         %Object{pairs: pairs} <-
+           registry |> Model.dump(:plaintext) |> Object.get("secret_sources") do
+      for {name, %Object{} = source} <- pairs,
+          value = Object.get(source, "value"),
+          is_binary(value),
+          do: {name, value}
+    else
+      _ -> []
+    end
   end
 
   defp pending(conv_dir, entry) do

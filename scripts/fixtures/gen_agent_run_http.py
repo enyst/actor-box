@@ -53,7 +53,10 @@ Normalized in answers, frames, files and LLM requests alike (`Norm`):
   before the `<response clipped>` notice and `{root-tail}` after it
   (`clipped_root`);
 - a response latency or a cost's timestamp (`"latency": <float>`,
-  `"timestamp": <float>`) becomes `"{latency}"` / `"{timestamp}"`.
+  `"timestamp": <float>`) becomes `"{latency}"` / `"{timestamp}"`;
+- the host name and the Python interpreter a terminal's prompt reports
+  (`"hostname"`, `"py_interpreter_path"`, `[Python interpreter: ...]`)
+  become `{hostname}` and `{python}`: they belong to the machine.
 
 The `stats` state update is racy in Python: the LLM layer's stats callback
 hands it to a worker thread that appends it once it gets the state lock,
@@ -147,6 +150,9 @@ NAMES = [
     "parallel",
     "noterm",
     "streamtools",
+    "terminal",
+    "termwait",
+    "termsecret",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
@@ -160,6 +166,10 @@ HEX32 = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 # detail; actor-box has no such object, so the repr is not compared.
 NO_RESPONSE = re.compile(r'((?:or reasoning|is less than 1)\. Response: )[^"\\]*')
 LATENCY = re.compile(r'"(latency|timestamp)": ?[0-9][0-9.e\-]*')
+# The machine's host name and Python, as a terminal's prompt reports them.
+HOSTNAME = re.compile(r'("hostname": ?")[^"\\]*(")')
+PYTHON = re.compile(r'("py_interpreter_path": ?")[^"\\]+(")')
+PYTHON_LINE = re.compile(r"\[Python interpreter: [^\]\\]+\]")
 
 
 CLIP_START = "<response clipped>"
@@ -214,6 +224,9 @@ class Norm:
         text = UUID.sub(self._uuid, text)
         text = HEX32.sub(self._hex, text)
         text = TIME.sub("{time}", text)
+        text = HOSTNAME.sub(r"\1{hostname}\2", text)
+        text = PYTHON.sub(r"\1{python}\2", text)
+        text = PYTHON_LINE.sub("[Python interpreter: {python}]", text)
         return LATENCY.sub(lambda m: m.group(0).split(":")[0] + ': "{' + m.group(1) + '}"', text)
 
     def _uuid(self, m):
@@ -1029,6 +1042,114 @@ TOOL_SCENARIOS = [
 ]
 
 
+def terminal(id, command, **args):
+    return call(id, "terminal", {"command": command, **args})
+
+
+T = "{root}/ws/terminal"
+
+# The terminal as Python's default local setup runs it: tmux is installed, so
+# a pane pool on a per-server TMUX_TMPDIR, one persistent bash per pane. The
+# calls of a reply run one at a time, in one pane. Every output here is
+# settled when Python reads it; a heredoc is left out: where the typed-ahead
+# echo of its completion boundary lands among the output (a blank line once
+# the echo is stripped) depends on timing, in Python's own runs too.
+TERMINAL_SCENARIOS = [
+    {
+        "name": "the terminal: output, cwd and env kept, exit codes, refusals, long output, reset",
+        "files": {T + "/sub/inside.txt": {"text": "inside\n"}},
+        "llm": [
+            tool_reply(
+                [
+                    terminal("call_term_a1", "echo hello && pwd", summary="say hello"),
+                    terminal("call_term_a2", "cd sub && export GREETING='hi there'"),
+                    terminal("call_term_a3", "pwd; ls; echo \"$GREETING\""),
+                    terminal("call_term_a4", "ls missing-file"),
+                    terminal("call_term_a5", "printf '\\033[31mred\\033[0m plain \\303\\251\\342\\234\\223\\n'"),
+                    terminal("call_term_a6", "echo one\necho two"),
+                    terminal("call_term_a7", '["ls", "-la"]'),
+                    terminal("call_term_a8", ""),
+                    terminal("call_term_a9", "C-c", is_input=True),
+                    terminal("call_term_a10", "echo x; echo y\\;z", security_risk="LOW"),
+                ],
+                1,
+                "Exploring the shell.",
+            ),
+            tool_reply(
+                [
+                    # From /, so the text saved for the model (which ends with
+                    # the working directory, and is named by its hash) does
+                    # not name the scenario's random root.
+                    terminal("call_term_b1", "cd / && seq 100001 106000"),
+                    terminal("call_term_b2", "seq 1 15000"),
+                ],
+                2,
+            ),
+            tool_reply(
+                [
+                    terminal("call_term_c1", "pwd && echo \"[$GREETING]\"", reset=True),
+                    terminal("call_term_c2", "", reset=True),
+                    terminal("call_term_c3", "ls", reset=True, is_input=True),
+                    terminal("call_term_c4", "pwd"),
+                ],
+                3,
+            ),
+            completion("The shell works.", 4, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "terminal", "Try the shell."),
+            wait("terminal"),
+        ],
+    },
+    {
+        "name": "the terminal: soft and hard timeouts, input to a running command, Ctrl+C",
+        "llm": [
+            tool_reply([terminal("call_wait_1", "read -p 'Name? ' name && echo \"Hello, $name\"")], 1),
+            tool_reply(
+                [
+                    terminal("call_wait_2", "Ada", is_input=True),
+                    terminal("call_wait_3", "echo started && sleep 3 && echo slept", timeout=1),
+                    terminal("call_wait_4", "echo too soon"),
+                    terminal("call_wait_5", "sleep 2 && echo again", timeout=1),
+                    terminal("call_wait_6", ""),
+                    terminal("call_wait_7", "sleep 60", timeout=1.5),
+                    terminal("call_wait_8", "C-c", is_input=True),
+                    terminal("call_wait_9", "echo still here"),
+                ],
+                2,
+            ),
+            completion("Waited.", 3, 1500, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "termwait", "Wait for things."),
+            wait("termwait"),
+        ],
+    },
+    {
+        "name": "the terminal: a secret exported for the command and masked in its output",
+        "llm": [
+            tool_reply(
+                [
+                    terminal("call_sec_1", "echo \"token=$API_TOKEN\" && echo ${#API_TOKEN}"),
+                    terminal("call_sec_2", "echo tok-12345-secret; echo $API_TOKEN | rev"),
+                ],
+                1,
+            ),
+            completion("Kept it secret.", 2, 1500, 10),
+        ],
+        "steps": [
+            create(
+                "create with a secret",
+                "termsecret",
+                "Use the token.",
+                secrets={"API_TOKEN": {"kind": "StaticSecret", "value": "tok-12345-secret"}},
+            ),
+            wait("termsecret"),
+        ],
+    },
+]
+
+
 SCENARIOS = [
     {
         "name": "initial message, a text reply, then a second turn",
@@ -1332,7 +1453,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS if only is None or s["name"] in only],
     }
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
     print()
