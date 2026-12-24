@@ -445,9 +445,11 @@ Not matched:
   the tool reads it; the `charset_normalizer` guess the tool tries first
   is not ported, so a file it would read in another encoding (a Big5 or
   Shift-JIS one, say) shows differently.
-- Tool calls in a streamed reply are assembled by index (first id and
-  name, argument pieces joined), as LiteLLM's stream builder does; no
-  recording streams a tool call. Images in tool results are dropped from
+- Tool calls in a streamed reply are assembled by index as LiteLLM's
+  `get_combined_tool_content` does (the last nonempty id, type and name,
+  argument pieces joined, `{}` when none came, an index without both an
+  id and a name dropped); scenario 29 records a late name and a call with
+  no argument text. Images in tool results are dropped from
   the request (vision is off for the recorded model); a model with vision
   would get them in Python. The SDK's `grep` fallback without `rg` or
   `grep` on the path (a Python script) is not ported.
