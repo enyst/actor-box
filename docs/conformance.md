@@ -573,9 +573,27 @@ the step's tools run is parked as Python's `_park_or_lock_state` parks
 it (`ActorBox.Conversations.Run.park_pause_or_lock/2`): answered at once,
 applied when the batch ends, before the next model call.
 
-Normalized in the recording, and why: the host name and Python
-interpreter the prompt reports (`{hostname}`, `{python}`) belong to the
-machine. No timing is normalized: every recorded output is settled when
+Normalized in the recording, and why: the host name and user the prompt
+reports (`{hostname}`, `{username}`) belong to the machine; a saved long
+output's hash name (`terminal_output_<sha8>.txt`) becomes
+`terminal_output_{sha8:N}.txt`, N the order of the ObservationEvent that
+made it (the event whose prefix, text and suffix start the file), so
+neither the hash nor a directory listing decides which file is which; a
+file created with the default mode reads `"{0o666-umask}"` (the recorder
+pins its umask to 022; the replay compares with its own umask's default,
+since the BEAM cannot set its umask). Pinned rather than normalized, on
+both sides (`pinned_env` in the recorder, `pin_env/1` in the replay): the
+interpreter the prompt reports, which is part of the text a long output
+is cut from and hashed, is an empty executable `{root}/bin/python` put
+first on PATH (the replay's root is as long); HOME is an empty
+`{root}/home`, so no `~/.bashrc` runs; the locale is C.UTF-8; TMUX and
+CDPATH are unset. No command prints a host's own text: the escaped `\;`
+step runs `echo x; echo y\;echo z` (no command-not-found message, which
+Ubuntu's `command_not_found_handle` words differently), and the failing
+command is a subshell that writes its own message and exits 2 instead of
+`ls` on a missing file. The replay passes under umasks 022, 002, 027 and
+077, as a non-root user, with another `python` first on PATH and with a
+`command_not_found_handle` in `/etc/bash.bashrc`. No timing is normalized: every recorded output is settled when
 Python reads it (the timeouts' outputs are what was printed before the
 timeout). A heredoc is not in the recording: the boundary command is
 typed ahead while the heredoc runs, and whether its echo lands before or

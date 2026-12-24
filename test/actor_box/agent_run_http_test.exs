@@ -39,9 +39,12 @@ defmodule ActorBox.AgentRunHTTPTest do
   @hostname ~r/("hostname": ?")[^"\\]*(")/
   @username ~r/("username": ?")[^"\\]*(")/
   @saved_output ~r/terminal_output_[0-9a-f]{8}\.txt/
-  @python ~r/("py_interpreter_path": ?")[^"\\]+(")/
-  @python_line ~r/\[Python interpreter: [^\]\\]+\]/
+  # The recorder's DEFAULT_MODE: a file created with the default mode (0o666
+  # less the umask; the recorder's is 022, this process's may differ).
+  @default_mode "{0o666-umask}"
   @quiet_ms 1000
+  @marker ~r{(?:^|/)events/\.eventlog-len-(\d+)\.marker$}
+  @event_file ~r{(?:^|/)events/event-\d+-[^/]+\.json$}
 
   setup do
     previous = ActorBox.Config.current()
@@ -132,6 +135,7 @@ defmodule ActorBox.AgentRunHTTPTest do
       PyJSON.decode(String.replace(PyJSON.encode!(Object.get(scenario, "llm")), "{root}", root))
 
     fake = FakeLLM.start(script)
+    restore_env = pin_env(root)
     configure(root, Object.get(scenario, "config"))
     {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}, sha8s: %{}} end)
     ctx = %{root: root, llm: fake.url, fake: fake, counters: counters, port: port, sockets: %{}}
@@ -162,6 +166,35 @@ defmodule ActorBox.AgentRunHTTPTest do
       check_requests(Object.get(scenario, "llm_requests"), FakeLLM.requests(fake), ctx)
     after
       FakeLLM.stop(fake)
+      restore_env.()
+    end
+  end
+
+  # The recorder's pinned_env: an empty executable `{root}/bin/python` first
+  # on PATH (the interpreter the terminal's prompt reports, part of the text
+  # a long output is cut from), HOME an empty `{root}/home`, a C.UTF-8
+  # locale, no TMUX or CDPATH. The server's terminals inherit it.
+  defp pin_env(root) do
+    saved = System.get_env()
+    python = Path.join([root, "bin", "python"])
+    File.mkdir_p!(Path.dirname(python))
+    File.write!(python, "")
+    File.chmod!(python, 0o755)
+    File.mkdir_p!(Path.join(root, "home"))
+
+    System.put_env(%{
+      "PATH" => Path.dirname(python) <> ":" <> System.get_env("PATH", ""),
+      "HOME" => Path.join(root, "home"),
+      "LANG" => "C.UTF-8",
+      "LC_ALL" => "C.UTF-8"
+    })
+
+    System.delete_env("TMUX")
+    System.delete_env("CDPATH")
+
+    fn ->
+      for {k, _} <- System.get_env(), not Map.has_key?(saved, k), do: System.delete_env(k)
+      System.put_env(saved)
     end
   end
 
@@ -278,10 +311,16 @@ defmodule ActorBox.AgentRunHTTPTest do
   end
 
   defp check_changes(name, want, before, after_, ctx) do
+    files = (Map.keys(before) ++ Map.keys(after_)) |> Enum.uniq() |> Enum.sort()
+
+    label_saved_outputs(
+      Enum.filter(files, &(Map.get(before, &1) != Map.get(after_, &1))),
+      after_,
+      ctx
+    )
+
     got =
-      (Map.keys(before) ++ Map.keys(after_))
-      |> Enum.uniq()
-      |> Enum.sort()
+      files
       |> Enum.flat_map(fn file ->
         cond do
           not Map.has_key?(after_, file) ->
@@ -303,6 +342,7 @@ defmodule ActorBox.AgentRunHTTPTest do
       end)
       # Sorted again once normalized, as the recorder does.
       |> Enum.sort_by(&elem(&1, 0))
+      |> Enum.map(fn {file, entry} -> {file, default_mode(entry, Object.get(want, file))} end)
 
     assert Enum.map(got, &elem(&1, 0)) == Enum.map(want.pairs, &elem(&1, 0)),
            "#{name}: changed files differ\n" <>
@@ -314,6 +354,82 @@ defmodule ActorBox.AgentRunHTTPTest do
              "#{name}: #{file} differs\n" <>
                diff(PyJSON.encode!(w), PyJSON.encode!(g))
     end
+  end
+
+  # The recorder's DEFAULT_MODE, where the recording has it: this process's
+  # default mode reads as the marker.
+  defp default_mode(nil, _want), do: nil
+
+  defp default_mode(entry, want) do
+    if want != nil and Object.get(want, "mode") == @default_mode and
+         Object.get(entry, "mode") == own_default_mode(),
+       do: Object.put(entry, "mode", @default_mode),
+       else: entry
+  end
+
+  defp own_default_mode do
+    case :persistent_term.get({__MODULE__, :default_mode}, nil) do
+      nil ->
+        probe = Path.join(System.tmp_dir!(), "qa-run-umask-#{System.unique_integer([:positive])}")
+        File.write!(probe, "")
+        {:ok, %File.Stat{mode: mode}} = File.stat(probe)
+        File.rm!(probe)
+        mode = "0o" <> Integer.to_string(Bitwise.band(mode, 0o777), 8)
+        :persistent_term.put({__MODULE__, :default_mode}, mode)
+        mode
+
+      mode ->
+        mode
+    end
+  end
+
+  # The recorder's label_saved_outputs: the step's new saved long outputs
+  # are numbered in the order of the ObservationEvents that made them (the
+  # event whose prefix, text and suffix start the file), not by their hash
+  # names.
+  defp label_saved_outputs(files, after_, ctx) do
+    files
+    |> Enum.flat_map(fn file ->
+      with true <- Map.has_key?(after_, file),
+           [sha8] <- Regex.run(@saved_output, file),
+           false <- Map.has_key?(Agent.get(ctx.counters, & &1.sha8s), sha8) do
+        [{saved_output_order(file, after_), sha8}]
+      else
+        _ -> []
+      end
+    end)
+    # Unmatched ones (nil) last.
+    |> Enum.sort_by(fn {order, sha8} -> {order == nil, order, sha8} end)
+    |> Enum.each(fn {_, sha8} -> number(ctx, :sha8s, sha8) end)
+  end
+
+  defp saved_output_order(file, snapshot) do
+    [conv | _] = String.split(file, "/observations/")
+    data = Object.get(snapshot[file], "text")
+
+    snapshot
+    |> Map.keys()
+    |> Enum.sort()
+    |> Enum.find(fn name ->
+      String.starts_with?(name, conv <> "/events/") and Regex.match?(@event_file, name) and
+        is_binary(data) and
+        case JSON.decode(Object.get(snapshot[name], "text") || "") do
+          {:ok, %{"kind" => "ObservationEvent", "observation" => %{} = observation}} ->
+            whole = observed_output(observation)
+
+            observation["full_output_save_dir"] not in [nil, ""] and whole != "" and
+              String.starts_with?(data, whole)
+
+          _ ->
+            false
+        end
+    end)
+  end
+
+  defp observed_output(observation) do
+    metadata = observation["metadata"] || %{}
+    text = Enum.map_join(observation["content"] || [], &(&1["text"] || ""))
+    (metadata["prefix"] || "") <> text <> (metadata["suffix"] || "")
   end
 
   defp check_requests(want, got, ctx) do
@@ -368,9 +484,6 @@ defmodule ActorBox.AgentRunHTTPTest do
       Regex.replace(@saved_output, text, fn name ->
         "terminal_output_{sha8:#{number(ctx, :sha8s, name)}}.txt"
       end)
-
-    text = Regex.replace(@python, text, "\\1{python}\\2")
-    text = Regex.replace(@python_line, text, "[Python interpreter: {python}]")
 
     Regex.replace(@latency, text, fn whole, name ->
       (whole |> String.split(":") |> hd()) <> ~s(: "{) <> name <> ~s(}")
@@ -525,9 +638,6 @@ defmodule ActorBox.AgentRunHTTPTest do
       files(root, deadline)
     end
   end
-
-  @marker ~r{(?:^|/)events/\.eventlog-len-(\d+)\.marker$}
-  @event_file ~r{(?:^|/)events/event-\d+-[^/]+\.json$}
 
   defp settled?(snapshot) do
     {counts, markers} =

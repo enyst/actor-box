@@ -225,8 +225,19 @@ the catalog's verified models and an unknown OpenAI-compatible one.
 turns against a scripted fake OpenAI-compatible model (every answer,
 frame, file change and LLM request; see the script's docstring and
 docs/conformance.md, "F05"), tool calls included, the terminal among them
-(in tmux, as Python runs it where tmux is installed). About three minutes
-(the terminal's soft timeout waits 30 seconds).
+(in tmux, as Python runs it where tmux is installed). About four and a
+half minutes (the terminal's soft timeout waits 30 seconds). It replays on
+any machine: the recorder pins its umask (022) and records a file created
+with the default mode as `"{0o666-umask}"`, which the replay matches with
+its own umask's default; each scenario runs with the same environment on
+both sides (an empty executable `{root}/bin/python` first on PATH, so the
+interpreter the terminal's prompt reports, part of the text a long output
+is cut from, is `{root}/bin/python`; HOME an empty `{root}/home`; a
+C.UTF-8 locale; no TMUX or CDPATH); no terminal command prints a host's
+own text (a command-not-found message, versions, system files); and a
+saved long output `terminal_output_<sha8>.txt` is numbered
+(`terminal_output_{sha8:N}.txt`) in the order of the ObservationEvents
+that made it, not by its hash.
 `test/fixtures/terminal_bash_cases.json` records what the terminal's
 command helpers (tree-sitter-bash) make of 57 commands: the statements a
 multi-line input is refused as, the escaped text, the heredoc boundary,

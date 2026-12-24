@@ -54,13 +54,25 @@ Normalized in answers, frames, files and LLM requests alike (`Norm`):
   (`clipped_root`);
 - a response latency or a cost's timestamp (`"latency": <float>`,
   `"timestamp": <float>`) becomes `"{latency}"` / `"{timestamp}"`;
-- the host name and the Python interpreter a terminal's prompt reports
-  (`"hostname"`, `"username"`, `"py_interpreter_path"`,
-  `[Python interpreter: ...]`) become `{hostname}`, `{username}` and
-  `{python}`, and a saved long output's `terminal_output_<sha8>.txt`
-  name becomes `terminal_output_{sha8:N}.txt` (numbered as first seen,
-  changed files sorted by their normalized names): they belong to the
-  machine.
+- the host name and user a terminal's prompt reports (`"hostname"`,
+  `"username"`) become `{hostname}` and `{username}`, and a saved long
+  output's `terminal_output_<sha8>.txt` name becomes
+  `terminal_output_{sha8:N}.txt`, N numbering the saved outputs in the
+  order of the ObservationEvents that made them (`label_saved_outputs`:
+  the event whose prefix, text and suffix start the file), so neither the
+  hash nor a directory listing decides it; changed files are sorted by
+  their normalized names;
+- a file's mode is `"{0o666-umask}"` when it is the default mode (0o666
+  less the umask, which the recorder pins to 022): the replay's umask may
+  differ.
+
+Each scenario runs with an environment that is the same everywhere
+(`pinned_env`): `{root}/bin` (an empty executable `python`) first on PATH,
+so the interpreter a terminal's prompt reports, and with it where a long
+output is cut, is `{root}/bin/python` on every machine; HOME an empty
+`{root}/home` (no ~/.bashrc); LANG and LC_ALL `C.UTF-8`; no TMUX or
+CDPATH. No terminal command prints a host's own text (a command-not-found
+message, a tool version, a listing of system files).
 
 The `stats` state update is racy in Python: the LLM layer's stats callback
 hands it to a worker thread that appends it once it gets the state lock,
@@ -174,11 +186,13 @@ LATENCY = re.compile(r'"(latency|timestamp)": ?[0-9][0-9.e\-]*')
 # The machine's host name and Python, as a terminal's prompt reports them.
 HOSTNAME = re.compile(r'("hostname": ?")[^"\\]*(")')
 USERNAME = re.compile(r'("username": ?")[^"\\]*(")')
-# The saved long output's name hashes the whole output, which names the
-# machine's Python interpreter.
+# A saved long output is named by the hash of the whole output, which names
+# the scenario's root (the prompt's Python interpreter, see `pinned_env`).
 SAVED_OUTPUT = re.compile(r"terminal_output_[0-9a-f]{8}\.txt")
-PYTHON = re.compile(r'("py_interpreter_path": ?")[^"\\]+(")')
-PYTHON_LINE = re.compile(r"\[Python interpreter: [^\]\\]+\]")
+# The umask the recorder runs under, and the mode recorded for a file created
+# with the default mode (0o666 less the umask): the replay's umask may differ.
+UMASK = 0o022
+DEFAULT_MODE = "{0o666-umask}"
 
 
 CLIP_START = "<response clipped>"
@@ -237,12 +251,13 @@ class Norm:
         text = HOSTNAME.sub(r"\1{hostname}\2", text)
         text = USERNAME.sub(r"\1{username}\2", text)
         text = SAVED_OUTPUT.sub(self._sha8, text)
-        text = PYTHON.sub(r"\1{python}\2", text)
-        text = PYTHON_LINE.sub("[Python interpreter: {python}]", text)
         return LATENCY.sub(lambda m: m.group(0).split(":")[0] + ': "{' + m.group(1) + '}"', text)
 
     def _sha8(self, m):
-        return "terminal_output_{sha8:%d}.txt" % self.sha8s.setdefault(m.group(0), len(self.sha8s) + 1)
+        return "terminal_output_{sha8:%d}.txt" % self.label(m.group(0))
+
+    def label(self, name):
+        return self.sha8s.setdefault(name, len(self.sha8s) + 1)
 
     def _uuid(self, m):
         value = m.group(0)
@@ -464,7 +479,8 @@ def _files(root):
                 continue
             try:
                 data = path.read_bytes()
-                mode = oct(stat.S_IMODE(path.lstat().st_mode))
+                mode = stat.S_IMODE(path.lstat().st_mode)
+                mode = DEFAULT_MODE if mode == 0o666 & ~UMASK else oct(mode)
             except FileNotFoundError:
                 continue
             if len(data) > BIG:
@@ -478,9 +494,51 @@ def _files(root):
     return out
 
 
+def saved_output_order(name, snapshot):
+    """The name of the ObservationEvent whose output a saved long output
+    holds (its text starts with the observation's prefix, text and suffix),
+    so that saved outputs are numbered in the order of the commands that
+    made them; None when no event of its conversation matches."""
+    conv = name.split("/observations/")[0]
+    data = snapshot[name].get("text")
+    for event_name in sorted(snapshot):
+        if not (event_name.startswith(conv + "/events/") and EVENT_FILE.search(event_name)):
+            continue
+        try:
+            event = json.loads(snapshot[event_name].get("text") or "")
+        except ValueError:
+            continue
+        observation = event.get("observation") or {}
+        if event.get("kind") != "ObservationEvent" or not observation.get("full_output_save_dir"):
+            continue
+        metadata = observation.get("metadata") or {}
+        text = "".join(c.get("text", "") for c in observation.get("content", []))
+        whole = metadata.get("prefix", "") + text + metadata.get("suffix", "")
+        if data is not None and whole and data.startswith(whole):
+            return event_name
+    return None
+
+
+def label_saved_outputs(names, after, norm):
+    """Number the step's new saved long outputs (`terminal_output_{sha8:N}`)
+    by the events that made them, not by their hash names."""
+    keyed = []
+    for name in names:
+        m = SAVED_OUTPUT.search(name)
+        if m and name in after and m.group(0) not in norm.sha8s:
+            order = saved_output_order(name, after)
+            if order is None:
+                raise SystemExit(f"{name}: no observation event holds this saved output")
+            keyed.append((order, m.group(0)))
+    for _, sha8 in sorted(keyed):
+        norm.label(sha8)
+
+
 def changes(before, after, norm):
     out = {}
-    for name in sorted(set(before) | set(after)):
+    names = sorted(set(before) | set(after))
+    label_saved_outputs([n for n in names if before.get(n) != after.get(n)], after, norm)
+    for name in names:
         if name not in after:
             out[norm(name)] = None
         elif before.get(name) != after[name]:
@@ -640,12 +698,40 @@ def run(fake, scenario):
     headers = {"X-Session-API-Key": SESSION_KEY}
     config = scenario.get("config", {})
     restore = without_terminal_executor() if config.get("terminal_without_executor") else None
+    restore_env = pinned_env(root)
     try:
         result = _run_steps(scenario, root, fake, norm, steps, sockets, headers, config)
     finally:
+        restore_env()
         if restore:
             restore()
     return result, root
+
+
+def pinned_env(root):
+    """The environment the server (and so its terminals' tmux and bash) gets,
+    made the same on every machine; returns the undo.
+
+    The prompt reports `command -v python`, and that path is part of a long
+    output's text, so of where its truncation cuts: an empty executable
+    `{root}/bin/python` (the root is as long on the replay) comes first on
+    PATH. HOME is an empty `{root}/home`, so no ~/.bashrc runs; the locale is
+    C.UTF-8; TMUX and CDPATH are unset."""
+    (root / "bin").mkdir()
+    python = root / "bin" / "python"
+    python.write_bytes(b"")
+    python.chmod(0o755)
+    (root / "home").mkdir()
+    saved = dict(os.environ)
+    os.environ.update(PATH=f"{root}/bin:{os.environ['PATH']}", HOME=str(root / "home"), LANG="C.UTF-8", LC_ALL="C.UTF-8")
+    for name in ("TMUX", "CDPATH"):
+        os.environ.pop(name, None)
+
+    def undo():
+        os.environ.clear()
+        os.environ.update(saved)
+
+    return undo
 
 
 def without_terminal_executor():
@@ -1081,22 +1167,22 @@ TERMINAL_SCENARIOS = [
                     terminal("call_term_a1", "echo hello && pwd", summary="say hello"),
                     terminal("call_term_a2", "cd sub && export GREETING='hi there'"),
                     terminal("call_term_a3", "pwd; ls; echo \"$GREETING\""),
-                    terminal("call_term_a4", "ls missing-file"),
+                    terminal("call_term_a4", "(echo 'missing-file: not here' >&2; exit 2)"),
                     terminal("call_term_a5", "printf '\\033[31mred\\033[0m plain \\303\\251\\342\\234\\223\\n'"),
                     terminal("call_term_a6", "echo one\necho two"),
                     terminal("call_term_a7", '["ls", "-la"]'),
                     terminal("call_term_a8", ""),
                     terminal("call_term_a9", "C-c", is_input=True),
-                    terminal("call_term_a10", "echo x; echo y\\;z", security_risk="LOW"),
+                    terminal("call_term_a10", "echo x; echo y\\;echo z", security_risk="LOW"),
                 ],
                 1,
                 "Exploring the shell.",
             ),
             tool_reply(
                 [
-                    # From /, so the text saved for the model (which ends with
-                    # the working directory, and is named by its hash) does
-                    # not name the scenario's random root.
+                    # From /: the text saved for the model ends with the
+                    # working directory (and the Python interpreter, which
+                    # `pinned_env` puts under the root, as long on the replay).
                     terminal("call_term_b1", "cd / && seq 100001 106000"),
                     terminal("call_term_b2", "seq 1 15000"),
                 ],
@@ -1497,6 +1583,7 @@ SCENARIOS = [
 
 
 def main():
+    os.umask(UMASK)
     only = sys.argv[1:] or None
     fake = FakeLLM()
     out = {
