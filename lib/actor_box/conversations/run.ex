@@ -14,10 +14,14 @@ defmodule ActorBox.Conversations.Run do
     `ActorBox.Conversations.RunSupervisor`): `idle`, `paused`, `error` or
     `stuck` becomes `running`; then steps until the status is `paused`,
     `stuck` or `finished`. A step calls the model (`ActorBox.LLM.Client`)
-    with the state lock released, then logs the stats update
-    (`ActorBox.LLM.Metrics`), the agent's `MessageEvent` and `finished`.
-    A message that arrived during the step runs another one. The run ends
-    with a `full_state` update to the sockets (not logged). A run asked
+    with the state lock released, then logs a stats update
+    (`ActorBox.LLM.Metrics`) for each attempt the model answered (an
+    empty answer retried included), the agent's `MessageEvent` and
+    `finished`. An answer with no text (reasoning only, or cut off by the
+    token cap) is logged with the corrective nudge (an `environment`
+    `MessageEvent`) and the run goes on to the next step. A message that
+    arrived during the step runs another one. The run ends with a
+    `full_state` update to the sockets (not logged). A run asked
     for while one is going (a message sent with `run`) starts once it ends,
     if the conversation is then `idle`.
   - Pause (`pause/3`): `idle` or `running` becomes `paused` with a
@@ -520,7 +524,14 @@ defmodule ActorBox.Conversations.Run do
         message = Object.get(event, "llm_message")
         extended = Object.get(event, "extended_content") || []
         parts = Enum.map((Object.get(message, "content") || []) ++ extended, &part/1)
-        [%{role: Object.get(message, "role"), content: parts}]
+
+        [
+          %{
+            role: Object.get(message, "role"),
+            content: parts,
+            reasoning_content: Object.get(message, "reasoning_content")
+          }
+        ]
 
       _ ->
         []
@@ -535,83 +546,123 @@ defmodule ActorBox.Conversations.Run do
     conv_dir = Path.join(dir, hex)
 
     case result do
-      {:ok, response, info} ->
-        entry = record_stats(conv_dir, entry, call, response, info, cipher)
+      {:ok, response, info, metered} ->
+        # Every answered attempt was metered (an empty answer retried too).
+        entry =
+          Enum.reduce(metered, entry, fn {answer, answer_info}, acc ->
+            record_stats(conv_dir, acc, call, answer, answer_info, cipher)
+          end)
 
-        if response.tool_calls != [] do
-          names =
-            Enum.map_join(response.tool_calls, ", ", fn tool_call ->
-              tool_call |> Object.get("function") |> then(&(&1 && Object.get(&1, "name")))
-            end)
+        cond do
+          response.tool_calls != [] ->
+            names =
+              Enum.map_join(response.tool_calls, ", ", fn tool_call ->
+                tool_call |> Object.get("function") |> then(&(&1 && Object.get(&1, "name")))
+              end)
 
-          fail(
-            dir,
-            hex,
-            cipher,
-            entry,
-            "NotImplementedError",
-            "Not implemented in actor-box yet: executing tool calls (the model called #{names})"
-          )
-
-          :stop
-        else
-          content =
-            case response.content do
-              text when is_binary(text) and text != "" ->
-                [PyJSON.object(cache_prompt: false, type: "text", text: text)]
-
-              _ ->
-                []
-            end
-
-          message =
-            PyJSON.object(
-              role: "assistant",
-              content: content,
-              attempt_id: info.attempt_id,
-              thinking_blocks: []
+            fail(
+              dir,
+              hex,
+              cipher,
+              entry,
+              "NotImplementedError",
+              "Not implemented in actor-box yet: executing tool calls (the model called #{names})"
             )
 
-          event =
-            PyJSON.object(
-              [
-                id: EventLog.uuid4(),
-                timestamp: EventLog.timestamp(),
-                source: "agent",
-                llm_message: message
-              ] ++
-                if(response.id, do: [llm_response_id: response.id], else: []) ++
-                [activated_skills: [], extended_content: [], kind: "MessageEvent"]
-            )
+            :stop
 
-          {entry, _} = append(conv_dir, entry, event, cipher)
-          entry = Lifecycle.set_field(conv_dir, entry, "execution_status", "finished", cipher)
-          entry = Loaded.put(dir, hex, entry)
-          next(dir, hex, cipher, entry, last_user_message_id, iteration)
+          is_binary(response.content) and String.trim(response.content) != "" ->
+            # LLMResponseType.CONTENT: the reply, then finished.
+            {entry, _} = append(conv_dir, entry, agent_message(response, info), cipher)
+            entry = Lifecycle.set_field(conv_dir, entry, "execution_status", "finished", cipher)
+            entry = Loaded.put(dir, hex, entry)
+            next(dir, hex, cipher, entry, last_user_message_id, iteration)
+
+          true ->
+            # REASONING_ONLY or EMPTY (an answer cut off by the token cap):
+            # the message, then the corrective nudge; the run goes on.
+            {entry, _} = append(conv_dir, entry, agent_message(response, info), cipher)
+            {entry, _} = append(conv_dir, entry, nudge(), cipher)
+            entry = Loaded.put(dir, hex, entry)
+            next(dir, hex, cipher, entry, last_user_message_id, iteration)
         end
 
-      {:error, %Error{kind: :auth}} ->
-        fail(
-          dir,
-          hex,
-          cipher,
-          entry,
-          "LLMAuthenticationError",
-          "Your LLM API key appears to be invalid or has expired."
-        )
-
-        :stop
-
       {:error, %Error{} = error} ->
-        # Answers that were metered before the call failed (empty replies).
+        # Answers that were metered before the call failed (empty replies),
+        # whatever the failure.
         entry =
           Enum.reduce(error.answered, entry, fn {response, info}, acc ->
             record_stats(conv_dir, acc, call, response, info, cipher)
           end)
 
-        fail(dir, hex, cipher, entry, Error.code(error), error.message)
+        case error do
+          %Error{kind: :auth} ->
+            fail(
+              dir,
+              hex,
+              cipher,
+              entry,
+              "LLMAuthenticationError",
+              "Your LLM API key appears to be invalid or has expired."
+            )
+
+          _ ->
+            fail(dir, hex, cipher, entry, Error.code(error), error.message)
+        end
+
         :stop
     end
+  end
+
+  # The agent's MessageEvent for an answer (Message.from_llm_chat_message:
+  # text content, even blank, is one part; reasoning_content kept).
+  defp agent_message(response, info) do
+    content =
+      if is_binary(response.content),
+        do: [PyJSON.object(cache_prompt: false, type: "text", text: response.content)],
+        else: []
+
+    reasoning =
+      if response.reasoning_content != nil,
+        do: [reasoning_content: response.reasoning_content],
+        else: []
+
+    message =
+      PyJSON.object(
+        [role: "assistant", content: content, attempt_id: info.attempt_id] ++
+          reasoning ++ [thinking_blocks: []]
+      )
+
+    PyJSON.object(
+      [
+        id: EventLog.uuid4(),
+        timestamp: EventLog.timestamp(),
+        source: "agent",
+        llm_message: message
+      ] ++
+        if(response.id, do: [llm_response_id: response.id], else: []) ++
+        [activated_skills: [], extended_content: [], kind: "MessageEvent"]
+    )
+  end
+
+  @nudge "Your last response did not include a function call or a message. Please use a tool to proceed with the task."
+
+  # ResponseDispatchMixin._send_corrective_nudge.
+  defp nudge do
+    PyJSON.object(
+      id: EventLog.uuid4(),
+      timestamp: EventLog.timestamp(),
+      source: "environment",
+      llm_message:
+        PyJSON.object(
+          role: "user",
+          content: [PyJSON.object(cache_prompt: false, type: "text", text: @nudge)],
+          thinking_blocks: []
+        ),
+      activated_skills: [],
+      extended_content: [],
+      kind: "MessageEvent"
+    )
   end
 
   # After a step: a message that arrived meanwhile runs another; the

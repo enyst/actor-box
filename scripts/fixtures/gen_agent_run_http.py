@@ -46,7 +46,10 @@ hands it to a worker thread that appends it once it gets the state lock,
 usually right before the agent's reply, sometimes after `finished`. A
 recording where it landed anywhere but right before the agent's
 `MessageEvent` is made again (`ordered`), up to `ATTEMPTS` times, so the
-fixture pins the usual order, the one actor-box always writes.
+fixture pins the usual order, the one actor-box always writes. A failed
+call's stats come right before the error status instead; in a scenario
+marked `retried` (two metered attempts in one call) the call's two stats
+updates come in a row, the first attempt's first.
 
 `owner_lease.json` is not recorded (its owner, pid and expiry differ per
 process); the lease is checked by its own tests.
@@ -90,7 +93,25 @@ HEADERS = [
     "x-litellm-session-id",
 ]
 
-NAMES = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "empty"]
+NAMES = [
+    "first",
+    "second",
+    "third",
+    "fourth",
+    "fifth",
+    "sixth",
+    "seventh",
+    "eighth",
+    "empty",
+    "once",
+    "retried",
+    "denied",
+    "nochoices",
+    "capped",
+    "reasoning",
+    "streamreason",
+    "nochoice",
+]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -101,7 +122,7 @@ UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
 HEX32 = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 # The SDK puts LiteLLM's ModelResponse repr in an LLMNoResponseError's
 # detail; actor-box has no such object, so the repr is not compared.
-NO_RESPONSE = re.compile(r'(or reasoning\. Response: )[^"\\]*')
+NO_RESPONSE = re.compile(r'((?:or reasoning|is less than 1)\. Response: )[^"\\]*')
 LATENCY = re.compile(r'"(latency|timestamp)": ?[0-9][0-9.e\-]*')
 
 
@@ -196,20 +217,17 @@ class FakeLLM:
             pass
 
 
-def completion(text, n=1, prompt=1000, completion_tokens=20):
+def completion(text, n=1, prompt=1000, completion_tokens=20, finish="stop", reasoning=None, choices=True):
+    message = {"role": "assistant", "content": text}
+    if reasoning is not None:
+        message["reasoning_content"] = reasoning
     return {
         "json": {
             "id": f"chatcmpl-fake-{n}",
             "object": "chat.completion",
             "created": 1700000000 + n,
             "model": "fake-model",
-            "choices": [
-                {
-                    "index": 0,
-                    "message": {"role": "assistant", "content": text},
-                    "finish_reason": "stop",
-                }
-            ],
+            "choices": [{"index": 0, "message": message, "finish_reason": finish}] if choices else [],
             "usage": {
                 "prompt_tokens": prompt,
                 "completion_tokens": completion_tokens,
@@ -219,17 +237,24 @@ def completion(text, n=1, prompt=1000, completion_tokens=20):
     }
 
 
-def streamed(pieces, n=1, prompt=1000, completion_tokens=20):
+def streamed(pieces, n=1, prompt=1000, completion_tokens=20, reasoning=(), reasoning_tokens=None):
     base = {"id": f"chatcmpl-fake-{n}", "object": "chat.completion.chunk", "created": 1700000000 + n, "model": "fake-model"}
     chunks = [{**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}]}]
+    for piece in reasoning:
+        chunks.append({**base, "choices": [{"index": 0, "delta": {"reasoning_content": piece}, "finish_reason": None}]})
     for piece in pieces:
         chunks.append({**base, "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]})
     chunks.append({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+    usage = {"prompt_tokens": prompt, "completion_tokens": completion_tokens, "total_tokens": prompt + completion_tokens}
+    # Without it LiteLLM counts the streamed reasoning with tiktoken, which
+    # actor-box does not (it records the provider's count only).
+    if reasoning_tokens is not None:
+        usage["completion_tokens_details"] = {"reasoning_tokens": reasoning_tokens}
     chunks.append(
         {
             **base,
             "choices": [],
-            "usage": {"prompt_tokens": prompt, "completion_tokens": completion_tokens, "total_tokens": prompt + completion_tokens},
+            "usage": usage,
         }
     )
     return {"sse": chunks}
@@ -336,8 +361,19 @@ def _uuid(hex_id):
 ATTEMPTS = 8
 
 
-def ordered(root):
-    """Whether every stats update comes right before the agent's reply (or a failed call's error status)."""
+def _prompt_tokens(event):
+    usage = event["value"]["usage_to_metrics"]["default"]["accumulated_token_usage"]
+    return usage["prompt_tokens"] if usage else 0
+
+
+def ordered(root, retried=False):
+    """Whether every stats update comes right before the agent's reply (or a failed call's error status).
+
+    In a scenario whose call takes two metered attempts (`retried`: an empty
+    reply retried), the call writes one stats update per attempt: they come
+    in a row, in the order of the attempts (their token totals growing),
+    before the reply or the error.
+    """
     for events in (root / "conversations").glob("*/events"):
         log = [json.loads(p.read_text()) for p in sorted(events.glob("event-*.json"))]
         for i, event in enumerate(log):
@@ -346,7 +382,8 @@ def ordered(root):
                 reply = after.get("kind") == "MessageEvent" and after.get("source") == "agent"
                 # A failed call (no reply) records its stats, then the error status.
                 failed = after.get("key") == "execution_status" and after.get("value") == "error"
-                if not (reply or failed):
+                again = retried and after.get("key") == "stats" and _prompt_tokens(after) > _prompt_tokens(event)
+                if not (reply or failed or again):
                     return False
     return True
 
@@ -354,7 +391,7 @@ def ordered(root):
 def run_ordered(fake, scenario):
     for _ in range(ATTEMPTS):
         result, root = run(fake, scenario)
-        if ordered(root):
+        if ordered(root, scenario.get("retried", False)):
             return result
     raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")
 
@@ -469,6 +506,11 @@ def message(text, run=True):
     return {"role": "user", "content": [{"type": "text", "text": text}], "run": run}
 
 
+# Two attempts, a second apart (the first attempt's stats update lands before
+# the second's).
+RETRY = {"num_retries": 2, "retry_min_wait": 1, "retry_max_wait": 1, "retry_multiplier": 0}
+
+
 SCENARIOS = [
     {
         "name": "initial message, a text reply, then a second turn",
@@ -492,6 +534,83 @@ SCENARIOS = [
             create("create with an initial message", "empty", "Say nothing.", llm_extra={"num_retries": 0}),
             wait("empty"),
             http("get it", A + "/{empty}"),
+        ],
+    },
+    {
+        "name": "num_retries 1 is one attempt",
+        "llm": [completion("", 1, 900, 0), completion("Never asked for.", 2, 700, 10)],
+        "steps": [
+            create("create with an initial message", "once", "Say nothing.", llm_extra={"num_retries": 1, "temperature": 0}),
+            wait("once"),
+        ],
+    },
+    {
+        "name": "an empty reply retried at temperature 1, both metered",
+        "retried": True,
+        "llm": [completion("", 1, 900, 0), completion("Recovered on the retry.", 2, 700, 10)],
+        "steps": [
+            create("create with an initial message", "retried", "Say something.", llm_extra={**RETRY, "temperature": 0}),
+            wait("retried"),
+            http("final response", A + "/{retried}/agent_final_response"),
+        ],
+    },
+    {
+        "name": "an empty reply, then a rejected key: the empty one is metered",
+        "llm": [
+            completion("", 1, 900, 0),
+            {"status": 401, "json": {"error": {"message": "Incorrect API key provided", "type": "invalid_request_error", "code": "invalid_api_key"}}},
+        ],
+        "steps": [
+            create("create with an initial message", "denied", "Say something.", llm_extra=RETRY),
+            wait("denied"),
+        ],
+    },
+    {
+        "name": "a reply with no choices is no response, retried",
+        "retried": True,
+        "llm": [completion("", 1, 900, 0, choices=False), completion("Recovered after no choices.", 2, 700, 10)],
+        "steps": [
+            create("create with an initial message", "nochoices", "Say something.", llm_extra=RETRY),
+            wait("nochoices"),
+            http("final response", A + "/{nochoices}/agent_final_response"),
+        ],
+    },
+    {
+        "name": "a reply with no choices, not retried",
+        "llm": [completion("", 1, 900, 0, choices=False)],
+        "steps": [
+            create("create with an initial message", "nochoice", "Say something.", llm_extra={"num_retries": 1}),
+            wait("nochoice"),
+        ],
+    },
+    {
+        "name": "an empty reply cut off by the token cap, then text",
+        "llm": [completion("", 1, 900, 50, finish="length"), completion("Text after the cap.", 2, 1100, 10)],
+        "steps": [
+            create("create with an initial message", "capped", "Say something.", llm_extra=RETRY),
+            wait("capped"),
+            http("final response", A + "/{capped}/agent_final_response"),
+        ],
+    },
+    {
+        "name": "a reasoning-only reply, then text",
+        "llm": [completion(None, 1, 900, 40, reasoning="Thinking it over."), completion("Text after thinking.", 2, 1100, 10)],
+        "steps": [
+            create("create with an initial message", "reasoning", "Think first.", llm_extra=RETRY),
+            wait("reasoning"),
+            http("final response", A + "/{reasoning}/agent_final_response"),
+        ],
+    },
+    {
+        "name": "a streamed reasoning-only reply, then streamed text",
+        "llm": [
+            streamed([], 1, 900, 40, reasoning=["Thinking ", "it over."], reasoning_tokens=30),
+            streamed(["Streamed ", "after thinking."], 2, 1100, 10),
+        ],
+        "steps": [
+            create("create streaming", "streamreason", "Think first.", llm_extra={**RETRY, "stream": True}),
+            wait("streamreason"),
+            http("final response", A + "/{streamreason}/agent_final_response"),
         ],
     },
     {

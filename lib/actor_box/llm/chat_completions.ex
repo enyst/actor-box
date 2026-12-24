@@ -46,7 +46,7 @@ defmodule ActorBox.LLM.ChatCompletions do
 
       body =
         PyJSON.object(
-          [model: wire_model(model), messages: Enum.map(call.messages, &message/1)] ++
+          [model: wire_model(model), messages: Enum.map(call.messages, &message(&1, features))] ++
             params(llm, features) ++
             tools(call.tools) ++
             cache_params(call, llm, features) ++
@@ -217,44 +217,92 @@ defmodule ActorBox.LLM.ChatCompletions do
     Enum.reject(base, fn {k, _} -> MapSet.member?(names, String.downcase(k)) end) ++ over
   end
 
-  @doc "`Message.to_chat_dict()` (list serializer) of a neutral message."
-  def message(%{role: role, content: parts}) do
+  @doc """
+  `Message.to_chat_dict()` (list serializer) of a neutral message: blank
+  text parts are dropped (a dropped part's cache marker moves to the part
+  before it), no part left is `content: ""`, and an assistant message's
+  `reasoning_content` is sent where the model's features say
+  `send_reasoning_content`.
+  """
+  def message(%{role: role, content: parts} = message, features \\ nil) do
     content =
-      Enum.map(parts, fn part ->
-        pairs = [type: "text", text: part.text]
+      Enum.reduce(parts, [], fn part, acc ->
+        if String.trim(part.text || "") == "" do
+          if role != "tool" and part[:cache_prompt] and acc != [] do
+            [last | rest] = acc
+            [Object.put(last, "cache_control", PyJSON.object(type: "ephemeral")) | rest]
+          else
+            acc
+          end
+        else
+          pairs = [type: "text", text: part.text]
 
-        pairs =
-          if part[:cache_prompt],
-            do: pairs ++ [cache_control: PyJSON.object(type: "ephemeral")],
-            else: pairs
+          pairs =
+            if part[:cache_prompt],
+              do: pairs ++ [cache_control: PyJSON.object(type: "ephemeral")],
+              else: pairs
 
-        PyJSON.object(pairs)
+          [PyJSON.object(pairs) | acc]
+        end
       end)
+      |> Enum.reverse()
 
-    PyJSON.object(content: content, role: role)
+    content = if content == [], do: "", else: content
+
+    reasoning =
+      case message[:reasoning_content] do
+        text when is_binary(text) and text != "" ->
+          if features && Features.get(features, "send_reasoning_content") == true,
+            do: [reasoning_content: text],
+            else: []
+
+        _ ->
+          []
+      end
+
+    PyJSON.object([content: content, role: role] ++ reasoning)
   end
 
   ## Answers
 
   @impl true
   def parse(_call, body) do
-    with {:ok, %Object{} = data} <- PyJSON.decode(body),
-         [%Object{} = choice | _] <- Object.get(data, "choices") do
-      message = Object.get(choice, "message") || %Object{}
+    case PyJSON.decode(body) do
+      {:ok, %Object{} = data} ->
+        case Object.get(data, "choices") do
+          [%Object{} = choice | _] ->
+            message = Object.get(choice, "message") || %Object{}
 
-      {:ok,
-       %Response{
-         id: Object.get(data, "id"),
-         content: Object.get(message, "content"),
-         tool_calls: Object.get(message, "tool_calls") || [],
-         finish_reason: Object.get(choice, "finish_reason"),
-         usage: usage(Object.get(data, "usage"))
-       }}
-    else
+            {:ok,
+             %Response{
+               id: Object.get(data, "id"),
+               content: Object.get(message, "content"),
+               reasoning_content: Object.get(message, "reasoning_content"),
+               tool_calls: Object.get(message, "tool_calls") || [],
+               finish_reason: Object.get(choice, "finish_reason"),
+               usage: usage(Object.get(data, "usage"))
+             }}
+
+          choices when choices in [nil, []] ->
+            # No choice: metered, then no response (Gemini does this).
+            {:ok,
+             %Response{
+               id: Object.get(data, "id"),
+               choices: false,
+               usage: usage(Object.get(data, "usage"))
+             }}
+
+          _ ->
+            malformed()
+        end
+
       _ ->
-        {:error, %Error{kind: :malformed, message: "The model's answer is not a chat completion"}}
+        malformed()
     end
   end
+
+  defp malformed,
+    do: {:error, %Error{kind: :malformed, message: "The model's answer is not a chat completion"}}
 
   @impl true
   def parse_stream(_call, events) do
@@ -268,23 +316,18 @@ defmodule ActorBox.LLM.ChatCompletions do
 
     id = Enum.find_value(decoded, &Object.get(&1, "id"))
 
-    {content, finish, tool_calls} =
-      Enum.reduce(decoded, {nil, nil, []}, fn chunk, {text, finish, calls} ->
+    {content, reasoning, finish, tool_calls} =
+      Enum.reduce(decoded, {nil, nil, nil, []}, fn chunk, {text, reasoning, finish, calls} ->
         case Object.get(chunk, "choices") do
           [%Object{} = choice | _] ->
             delta = Object.get(choice, "delta") || %Object{}
-
-            text =
-              case Object.get(delta, "content") do
-                piece when is_binary(piece) -> (text || "") <> piece
-                _ -> text
-              end
-
+            text = append_piece(text, Object.get(delta, "content"))
+            reasoning = append_piece(reasoning, Object.get(delta, "reasoning_content"))
             calls = calls ++ (Object.get(delta, "tool_calls") || [])
-            {text, Object.get(choice, "finish_reason") || finish, calls}
+            {text, reasoning, Object.get(choice, "finish_reason") || finish, calls}
 
           _ ->
-            {text, finish, calls}
+            {text, reasoning, finish, calls}
         end
       end)
 
@@ -301,12 +344,16 @@ defmodule ActorBox.LLM.ChatCompletions do
        %Response{
          id: id,
          content: content,
+         reasoning_content: reasoning,
          tool_calls: tool_calls,
          finish_reason: finish,
          usage: usage(usage)
        }}
     end
   end
+
+  defp append_piece(acc, piece) when is_binary(piece), do: (acc || "") <> piece
+  defp append_piece(acc, _), do: acc
 
   defp usage(%Object{} = usage) do
     prompt_details = Object.get(usage, "prompt_tokens_details")

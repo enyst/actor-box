@@ -29,7 +29,7 @@ defmodule ActorBox.AgentRunHTTPTest do
   @unknown "ffffffff-ffff-ffff-ffff-ffffffffffff"
   @fixed [@unknown | Map.values(@ids)]
   # The repr of LiteLLM's ModelResponse in an LLMNoResponseError's detail.
-  @no_response ~r/(or reasoning\. Response: )[^"\\]*/
+  @no_response ~r/((?:or reasoning|is less than 1)\. Response: )[^"\\]*/
   @fixed_hex Enum.map(@fixed, &String.replace(&1, "-", ""))
 
   @time ~r/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?/

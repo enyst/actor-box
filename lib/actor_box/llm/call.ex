@@ -19,13 +19,24 @@ end
 defmodule ActorBox.LLM.Response do
   @moduledoc """
   A model's answer: `id`, the assistant `content` (text or nil), the
+  `reasoning_content` (text or nil, as LiteLLM normalizes it), the
   `tool_calls` (raw, as the provider sent them), the `usage`
   (`%{prompt_tokens:, completion_tokens:, cache_read_tokens:,
   cache_write_tokens:, reasoning_tokens:, cost:}`, or nil) and the
-  `finish_reason`.
+  `finish_reason`. `choices` is false for an answer without a choice (the
+  rest then empty but `id` and `usage`): it is metered, then fails as
+  `LLMNoResponseError`.
   """
 
-  defstruct [:id, :content, :finish_reason, :usage, tool_calls: []]
+  defstruct [
+    :id,
+    :content,
+    :reasoning_content,
+    :finish_reason,
+    :usage,
+    tool_calls: [],
+    choices: true
+  ]
 
   @type t :: %__MODULE__{}
 end
@@ -36,9 +47,9 @@ defmodule ActorBox.LLM.Error do
   `:rate_limit`, `:server`, `:timeout`, `:connection`, `:malformed`,
   `:no_response`), the
   HTTP `status` if any, and a `message`. `code/1` names it as the SDK's
-  exception classes do (`ConversationErrorEvent.code`). `answered` lists
-  the `{response, info}` of attempts the model did answer (an empty
-  answer is still metered, as the SDK's telemetry does).
+  exception classes do (`ConversationErrorEvent.code`). `answered` lists,
+  in order, the `{response, info}` of the call's attempts the model did
+  answer (an empty answer is still metered, as the SDK's telemetry does).
   """
 
   defexception [:kind, :status, :message, answered: []]
