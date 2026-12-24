@@ -14,6 +14,11 @@ persistence = Path.join(System.tmp_dir!(), "actor-box-test-#{System.os_time()}")
 File.mkdir_p!(persistence)
 System.put_env("OH_PERSISTENCE_DIR", persistence)
 
+# A profile launch loads the public skills (a clone of the extensions
+# repository); the recordings turn them off, and so do the replays. Tests
+# of public skills point the loader at a local clone themselves.
+System.put_env("OH_PUBLIC_SKILLS_ENABLED", "false")
+
 # The terminals' tmux servers outlive the VM unless closed: stop them (and
 # the per-server TMUX_TMPDIR) when the suite ends.
 ExUnit.after_suite(fn _ ->

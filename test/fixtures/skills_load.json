@@ -1,0 +1,1737 @@
+{
+ "root": "/tmp/actor-box-qa-skills",
+ "cases": [
+  {
+   "name": "dir",
+   "files": {
+    "pdf-tools/SKILL.md": "---\nname: pdf-tools\ndescription: Extract text from PDF files. Use when <pdf> & docs.\nlicense: MIT\ncompatibility: Requires poppler\nmetadata:\n  author: qa\n  version: 1.0\n  when: 2024-01-05\n  flag: yes\n  none: ~\n  list: [a, 1]\nallowed-tools: Bash(git:*)  Read\ntriggers: [pdf, /pdf]\n---\n\n# PDF tools\n\nUse ${input_file}.\n",
+    "pdf-tools/scripts/run.sh": "#!/bin/sh\necho hi\n",
+    "pdf-tools/scripts/sub/x.py": "print(1)\n",
+    "pdf-tools/references/ref.md": "---\nname: ref\n---\n\nBody text.\n",
+    "pdf-tools/assets/logo.png": {
+     "base64": "iVBORw0K"
+    },
+    "pdf-tools/assets/.hidden": "h",
+    "pdf-tools/.mcp.json": "{\"mcpServers\": {\"local\": {\"command\": \"${SKILL_ROOT}/bin/run\", \"args\": [\"--x\", \"${QA_UNSET_VAR:-fallback}\"], \"env\": {\"TOKEN\": \"secret\"}, \"unknown\": 1}, \"remote\": {\"type\": \"shttp\", \"url\": \"https://example.com/mcp\", \"headers\": {\"X-Key\": \"k\"}}}}",
+    "mcp-wrapped/SKILL.md": "---\ndescription: servers at the root of .mcp.json\n---\n\nBody text.\n",
+    "mcp-wrapped/.mcp.json": "{\"srv\": {\"command\": \"x\"}}",
+    "mcp-bad/SKILL.md": "---\ndescription: bad mcp json\n---\n\nBody text.\n",
+    "mcp-bad/.mcp.json": "{not json",
+    "nomatch/SKILL.md": "---\nname: other-name\ndescription: d\n---\n\nBody text.\n",
+    "Upper/SKILL.md": "---\ndescription: d\n---\n\nBody text.\n",
+    "lc/skill.md": "---\ndescription: lowercase file name\ndisable-model-invocation: 'yes'\n---\n\nBody text.\n",
+    "plain-agentskill/SKILL.md": "No frontmatter at all.\n",
+    "inputs-skill/SKILL.md": "---\ninputs:\n  - name: repo\n    description: The repo\n---\n\nBody text.\n",
+    "group/inner/SKILL.md": "---\ndescription: too deep\n---\n\nBody text.\n",
+    "plain-dir/notes.md": "---\ntriggers: [notes]\n---\n\nBody text.\n",
+    "git.md": "---\ntriggers:\n  - git\n  - github\n  - /gh\n---\n\nBody text.\n",
+    "task.md": "---\ninputs:\n  - name: branch\n    description: Branch name\ntriggers: [deploy]\n---\n\nDeploy ${branch} now.\n",
+    "task-empty.md": "---\ninputs: []\n---\n\nNothing to ask.\n",
+    "task-vars.md": "---\ninputs: []\n---\n\nNeeds ${thing}.\n",
+    "repo.md": "Always-on repo guidance.\n",
+    "nested/deep/thing.md": "---\ndescription: nested legacy\n---\n\nBody text.\n",
+    "README.md": "# not a skill\n",
+    "AGENTS.md": "---\nname: ignored\n---\n\nAgents file inside a skills dir.\n",
+    "dup-a.md": "---\nname: shared\n---\n\nfirst\n",
+    "dup-b.md": "---\nname: shared\n---\n\nsecond\n",
+    "invalid.md": "---\nname: [unclosed\n---\n\nBody text.\n",
+    "badtriggers.md": "---\ntriggers: notalist\n---\n\nBody text.\n",
+    "paths.md": "---\npaths: 'src/**/*.py, *.md, '\ntriggers: [p]\ninputs: []\n---\n\nBody text.\n",
+    "paths-list.md": "---\npaths:\n  - docs/**\n  - 1\n  - '  '\n---\n\nBody text.\n",
+    "paths-empty.md": "---\npaths: ' , '\ntriggers: [pe]\n---\n\nBody text.\n",
+    "paths-bad.md": "---\npaths: {a: 1}\n---\n\nBody text.\n",
+    "longdesc.md": "---\ndescription: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word \n---\n\nBody text.\n",
+    "longdesc-uni.md": "---\ndescription: éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\n---\n\nBody text.\n",
+    "desc-int.md": "---\ndescription: 123\n---\n\nBody text.\n",
+    "desc-date.md": "---\ndescription: 2024-01-05\n---\n\nBody text.\n",
+    "name-list.md": "---\nname: [a, b]\n---\n\nBody text.\n",
+    "name-int.md": "---\nname: 42\n---\n\nBody text.\n",
+    "name-date.md": "---\nname: 2001-12-14 21:59:43.10 -5\n---\n\nBody text.\n",
+    "name-null.md": "---\nname:\n---\n\nBody text.\n",
+    "allowed-list.md": "---\nallowed_tools: [Read, 1, true, 2024-01-05]\n---\n\nBody text.\n",
+    "allowed-bad.md": "---\nallowed-tools: {a: 1}\n---\n\nBody text.\n",
+    "meta-bad.md": "---\nmetadata: [a]\n---\n\nBody text.\n",
+    "disable.md": "---\ndisable_model_invocation: on\n---\n\nBody text.\n",
+    "disable-bad.md": "---\ndisable-model-invocation: maybe\n---\n\nBody text.\n",
+    "license-null.md": "---\nlicense: null\ncompatibility: ''\n---\n\nBody text.\n",
+    "mcp-legacy.md": "---\nmcp_tools:\n  mcpServers:\n    fs:\n      command: npx\n      args: [a]\n      timeout: 5\n      type: stdio\n---\n\nBody text.\n",
+    "mcp-legacy-flat.md": "---\nmcp_tools:\n  fs:\n    url: https://x.y\n    transport: shttp\n    enabled: false\n---\n\nBody text.\n",
+    "mcp-legacy-empty.md": "---\nmcp_tools: {}\n---\n\nBody text.\n",
+    "mcp-legacy-bad.md": "---\nmcp_tools: x\n---\n\nBody text.\n",
+    "mcp-legacy-noendpoint.md": "---\nmcp_tools:\n  fs:\n    args: [a]\n---\n\nBody text.\n",
+    "crlf.md": "---\r\ntriggers: [crlf]\r\n---\r\n\r\nLine one\r\nLine two\r\n",
+    "cr.md": "---\rdescription: old mac\r---\rBody\r",
+    "bom.md": "﻿---\ndescription: bom\n---\nBody\n",
+    "json.md": "{\n\"description\": \"json fm\", \"triggers\": [\"js\"]\n}\nJSON body\n",
+    "json-bad.md": "{\n\"description\": \n}\nbody\n",
+    "empty-fm.md": "---\n---\nbody only\n",
+    "only-open.md": "---\nname: x\nbody without close\n",
+    "content-key.md": "---\ncontent: x\n---\n\nBody text.\n",
+    "handler-key.md": "---\nhandler: x\n---\n\nBody text.\n",
+    "int-key.md": "---\n1: x\n---\n\nBody text.\n",
+    "scalar-fm.md": "---\njust a string\n---\n\nBody text.\n",
+    "list-fm.md": "---\n- a\n- b\n---\n\nBody text.\n",
+    "inputs-bad.md": "---\ninputs: x\n---\n\nBody text.\n",
+    "inputs-null.md": "---\ninputs:\n---\n\nBody text.\n",
+    "inputs-badentry.md": "---\ninputs:\n  - name: a\n---\n\nBody text.\n",
+    "trig-int.md": "---\ntriggers: [1]\n---\n\nBody text.\n",
+    "trig-empty.md": "---\ntriggers: []\n---\n\nBody text.\n",
+    "leading-ws.md": "\n\n  ---\nname: ws\n---\nbody\n",
+    "dashes.md": "-----\ntriggers: [dash]\n----   \n\n  Body with --- inside\n---\nmore\n",
+    "dir.md": {
+     "dir": true
+    },
+    "link.md": {
+     "symlink": "repo.md"
+    },
+    "broken.md": {
+     "symlink": "does-not-exist.md"
+    },
+    ".hidden.md": "---\ntriggers: [hidden]\n---\n\nBody text.\n",
+    ".hd/x.md": "hidden dir file\n",
+    "é.md": "unicode name\n",
+    "a-c.md": "order dash\n",
+    "a/b.md": "order slash\n",
+    "UPPER.MD": "not matched by *.md\n",
+    "multi.dot.name.md": "dots\n",
+    "notes.txt": "ignored\n",
+    "agents-name.md": "---\nname: agents\n---\n\na legacy skill named agents\n"
+   },
+   "ops": [
+    {
+     "op": {
+      "kind": "dir",
+      "path": "."
+     },
+     "result": {
+      "repo": [
+       [
+        ".hd/x",
+        "{\"name\": \".hd/x\", \"content\": \"hidden dir file\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/.hd/x.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "agents",
+        "{\"name\": \"agents\", \"content\": \"a legacy skill named agents\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/agents-name.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "a/b",
+        "{\"name\": \"a/b\", \"content\": \"order slash\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/a/b.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "a-c",
+        "{\"name\": \"a-c\", \"content\": \"order dash\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/a-c.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "allowed-list",
+        "{\"name\": \"allowed-list\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/allowed-list.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": [\"Read\", \"1\", \"True\", \"2024-01-05\"], \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "bom",
+        "{\"name\": \"bom\", \"content\": \"\\ufeff---\\ndescription: bom\\n---\\nBody\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/bom.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "cr",
+        "{\"name\": \"cr\", \"content\": \"Body\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/cr.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"old mac\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "disable",
+        "{\"name\": \"disable\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/disable.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}"
+       ],
+       [
+        "shared",
+        "{\"name\": \"shared\", \"content\": \"second\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/dup-b.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "empty-fm",
+        "{\"name\": \"empty-fm\", \"content\": \"body only\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/empty-fm.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "ws",
+        "{\"name\": \"ws\", \"content\": \"body\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/leading-ws.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "license-null",
+        "{\"name\": \"license-null\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/license-null.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": \"\", \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "link",
+        "{\"name\": \"link\", \"content\": \"Always-on repo guidance.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/link.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "list-fm",
+        "{\"name\": \"list-fm\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/list-fm.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "longdesc-uni",
+        "{\"name\": \"longdesc-uni\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/longdesc-uni.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9<response clipped><NOTE>Due to the max output limit, only part of the full description is shown. Call invoke_skill(name=\\\"longdesc-uni\\\") to load the full skill.</NOTE>\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "longdesc",
+        "{\"name\": \"longdesc\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/longdesc.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word w<response clipped><NOTE>Due to the max output limit, only part of the full description is shown. Call invoke_skill(name=\\\"longdesc\\\") to load the full skill.</NOTE>d word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "mcp-legacy-empty",
+        "{\"name\": \"mcp-legacy-empty\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/mcp-legacy-empty.md\", \"mcp_tools\": {}, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "mcp-legacy-flat",
+        "{\"name\": \"mcp-legacy-flat\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/mcp-legacy-flat.md\", \"mcp_tools\": {\"fs\": {\"url\": \"https://x.y\", \"transport\": \"http\", \"enabled\": false}}, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "mcp-legacy",
+        "{\"name\": \"mcp-legacy\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/mcp-legacy.md\", \"mcp_tools\": {\"fs\": {\"transport\": \"stdio\", \"command\": \"npx\", \"args\": [\"a\"], \"timeout\": 5.0}}, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "multi.dot.name",
+        "{\"name\": \"multi.dot.name\", \"content\": \"dots\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/multi.dot.name.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "2001-12-14 21:59:43.100000-05:00",
+        "{\"name\": \"2001-12-14 21:59:43.100000-05:00\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/name-date.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "42",
+        "{\"name\": \"42\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/name-int.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "['a', 'b']",
+        "{\"name\": \"['a', 'b']\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/name-list.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "None",
+        "{\"name\": \"None\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/name-null.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "nested/deep/thing",
+        "{\"name\": \"nested/deep/thing\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/nested/deep/thing.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"nested legacy\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "only-open",
+        "{\"name\": \"only-open\", \"content\": \"---\\nname: x\\nbody without close\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/only-open.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "repo",
+        "{\"name\": \"repo\", \"content\": \"Always-on repo guidance.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/repo.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "scalar-fm",
+        "{\"name\": \"scalar-fm\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/scalar-fm.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "trig-empty",
+        "{\"name\": \"trig-empty\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/trig-empty.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "é",
+        "{\"name\": \"\\u00e9\", \"content\": \"unicode name\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/\\u00e9.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ]
+      ],
+      "knowledge": [
+       [
+        ".hidden",
+        "{\"name\": \".hidden\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"hidden\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/.hidden.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "crlf",
+        "{\"name\": \"crlf\", \"content\": \"Line one\\nLine two\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"crlf\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/crlf.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "dashes",
+        "{\"name\": \"dashes\", \"content\": \"Body with --- inside\\n---\\nmore\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"dash\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/dashes.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "git",
+        "{\"name\": \"git\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"git\", \"github\", \"/gh\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/git.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "json",
+        "{\"name\": \"json\", \"content\": \"JSON body\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"js\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/json.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"json fm\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "paths-empty",
+        "{\"name\": \"paths-empty\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"pe\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/paths-empty.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "paths-list",
+        "{\"name\": \"paths-list\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"path\", \"paths\": [\"docs/**\", \"1\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/paths-list.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}"
+       ],
+       [
+        "paths",
+        "{\"name\": \"paths\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"path\", \"paths\": [\"src/**/*.py\", \"*.md\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/paths.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}"
+       ],
+       [
+        "plain-dir/notes",
+        "{\"name\": \"plain-dir/notes\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"notes\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/plain-dir/notes.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "task-empty",
+        "{\"name\": \"task-empty\", \"content\": \"Nothing to ask.\", \"trigger\": {\"type\": \"task\", \"triggers\": [\"/task-empty\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/task-empty.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "task-vars",
+        "{\"name\": \"task-vars\", \"content\": \"Needs ${thing}.\\n\\nIf the user didn't provide any of these variables, ask the user to provide them first before the agent can proceed with the task.\", \"trigger\": {\"type\": \"task\", \"triggers\": [\"/task-vars\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/task-vars.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "task",
+        "{\"name\": \"task\", \"content\": \"Deploy ${branch} now.\\n\\nIf the user didn't provide any of these variables, ask the user to provide them first before the agent can proceed with the task.\", \"trigger\": {\"type\": \"task\", \"triggers\": [\"deploy\", \"/task\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/task.md\", \"mcp_tools\": null, \"inputs\": [{\"name\": \"branch\", \"description\": \"Branch name\"}], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ]
+      ],
+      "agent": [
+       [
+        "inputs-skill",
+        "{\"name\": \"inputs-skill\", \"content\": \"Body text.\\n\\nIf the user didn't provide any of these variables, ask the user to provide them first before the agent can proceed with the task.\", \"trigger\": {\"type\": \"task\", \"triggers\": [\"/inputs-skill\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/inputs-skill/SKILL.md\", \"mcp_tools\": null, \"inputs\": [{\"name\": \"repo\", \"description\": \"The repo\"}], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "lc",
+        "{\"name\": \"lc\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/lc/skill.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"lowercase file name\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}"
+       ],
+       [
+        "mcp-wrapped",
+        "{\"name\": \"mcp-wrapped\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/mcp-wrapped/SKILL.md\", \"mcp_tools\": {}, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"servers at the root of .mcp.json\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ],
+       [
+        "pdf-tools",
+        "{\"name\": \"pdf-tools\", \"content\": \"# PDF tools\\n\\nUse ${input_file}.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"pdf\", \"/pdf\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/pdf-tools/SKILL.md\", \"mcp_tools\": {\"local\": {\"command\": \"/tmp/actor-box-qa-skills/cases/dir/pdf-tools/bin/run\", \"args\": [\"--x\", \"fallback\"], \"env\": {\"TOKEN\": \"**********\"}}, \"remote\": {\"url\": \"https://example.com/mcp\", \"transport\": \"http\", \"headers\": {\"X-Key\": \"**********\"}}}, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"Extract text from PDF files. Use when <pdf> & docs.\", \"license\": \"MIT\", \"compatibility\": \"Requires poppler\", \"metadata\": {\"author\": \"qa\", \"version\": \"1.0\", \"when\": \"2024-01-05\", \"flag\": \"True\", \"none\": \"None\", \"list\": \"['a', 1]\"}, \"allowed_tools\": [\"Bash(git:*)\", \"Read\"], \"disable_model_invocation\": false, \"resources\": {\"skill_root\": \"/tmp/actor-box-qa-skills/cases/dir/pdf-tools\", \"scripts\": [\"run.sh\", \"sub/x.py\"], \"references\": [\"ref.md\"], \"assets\": [\".hidden\", \"logo.png\"]}}"
+       ],
+       [
+        "plain-agentskill",
+        "{\"name\": \"plain-agentskill\", \"content\": \"No frontmatter at all.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/plain-agentskill/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ]
+      ]
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": "nomatch/SKILL.md",
+      "strict": false
+     },
+     "result": {
+      "dump": "{\"name\": \"other-name\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/nomatch/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"d\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": "Upper/SKILL.md",
+      "strict": false
+     },
+     "result": {
+      "dump": "{\"name\": \"Upper\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/Upper/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"d\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": "nested/deep/thing.md"
+     },
+     "result": {
+      "dump": "{\"name\": \"thing\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/nested/deep/thing.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"nested legacy\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": "nested/deep/thing.md",
+      "base": "nested"
+     },
+     "result": {
+      "dump": "{\"name\": \"deep/thing\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/nested/deep/thing.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"nested legacy\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": "multi.dot.name.md"
+     },
+     "result": {
+      "dump": "{\"name\": \"multi.dot.name\", \"content\": \"dots\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/multi.dot.name.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": ".hidden.md"
+     },
+     "result": {
+      "dump": "{\"name\": \".hidden\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"hidden\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/.hidden.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": "AGENTS.md",
+      "base": "."
+     },
+     "result": {
+      "dump": "{\"name\": \"agents\", \"content\": \"---\\nname: ignored\\n---\\n\\nAgents file inside a skills dir.\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": "missing.md"
+     },
+     "result": {
+      "error": "FileNotFoundError"
+     }
+    },
+    {
+     "op": {
+      "kind": "file",
+      "path": "group/inner/SKILL.md"
+     },
+     "result": {
+      "dump": "{\"name\": \"inner\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/group/inner/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"too deep\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     }
+    },
+    {
+     "op": {
+      "kind": "dir",
+      "path": "pdf-tools"
+     },
+     "result": {
+      "repo": [
+       [
+        "ref",
+        "{\"name\": \"ref\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/dir/pdf-tools/references/ref.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+       ]
+      ],
+      "knowledge": [],
+      "agent": []
+     }
+    }
+   ]
+  },
+  {
+   "name": "user",
+   "files": {
+    "home/.agents/skills/alpha/SKILL.md": "---\ndescription: alpha skill\n---\n\nBody text.\n",
+    "home/.agents/skills/x.md": "---\ntriggers: [x]\n---\n\nfrom .agents\n",
+    "home/.openhands/skills/x.md": "---\ntriggers: [x]\n---\n\nfrom .openhands (shadowed)\n",
+    "home/.openhands/skills/y.md": "y repo skill\n",
+    "home/.openhands/microagents/z.md": "---\ntriggers: [z]\n---\n\nBody text.\n",
+    "home/.openhands/microagents/y.md": "y again (shadowed)\n",
+    "home/.openhands/skills/installed/inst-one/SKILL.md": "---\ndescription: installed one\n---\n\nBody text.\n",
+    "home/.openhands/skills/installed/inst-two/SKILL.md": "---\ndescription: installed two (disabled)\n---\n\nBody text.\n",
+    "home/.openhands/skills/installed/alpha/SKILL.md": "---\ndescription: shadowed by user alpha\n---\n\nBody text.\n",
+    "home/.openhands/skills/installed/bad_name/SKILL.md": "---\ndescription: bad dir name\n---\n\nBody text.\n",
+    "home/.openhands/skills/installed/inst-three/SKILL.md": "---\nname: inst-three\ndescription: tracked\n---\n\nBody text.\n",
+    "home/.openhands/skills/installed/.installed.json": "{\"extensions\": {\"inst-two\": {\"name\": \"inst-two\", \"source\": \"local\", \"enabled\": false, \"install_path\": \"/x/inst-two\"}, \"inst-three\": {\"name\": \"inst-three\", \"source\": \"local\", \"enabled\": true, \"install_path\": \"/x/inst-three\"}, \"gone\": {\"name\": \"gone\", \"source\": \"local\", \"install_path\": \"/x/gone\"}}}"
+   },
+   "ops": [
+    {
+     "op": {
+      "kind": "user",
+      "home": "home",
+      "env": {
+       "OH_PERSISTENCE_DIR": null,
+       "EXTENSIONS_PATH": null
+      }
+     },
+     "result": [
+      "{\"name\": \"x\", \"content\": \"from .agents\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"x\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/user/home/.agents/skills/x.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"alpha\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/user/home/.agents/skills/alpha/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"alpha skill\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"y\", \"content\": \"y repo skill\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/user/home/.openhands/skills/y.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"z\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"z\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/user/home/.openhands/microagents/z.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"inst-three\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/user/home/.openhands/skills/installed/inst-three/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"tracked\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"inst-one\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/user/home/.openhands/skills/installed/inst-one/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"installed one\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "user-symlink",
+   "files": {
+    "home/.openhands/skills/real/SKILL.md": "---\ndescription: via symlinked .agents/skills\n---\n\nBody text.\n",
+    "home/.openhands/skills/installed/inst/SKILL.md": "---\ndescription: installed\n---\n\nBody text.\n",
+    "home/.openhands/skills/installed/inst/notes.md": "must not load as a user skill\n",
+    "home/.agents/skills": {
+     "symlink": "../.openhands/skills"
+    }
+   },
+   "ops": [
+    {
+     "op": {
+      "kind": "user",
+      "home": "home",
+      "env": {
+       "OH_PERSISTENCE_DIR": null,
+       "EXTENSIONS_PATH": null
+      }
+     },
+     "result": [
+      "{\"name\": \"real\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/user-symlink/home/.agents/skills/real/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"via symlinked .agents/skills\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"inst\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/user-symlink/home/.openhands/skills/installed/inst/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"installed\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "project",
+   "files": {
+    "work/AGENTS.md": "---\nname: frontmatter-kept\n---\nRoot agents.\n",
+    "work/CLAUDE.md": {
+     "symlink": "AGENTS.md"
+    },
+    "work/agent.md": "agent.md maps to agents too\n",
+    "work/.cursorrules": "cursor rules\r\nline two\n",
+    "work/GEMINI.md": "gemini\n",
+    "work/sub/AGENTS.md": "sub agents\n",
+    "work/sub/deeper/claude.md": "deeper claude\n",
+    "work/other/GEMINI.md": "other gemini\n",
+    "work/node_modules/x/AGENTS.md": "skipped\n",
+    "work/.hidden/AGENTS.md": "skipped\n",
+    "work/.agents/skills/proj/SKILL.md": "---\ndescription: project skill\n---\n\nBody text.\n",
+    "work/.agents/skills/agents.md": "named agents: shadowed by AGENTS.md\n",
+    "work/.openhands/skills/proj.md": "---\nname: proj\n---\n\nshadowed\n",
+    "work/.openhands/skills/other.md": "---\ntriggers: [other]\n---\n\nBody text.\n",
+    "work/.openhands/microagents/legacy.md": "legacy microagent\n"
+   },
+   "ops": [
+    {
+     "op": {
+      "kind": "project",
+      "path": "work"
+     },
+     "result": [
+      "{\"name\": \"cursorrules\", \"content\": \"cursor rules\\nline two\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/.cursorrules\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"agents\", \"content\": \"---\\nname: frontmatter-kept\\n---\\nRoot agents.\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"gemini\", \"content\": \"gemini\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/GEMINI.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"gemini:other\", \"content\": \"other gemini\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"other/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/other/GEMINI.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}",
+      "{\"name\": \"agents:sub\", \"content\": \"sub agents\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"sub/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/sub/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}",
+      "{\"name\": \"claude:sub/deeper\", \"content\": \"deeper claude\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"sub/deeper/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/sub/deeper/claude.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}",
+      "{\"name\": \"proj\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/.agents/skills/proj/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"project skill\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"other\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"other\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/.openhands/skills/other.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"legacy\", \"content\": \"legacy microagent\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/.openhands/microagents/legacy.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    },
+    {
+     "op": {
+      "kind": "project",
+      "path": "work/sub"
+     },
+     "result": [
+      "{\"name\": \"agents\", \"content\": \"sub agents\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/sub/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"claude:deeper\", \"content\": \"deeper claude\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"deeper/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project/work/sub/deeper/claude.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}"
+     ]
+    },
+    {
+     "op": {
+      "kind": "project",
+      "path": "nowhere"
+     },
+     "result": []
+    }
+   ]
+  },
+  {
+   "name": "project-git",
+   "files": {
+    "repo/AGENTS.md": "repo root agents\n",
+    "repo/.gitignore": "ignored/\n",
+    "repo/ignored/AGENTS.md": "ignored by git\n",
+    "repo/.openhands/skills/root-skill.md": "root skill\n",
+    "repo/.openhands/skills/shared.md": "root shared (shadowed)\n",
+    "repo/sub/CLAUDE.md": "sub claude\n",
+    "repo/sub/pkg/AGENTS.md": "pkg agents\n",
+    "repo/sub/node_modules/AGENTS.md": "listed by git\n",
+    "repo/sub/.openhands/skills/shared.md": "sub shared\n"
+   },
+   "git_init": [
+    "repo"
+   ],
+   "ops": [
+    {
+     "op": {
+      "kind": "project",
+      "path": "repo/sub"
+     },
+     "result": [
+      "{\"name\": \"claude\", \"content\": \"sub claude\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/sub/CLAUDE.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"agents\", \"content\": \"repo root agents\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"agents:node_modules\", \"content\": \"listed by git\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"node_modules/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/sub/node_modules/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}",
+      "{\"name\": \"agents:pkg\", \"content\": \"pkg agents\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"pkg/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/sub/pkg/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}",
+      "{\"name\": \"shared\", \"content\": \"sub shared\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/sub/.openhands/skills/shared.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"root-skill\", \"content\": \"root skill\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/.openhands/skills/root-skill.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    },
+    {
+     "op": {
+      "kind": "project",
+      "path": "repo"
+     },
+     "result": [
+      "{\"name\": \"agents\", \"content\": \"repo root agents\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"claude:sub\", \"content\": \"sub claude\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"sub/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/sub/CLAUDE.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}",
+      "{\"name\": \"agents:sub/node_modules\", \"content\": \"listed by git\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"sub/node_modules/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/sub/node_modules/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}",
+      "{\"name\": \"agents:sub/pkg\", \"content\": \"pkg agents\\n\", \"trigger\": {\"type\": \"path\", \"paths\": [\"sub/pkg/**\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/sub/pkg/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}",
+      "{\"name\": \"root-skill\", \"content\": \"root skill\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/.openhands/skills/root-skill.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"shared\", \"content\": \"root shared (shadowed)\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/project-git/repo/.openhands/skills/shared.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "public",
+   "files": {
+    "ext/skills/alpha/SKILL.md": "---\ndescription: public alpha\ntriggers: [alpha]\n---\n\nBody text.\n",
+    "ext/skills/beta/SKILL.md": "---\ndescription: public beta\n---\n\nBody text.\n",
+    "ext/skills/beta/references/guide.md": "reference\n",
+    "ext/skills/gamma.md": "---\ntriggers: [gamma]\n---\n\nBody text.\n",
+    "ext/skills/delta/SKILL.md": "---\nname: wrong\n---\n\nBody text.\n",
+    "ext/skills/README.md": "readme\n",
+    "ext/skills/nested/epsilon.md": "nested public\n",
+    "ext/marketplaces/default.json": "{\"name\": \"default\", \"owner\": {\"name\": \"QA\"}, \"plugins\": [{\"name\": \"alpha\", \"source\": \"./skills/alpha\"}, {\"name\": \"gamma\", \"source\": {\"source\": \"github\", \"repo\": \"x/y\"}}, {\"name\": \"missing\", \"source\": \"./skills/missing\"}, {\"name\": \"delta\", \"source\": \"./skills/delta\"}]}",
+    "ext/marketplaces/broken.json": "{",
+    "ext/marketplaces/noowner.json": "{\"name\": \"x\", \"plugins\": []}",
+    "home/.agents/skills/alpha/SKILL.md": "---\ndescription: user alpha shadows public\n---\n\nBody text.\n",
+    "home/.openhands/skills/mine.md": "user skill\n",
+    "work/.agents/skills/beta/SKILL.md": "---\ndescription: project beta\n---\n\nBody text.\n",
+    "work/AGENTS.md": "project agents\n",
+    "nodefault/skills/alpha/SKILL.md": "---\ndescription: public alpha\ntriggers: [alpha]\n---\n\nBody text.\n",
+    "nodefault/skills/beta/SKILL.md": "---\ndescription: public beta\n---\n\nBody text.\n",
+    "nodefault/skills/beta/references/guide.md": "reference\n",
+    "nodefault/skills/gamma.md": "---\ntriggers: [gamma]\n---\n\nBody text.\n",
+    "nodefault/skills/delta/SKILL.md": "---\nname: wrong\n---\n\nBody text.\n",
+    "nodefault/skills/README.md": "readme\n",
+    "nodefault/skills/nested/epsilon.md": "nested public\n",
+    "nodefault/marketplaces/broken.json": "{",
+    "nodefault/marketplaces/noowner.json": "{\"name\": \"x\", \"plugins\": []}"
+   },
+   "ops": [
+    {
+     "op": {
+      "kind": "public",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/ext",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "sorted": true
+     },
+     "result": [
+      "{\"name\": \"alpha\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"alpha\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/alpha/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"public alpha\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"skills/gamma\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"gamma\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/gamma.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    },
+    {
+     "op": {
+      "kind": "public",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/ext",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "marketplace": null
+     },
+     "result": [
+      "{\"name\": \"alpha\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"alpha\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/alpha/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"public alpha\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"beta\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/beta/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"public beta\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": {\"skill_root\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/beta\", \"scripts\": [], \"references\": [\"guide.md\"], \"assets\": []}}",
+      "{\"name\": \"skills/gamma\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"gamma\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/gamma.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"skills/nested/epsilon\", \"content\": \"nested public\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/nested/epsilon.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    },
+    {
+     "op": {
+      "kind": "public",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/ext",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "marketplace": "marketplaces/nope.json"
+     },
+     "result": []
+    },
+    {
+     "op": {
+      "kind": "public",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/ext",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "marketplace": "marketplaces/broken.json"
+     },
+     "result": []
+    },
+    {
+     "op": {
+      "kind": "public",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/ext",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "marketplace": "marketplaces/noowner.json"
+     },
+     "result": []
+    },
+    {
+     "op": {
+      "kind": "public",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/ext",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": "false"
+      },
+      "marketplace": null
+     },
+     "result": []
+    },
+    {
+     "op": {
+      "kind": "public",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/ext",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": "bogus"
+      },
+      "marketplace": null
+     },
+     "result": [
+      "{\"name\": \"alpha\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"alpha\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/alpha/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"public alpha\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"beta\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/beta/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"public beta\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": {\"skill_root\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/beta\", \"scripts\": [], \"references\": [\"guide.md\"], \"assets\": []}}",
+      "{\"name\": \"skills/gamma\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"gamma\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/gamma.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"skills/nested/epsilon\", \"content\": \"nested public\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/ext/skills/nested/epsilon.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    },
+    {
+     "op": {
+      "kind": "public",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/home",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "marketplace": null
+     },
+     "result": []
+    },
+    {
+     "op": {
+      "kind": "available",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/nodefault",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "home": "home",
+      "work": "work",
+      "user": true,
+      "project": true,
+      "public": true
+     },
+     "result": [
+      [
+       "alpha",
+       "{\"name\": \"alpha\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/home/.agents/skills/alpha/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"user alpha shadows public\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ],
+      [
+       "beta",
+       "{\"name\": \"beta\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/work/.agents/skills/beta/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"project beta\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ],
+      [
+       "skills/gamma",
+       "{\"name\": \"skills/gamma\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"gamma\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/nodefault/skills/gamma.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ],
+      [
+       "skills/nested/epsilon",
+       "{\"name\": \"skills/nested/epsilon\", \"content\": \"nested public\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/nodefault/skills/nested/epsilon.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ],
+      [
+       "mine",
+       "{\"name\": \"mine\", \"content\": \"user skill\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/home/.openhands/skills/mine.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ],
+      [
+       "agents",
+       "{\"name\": \"agents\", \"content\": \"project agents\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/work/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ]
+     ]
+    },
+    {
+     "op": {
+      "kind": "available",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/nodefault",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "home": "home",
+      "work": "work",
+      "project": true
+     },
+     "result": [
+      [
+       "agents",
+       "{\"name\": \"agents\", \"content\": \"project agents\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/work/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ],
+      [
+       "beta",
+       "{\"name\": \"beta\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/work/.agents/skills/beta/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"project beta\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ]
+     ]
+    },
+    {
+     "op": {
+      "kind": "profile",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/nodefault",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "home": "home"
+     },
+     "result": [
+      "{\"name\": \"alpha\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/home/.agents/skills/alpha/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"user alpha shadows public\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"beta\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/nodefault/skills/beta/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"public beta\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": {\"skill_root\": \"/tmp/actor-box-qa-skills/cases/public/nodefault/skills/beta\", \"scripts\": [], \"references\": [\"guide.md\"], \"assets\": []}}",
+      "{\"name\": \"skills/gamma\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"gamma\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/nodefault/skills/gamma.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"skills/nested/epsilon\", \"content\": \"nested public\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/nodefault/skills/nested/epsilon.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+      "{\"name\": \"mine\", \"content\": \"user skill\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/home/.openhands/skills/mine.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+     ]
+    },
+    {
+     "op": {
+      "kind": "public_names",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/nodefault",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "home": "home"
+     },
+     "result": [
+      "beta",
+      "skills/gamma",
+      "skills/nested/epsilon"
+     ]
+    },
+    {
+     "op": {
+      "kind": "all",
+      "env": {
+       "EXTENSIONS_PATH": "{root}/nodefault",
+       "OH_PERSISTENCE_DIR": null,
+       "OH_PUBLIC_SKILLS_ENABLED": null
+      },
+      "home": "home",
+      "work": "work"
+     },
+     "result": {
+      "skills": [
+       "{\"name\": \"alpha\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/home/.agents/skills/alpha/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"user alpha shadows public\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+       "{\"name\": \"beta\", \"content\": \"Body text.\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/work/.agents/skills/beta/SKILL.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": true, \"version\": \"1.0.0\", \"description\": \"project beta\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+       "{\"name\": \"skills/gamma\", \"content\": \"Body text.\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"gamma\"]}, \"source\": \"/tmp/actor-box-qa-skills/cases/public/nodefault/skills/gamma.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+       "{\"name\": \"skills/nested/epsilon\", \"content\": \"nested public\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/nodefault/skills/nested/epsilon.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+       "{\"name\": \"mine\", \"content\": \"user skill\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/home/.openhands/skills/mine.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+       "{\"name\": \"agents\", \"content\": \"project agents\\n\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/cases/public/work/AGENTS.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+      ],
+      "sources": {
+       "sandbox": 0,
+       "registered_marketplaces": 0,
+       "sdk_base": 5,
+       "org": 0,
+       "project": 2
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "git": {
+  "first": "30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+  "steps": [
+   {
+    "ref": "main",
+    "result": "/tmp/actor-box-qa-skills/git/cache/public-skills",
+    "head": "30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "branch": "refs/heads/main",
+    "refs": "refs/heads/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/HEAD 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/tags/v1 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "pinned": false
+   },
+   {
+    "ref": "main",
+    "result": "/tmp/actor-box-qa-skills/git/cache/public-skills",
+    "head": "d1fa741fdadfe99b8676ea94bbda9c65e4fe8555",
+    "branch": "refs/heads/main",
+    "refs": "refs/heads/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/HEAD d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/remotes/origin/main d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/tags/v1 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "pinned": false
+   },
+   {
+    "ref": "v1",
+    "result": "/tmp/actor-box-qa-skills/git/cache/public-skills",
+    "head": "30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "branch": "",
+    "refs": "refs/heads/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/HEAD d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/remotes/origin/main d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/tags/v1 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "pinned": true
+   },
+   {
+    "ref": "30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "result": "/tmp/actor-box-qa-skills/git/cache/public-skills",
+    "head": "30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "branch": "",
+    "refs": "refs/heads/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/HEAD d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/remotes/origin/main d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/tags/v1 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "pinned": true
+   },
+   {
+    "ref": "no-such-ref",
+    "result": null,
+    "head": "30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "branch": "",
+    "refs": "refs/heads/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/HEAD d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/remotes/origin/main d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/tags/v1 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "pinned": false
+   },
+   {
+    "ref": "main",
+    "result": "/tmp/actor-box-qa-skills/git/cache/public-skills",
+    "head": "d1fa741fdadfe99b8676ea94bbda9c65e4fe8555",
+    "branch": "refs/heads/main",
+    "refs": "refs/heads/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/HEAD d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/remotes/origin/main d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/tags/v1 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "pinned": false
+   },
+   {
+    "ref": "main",
+    "result": "/tmp/actor-box-qa-skills/git/cache/public-skills",
+    "head": "d1fa741fdadfe99b8676ea94bbda9c65e4fe8555",
+    "branch": "refs/heads/main",
+    "refs": "refs/heads/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/HEAD d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/remotes/origin/main d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/tags/v1 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "pinned": false
+   },
+   {
+    "ref": "v1",
+    "result": "/tmp/actor-box-qa-skills/git/cache/public-skills",
+    "head": "30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "branch": "",
+    "refs": "refs/heads/main 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e\nrefs/remotes/origin/HEAD d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/remotes/origin/main d1fa741fdadfe99b8676ea94bbda9c65e4fe8555\nrefs/tags/v1 30f3fcc28f9bc2ad294937746aa7e49cdfbb9e8e",
+    "pinned": true
+   }
+  ],
+  "public": [
+   "{\"name\": \"skills/one\", \"content\": \"first skill\", \"trigger\": null, \"source\": \"/tmp/actor-box-qa-skills/git/persist/cache/skills/public-skills/skills/one.md\", \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+  ],
+  "public_cache": [
+   "cache/skills/public-skills",
+   "cache/skills/public-skills.lock"
+  ]
+ },
+ "prompts": {
+  "skills": [
+   {
+    "name": "with-desc",
+    "content": "ignored",
+    "description": "Does <things> & 'stuff'."
+   },
+   {
+    "name": " spaced ",
+    "content": "x",
+    "description": "  padded  "
+   },
+   {
+    "name": "no-desc",
+    "content": "# Title\n\n## Sub\n\nFirst real line.\nSecond line.\n"
+   },
+   {
+    "name": "only-headings",
+    "content": "# A\n# B\n"
+   },
+   {
+    "name": "empty",
+    "content": ""
+   },
+   {
+    "name": "long",
+    "content": "x",
+    "description": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+   },
+   {
+    "name": "long-content",
+    "content": "\n\n  cccccccccccccccccccccccccccccccccccccccccccccccccc  \nrest of the content\n"
+   },
+   {
+    "name": "uni",
+    "content": "éééééééééééééééééééééééééééééé\nüüüüüüüüüü"
+   }
+  ],
+  "dumps": [
+   "{\"name\": \"with-desc\", \"content\": \"ignored\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"Does <things> & 'stuff'.\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \" spaced \", \"content\": \"x\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"  padded  \", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"no-desc\", \"content\": \"# Title\\n\\n## Sub\\n\\nFirst real line.\\nSecond line.\\n\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"only-headings\", \"content\": \"# A\\n# B\\n\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"empty\", \"content\": \"\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"long\", \"content\": \"x\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": \"ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd<response clipped><NOTE>Due to the max output limit, only part of the full description is shown. Call invoke_skill(name=\\\"long\\\") to load the full skill.</NOTE>ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\", \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"long-content\", \"content\": \"\\n\\n  cccccccccccccccccccccccccccccccccccccccccccccccccc  \\nrest of the content\\n\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"uni\", \"content\": \"\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\u00e9\\n\\u00fc\\u00fc\\u00fc\\u00fc\\u00fc\\u00fc\\u00fc\\u00fc\\u00fc\\u00fc\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}"
+  ],
+  "prompt": "<available_skills>\n  <skill>\n    <name>with-desc</name>\n    <description>Does &lt;things&gt; &amp; 'stuff'.</description>\n  </skill>\n  <skill>\n    <name>spaced</name>\n    <description>padded</description>\n  </skill>\n  <skill>\n    <name>no-desc</name>\n    <description>First real line.... [14 characters truncated. Call invoke_skill(name=\"no-desc\") to load the full skill]</description>\n  </skill>\n  <skill>\n    <name>only-headings</name>\n    <description></description>\n  </skill>\n  <skill>\n    <name>empty</name>\n    <description></description>\n  </skill>\n  <skill>\n    <name>long</name>\n    <description>ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd&lt;response clipped&gt;&lt;NOTE&gt;Due to the max output limit, only part of the full description is shown. Call invoke_skill(name=\"long\") to load the full skill.&lt;/NOTE&gt;ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd</description>\n  </skill>\n  <skill>\n    <name>long-content</name>\n    <description>cccccccccccccccccccccccccccccccccccccccccccccccccc... [21 characters truncated. Call invoke_skill(name=\"long-content\") to load the full skill]</description>\n  </skill>\n  <skill>\n    <name>uni</name>\n    <description>éééééééééééééééééééééééééééééé... [11 characters truncated. Call invoke_skill(name=\"uni\") to load the full skill]</description>\n  </skill>\n</available_skills>",
+  "prompt_20": "<available_skills>\n  <skill>\n    <name>with-desc</name>\n    <description>Does &lt;things&gt; &amp; 'stu... [4 characters truncated. Call invoke_skill(name=\"with-desc\") to load the full skill]</description>\n  </skill>\n  <skill>\n    <name>spaced</name>\n    <description>padded</description>\n  </skill>\n  <skill>\n    <name>no-desc</name>\n    <description>First real line.... [14 characters truncated. Call invoke_skill(name=\"no-desc\") to load the full skill]</description>\n  </skill>\n  <skill>\n    <name>only-headings</name>\n    <description></description>\n  </skill>\n  <skill>\n    <name>empty</name>\n    <description></description>\n  </skill>\n  <skill>\n    <name>long</name>\n    <description>dddddddddddddddddddd... [1004 characters truncated. Call invoke_skill(name=\"long\") to load the full skill]</description>\n  </skill>\n  <skill>\n    <name>long-content</name>\n    <description>cccccccccccccccccccc... [51 characters truncated. Call invoke_skill(name=\"long-content\") to load the full skill]</description>\n  </skill>\n  <skill>\n    <name>uni</name>\n    <description>éééééééééééééééééééé... [21 characters truncated. Call invoke_skill(name=\"uni\") to load the full skill]</description>\n  </skill>\n</available_skills>",
+  "empty": "<available_skills>\n  no available skills\n</available_skills>"
+ },
+ "triggers": {
+  "skills": [
+   {
+    "name": "kw",
+    "content": "x",
+    "trigger": {
+     "type": "keyword",
+     "keywords": [
+      "git",
+      "/linear",
+      "C++",
+      "pull request",
+      "ÉTÉ",
+      ""
+     ]
+    }
+   },
+   {
+    "name": "task",
+    "content": "x",
+    "trigger": {
+     "type": "task",
+     "triggers": [
+      "/deploy",
+      "ship it"
+     ]
+    },
+    "inputs": [
+     {
+      "name": "a",
+      "description": "b"
+     }
+    ]
+   },
+   {
+    "name": "none",
+    "content": "x"
+   },
+   {
+    "name": "path",
+    "content": "x",
+    "trigger": {
+     "type": "path",
+     "paths": [
+      "src/**/*.py",
+      "*.md",
+      "docs/?.txt",
+      "a/**",
+      "x[1].y"
+     ]
+    }
+   }
+  ],
+  "dumps": [
+   "{\"name\": \"kw\", \"content\": \"x\", \"trigger\": {\"type\": \"keyword\", \"keywords\": [\"git\", \"/linear\", \"C++\", \"pull request\", \"\\u00c9T\\u00c9\", \"\"]}, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"task\", \"content\": \"x\\n\\nIf the user didn't provide any of these variables, ask the user to provide them first before the agent can proceed with the task.\", \"trigger\": {\"type\": \"task\", \"triggers\": [\"/deploy\", \"ship it\"]}, \"source\": null, \"mcp_tools\": null, \"inputs\": [{\"name\": \"a\", \"description\": \"b\"}], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"none\", \"content\": \"x\", \"trigger\": null, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": false, \"resources\": null}",
+   "{\"name\": \"path\", \"content\": \"x\", \"trigger\": {\"type\": \"path\", \"paths\": [\"src/**/*.py\", \"*.md\", \"docs/?.txt\", \"a/**\", \"x[1].y\"]}, \"source\": null, \"mcp_tools\": null, \"inputs\": [], \"is_agentskills_format\": false, \"version\": \"1.0.0\", \"description\": null, \"license\": null, \"compatibility\": null, \"metadata\": null, \"allowed_tools\": null, \"disable_model_invocation\": true, \"resources\": null}"
+  ],
+  "types": [
+   "knowledge",
+   "knowledge",
+   "repo",
+   "knowledge"
+  ],
+  "matches": [
+   [
+    "git",
+    null,
+    "git",
+    "/linear",
+    null,
+    "C++",
+    "C++",
+    "pull request",
+    null,
+    "ÉTÉ",
+    "ÉTÉ",
+    null,
+    null,
+    null,
+    null,
+    null,
+    "git",
+    "git"
+   ],
+   [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    "/deploy",
+    null,
+    "ship it",
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  ],
+  "messages": [
+   "use git please",
+   "check github",
+   "GIT!",
+   "/linear ticket",
+   "my/linear",
+   "c++ code",
+   "learn c++",
+   "open a pull request",
+   "pullrequest",
+   "été",
+   "ÉTÉ time",
+   "/deploy now",
+   "deploy",
+   "ship it!",
+   "",
+   "tissue issue",
+   "git-hub",
+   "über git"
+  ],
+  "paths": [
+   "src/a.py",
+   "src/x/y/z.py",
+   "src/a.pyc",
+   "README.md",
+   "docs/sub/x.md",
+   "docs/a.txt",
+   "docs/ab.txt",
+   "a",
+   "a/b/c",
+   "x[1].y",
+   "x1.y",
+   "src/.hidden.py",
+   "main.py"
+  ],
+  "path_matches": [
+   [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   [
+    "src/**/*.py",
+    "src/**/*.py",
+    null,
+    "*.md",
+    "*.md",
+    "docs/?.txt",
+    null,
+    null,
+    "a/**",
+    "x[1].y",
+    null,
+    "src/**/*.py",
+    null
+   ]
+  ],
+  "globs": [
+   [
+    "src/a.py",
+    "**",
+    true
+   ],
+   [
+    "src/a.py",
+    "**/x",
+    false
+   ],
+   [
+    "src/a.py",
+    "*",
+    true
+   ],
+   [
+    "src/a.py",
+    "src/*",
+    true
+   ],
+   [
+    "src/a.py",
+    "",
+    false
+   ],
+   [
+    "src/a.py",
+    "a/**/c",
+    false
+   ],
+   [
+    "src/a.py",
+    "?",
+    false
+   ],
+   [
+    "src/a.py",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "src/x/y/z.py",
+    "**",
+    true
+   ],
+   [
+    "src/x/y/z.py",
+    "**/x",
+    false
+   ],
+   [
+    "src/x/y/z.py",
+    "*",
+    true
+   ],
+   [
+    "src/x/y/z.py",
+    "src/*",
+    false
+   ],
+   [
+    "src/x/y/z.py",
+    "",
+    false
+   ],
+   [
+    "src/x/y/z.py",
+    "a/**/c",
+    false
+   ],
+   [
+    "src/x/y/z.py",
+    "?",
+    false
+   ],
+   [
+    "src/x/y/z.py",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "src/a.pyc",
+    "**",
+    true
+   ],
+   [
+    "src/a.pyc",
+    "**/x",
+    false
+   ],
+   [
+    "src/a.pyc",
+    "*",
+    true
+   ],
+   [
+    "src/a.pyc",
+    "src/*",
+    true
+   ],
+   [
+    "src/a.pyc",
+    "",
+    false
+   ],
+   [
+    "src/a.pyc",
+    "a/**/c",
+    false
+   ],
+   [
+    "src/a.pyc",
+    "?",
+    false
+   ],
+   [
+    "src/a.pyc",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "README.md",
+    "**",
+    true
+   ],
+   [
+    "README.md",
+    "**/x",
+    false
+   ],
+   [
+    "README.md",
+    "*",
+    true
+   ],
+   [
+    "README.md",
+    "src/*",
+    false
+   ],
+   [
+    "README.md",
+    "",
+    false
+   ],
+   [
+    "README.md",
+    "a/**/c",
+    false
+   ],
+   [
+    "README.md",
+    "?",
+    false
+   ],
+   [
+    "README.md",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "docs/sub/x.md",
+    "**",
+    true
+   ],
+   [
+    "docs/sub/x.md",
+    "**/x",
+    false
+   ],
+   [
+    "docs/sub/x.md",
+    "*",
+    true
+   ],
+   [
+    "docs/sub/x.md",
+    "src/*",
+    false
+   ],
+   [
+    "docs/sub/x.md",
+    "",
+    false
+   ],
+   [
+    "docs/sub/x.md",
+    "a/**/c",
+    false
+   ],
+   [
+    "docs/sub/x.md",
+    "?",
+    false
+   ],
+   [
+    "docs/sub/x.md",
+    "docs/**/*.md",
+    true
+   ],
+   [
+    "docs/a.txt",
+    "**",
+    true
+   ],
+   [
+    "docs/a.txt",
+    "**/x",
+    false
+   ],
+   [
+    "docs/a.txt",
+    "*",
+    true
+   ],
+   [
+    "docs/a.txt",
+    "src/*",
+    false
+   ],
+   [
+    "docs/a.txt",
+    "",
+    false
+   ],
+   [
+    "docs/a.txt",
+    "a/**/c",
+    false
+   ],
+   [
+    "docs/a.txt",
+    "?",
+    false
+   ],
+   [
+    "docs/a.txt",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "docs/ab.txt",
+    "**",
+    true
+   ],
+   [
+    "docs/ab.txt",
+    "**/x",
+    false
+   ],
+   [
+    "docs/ab.txt",
+    "*",
+    true
+   ],
+   [
+    "docs/ab.txt",
+    "src/*",
+    false
+   ],
+   [
+    "docs/ab.txt",
+    "",
+    false
+   ],
+   [
+    "docs/ab.txt",
+    "a/**/c",
+    false
+   ],
+   [
+    "docs/ab.txt",
+    "?",
+    false
+   ],
+   [
+    "docs/ab.txt",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "a",
+    "**",
+    true
+   ],
+   [
+    "a",
+    "**/x",
+    false
+   ],
+   [
+    "a",
+    "*",
+    true
+   ],
+   [
+    "a",
+    "src/*",
+    false
+   ],
+   [
+    "a",
+    "",
+    false
+   ],
+   [
+    "a",
+    "a/**/c",
+    false
+   ],
+   [
+    "a",
+    "?",
+    true
+   ],
+   [
+    "a",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "a/b/c",
+    "**",
+    true
+   ],
+   [
+    "a/b/c",
+    "**/x",
+    false
+   ],
+   [
+    "a/b/c",
+    "*",
+    true
+   ],
+   [
+    "a/b/c",
+    "src/*",
+    false
+   ],
+   [
+    "a/b/c",
+    "",
+    false
+   ],
+   [
+    "a/b/c",
+    "a/**/c",
+    true
+   ],
+   [
+    "a/b/c",
+    "?",
+    true
+   ],
+   [
+    "a/b/c",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "x[1].y",
+    "**",
+    true
+   ],
+   [
+    "x[1].y",
+    "**/x",
+    false
+   ],
+   [
+    "x[1].y",
+    "*",
+    true
+   ],
+   [
+    "x[1].y",
+    "src/*",
+    false
+   ],
+   [
+    "x[1].y",
+    "",
+    false
+   ],
+   [
+    "x[1].y",
+    "a/**/c",
+    false
+   ],
+   [
+    "x[1].y",
+    "?",
+    false
+   ],
+   [
+    "x[1].y",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "x1.y",
+    "**",
+    true
+   ],
+   [
+    "x1.y",
+    "**/x",
+    false
+   ],
+   [
+    "x1.y",
+    "*",
+    true
+   ],
+   [
+    "x1.y",
+    "src/*",
+    false
+   ],
+   [
+    "x1.y",
+    "",
+    false
+   ],
+   [
+    "x1.y",
+    "a/**/c",
+    false
+   ],
+   [
+    "x1.y",
+    "?",
+    false
+   ],
+   [
+    "x1.y",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "src/.hidden.py",
+    "**",
+    true
+   ],
+   [
+    "src/.hidden.py",
+    "**/x",
+    false
+   ],
+   [
+    "src/.hidden.py",
+    "*",
+    true
+   ],
+   [
+    "src/.hidden.py",
+    "src/*",
+    true
+   ],
+   [
+    "src/.hidden.py",
+    "",
+    false
+   ],
+   [
+    "src/.hidden.py",
+    "a/**/c",
+    false
+   ],
+   [
+    "src/.hidden.py",
+    "?",
+    false
+   ],
+   [
+    "src/.hidden.py",
+    "docs/**/*.md",
+    false
+   ],
+   [
+    "main.py",
+    "**",
+    true
+   ],
+   [
+    "main.py",
+    "**/x",
+    false
+   ],
+   [
+    "main.py",
+    "*",
+    true
+   ],
+   [
+    "main.py",
+    "src/*",
+    false
+   ],
+   [
+    "main.py",
+    "",
+    false
+   ],
+   [
+    "main.py",
+    "a/**/c",
+    false
+   ],
+   [
+    "main.py",
+    "?",
+    false
+   ],
+   [
+    "main.py",
+    "docs/**/*.md",
+    false
+   ]
+  ]
+ }
+}

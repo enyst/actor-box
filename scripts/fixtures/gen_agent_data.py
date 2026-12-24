@@ -83,6 +83,24 @@ def section_entries():
     return out
 
 
+def skill_knowledge():
+    # skill_knowledge_info.j2 for one triggered skill with and without a
+    # location, and for two: the text around the markers.
+    from openhands.sdk.context.agent_context import PROMPT_DIR, SkillKnowledge, render_template
+
+    def render(agents):
+        return render_template(prompt_dir=str(PROMPT_DIR), template_name="skill_knowledge_info.j2", triggered_agents=agents)
+
+    def k(i, location):
+        return SkillKnowledge(name=f"{MARK}N{i}", trigger=f"{MARK}T{i}", content=f"{MARK}C{i}", location=location)
+
+    return {
+        "with_location": render([k(1, MARK + "L1")]),
+        "without_location": render([k(1, None)]),
+        "two": render([k(1, MARK + "L1"), k(2, None)]),
+    }
+
+
 def prompt_data():
     memory = static.MemorySection
     risk = static.SecurityRiskAssessmentSection()
@@ -94,6 +112,10 @@ def prompt_data():
         PromptContext(secret_infos=(SecretInfo(name=MARK),))
     )
     head, tail = secrets.split(f"\n* **${MARK}**\n")
+    repo = dynamic.RepoContextSection().render(PromptContext(repo_skills=((MARK + "N", MARK + "C"),)))
+    repo_head, repo_tail = repo.split(f"\n[BEGIN context from [{MARK}N]]\n{MARK}C\n[END Context]\n")
+    available = dynamic.AvailableSkillsSection().render(PromptContext(available_skills_prompt=MARK))
+    available_head, available_tail = available.split(MARK)
     return {
         "static": section_entries(),
         "default_soul": static.SoulSection._DEFAULT_SOUL,
@@ -106,6 +128,11 @@ def prompt_data():
         "dynamic_order": [s.name for s in presets._DYNAMIC_SECTIONS],
         "secrets_head": head,
         "secrets_tail": tail,
+        "repo_context_head": repo_head,
+        "repo_context_tail": repo_tail,
+        "available_skills_head": available_head,
+        "available_skills_tail": available_tail,
+        "skill_knowledge": skill_knowledge(),
     }
 
 

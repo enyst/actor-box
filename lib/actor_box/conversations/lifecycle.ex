@@ -853,7 +853,7 @@ defmodule ActorBox.Conversations.Lifecycle do
 
       EventLog.append(
         conv_dir,
-        EventLog.state_update(field, Model.dump(value, :redact)),
+        EventLog.state_update(field, update_value(value)),
         Model.get(state, "leaf_event_id"),
         Model.get(state, "head_is_empty")
       )
@@ -861,6 +861,14 @@ defmodule ActorBox.Conversations.Lifecycle do
       %{entry | state: state, signature: signature(conv_dir)}
     end
   end
+
+  # The event's `value`: a model stays one inside the event, so the event's
+  # own dump (`exclude_none`) reaches into it; `ConversationStats` is dumped
+  # by the event's validator first (Nones kept).
+  defp update_value(%Model{name: name} = value) when name != "ConversationStats",
+    do: Model.dump(value, :redact, exclude_none: true)
+
+  defp update_value(value), do: Model.dump(value, :redact)
 
   # Python's `==` on dumped values: dicts compare by key and value, in any
   # order (reordered tags are no change).

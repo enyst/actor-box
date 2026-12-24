@@ -118,6 +118,7 @@ from pathlib import Path
 import anyio
 from fastapi.testclient import TestClient
 
+import openhands.sdk.skills.skill as skill_module
 from openhands.agent_server.api import create_app
 from openhands.agent_server.config import Config
 
@@ -179,6 +180,8 @@ IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(N
 IDS.update(canvas="c0ffee90-0000-4000-8000-000000000090", pcanvas="c0ffee91-0000-4000-8000-000000000091")
 # The same with delegation: the profile's task tool is scoped to its tools.
 IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
+# Skills: a profile launch's catalog, the workspace's, keywords, invoke_skill.
+IDS.update(skills="c0ffee94-0000-4000-8000-000000000094", pskills="c0ffee95-0000-4000-8000-000000000095")
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -620,6 +623,10 @@ def run(fake, scenario):
     os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
     # A profile launch adds the skill catalog; keep the public one out.
     os.environ["OH_PUBLIC_SKILLS_ENABLED"] = "false"
+    # The SDK fixes the user skill directories when it is imported (HOME and
+    # OH_PERSISTENCE_DIR then); a server started for this scenario would
+    # have them under its root, as the replay reads them.
+    skill_module.USER_SKILLS_DIRS = [root / "home" / ".agents" / "skills", root / "persist" / "skills", root / "persist" / "microagents"]
     (root / "conversations").mkdir()
     # `{root}` in the script (paths in tool calls) is the scenario's root.
     fake.reset(json.loads(resolve(json.dumps(scenario["llm"]), root, fake.url)))
@@ -647,13 +654,13 @@ def pinned_env(root):
     The prompt reports `command -v python`, and that path is part of a long
     output's text, so of where its truncation cuts and of the hash a saved
     output is named by: an empty executable `{root}/bin/python` (the same
-    `ROOT` on the replay) comes first on PATH. HOME is an empty `{root}/home`, so no ~/.bashrc runs; the locale is
+    `ROOT` on the replay) comes first on PATH. HOME is `{root}/home` (with no ~/.bashrc; a scenario may put user skills there); the locale is
     C.UTF-8; TMUX and CDPATH are unset."""
     (root / "bin").mkdir()
     python = root / "bin" / "python"
     python.write_bytes(b"")
     python.chmod(0o755)
-    (root / "home").mkdir()
+    (root / "home").mkdir(exist_ok=True)
     saved = dict(os.environ)
     os.environ.update(PATH=f"{root}/bin:{os.environ['PATH']}", HOME=str(root / "home"), LANG="C.UTF-8", LC_ALL="C.UTF-8")
     for name in ("TMUX", "CDPATH"):
@@ -1592,6 +1599,71 @@ SCENARIOS = [
             wait("delegate"),
             http("get it", A + "/{delegate}"),
             http("its events", A + "/{delegate}/events/search"),
+        ],
+    },
+    {
+        # Skills: the profile's catalog (a user AgentSkills skill, a legacy
+        # knowledge skill, one the profile disables), the workspace's
+        # (AGENTS.md as repository context, a project skill), keywords that
+        # add knowledge to a message (once), invoke_skill rendering inline
+        # commands, and an unknown skill; then a path rule added to the first
+        # observation of a file it matches (once).
+        "name": "skills from a profile, the workspace and keywords",
+        "files": {
+            "{root}/persist/agent-profiles/qa-skills.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pskills"], "name": "qa-skills", "revision": 1, "llm_profile_ref": "qa-run",
+                     "tools": [{"name": "file_editor"}], "disabled_skills": ["qa-off"]}
+                )
+            },
+            "{root}/home/.agents/skills/qa-review/SKILL.md": {"text": '---\nname: qa-review\ndescription: Review checklist for the QA scenario.\ntriggers:\n  - review\n---\n# Review\nRun `make check` first.\nStatus: !`echo rendered-$((1+1))`\nLiteral: \\!`echo kept`\nFailing: !`exit 3`\n'},
+            "{root}/persist/skills/qa-legacy.md": {"text": "---\ntriggers:\n- deploy\n---\nDeploy steps: check the plan.\n"},
+            "{root}/persist/skills/qa-off.md": {"text": "---\ntriggers:\n- review\n---\nNever shown.\n"},
+            "{root}/ws/skills/AGENTS.md": {"text": "# Conventions\nUse tabs.\n"},
+            "{root}/ws/skills/.agents/skills/qa-project/SKILL.md": {"text": "---\nname: qa-project\ndescription: Project helper.\n---\nProject steps: !`pwd`\n"},
+            "{root}/ws/skills/.agents/skills/qa-rule.md": {"text": "---\npaths:\n- \"*.txt\"\n---\nKeep text files short.\n"},
+        },
+        # A profile's LLM streams.
+        "llm": [
+            streamed_tool_calls(
+                [
+                    [{"index": i, "id": f"call_skill_{i + 1}", "type": "function", "function": {"name": "invoke_skill", "arguments": json.dumps({"name": name})}}]
+                    for i, name in enumerate(["qa-review", "qa-project", "qa-missing"])
+                ],
+                1,
+            ),
+            streamed(["Reviewed."], 2, 1200, 10),
+            streamed_tool_calls(
+                [
+                    [{"index": i, "id": f"call_rule_{i + 1}", "type": "function", "function": {"name": "file_editor", "arguments": json.dumps({"command": "create", "path": path, "file_text": "short\n"})}}]
+                    for i, path in enumerate(["{root}/ws/skills/notes.txt", "more.txt"])
+                ],
+                3,
+                1300,
+            ),
+            streamed(["Again."], 4, 1400, 10),
+        ],
+        "steps": [
+            http("an LLM profile", "/api/profiles/qa-run", "POST", {"llm": llm(), "include_secrets": True}),
+            http(
+                "create from the profile with a first message",
+                A,
+                "POST",
+                {
+                    "conversation_id": "{dashed:skills}",
+                    "workspace": {"working_dir": "{root}/ws/skills"},
+                    "agent_profile_id": "{dashed:pskills}",
+                    "confirmation_policy": {"kind": "NeverConfirm"},
+                    "autotitle": False,
+                    "initial_message": {"role": "user", "content": [{"type": "text", "text": "Please review the deploy plan."}]},
+                },
+                async_=True,
+            ),
+            wait("skills"),
+            http("another review", A + "/{skills}/events", "POST", message("One more review, please."), True),
+            wait("skills"),
+            http("get it", A + "/{skills}"),
+            http("its events", A + "/{skills}/events/search"),
         ],
     },
 ]
