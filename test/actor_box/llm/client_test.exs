@@ -2,8 +2,10 @@ defmodule ActorBox.LLM.ClientTest do
   # The SDK's retry policy and answer checks, beyond what the recorded runs
   # (test/fixtures/agent_run_http.json) cover: the attempt count for
   # `num_retries` 0 and 3, the temperature after a no-response answer, the
-  # metering of every answered attempt, and the Chat Completions message
-  # and answer shapes (blank parts, `reasoning_content`, no choices).
+  # metering of every answered attempt (each reported as it is answered,
+  # before the retry wait), and the Chat Completions message and answer
+  # shapes (blank parts, `reasoning_content`, thinking blocks, no choices,
+  # streamed content).
   use ExUnit.Case, async: true
 
   @moduletag :capture_log
@@ -15,7 +17,8 @@ defmodule ActorBox.LLM.ClientTest do
   defp reply(content, opts \\ []) do
     message =
       [role: "assistant", content: content] ++
-        if(opts[:reasoning], do: [reasoning_content: opts[:reasoning]], else: [])
+        if(opts[:reasoning], do: [reasoning_content: opts[:reasoning]], else: []) ++
+        if(opts[:thinking], do: [thinking_blocks: opts[:thinking]], else: [])
 
     choices =
       if opts[:choices] == false,
@@ -168,5 +171,99 @@ defmodule ActorBox.LLM.ClientTest do
     assert PyJSON.encode!(
              ChatCompletions.message(%{message | role: "assistant", content: []}, features)
            ) == ~s({"content":"","role":"assistant","reasoning_content":"why"})
+  end
+
+  test "each answer is reported as it comes, before the retry wait" do
+    fake = FakeLLM.start([reply("", prompt: 900), reply("text", prompt: 700)])
+    test = self()
+
+    try do
+      llm_call = call(fake, num_retries: 2)
+
+      llm =
+        llm_call.llm
+        |> PyJSON.Object.put("retry_min_wait", 1)
+        |> PyJSON.Object.put("retry_max_wait", 1)
+
+      llm_call = %{llm_call | llm: llm}
+
+      on_answer = fn response, _info ->
+        send(test, {:answered, response.usage.prompt_tokens, System.monotonic_time(:millisecond)})
+      end
+
+      started = System.monotonic_time(:millisecond)
+
+      assert {:ok, %Response{content: "text"}, _, [_, _]} =
+               Client.generate(llm_call, on_answer: on_answer)
+
+      assert_received {:answered, 900, first}
+      assert_received {:answered, 700, second}
+      # The first answer was reported before the one-second wait, not at the end.
+      assert first - started < 900
+      assert second - first >= 900
+    after
+      FakeLLM.stop(fake)
+    end
+  end
+
+  test "thinking blocks alone are an answer, kept as the SDK's blocks" do
+    blocks = [
+      PyJSON.object(type: "thinking", thinking: "t", signature: "s", index: 0),
+      PyJSON.object(type: "redacted_thinking", data: "d"),
+      PyJSON.object(type: "thinking", thinking: "u")
+    ]
+
+    {result, _} = run([reply(nil, thinking: blocks)], num_retries: 1)
+    assert {:ok, %Response{content: nil, thinking_blocks: got}, _, [_]} = result
+
+    assert PyJSON.encode!(got) ==
+             ~s([{"type":"thinking","thinking":"t","signature":"s"},) <>
+               ~s({"type":"redacted_thinking","data":"d"},) <>
+               ~s({"type":"thinking","thinking":"u","signature":null}])
+
+    {result, _} = run([reply(nil, thinking: [PyJSON.object(type: "thinking")])], num_retries: 1)
+    assert {:error, %Error{kind: :malformed}} = result
+  end
+
+  test "an assistant message sends its thinking blocks after the role" do
+    blocks = [
+      PyJSON.object(type: "thinking", thinking: "t"),
+      PyJSON.object(type: "redacted_thinking", data: "d")
+    ]
+
+    message = %{role: "assistant", content: [], thinking_blocks: blocks, reasoning_content: "r"}
+
+    assert PyJSON.encode!(
+             ChatCompletions.message(message, PyJSON.object(send_reasoning_content: true))
+           ) ==
+             ~s({"content":"","role":"assistant","thinking_blocks":[{"type":"thinking","thinking":"t","signature":null},) <>
+               ~s({"type":"redacted_thinking","data":"d"}],"reasoning_content":"r"})
+
+    assert PyJSON.encode!(ChatCompletions.message(%{message | role: "user"})) ==
+             ~s({"content":"","role":"user"})
+  end
+
+  test "a stream with no content delta has blank content, unless it calls a tool" do
+    chunk = fn delta ->
+      PyJSON.object(id: "s", choices: [PyJSON.object(index: 0, delta: PyJSON.object(delta))])
+    end
+
+    events = Enum.map([chunk.(role: "assistant")], &PyJSON.encode!/1)
+    assert {:ok, %Response{content: ""}} = ChatCompletions.parse_stream(nil, events)
+
+    call = PyJSON.object(index: 0, id: "c", function: PyJSON.object(name: "f", arguments: "{}"))
+    events = Enum.map([chunk.(role: "assistant"), chunk.(tool_calls: [call])], &PyJSON.encode!/1)
+
+    assert {:ok, %Response{content: nil, tool_calls: [_]}} =
+             ChatCompletions.parse_stream(nil, events)
+
+    # Thinking blocks in deltas never reach the answer (LiteLLM drops them).
+    block = PyJSON.object(type: "thinking", thinking: "t", signature: "s")
+
+    events =
+      Enum.map([chunk.(role: "assistant"), chunk.(thinking_blocks: [block])], &PyJSON.encode!/1)
+
+    assert {:ok, %Response{content: "", thinking_blocks: []}} =
+             ChatCompletions.parse_stream(nil, events)
   end
 end

@@ -220,9 +220,9 @@ defmodule ActorBox.LLM.ChatCompletions do
   @doc """
   `Message.to_chat_dict()` (list serializer) of a neutral message: blank
   text parts are dropped (a dropped part's cache marker moves to the part
-  before it), no part left is `content: ""`, and an assistant message's
-  `reasoning_content` is sent where the model's features say
-  `send_reasoning_content`.
+  before it), no part left is `content: ""`, an assistant message's
+  `thinking_blocks` follow the role, and its `reasoning_content` is sent
+  where the model's features say `send_reasoning_content`.
   """
   def message(%{role: role, content: parts} = message, features \\ nil) do
     content =
@@ -260,7 +260,29 @@ defmodule ActorBox.LLM.ChatCompletions do
           []
       end
 
-    PyJSON.object([content: content, role: role] ++ reasoning)
+    # _list_serializer: an assistant message's thinking blocks, each as
+    # ThinkingBlock.model_dump() (a missing signature is null).
+    thinking =
+      case {role, message[:thinking_blocks]} do
+        {"assistant", [_ | _] = blocks} -> [thinking_blocks: Enum.map(blocks, &thinking_dump/1)]
+        _ -> []
+      end
+
+    PyJSON.object([content: content, role: role] ++ thinking ++ reasoning)
+  end
+
+  defp thinking_dump(%Object{} = block) do
+    case Object.get(block, "type") do
+      "thinking" ->
+        PyJSON.object(
+          type: "thinking",
+          thinking: Object.get(block, "thinking"),
+          signature: Object.get(block, "signature")
+        )
+
+      _ ->
+        PyJSON.object(type: "redacted_thinking", data: Object.get(block, "data"))
+    end
   end
 
   ## Answers
@@ -273,15 +295,18 @@ defmodule ActorBox.LLM.ChatCompletions do
           [%Object{} = choice | _] ->
             message = Object.get(choice, "message") || %Object{}
 
-            {:ok,
-             %Response{
-               id: Object.get(data, "id"),
-               content: Object.get(message, "content"),
-               reasoning_content: Object.get(message, "reasoning_content"),
-               tool_calls: Object.get(message, "tool_calls") || [],
-               finish_reason: Object.get(choice, "finish_reason"),
-               usage: usage(Object.get(data, "usage"))
-             }}
+            with {:ok, blocks} <- thinking_blocks(Object.get(message, "thinking_blocks")) do
+              {:ok,
+               %Response{
+                 id: Object.get(data, "id"),
+                 content: Object.get(message, "content"),
+                 reasoning_content: Object.get(message, "reasoning_content"),
+                 thinking_blocks: blocks,
+                 tool_calls: Object.get(message, "tool_calls") || [],
+                 finish_reason: Object.get(choice, "finish_reason"),
+                 usage: usage(Object.get(data, "usage"))
+               }}
+            end
 
           choices when choices in [nil, []] ->
             # No choice: metered, then no response (Gemini does this).
@@ -303,6 +328,53 @@ defmodule ActorBox.LLM.ChatCompletions do
 
   defp malformed,
     do: {:error, %Error{kind: :malformed, message: "The model's answer is not a chat completion"}}
+
+  # Message.from_llm_chat_message: a block of type "thinking" is a
+  # ThinkingBlock (`thinking`, `signature` or nil), any other a
+  # RedactedThinkingBlock (`data`); other keys are dropped. LiteLLM's
+  # OpenAI provider passes `message.thinking_blocks` through as sent.
+  defp thinking_blocks(nil), do: {:ok, []}
+
+  defp thinking_blocks(blocks) when is_list(blocks) do
+    blocks
+    |> Enum.reduce_while([], fn block, acc ->
+      case thinking_block(block) do
+        {:ok, block} -> {:cont, [block | acc]}
+        :error -> {:halt, :error}
+      end
+    end)
+    |> case do
+      :error ->
+        {:error,
+         %Error{kind: :malformed, message: "The model's answer has an invalid thinking block"}}
+
+      list ->
+        {:ok, Enum.reverse(list)}
+    end
+  end
+
+  defp thinking_blocks(_), do: thinking_blocks([:invalid])
+
+  defp thinking_block(%Object{} = block) do
+    case {Object.get(block, "type"), Object.get(block, "thinking"), Object.get(block, "data")} do
+      {"thinking", thinking, _} when is_binary(thinking) ->
+        case Object.get(block, "signature") do
+          signature when is_binary(signature) or is_nil(signature) ->
+            {:ok, PyJSON.object(type: "thinking", thinking: thinking, signature: signature)}
+
+          _ ->
+            :error
+        end
+
+      {"redacted_thinking", _, data} when is_binary(data) ->
+        {:ok, PyJSON.object(type: "redacted_thinking", data: data)}
+
+      _ ->
+        :error
+    end
+  end
+
+  defp thinking_block(_), do: :error
 
   @impl true
   def parse_stream(_call, events) do
@@ -336,6 +408,16 @@ defmodule ActorBox.LLM.ChatCompletions do
       |> Enum.map(&Object.get(&1, "usage"))
       |> Enum.reject(&is_nil/1)
       |> List.last()
+
+    # stream_chunk_builder: the content starts as "" and stays so when no
+    # content delta came, unless tool calls did (then None). Thinking
+    # blocks in deltas never reach it: LiteLLM's OpenAI stream drops them.
+    content =
+      cond do
+        content != nil -> content
+        tool_calls != [] -> nil
+        true -> ""
+      end
 
     if decoded == [] do
       {:error, %Error{kind: :malformed, message: "The model's stream carried no chunks"}}

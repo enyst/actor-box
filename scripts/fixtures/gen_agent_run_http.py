@@ -25,6 +25,10 @@ TestClient) on a fresh directory and sends its steps in order:
 
 After every step the conversations directory is compared with the one
 before and the changes recorded (text and mode; `null` for a removed file).
+A snapshot is taken once no event append is half done (`settled`: each
+events directory has one `.eventlog-len-N.marker`, N its event count), so a
+stats update landing during the snapshot cannot leave a passing marker in
+the recording; the replay waits the same way.
 At the end the LLM requests of the whole scenario are recorded in order.
 
 Normalized in answers, frames, files and LLM requests alike (`Norm`):
@@ -49,7 +53,10 @@ recording where it landed anywhere but right before the agent's
 fixture pins the usual order, the one actor-box always writes. A failed
 call's stats come right before the error status instead; in a scenario
 marked `retried` (two metered attempts in one call) the call's two stats
-updates come in a row, the first attempt's first.
+updates come in a row, the first attempt's first. In a scenario marked
+`paused_in_wait` (a pause or an interrupt during the retry wait) the first
+attempt's stats update comes right before the `paused` status: it is
+written when the answer comes, before the wait.
 
 `owner_lease.json` is not recorded (its owner, pid and expiry differ per
 process); the lease is checked by its own tests.
@@ -111,6 +118,11 @@ NAMES = [
     "reasoning",
     "streamreason",
     "nochoice",
+    "retrywait",
+    "pausewait",
+    "thinking",
+    "streamthink",
+    "streamcap",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
@@ -217,10 +229,12 @@ class FakeLLM:
             pass
 
 
-def completion(text, n=1, prompt=1000, completion_tokens=20, finish="stop", reasoning=None, choices=True):
+def completion(text, n=1, prompt=1000, completion_tokens=20, finish="stop", reasoning=None, choices=True, thinking_blocks=None):
     message = {"role": "assistant", "content": text}
     if reasoning is not None:
         message["reasoning_content"] = reasoning
+    if thinking_blocks is not None:
+        message["thinking_blocks"] = thinking_blocks
     return {
         "json": {
             "id": f"chatcmpl-fake-{n}",
@@ -237,14 +251,28 @@ def completion(text, n=1, prompt=1000, completion_tokens=20, finish="stop", reas
     }
 
 
-def streamed(pieces, n=1, prompt=1000, completion_tokens=20, reasoning=(), reasoning_tokens=None):
+def streamed(
+    pieces,
+    n=1,
+    prompt=1000,
+    completion_tokens=20,
+    reasoning=(),
+    reasoning_tokens=None,
+    finish="stop",
+    role_content=True,
+    thinking_blocks=(),
+):
     base = {"id": f"chatcmpl-fake-{n}", "object": "chat.completion.chunk", "created": 1700000000 + n, "model": "fake-model"}
-    chunks = [{**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}, "finish_reason": None}]}]
+    # `role_content=False`: the role delta has no `content` key at all.
+    role = {"role": "assistant", "content": ""} if role_content else {"role": "assistant"}
+    chunks = [{**base, "choices": [{"index": 0, "delta": role, "finish_reason": None}]}]
+    for block in thinking_blocks:
+        chunks.append({**base, "choices": [{"index": 0, "delta": {"thinking_blocks": [block]}, "finish_reason": None}]})
     for piece in reasoning:
         chunks.append({**base, "choices": [{"index": 0, "delta": {"reasoning_content": piece}, "finish_reason": None}]})
     for piece in pieces:
         chunks.append({**base, "choices": [{"index": 0, "delta": {"content": piece}, "finish_reason": None}]})
-    chunks.append({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+    chunks.append({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]})
     usage = {"prompt_tokens": prompt, "completion_tokens": completion_tokens, "total_tokens": prompt + completion_tokens}
     # Without it LiteLLM counts the streamed reasoning with tiktoken, which
     # actor-box does not (it records the provider's count only).
@@ -280,7 +308,43 @@ def resolve(text, root, llm_url):
     return text
 
 
+MARKER = re.compile(r"(?:^|/)events/\.eventlog-len-(\d+)\.marker$")
+EVENT_FILE = re.compile(r"(?:^|/)events/event-\d+-[^/]+\.json$")
+
+
+def settled(snapshot):
+    """Whether no event append is half done: each events directory has one
+    length marker naming its event count (none when it has no events).
+
+    An append removes the old marker, writes the event, then writes the new
+    marker; a snapshot taken in between (a stats update landing late) would
+    record a passing state that the other side may not hit.
+    """
+    counts, markers = {}, {}
+    for name in snapshot:
+        if m := MARKER.search(name):
+            markers.setdefault(name[: m.start()], []).append(int(m.group(1)))
+        elif EVENT_FILE.search(name):
+            prefix = name[: EVENT_FILE.search(name).start()]
+            counts[prefix] = counts.get(prefix, 0) + 1
+    for prefix in set(counts) | set(markers):
+        n = counts.get(prefix, 0)
+        if markers.get(prefix, []) != ([n] if n else []):
+            return False
+    return True
+
+
 def files(root):
+    """The conversations directory, once no event append is half done (up to 3 s)."""
+    deadline = time.time() + 3
+    while True:
+        snapshot = _files(root)
+        if settled(snapshot) or time.time() > deadline:
+            return snapshot
+        time.sleep(0.05)
+
+
+def _files(root):
     conversations = root / "conversations"
     out = {}
     for path in sorted(conversations.rglob("*")):
@@ -366,13 +430,16 @@ def _prompt_tokens(event):
     return usage["prompt_tokens"] if usage else 0
 
 
-def ordered(root, retried=False):
+def ordered(root, retried=False, paused_in_wait=False):
     """Whether every stats update comes right before the agent's reply (or a failed call's error status).
 
     In a scenario whose call takes two metered attempts (`retried`: an empty
     reply retried), the call writes one stats update per attempt: they come
     in a row, in the order of the attempts (their token totals growing),
-    before the reply or the error.
+    before the reply or the error. In a scenario paused or interrupted
+    during the retry wait (`paused_in_wait`), the first attempt's stats
+    update comes right before the `paused` status instead (it is written
+    when the answer comes, before the wait).
     """
     for events in (root / "conversations").glob("*/events"):
         log = [json.loads(p.read_text()) for p in sorted(events.glob("event-*.json"))]
@@ -383,7 +450,13 @@ def ordered(root, retried=False):
                 # A failed call (no reply) records its stats, then the error status.
                 failed = after.get("key") == "execution_status" and after.get("value") == "error"
                 again = retried and after.get("key") == "stats" and _prompt_tokens(after) > _prompt_tokens(event)
-                if not (reply or failed or again):
+                paused = (
+                    paused_in_wait
+                    and after.get("key") == "execution_status"
+                    and after.get("value") == "paused"
+                    and _prompt_tokens(event) > 0
+                )
+                if not (reply or failed or again or paused):
                     return False
     return True
 
@@ -391,7 +464,7 @@ def ordered(root, retried=False):
 def run_ordered(fake, scenario):
     for _ in range(ATTEMPTS):
         result, root = run(fake, scenario)
-        if ordered(root, scenario.get("retried", False)):
+        if ordered(root, scenario.get("retried", False), scenario.get("paused_in_wait", False)):
             return result
     raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")
 
@@ -511,6 +584,18 @@ def message(text, run=True):
 RETRY = {"num_retries": 2, "retry_min_wait": 1, "retry_max_wait": 1, "retry_multiplier": 0}
 
 
+# A retry wait long enough to land a pause or an interrupt in (the first,
+# empty answer is held until a `release` step; the step after comes 0.5 s
+# after it).
+WAIT = {"num_retries": 2, "retry_min_wait": 3, "retry_max_wait": 3, "retry_multiplier": 0, "temperature": 0}
+
+THINKING = [
+    {"type": "thinking", "thinking": "Weighing the request.", "signature": "sig-abc", "index": 0},
+    {"type": "redacted_thinking", "data": "cmVkYWN0ZWQ="},
+    {"type": "thinking", "thinking": "An unsigned thought."},
+]
+
+
 SCENARIOS = [
     {
         "name": "initial message, a text reply, then a second turn",
@@ -611,6 +696,70 @@ SCENARIOS = [
             create("create streaming", "streamreason", "Think first.", llm_extra={**RETRY, "stream": True}),
             wait("streamreason"),
             http("final response", A + "/{streamreason}/agent_final_response"),
+        ],
+    },
+    {
+        "name": "interrupt during the retry wait",
+        "paused_in_wait": True,
+        "llm": [{**completion("", 1, 900, 0), "gate": True}, completion("Never asked for.", 2, 700, 10)],
+        "steps": [
+            create("create with an initial message", "retrywait", "Say something.", llm_extra=WAIT),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            {"op": "release", "name": "the empty answer comes; the retry wait starts", "async": True},
+            http("interrupt", A + "/{retrywait}/interrupt", "POST", async_=True),
+            wait("retrywait"),
+            http("get interrupted", A + "/{retrywait}"),
+            {"op": "sleep", "name": "past the retry wait: no second attempt", "seconds": 3.5},
+        ],
+    },
+    {
+        "name": "pause during the retry wait",
+        "retried": True,
+        "paused_in_wait": True,
+        "llm": [{**completion("", 1, 900, 0), "gate": True}, completion("Answered after the pause.", 2, 700, 10)],
+        "steps": [
+            create("create with an initial message", "pausewait", "Say something.", llm_extra=WAIT),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            {"op": "release", "name": "the empty answer comes; the retry wait starts", "async": True},
+            http("pause", A + "/{pausewait}/pause", "POST", async_=True),
+            # Python's run task looks over once the status is paused, so the
+            # step is awaited by time: the retry goes on after the wait.
+            {"op": "sleep", "name": "past the retry wait: the step finishes", "seconds": 4.0},
+            wait("pausewait"),
+            http("get it", A + "/{pausewait}"),
+            http("final response", A + "/{pausewait}/agent_final_response"),
+        ],
+    },
+    {
+        "name": "a reply of thinking blocks only, then text",
+        "llm": [
+            completion(None, 1, 900, 40, thinking_blocks=THINKING),
+            completion("Text after the thinking blocks.", 2, 1100, 10),
+        ],
+        "steps": [
+            create("create with an initial message", "thinking", "Think first.", llm_extra={"num_retries": 1}),
+            wait("thinking"),
+            http("final response", A + "/{thinking}/agent_final_response"),
+        ],
+    },
+    {
+        "name": "streamed thinking blocks are dropped: no response",
+        "llm": [streamed([], 1, 900, 40, thinking_blocks=THINKING[:1])],
+        "steps": [
+            create("create streaming", "streamthink", "Think first.", llm_extra={"num_retries": 1, "stream": True}),
+            wait("streamthink"),
+        ],
+    },
+    {
+        "name": "a streamed reply cut off by the token cap, no content delta, then text",
+        "llm": [
+            streamed([], 1, 900, 50, finish="length", role_content=False),
+            streamed(["Streamed ", "after the cap."], 2, 1100, 10),
+        ],
+        "steps": [
+            create("create streaming", "streamcap", "Say something.", llm_extra={"num_retries": 1, "stream": True}),
+            wait("streamcap"),
+            http("final response", A + "/{streamcap}/agent_final_response"),
         ],
     },
     {

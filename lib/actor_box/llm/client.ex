@@ -11,14 +11,17 @@ defmodule ActorBox.LLM.Client do
 
   Retries: rate limits, server errors, timeouts, dropped connections and
   answers that are no response (`LLMNoResponseError`: no choice, or no
-  text, tool calls or reasoning) are retried; `num_retries` is the number
+  text, tool calls, reasoning or thinking blocks) are retried; `num_retries` is the number
   of attempts in all (tenacity's `stop_after_attempt`: 1 is a single
   attempt, as is 0). Between attempts the wait is
   `retry_multiplier * 2^(n - 1)` seconds after attempt n, bounded by
   `retry_min_wait` and `retry_max_wait` (tenacity's `wait_exponential`);
   after a no-response answer at temperature 0 the next attempts go at
   temperature 1.0. The per-attempt timeout is the LLM's `timeout`. Every
-  answered attempt is returned for metering, whatever the outcome.
+  answered attempt is handed to the `:on_answer` callback as it is
+  answered, before any retry wait (`Telemetry.on_response` and its stats
+  callback fire inside the retry boundary), and returned for metering,
+  whatever the outcome.
   """
 
   require Logger
@@ -51,8 +54,15 @@ defmodule ActorBox.LLM.Client do
   `{response, info}` of every attempt the model answered, in order, the
   last one included (an error's `answered` lists them likewise): each is
   metered as `Telemetry.on_response` does, even one that was retried.
+
+  Options: `on_answer: fun(response, info)`, called for each answered
+  attempt when it is answered, before the checks that make it no response
+  and before a retry's wait (so an interrupt during the wait finds it
+  recorded).
   """
-  def generate(%Call{llm: llm} = call) do
+  def generate(%Call{llm: llm} = call, opts \\ []) do
+    on_answer = Keyword.get(opts, :on_answer, fn _response, _info -> :ok end)
+
     case Features.for_llm(llm) do
       nil ->
         {:error,
@@ -67,14 +77,14 @@ defmodule ActorBox.LLM.Client do
         adapter = adapter(call)
 
         with {:ok, req} <- adapter.request(call) do
-          attempt(adapter, call, req, 1, [])
+          attempt(adapter, call, req, 1, [], on_answer)
         end
     end
   end
 
   # Attempt `n` (from 1). tenacity's stop_after_attempt(num_retries): the
   # call makes at most `num_retries` attempts in all (one when it is 0).
-  defp attempt(adapter, call, req, n, answered) do
+  defp attempt(adapter, call, req, n, answered, on_answer) do
     attempt_id = Base.encode16(:crypto.strong_rand_bytes(16), case: :lower)
     started = System.monotonic_time(:microsecond)
 
@@ -105,6 +115,7 @@ defmodule ActorBox.LLM.Client do
       case result do
         {:ok, response} ->
           answered = answered ++ [{response, info}]
+          on_answer.(response, info)
 
           case no_response(response) do
             nil -> {:ok, response, info, answered}
@@ -123,7 +134,7 @@ defmodule ActorBox.LLM.Client do
         Logger.warning("LLM call failed (#{error.message}); retrying in #{wait}s")
         Process.sleep(round(wait * 1000))
         {call, req} = before_retry(adapter, call, req, error)
-        attempt(adapter, call, req, n + 1, error.answered)
+        attempt(adapter, call, req, n + 1, error.answered, on_answer)
       else
         result
       end
@@ -155,8 +166,8 @@ defmodule ActorBox.LLM.Client do
   defp before_retry(_adapter, call, req, _error), do: {call, req}
 
   # The message of the LLMNoResponseError an answer is, or nil: no choice
-  # at all, or a choice with no text, no tool calls and no reasoning
-  # (unless it was cut off by the output-token cap).
+  # at all, or a choice with no text, no tool calls, no reasoning and no
+  # thinking blocks (unless it was cut off by the output-token cap).
   defp no_response(%Response{choices: false} = response),
     do: "Response choices is less than 1. Response: " <> repr(response)
 
@@ -164,7 +175,8 @@ defmodule ActorBox.LLM.Client do
     text = response.content
 
     if response.finish_reason == "length" or (is_binary(text) and String.trim(text) != "") or
-         response.tool_calls != [] or response.reasoning_content not in [nil, ""] do
+         response.tool_calls != [] or response.reasoning_content not in [nil, ""] or
+         response.thinking_blocks != [] do
       nil
     else
       "Response choices[0] message has no content, tool calls, or reasoning. Response: " <>

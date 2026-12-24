@@ -384,7 +384,50 @@ defmodule ActorBox.AgentRunHTTPTest do
     ActorBox.Conversations.Loaded.reset()
   end
 
-  defp files(root) do
+  # The conversations directory, once no event append is half done (up to
+  # 3 s), as the recorder's `files` waits: each events directory has one
+  # length marker naming its event count (none when it has no events).
+  defp files(root, deadline \\ System.monotonic_time(:millisecond) + 3000) do
+    snapshot = snapshot(root)
+
+    if settled?(snapshot) or System.monotonic_time(:millisecond) > deadline do
+      snapshot
+    else
+      Process.sleep(50)
+      files(root, deadline)
+    end
+  end
+
+  @marker ~r{(?:^|/)events/\.eventlog-len-(\d+)\.marker$}
+  @event_file ~r{(?:^|/)events/event-\d+-[^/]+\.json$}
+
+  defp settled?(snapshot) do
+    {counts, markers} =
+      Enum.reduce(Map.keys(snapshot), {%{}, %{}}, fn name, {counts, markers} ->
+        cond do
+          m = Regex.run(@marker, name, return: :index) ->
+            [{start, _}, {ns, nl}] = m
+            n = String.to_integer(binary_part(name, ns, nl))
+            {counts, Map.update(markers, binary_part(name, 0, start), [n], &[n | &1])}
+
+          m = Regex.run(@event_file, name, return: :index) ->
+            [{start, _}] = m
+            {Map.update(counts, binary_part(name, 0, start), 1, &(&1 + 1)), markers}
+
+          true ->
+            {counts, markers}
+        end
+      end)
+
+    (Map.keys(counts) ++ Map.keys(markers))
+    |> Enum.uniq()
+    |> Enum.all?(fn prefix ->
+      n = Map.get(counts, prefix, 0)
+      Map.get(markers, prefix, []) == if(n > 0, do: [n], else: [])
+    end)
+  end
+
+  defp snapshot(root) do
     base = Path.join(root, "conversations")
 
     for path <- Path.wildcard(Path.join(base, "**"), match_dot: true),

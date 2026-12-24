@@ -20,6 +20,9 @@ defmodule ActorBox.LLM.Response do
   @moduledoc """
   A model's answer: `id`, the assistant `content` (text or nil), the
   `reasoning_content` (text or nil, as LiteLLM normalizes it), the
+  `thinking_blocks` (Anthropic-style blocks, as the SDK's `ThinkingBlock`
+  and `RedactedThinkingBlock` keep them: `Object`s, a thinking block's
+  `signature` nil when absent), the
   `tool_calls` (raw, as the provider sent them), the `usage`
   (`%{prompt_tokens:, completion_tokens:, cache_read_tokens:,
   cache_write_tokens:, reasoning_tokens:, cost:}`, or nil) and the
@@ -35,6 +38,7 @@ defmodule ActorBox.LLM.Response do
     :finish_reason,
     :usage,
     tool_calls: [],
+    thinking_blocks: [],
     choices: true
   ]
 

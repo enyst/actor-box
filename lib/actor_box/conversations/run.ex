@@ -14,22 +14,23 @@ defmodule ActorBox.Conversations.Run do
     `ActorBox.Conversations.RunSupervisor`): `idle`, `paused`, `error` or
     `stuck` becomes `running`; then steps until the status is `paused`,
     `stuck` or `finished`. A step calls the model (`ActorBox.LLM.Client`)
-    with the state lock released, then logs a stats update
-    (`ActorBox.LLM.Metrics`) for each attempt the model answered (an
-    empty answer retried included), the agent's `MessageEvent` and
-    `finished`. An answer with no text (reasoning only, or cut off by the
-    token cap) is logged with the corrective nudge (an `environment`
+    with the state lock released; each attempt the model answers (an
+    empty answer retried included) logs a stats update
+    (`ActorBox.LLM.Metrics`) as it is answered, before any retry wait;
+    then the agent's `MessageEvent` and `finished`. An answer with no text
+    (reasoning or thinking blocks only, or cut off by the token cap) is
+    logged with the corrective nudge (an `environment`
     `MessageEvent`) and the run goes on to the next step. A message that
     arrived during the step runs another one. The run ends with a
     `full_state` update to the sockets (not logged). A run asked
     for while one is going (a message sent with `run`) starts once it ends,
     if the conversation is then `idle`.
   - Pause (`pause/3`): `idle` or `running` becomes `paused` with a
-    `PauseEvent`, at once; a step in flight still finishes (and leaves the
-    conversation `finished`, as Python's does).
+    `PauseEvent`, at once; a step in flight still finishes, its retries
+    included (and leaves the conversation `finished`, as Python's does).
   - Interrupt (`interrupt/3`): the run is stopped where it waits for the
-    model, the conversation `paused` with an `InterruptEvent`; without a
-    run it is a pause.
+    model or for a retry, the conversation `paused` with an
+    `InterruptEvent`; without a run it is a pause.
   - Errors end the run `error` with a `ConversationErrorEvent` (the SDK
     exception's class name and message; an authentication failure says
     the key is invalid); so do the iteration limit (`MaxIterationsReached`)
@@ -472,11 +473,22 @@ defmodule ActorBox.Conversations.Run do
 
     case prepared do
       {:step, call, last_user_message_id} ->
-        result = Client.generate(call)
+        # Telemetry.on_response's stats callback: each answered attempt is
+        # recorded when it is answered, before a retry's wait, so a pause
+        # or an interrupt during the wait finds it.
+        on_answer = fn response, info ->
+          section(hex, fn dir, cipher, entry ->
+            entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher)
+            Loaded.put(dir, hex, entry)
+            :ok
+          end)
+        end
+
+        result = Client.generate(call, on_answer: on_answer)
 
         outcome =
           section(hex, fn dir, cipher, entry ->
-            after_step(dir, hex, cipher, entry, call, result, last_user_message_id, iteration + 1)
+            after_step(dir, hex, cipher, entry, result, last_user_message_id, iteration + 1)
           end)
 
         if outcome == :continue, do: loop(hex, iteration + 1)
@@ -529,7 +541,8 @@ defmodule ActorBox.Conversations.Run do
           %{
             role: Object.get(message, "role"),
             content: parts,
-            reasoning_content: Object.get(message, "reasoning_content")
+            reasoning_content: Object.get(message, "reasoning_content"),
+            thinking_blocks: Object.get(message, "thinking_blocks") || []
           }
         ]
 
@@ -542,17 +555,12 @@ defmodule ActorBox.Conversations.Run do
     do: %{type: "text", text: Object.get(content, "text"), cache_prompt: false}
 
   # The rest of Agent.astep and the run loop, with the lock held again.
-  defp after_step(dir, hex, cipher, entry, call, result, last_user_message_id, iteration) do
+  defp after_step(dir, hex, cipher, entry, result, last_user_message_id, iteration) do
     conv_dir = Path.join(dir, hex)
 
     case result do
-      {:ok, response, info, metered} ->
-        # Every answered attempt was metered (an empty answer retried too).
-        entry =
-          Enum.reduce(metered, entry, fn {answer, answer_info}, acc ->
-            record_stats(conv_dir, acc, call, answer, answer_info, cipher)
-          end)
-
+      {:ok, response, info, _metered} ->
+        # Every answered attempt was metered as it was answered (on_answer).
         cond do
           response.tool_calls != [] ->
             names =
@@ -588,13 +596,8 @@ defmodule ActorBox.Conversations.Run do
         end
 
       {:error, %Error{} = error} ->
-        # Answers that were metered before the call failed (empty replies),
-        # whatever the failure.
-        entry =
-          Enum.reduce(error.answered, entry, fn {response, info}, acc ->
-            record_stats(conv_dir, acc, call, response, info, cipher)
-          end)
-
+        # Answers before the failure (empty replies) were metered as they
+        # came (on_answer), whatever the failure.
         case error do
           %Error{kind: :auth} ->
             fail(
@@ -615,7 +618,8 @@ defmodule ActorBox.Conversations.Run do
   end
 
   # The agent's MessageEvent for an answer (Message.from_llm_chat_message:
-  # text content, even blank, is one part; reasoning_content kept).
+  # text content, even blank, is one part; reasoning_content and the
+  # thinking blocks kept, dumped without None as event files are).
   defp agent_message(response, info) do
     content =
       if is_binary(response.content),
@@ -630,7 +634,7 @@ defmodule ActorBox.Conversations.Run do
     message =
       PyJSON.object(
         [role: "assistant", content: content, attempt_id: info.attempt_id] ++
-          reasoning ++ [thinking_blocks: []]
+          reasoning ++ [thinking_blocks: Enum.map(response.thinking_blocks, &drop_nil/1)]
       )
 
     PyJSON.object(
@@ -644,6 +648,9 @@ defmodule ActorBox.Conversations.Run do
         [activated_skills: [], extended_content: [], kind: "MessageEvent"]
     )
   end
+
+  defp drop_nil(%Object{pairs: pairs}),
+    do: %Object{pairs: Enum.reject(pairs, fn {_k, v} -> is_nil(v) end)}
 
   @nudge "Your last response did not include a function call or a message. Please use a tool to proceed with the task."
 
