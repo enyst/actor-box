@@ -34,18 +34,21 @@ defmodule ActorBox.Conversations.Run do
   - Pause (`pause/3`): `idle` or `running` becomes `paused` with a
     `PauseEvent`, at once; a step in flight still finishes, its retries
     included (and leaves the conversation `finished`, as Python's does).
+    While a step's tool calls run (holding the state lock), the pause is
+    parked (`park_pause_or_lock/2`) and applied when the batch ends.
   - Interrupt (`interrupt/3`): the run is stopped where it waits for the
     model or for a retry, the conversation `paused` with an
     `InterruptEvent`; without a run it is a pause.
   - Errors end the run `error` with a `ConversationErrorEvent` (the SDK
     exception's class name and message; an authentication failure says
     the key is invalid); so do the iteration limit (`MaxIterationsReached`)
-    and, until tools are ported, a reply that calls a tool.
+    and a reply that calls a tool actor-box does not run.
 
   The state lock (`locked/2`) is Python's `with state:`: every change to a
   conversation's state and log, here and in `ActorBox.Conversations.Lifecycle`,
   holds it; the model is called without it, so a pause, an interrupt or a
-  new message lands mid-call. An interrupt takes the lock before stopping
+  new message lands mid-call. Tools run with it held, as in Python; the
+  event history is read without it (`ActorBox.Conversations.Events`). An interrupt takes the lock before stopping
   the run, so the run is never stopped halfway through a write.
 
   A running conversation holds its lease (`ActorBox.Conversations.Lease.hold/1`)
@@ -73,7 +76,36 @@ defmodule ActorBox.Conversations.Run do
   def init(nil) do
     :ets.new(@table, [:named_table, :public, :set])
     ActorBox.Tools.FileEditor.create_table()
-    {:ok, nil}
+    {:ok, %{steps: %{}, pauses: MapSet.new()}}
+  end
+
+  # The step marks and the parked pauses (Python's `_step_holds_state_lock`
+  # and `_pause_pending`, changed under its `_inbox_lock`): one call each,
+  # so a pause is parked only while the step that will apply it holds the
+  # lock.
+  @impl true
+  # A new step starts with no pause parked (one left by a run that was
+  # killed is dropped).
+  def handle_call({:step, key, pid}, _from, state),
+    do:
+      {:reply, :ok,
+       %{state | steps: Map.put(state.steps, key, pid), pauses: MapSet.delete(state.pauses, key)}}
+
+  def handle_call({:step_end, key}, _from, state) do
+    {:reply, MapSet.member?(state.pauses, key),
+     %{state | steps: Map.delete(state.steps, key), pauses: MapSet.delete(state.pauses, key)}}
+  end
+
+  def handle_call({:park_pause, key}, _from, state) do
+    case state.steps do
+      %{^key => pid} ->
+        if Process.alive?(pid),
+          do: {:reply, :parked, %{state | pauses: MapSet.put(state.pauses, key)}},
+          else: {:reply, :not_held, state}
+
+      _ ->
+        {:reply, :not_held, state}
+    end
   end
 
   ## The state lock
@@ -101,6 +133,36 @@ defmodule ActorBox.Conversations.Run do
         [node()],
         :infinity
       )
+    end
+  end
+
+  @doc """
+  `fun` under `conv_dir`'s state lock if it is free now: `{:ok, result}`,
+  or `:busy`.
+  """
+  def try_locked(conv_dir, fun) do
+    key = {__MODULE__, Path.expand(conv_dir)}
+
+    if Process.get({:state_lock, key}) do
+      {:ok, fun.()}
+    else
+      result =
+        :global.trans(
+          {key, self()},
+          fn ->
+            Process.put({:state_lock, key}, true)
+
+            try do
+              {:ok, fun.()}
+            after
+              Process.delete({:state_lock, key})
+            end
+          end,
+          [node()],
+          0
+        )
+
+      if result == :aborted, do: :busy, else: result
     end
   end
 
@@ -476,7 +538,7 @@ defmodule ActorBox.Conversations.Run do
             # astep: actions left without a result (calls after a finish)
             # run first, as a step of their own.
             last = Model.get(entry.state, "last_user_message_id")
-            entry = execute_batch(dir, hex, cipher, entry, pending)
+            entry = run_batch(dir, hex, cipher, entry, pending)
             {:pending, next(dir, hex, cipher, entry, last, iteration + 1)}
 
           true ->
@@ -708,19 +770,25 @@ defmodule ActorBox.Conversations.Run do
 
       "ObservationEvent" ->
         observation = Object.get(event, "observation")
-
-        header =
-          if Object.get(observation, "is_error") == true,
-            do: [%{type: "text", text: @error_header, cache_prompt: false}],
-            else: []
+        extended = Enum.map(Object.get(event, "extended_content") || [], &part/1)
 
         content =
-          header ++
+          if Object.get(observation, "kind") == "TerminalObservation" do
+            # TerminalObservation.to_llm_content: one text built from the
+            # output and the prompt's metadata (its truncation saves the
+            # full text under the conversation's observations/).
             Enum.map(
-              (Object.get(observation, "content") || []) ++
-                (Object.get(event, "extended_content") || []),
-              &part/1
-            )
+              ActorBox.Tools.Terminal.llm_content(observation),
+              &%{type: "text", text: &1, cache_prompt: false}
+            ) ++ extended
+          else
+            header =
+              if Object.get(observation, "is_error") == true,
+                do: [%{type: "text", text: @error_header, cache_prompt: false}],
+                else: []
+
+            header ++ Enum.map(Object.get(observation, "content") || [], &part/1) ++ extended
+          end
 
         [tool_message(event, content)]
 
@@ -786,7 +854,7 @@ defmodule ActorBox.Conversations.Run do
                     &(Object.get(&1, "kind") == "ActionEvent" and Object.get(&1, "action") != nil)
                   )
 
-                entry = execute_batch(dir, hex, cipher, entry, actions)
+                entry = run_batch(dir, hex, cipher, entry, actions)
                 next(dir, hex, cipher, entry, last_user_message_id, iteration)
 
               {:not_ported, name} ->
@@ -842,6 +910,28 @@ defmodule ActorBox.Conversations.Run do
     end
   end
 
+  # A step's tool batch, run holding the state lock (as Python's step
+  # does), marked so that a pause meanwhile is parked rather than waiting;
+  # a parked pause is applied as the batch ends (_apply_pending_pause), its
+  # PauseEvent after the results.
+  defp run_batch(dir, hex, cipher, entry, actions) do
+    key = Path.expand(Path.join(dir, hex))
+    GenServer.call(__MODULE__, {:step, key, self()})
+
+    entry =
+      try do
+        execute_batch(dir, hex, cipher, entry, actions)
+      catch
+        kind, reason ->
+          GenServer.call(__MODULE__, {:step_end, key})
+          :erlang.raise(kind, reason, __STACKTRACE__)
+      end
+
+    if GenServer.call(__MODULE__, {:step_end, key}),
+      do: pause_entry(dir, hex, cipher, entry),
+      else: entry
+  end
+
   # _aexecute_actions: the batch cut after a finish, each action run in
   # order and its result appended; a finish ends the run.
   defp execute_batch(dir, hex, cipher, entry, actions) do
@@ -850,7 +940,8 @@ defmodule ActorBox.Conversations.Run do
 
     context = %{
       conv_dir: conv_dir,
-      working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir")
+      working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir"),
+      secrets: secrets(entry.state)
     }
 
     results = Enum.map(actions, &ToolCalls.execute(&1, context))
@@ -867,6 +958,21 @@ defmodule ActorBox.Conversations.Run do
         else: entry
 
     Loaded.put(dir, hex, entry)
+  end
+
+  # The conversation's secret values (static ones; a lookup secret is not
+  # resolved here), in the registry's order.
+  defp secrets(state) do
+    with %Model{} = registry <- Model.get(state, "secret_registry"),
+         %Object{pairs: pairs} <-
+           registry |> Model.dump(:plaintext) |> Object.get("secret_sources") do
+      for {name, %Object{} = source} <- pairs,
+          value = Object.get(source, "value"),
+          is_binary(value),
+          do: {name, value}
+    else
+      _ -> []
+    end
   end
 
   defp pending(conv_dir, entry) do
@@ -1067,6 +1173,34 @@ defmodule ActorBox.Conversations.Run do
     end)
 
     :ok
+  end
+
+  @doc """
+  `LocalConversation.pause`'s `_park_or_lock_state`: while a step of a run
+  holds the state lock through its tools, the pause is parked for the
+  step to apply when it ends (`:parked`, at once, the status still
+  `running`); otherwise `fun` runs under the lock (`{:ok, result}`),
+  polling between the two as Python does.
+  """
+  def park_pause_or_lock(conv_dir, fun) do
+    key = Path.expand(conv_dir)
+
+    case GenServer.call(__MODULE__, {:park_pause, key}) do
+      :parked ->
+        # EventService.pause: no queued run starts after it.
+        set_rerun(conv_dir, false)
+        :parked
+
+      :not_held ->
+        case try_locked(conv_dir, fun) do
+          {:ok, result} ->
+            {:ok, result}
+
+          :busy ->
+            Process.sleep(50)
+            park_pause_or_lock(conv_dir, fun)
+        end
+    end
   end
 
   @doc """

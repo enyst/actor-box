@@ -13,10 +13,13 @@ defmodule ActorBox.Agent.ToolCalls do
 
   `execute/3` runs one action (`_execute_action_event` under the
   `ParallelToolExecutor`'s error handling): `finish`, `think`,
-  `task_tracker` and `file_editor` are ported; a tool with no executor
-  here (the terminal, the browser) fails as a Python tool whose executor
-  is missing does, with an internal `AgentErrorEvent`, and the run goes
-  on. `unmatched/1` is `ConversationState.get_unmatched_actions`.
+  `task_tracker`, `file_editor` and `terminal` (`ActorBox.Tools.Terminal`)
+  are ported, and every observation has the conversation's secret values
+  masked in its strings (`ToolDefinition.__call__`'s
+  `mask_secrets_in_model`); a tool with no executor here (the browser, or
+  the terminal where tmux is not installed) fails as a Python tool whose
+  executor is missing does, with an internal `AgentErrorEvent`, and the
+  run goes on. `unmatched/1` is `ConversationState.get_unmatched_actions`.
   """
 
   alias ActorBox.Conversations.EventLog
@@ -24,7 +27,7 @@ defmodule ActorBox.Agent.ToolCalls do
   alias ActorBox.PyJSON
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.{Model, Validators}
-  alias ActorBox.Tools.{FileEditor, TaskTracker}
+  alias ActorBox.Tools.{FileEditor, TaskTracker, Terminal}
 
   @ported ~w(finish think task_tracker file_editor)
 
@@ -48,15 +51,24 @@ defmodule ActorBox.Agent.ToolCalls do
 
   @doc """
   Whether actor-box runs `tool` (a resolved tool's name) or fails it as a
-  tool without an executor: `:ported`, `:unavailable` (the terminal and
-  the browser) or `:not_ported`.
+  tool without an executor: `:ported`, `:unavailable` (the browser, and
+  the terminal without tmux or with `:terminal_executor` off) or
+  `:not_ported`.
   """
   def support(name) do
     cond do
       name in @ported -> :ported
+      name == "terminal" and terminal?() -> :ported
       name == "terminal" or String.starts_with?(name, "browser_") -> :unavailable
       true -> :not_ported
     end
+  end
+
+  # Python's default local setup runs the terminal in tmux; without tmux it
+  # would use its subprocess backend, which is not ported.
+  defp terminal? do
+    Application.get_env(:actor_box, :terminal_executor, true) and
+      ActorBox.Tools.Terminal.Tmux.available?()
   end
 
   @doc """
@@ -553,15 +565,24 @@ defmodule ActorBox.Agent.ToolCalls do
 
   @doc """
   Run an `ActionEvent`: its `ObservationEvent`, or an `AgentErrorEvent`.
-  `context` has the conversation's `conv_dir` and the workspace's
-  `working_dir`.
+  `context` has the conversation's `conv_dir`, the workspace's
+  `working_dir` and the conversation's `secrets` (`{name, value}` pairs).
   """
   def execute(action_event, context) do
     name = Object.get(action_event, "tool_name")
     action = Object.get(action_event, "action")
+    secrets = Map.get(context, :secrets, [])
 
     observation =
       case name do
+        "terminal" ->
+          if support("terminal") == :ported do
+            case Terminal.run(action, Map.put(context, :secrets, secrets)) do
+              {:ok, observation} -> Terminal.dump(observation)
+              {:error, message} -> {:value_error, message}
+            end
+          end
+
         "finish" ->
           text_observation(Object.get(action, "message"), "FinishObservation")
 
@@ -578,31 +599,88 @@ defmodule ActorBox.Agent.ToolCalls do
           nil
       end
 
-    if observation do
-      PyJSON.object(
-        id: EventLog.uuid4(),
-        timestamp: EventLog.timestamp(),
-        source: "environment",
-        tool_name: name,
-        tool_call_id: Object.get(action_event, "tool_call_id"),
-        observation: observation,
-        action_id: Object.get(action_event, "id"),
-        extended_content: [],
-        kind: "ObservationEvent"
-      )
-    else
-      PyJSON.object(
-        id: EventLog.uuid4(),
-        timestamp: EventLog.timestamp(),
-        source: "agent",
-        tool_name: name,
-        tool_call_id: Object.get(action_event, "tool_call_id"),
-        error: "Error executing tool '#{name}': Tool '#{name}' has no executor",
-        classification: @internal,
-        kind: "AgentErrorEvent"
-      )
+    case observation do
+      {:value_error, message} ->
+        # A ValueError from the tool: the agent can correct itself.
+        PyJSON.object(
+          id: EventLog.uuid4(),
+          timestamp: EventLog.timestamp(),
+          source: "agent",
+          tool_name: name,
+          tool_call_id: Object.get(action_event, "tool_call_id"),
+          error: "Error executing tool '#{name}': #{message}",
+          classification: @agent_outcome,
+          kind: "AgentErrorEvent"
+        )
+
+      nil ->
+        no_executor(action_event, name)
+
+      observation ->
+        observed(action_event, name, mask_model(observation, secrets))
     end
   end
+
+  defp observed(action_event, name, observation) do
+    PyJSON.object(
+      id: EventLog.uuid4(),
+      timestamp: EventLog.timestamp(),
+      source: "environment",
+      tool_name: name,
+      tool_call_id: Object.get(action_event, "tool_call_id"),
+      observation: observation,
+      action_id: Object.get(action_event, "id"),
+      extended_content: [],
+      kind: "ObservationEvent"
+    )
+  end
+
+  defp no_executor(action_event, name) do
+    PyJSON.object(
+      id: EventLog.uuid4(),
+      timestamp: EventLog.timestamp(),
+      source: "agent",
+      tool_name: name,
+      tool_call_id: Object.get(action_event, "tool_call_id"),
+      error: "Error executing tool '#{name}': Tool '#{name}' has no executor",
+      classification: @internal,
+      kind: "AgentErrorEvent"
+    )
+  end
+
+  # SecretRegistry.mask_secrets_in_model: every string of the observation
+  # masked, its `Literal` fields left alone: `kind`, a content part's
+  # `type`, a task's `status`, and `command` where it is a literal (every
+  # observation here but the terminal's, whose command is the text run).
+  defp mask_model(observation, []), do: observation
+
+  defp mask_model(observation, secrets) do
+    if Enum.any?(secrets, fn {_, v} -> is_binary(v) and v != "" end) do
+      literals =
+        if Object.get(observation, "kind") == "TerminalObservation",
+          do: ~w(kind type status),
+          else: ~w(kind type status command)
+
+      mask_value(observation, secrets, literals)
+    else
+      observation
+    end
+  end
+
+  defp mask_value(%Object{pairs: pairs}, secrets, literals) do
+    %Object{
+      pairs:
+        Enum.map(pairs, fn {key, value} ->
+          if key in literals, do: {key, value}, else: {key, mask_value(value, secrets, literals)}
+        end)
+    }
+  end
+
+  defp mask_value(list, secrets, literals) when is_list(list),
+    do: Enum.map(list, &mask_value(&1, secrets, literals))
+
+  defp mask_value(text, secrets, _literals) when is_binary(text), do: Terminal.mask(text, secrets)
+  defp mask_value(other, _secrets, _literals), do: other
 
   defp text_observation(text, kind) do
     PyJSON.object(

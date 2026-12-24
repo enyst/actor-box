@@ -18,16 +18,20 @@ Run with the agent-server's venv:
 """
 
 import base64
+import fcntl
 import json
 import os
 import re
 import stat
 import sys
-import tempfile
+import shutil
 from importlib.metadata import version
 from pathlib import Path
 
 import random
+
+ROOT = Path("/tmp/actor-box-qa-fe")
+LOCK = Path("/tmp/actor-box-qa-fe.lock")
 
 from binaryornot.helpers import is_binary_string
 
@@ -357,7 +361,11 @@ def snapshot(root, norm):
 
 
 def run(case):
-    root = Path(tempfile.mkdtemp(prefix="qa-fe-"))
+    # One fixed root, whatever TMPDIR is, so paths (and any text cut
+    # around them) are the same on every host; the replay uses it too.
+    root = ROOT
+    shutil.rmtree(root, ignore_errors=True)
+    root.mkdir(parents=True)
     write_files(root, case)
 
     def norm(text):
@@ -373,7 +381,6 @@ def run(case):
         "name": case["name"],
         "files": case.get("files", {}),
         "symlinks": case.get("symlinks", {}),
-        "root_length": len(str(root)),
         "actions": case["actions"],
         "observations": results,
         "after": snapshot(root, norm),
@@ -419,6 +426,10 @@ def chunks():
 
 
 def main():
+    # The replay takes the same lock around each case: runs on one machine
+    # share ROOT, so they wait for each other instead of colliding.
+    lock = open(LOCK, "a")
+    fcntl.flock(lock, fcntl.LOCK_EX)
     only = sys.argv[1:] or None
     out = {
         "generated_from": {"openhands-tools": version("openhands-tools"), "binaryornot": version("binaryornot")},

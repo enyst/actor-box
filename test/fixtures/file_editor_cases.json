@@ -12,7 +12,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -50,7 +49,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -109,7 +107,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -169,7 +166,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -232,7 +228,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -314,7 +309,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -374,7 +368,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -412,7 +405,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -652,7 +644,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -784,7 +775,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -884,7 +874,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -1059,7 +1048,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -1171,7 +1159,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -1279,7 +1266,6 @@
     "flink": "Zeta.txt",
     "dangling": "nowhere"
    },
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -2635,7 +2621,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -2648,7 +2633,7 @@
       {
        "cache_prompt": false,
        "type": "text",
-       "text": "Here's the files and directories up to 2 levels deep in {root}/d, excluding hidden items:\n{root}/d/\n{root}/d/entry_0000_padded_name.txt\n{root}/d/entry_0001_padded_name.txt\n{root}/d/entry_0002_padded_name.txt\n{root}/d/entry_0003_padded_name.txt\n{root}/d/entry_0004_padded_name.txt\n{root}/d/entry_0005_padded_name.txt\n{root}/d/entry_0006_padded_name.txt\n{root}/d/entry_0007_padded_name.txt\n{root}/d/entry_0008_padded_name.txt\n{root}/d/entry_0009_padded_name.txt\n{root}/d/entry_0010_padded_name.txt\n{root}/d/entry_0011_padded_name.txt\n{root}/d/entry_0012_padded_name.txt\n{root}/d/entry_0013_padded_name.txt\n{root}/d/entry_0014_padded_name.txt\n{root}/d/entry_0015_padded_name.txt\n{root}/d/entry_0016_padded_name.txt\n{root}/d/entry_0017_padded_name.txt\n{root}/d/entry_0018_padded_name.txt\n{root}/d/entry_0019_padded_name.txt\n{root}/d/entry_0020_padded_name.txt\n{root}/d/entry_0021_padded_name.txt\n{root}/d/entry_0022_padded_name.txt\n{root}/d/entry_0023_padded_name.txt\n{root}/d/entry_0024_padded_name.txt\n{root}/d/entry_0025_padded_name.txt\n{root}/d/entry_0026_padded_name.txt\n{root}/d/entry_0027_padded_name.txt\n{root}/d/entry_0028_padded_name.txt\n{root}/d/entry_0029_padded_name.txt\n{root}/d/entry_0030_padded_name.txt\n{root}/d/entry_0031_padded_name.txt\n{root}/d/entry_0032_padded_name.txt\n{root}/d/entry_0033_padded_name.txt\n{root}/d/entry_0034_padded_name.txt\n{root}/d/entry_0035_padded_name.txt\n{root}/d/entry_0036_padded_name.txt\n{root}/d/entry_0037_padded_name.txt\n{root}/d/entry_0038_padded_name.txt\n{root}/d/entry_0039_padded_name.txt\n{root}/d/entry_0040_padded_name.txt\n{root}/d/entry_0041_padded_name.txt\n{root}/d/entry_0042_padded_name.txt\n{root}/d/entry_0043_padded_name.txt\n{root}/d/entry_0044_padded_name.txt\n{root}/d/entry_0045_padded_name.txt\n{root}/d/entry_0046_padded_name.txt\n{root}/d/entry_0047_padded_name.txt\n{root}/d/entry_0048_padded_name.txt\n{root}/d/entry_0049_padded_name.txt\n{root}/d/entry_0050_padded_name.txt\n{root}/d/entry_0051_padded_name.txt\n{root}/d/entry_0052_padded_name.txt\n{root}/d/entry_0053_padded_name.txt\n{root}/d/entry_0054_padded_name.txt\n{root}/d/entry_0055_padded_name.txt\n{root}/d/entry_0056_padded_name.txt\n{root}/d/entry_0057_padded_name.txt\n{root}/d/entry_0058_padded_name.txt\n{root}/d/entry_0059_padded_name.txt\n{root}/d/entry_0060_padded_name.txt\n{root}/d/entry_0061_padded_name.txt\n{root}/d/entry_0062_padded_name.txt\n{root}/d/entry_0063_padded_name.txt\n{root}/d/entry_0064_padded_name.txt\n{root}/d/entry_0065_padded_name.txt\n{root}/d/entry_0066_padded_name.txt\n{root}/d/entry_0067_padded_name.txt\n{root}/d/entry_0068_padded_name.txt\n{root}/d/entry_0069_padded_name.txt\n{root}/d/entry_0070_padded_name.txt\n{root}/d/entry_0071_padded_name.txt\n{root}/d/entry_0072_padded_name.txt\n{root}/d/entry_0073_padded_name.txt\n{root}/d/entry_0074_padded_name.txt\n{root}/d/entry_0075_padded_name.txt\n{root}/d/entry_0076_padded_name.txt\n{root}/d/entry_0077_padded_name.txt\n{root}/d/entry_0078_padded_name.txt\n{root}/d/entry_0079_padded_name.txt\n{root}/d/entry_0080_padded_name.txt\n{root}/d/entry_0081_padded_name.txt\n{root}/d/entry_0082_padded_name.txt\n{root}/d/entry_0083_padded_name.txt\n{root}/d/entry_0084_padded_name.txt\n{root}/d/entry_0085_padded_name.txt\n{root}/d/entry_0086_padded_name.txt\n{root}/d/entry_0087_padded_name.txt\n{root}/d/entry_0088_padded_name.txt\n{root}/d/entry_0089_padded_name.txt\n{root}/d/entry_0090_padded_name.txt\n{root}/d/entry_0091_padded_name.txt\n{root}/d/entry_0092_padded_name.txt\n{root}/d/entry_0093_padded_name.txt\n{root}/d/entry_0094_padded_name.txt\n{root}/d/entry_0095_padded_name.txt\n{root}/d/entry_0096_padded_name.txt\n{root}/d/entry_0097_padded_name.txt\n{root}/d/entry_0098_padded_name.txt\n{root}/d/entry_0099_padded_name.txt\n{root}/d/entry_0100_padded_name.txt\n{root}/d/entry_0101_padded_name.txt\n{root}/d/entry_0102_padded_name.txt\n{root}/d/entry_0103_padded_name.txt\n{root}/d/entry_0104_padded_name.txt\n{root}/d/entry_0105_padded_name.txt\n{root}/d/entry_0106_padded_name.txt\n{root}/d/entry_0107_padded_name.txt\n{root}/d/entry_0108_padded_name.txt\n{root}/d/entry_0109_padded_name.txt\n{root}/d/entry_0110_padded_name.txt\n{root}/d/entry_0111_padded_name.txt\n{root}/d/entry_0112_padded_name.txt\n{root}/d/entry_0113_padded_name.txt\n{root}/d/entry_0114_padded_name.txt\n{root}/d/entry_0115_padded_name.txt\n{root}/d/entry_0116_padded_name.txt\n{root}/d/entry_0117_padded_name.txt\n{root}/d/entry_0118_padded_name.txt\n{root}/d/entry_0119_padded_name.txt\n{root}/d/entry_0120_padded_name.txt\n{root}/d/entry_0121_padded_name.txt\n{root}/d/entry_0122_padded_name.txt\n{root}/d/entry_0123_padded_name.txt\n{root}/d/entry_0124_padded_name.txt\n{root}/d/entry_0125_padded_name.txt\n{root}/d/entry_0126_padded_name.txt\n{root}/d/entry_0127_padded_name.txt\n{root}/d/entry_0128_padded_name.txt\n{root}/d/entry_0129_padded_name.txt\n{root}/d/entry_0130_padded_name.txt\n{root}/d/entry_0131_padded_name.txt\n{root}/d/entry_0132_padded_name.txt\n{root}/d/entry_0133_padded_name.txt\n{root}/d/entry_0134_padded_name.txt\n{root}/d/entry_0135_padded_name.txt\n{root}/d/entry_0136_padded_name.txt\n{root}/d/entry_0137_padded_name.txt\n{root}/d/entry_0138_padded_name.txt\n{root}/d/entry_0139_padded_name.txt\n{root}/d/entry_0140_padded_name.txt\n{root}/d/entry_0141_padded_name.txt\n{root}/d/entry_0142_padded_name.txt\n{root}/d/entry_0143_padded_name.txt\n{root}/d/entry_0144_padded_name.txt\n{root}/d/entry_0145_padded_name.txt\n{root}/d/entry_0146_padded_name.txt\n{root}/d/entry_0147_padded_name.txt\n{root}/d/entry_0148_padded_name.txt\n{root}/d/entry_0149_padded_name.txt\n{root}/d/entry_0150_padded_name.txt\n{root}/d/entry_0151_padded_name.txt\n{root}/d/entry_0152_padded_name.txt\n{root}/d/entry_0153_padded_name.txt\n{root}/d/entry_0154_padded_name.txt\n{root}/d/entry_0155_padded_name.txt\n{root}/d/entry_0156_padded_name.txt\n{root}/d/entry_0157_padded_name.txt\n{root}/d/entry_0158_padded_n<response clipped><NOTE>Due to the max output limit, only part of this directory has been shown to you. You should use `ls -la` instead to view large directories incrementally.</NOTE>238_padded_name.txt\n{root}/d/entry_0239_padded_name.txt\n{root}/d/entry_0240_padded_name.txt\n{root}/d/entry_0241_padded_name.txt\n{root}/d/entry_0242_padded_name.txt\n{root}/d/entry_0243_padded_name.txt\n{root}/d/entry_0244_padded_name.txt\n{root}/d/entry_0245_padded_name.txt\n{root}/d/entry_0246_padded_name.txt\n{root}/d/entry_0247_padded_name.txt\n{root}/d/entry_0248_padded_name.txt\n{root}/d/entry_0249_padded_name.txt\n{root}/d/entry_0250_padded_name.txt\n{root}/d/entry_0251_padded_name.txt\n{root}/d/entry_0252_padded_name.txt\n{root}/d/entry_0253_padded_name.txt\n{root}/d/entry_0254_padded_name.txt\n{root}/d/entry_0255_padded_name.txt\n{root}/d/entry_0256_padded_name.txt\n{root}/d/entry_0257_padded_name.txt\n{root}/d/entry_0258_padded_name.txt\n{root}/d/entry_0259_padded_name.txt\n{root}/d/entry_0260_padded_name.txt\n{root}/d/entry_0261_padded_name.txt\n{root}/d/entry_0262_padded_name.txt\n{root}/d/entry_0263_padded_name.txt\n{root}/d/entry_0264_padded_name.txt\n{root}/d/entry_0265_padded_name.txt\n{root}/d/entry_0266_padded_name.txt\n{root}/d/entry_0267_padded_name.txt\n{root}/d/entry_0268_padded_name.txt\n{root}/d/entry_0269_padded_name.txt\n{root}/d/entry_0270_padded_name.txt\n{root}/d/entry_0271_padded_name.txt\n{root}/d/entry_0272_padded_name.txt\n{root}/d/entry_0273_padded_name.txt\n{root}/d/entry_0274_padded_name.txt\n{root}/d/entry_0275_padded_name.txt\n{root}/d/entry_0276_padded_name.txt\n{root}/d/entry_0277_padded_name.txt\n{root}/d/entry_0278_padded_name.txt\n{root}/d/entry_0279_padded_name.txt\n{root}/d/entry_0280_padded_name.txt\n{root}/d/entry_0281_padded_name.txt\n{root}/d/entry_0282_padded_name.txt\n{root}/d/entry_0283_padded_name.txt\n{root}/d/entry_0284_padded_name.txt\n{root}/d/entry_0285_padded_name.txt\n{root}/d/entry_0286_padded_name.txt\n{root}/d/entry_0287_padded_name.txt\n{root}/d/entry_0288_padded_name.txt\n{root}/d/entry_0289_padded_name.txt\n{root}/d/entry_0290_padded_name.txt\n{root}/d/entry_0291_padded_name.txt\n{root}/d/entry_0292_padded_name.txt\n{root}/d/entry_0293_padded_name.txt\n{root}/d/entry_0294_padded_name.txt\n{root}/d/entry_0295_padded_name.txt\n{root}/d/entry_0296_padded_name.txt\n{root}/d/entry_0297_padded_name.txt\n{root}/d/entry_0298_padded_name.txt\n{root}/d/entry_0299_padded_name.txt\n{root}/d/entry_0300_padded_name.txt\n{root}/d/entry_0301_padded_name.txt\n{root}/d/entry_0302_padded_name.txt\n{root}/d/entry_0303_padded_name.txt\n{root}/d/entry_0304_padded_name.txt\n{root}/d/entry_0305_padded_name.txt\n{root}/d/entry_0306_padded_name.txt\n{root}/d/entry_0307_padded_name.txt\n{root}/d/entry_0308_padded_name.txt\n{root}/d/entry_0309_padded_name.txt\n{root}/d/entry_0310_padded_name.txt\n{root}/d/entry_0311_padded_name.txt\n{root}/d/entry_0312_padded_name.txt\n{root}/d/entry_0313_padded_name.txt\n{root}/d/entry_0314_padded_name.txt\n{root}/d/entry_0315_padded_name.txt\n{root}/d/entry_0316_padded_name.txt\n{root}/d/entry_0317_padded_name.txt\n{root}/d/entry_0318_padded_name.txt\n{root}/d/entry_0319_padded_name.txt\n{root}/d/entry_0320_padded_name.txt\n{root}/d/entry_0321_padded_name.txt\n{root}/d/entry_0322_padded_name.txt\n{root}/d/entry_0323_padded_name.txt\n{root}/d/entry_0324_padded_name.txt\n{root}/d/entry_0325_padded_name.txt\n{root}/d/entry_0326_padded_name.txt\n{root}/d/entry_0327_padded_name.txt\n{root}/d/entry_0328_padded_name.txt\n{root}/d/entry_0329_padded_name.txt\n{root}/d/entry_0330_padded_name.txt\n{root}/d/entry_0331_padded_name.txt\n{root}/d/entry_0332_padded_name.txt\n{root}/d/entry_0333_padded_name.txt\n{root}/d/entry_0334_padded_name.txt\n{root}/d/entry_0335_padded_name.txt\n{root}/d/entry_0336_padded_name.txt\n{root}/d/entry_0337_padded_name.txt\n{root}/d/entry_0338_padded_name.txt\n{root}/d/entry_0339_padded_name.txt\n{root}/d/entry_0340_padded_name.txt\n{root}/d/entry_0341_padded_name.txt\n{root}/d/entry_0342_padded_name.txt\n{root}/d/entry_0343_padded_name.txt\n{root}/d/entry_0344_padded_name.txt\n{root}/d/entry_0345_padded_name.txt\n{root}/d/entry_0346_padded_name.txt\n{root}/d/entry_0347_padded_name.txt\n{root}/d/entry_0348_padded_name.txt\n{root}/d/entry_0349_padded_name.txt\n{root}/d/entry_0350_padded_name.txt\n{root}/d/entry_0351_padded_name.txt\n{root}/d/entry_0352_padded_name.txt\n{root}/d/entry_0353_padded_name.txt\n{root}/d/entry_0354_padded_name.txt\n{root}/d/entry_0355_padded_name.txt\n{root}/d/entry_0356_padded_name.txt\n{root}/d/entry_0357_padded_name.txt\n{root}/d/entry_0358_padded_name.txt\n{root}/d/entry_0359_padded_name.txt\n{root}/d/entry_0360_padded_name.txt\n{root}/d/entry_0361_padded_name.txt\n{root}/d/entry_0362_padded_name.txt\n{root}/d/entry_0363_padded_name.txt\n{root}/d/entry_0364_padded_name.txt\n{root}/d/entry_0365_padded_name.txt\n{root}/d/entry_0366_padded_name.txt\n{root}/d/entry_0367_padded_name.txt\n{root}/d/entry_0368_padded_name.txt\n{root}/d/entry_0369_padded_name.txt\n{root}/d/entry_0370_padded_name.txt\n{root}/d/entry_0371_padded_name.txt\n{root}/d/entry_0372_padded_name.txt\n{root}/d/entry_0373_padded_name.txt\n{root}/d/entry_0374_padded_name.txt\n{root}/d/entry_0375_padded_name.txt\n{root}/d/entry_0376_padded_name.txt\n{root}/d/entry_0377_padded_name.txt\n{root}/d/entry_0378_padded_name.txt\n{root}/d/entry_0379_padded_name.txt\n{root}/d/entry_0380_padded_name.txt\n{root}/d/entry_0381_padded_name.txt\n{root}/d/entry_0382_padded_name.txt\n{root}/d/entry_0383_padded_name.txt\n{root}/d/entry_0384_padded_name.txt\n{root}/d/entry_0385_padded_name.txt\n{root}/d/entry_0386_padded_name.txt\n{root}/d/entry_0387_padded_name.txt\n{root}/d/entry_0388_padded_name.txt\n{root}/d/entry_0389_padded_name.txt\n{root}/d/entry_0390_padded_name.txt\n{root}/d/entry_0391_padded_name.txt\n{root}/d/entry_0392_padded_name.txt\n{root}/d/entry_0393_padded_name.txt\n{root}/d/entry_0394_padded_name.txt\n{root}/d/entry_0395_padded_name.txt\n{root}/d/entry_0396_padded_name.txt\n{root}/d/entry_0397_padded_name.txt\n{root}/d/entry_0398_padded_name.txt\n{root}/d/entry_0399_padded_name.txt"
+       "text": "Here's the files and directories up to 2 levels deep in {root}/d, excluding hidden items:\n{root}/d/\n{root}/d/entry_0000_padded_name.txt\n{root}/d/entry_0001_padded_name.txt\n{root}/d/entry_0002_padded_name.txt\n{root}/d/entry_0003_padded_name.txt\n{root}/d/entry_0004_padded_name.txt\n{root}/d/entry_0005_padded_name.txt\n{root}/d/entry_0006_padded_name.txt\n{root}/d/entry_0007_padded_name.txt\n{root}/d/entry_0008_padded_name.txt\n{root}/d/entry_0009_padded_name.txt\n{root}/d/entry_0010_padded_name.txt\n{root}/d/entry_0011_padded_name.txt\n{root}/d/entry_0012_padded_name.txt\n{root}/d/entry_0013_padded_name.txt\n{root}/d/entry_0014_padded_name.txt\n{root}/d/entry_0015_padded_name.txt\n{root}/d/entry_0016_padded_name.txt\n{root}/d/entry_0017_padded_name.txt\n{root}/d/entry_0018_padded_name.txt\n{root}/d/entry_0019_padded_name.txt\n{root}/d/entry_0020_padded_name.txt\n{root}/d/entry_0021_padded_name.txt\n{root}/d/entry_0022_padded_name.txt\n{root}/d/entry_0023_padded_name.txt\n{root}/d/entry_0024_padded_name.txt\n{root}/d/entry_0025_padded_name.txt\n{root}/d/entry_0026_padded_name.txt\n{root}/d/entry_0027_padded_name.txt\n{root}/d/entry_0028_padded_name.txt\n{root}/d/entry_0029_padded_name.txt\n{root}/d/entry_0030_padded_name.txt\n{root}/d/entry_0031_padded_name.txt\n{root}/d/entry_0032_padded_name.txt\n{root}/d/entry_0033_padded_name.txt\n{root}/d/entry_0034_padded_name.txt\n{root}/d/entry_0035_padded_name.txt\n{root}/d/entry_0036_padded_name.txt\n{root}/d/entry_0037_padded_name.txt\n{root}/d/entry_0038_padded_name.txt\n{root}/d/entry_0039_padded_name.txt\n{root}/d/entry_0040_padded_name.txt\n{root}/d/entry_0041_padded_name.txt\n{root}/d/entry_0042_padded_name.txt\n{root}/d/entry_0043_padded_name.txt\n{root}/d/entry_0044_padded_name.txt\n{root}/d/entry_0045_padded_name.txt\n{root}/d/entry_0046_padded_name.txt\n{root}/d/entry_0047_padded_name.txt\n{root}/d/entry_0048_padded_name.txt\n{root}/d/entry_0049_padded_name.txt\n{root}/d/entry_0050_padded_name.txt\n{root}/d/entry_0051_padded_name.txt\n{root}/d/entry_0052_padded_name.txt\n{root}/d/entry_0053_padded_name.txt\n{root}/d/entry_0054_padded_name.txt\n{root}/d/entry_0055_padded_name.txt\n{root}/d/entry_0056_padded_name.txt\n{root}/d/entry_0057_padded_name.txt\n{root}/d/entry_0058_padded_name.txt\n{root}/d/entry_0059_padded_name.txt\n{root}/d/entry_0060_padded_name.txt\n{root}/d/entry_0061_padded_name.txt\n{root}/d/entry_0062_padded_name.txt\n{root}/d/entry_0063_padded_name.txt\n{root}/d/entry_0064_padded_name.txt\n{root}/d/entry_0065_padded_name.txt\n{root}/d/entry_0066_padded_name.txt\n{root}/d/entry_0067_padded_name.txt\n{root}/d/entry_0068_padded_name.txt\n{root}/d/entry_0069_padded_name.txt\n{root}/d/entry_0070_padded_name.txt\n{root}/d/entry_0071_padded_name.txt\n{root}/d/entry_0072_padded_name.txt\n{root}/d/entry_0073_padded_name.txt\n{root}/d/entry_0074_padded_name.txt\n{root}/d/entry_0075_padded_name.txt\n{root}/d/entry_0076_padded_name.txt\n{root}/d/entry_0077_padded_name.txt\n{root}/d/entry_0078_padded_name.txt\n{root}/d/entry_0079_padded_name.txt\n{root}/d/entry_0080_padded_name.txt\n{root}/d/entry_0081_padded_name.txt\n{root}/d/entry_0082_padded_name.txt\n{root}/d/entry_0083_padded_name.txt\n{root}/d/entry_0084_padded_name.txt\n{root}/d/entry_0085_padded_name.txt\n{root}/d/entry_0086_padded_name.txt\n{root}/d/entry_0087_padded_name.txt\n{root}/d/entry_0088_padded_name.txt\n{root}/d/entry_0089_padded_name.txt\n{root}/d/entry_0090_padded_name.txt\n{root}/d/entry_0091_padded_name.txt\n{root}/d/entry_0092_padded_name.txt\n{root}/d/entry_0093_padded_name.txt\n{root}/d/entry_0094_padded_name.txt\n{root}/d/entry_0095_padded_name.txt\n{root}/d/entry_0096_padded_name.txt\n{root}/d/entry_0097_padded_name.txt\n{root}/d/entry_0098_padded_name.txt\n{root}/d/entry_0099_padded_name.txt\n{root}/d/entry_0100_padded_name.txt\n{root}/d/entry_0101_padded_name.txt\n{root}/d/entry_0102_padded_name.txt\n{root}/d/entry_0103_padded_name.txt\n{root}/d/entry_0104_padded_name.txt\n{root}/d/entry_0105_padded_name.txt\n{root}/d/entry_0106_padded_name.txt\n{root}/d/entry_0107_padded_name.txt\n{root}/d/entry_0108_padded_name.txt\n{root}/d/entry_0109_padded_name.txt\n{root}/d/entry_0110_padded_name.txt\n{root}/d/entry_0111_padded_name.txt\n{root}/d/entry_0112_padded_name.txt\n{root}/d/entry_0113_padded_name.txt\n{root}/d/entry_0114_padded_name.txt\n{root}/d/entry_0115_padded_name.txt\n{root}/d/entry_0116_padded_name.txt\n{root}/d/entry_0117_padded_name.txt\n{root}/d/entry_0118_padded_name.txt\n{root}/d/entry_0119_padded_name.txt\n{root}/d/entry_0120_padded_name.txt\n{root}/d/entry_0121_padded_name.txt\n{root}/d/entry_0122_padded_name.txt\n{root}/d/entry_0123_padded_name.txt\n{root}/d/entry_0124_padded_name.txt\n{root}/d/entry_0125_padded_name.txt\n{root}/d/entry_0126_padded_name.txt\n{root}/d/entry_0127_padded_name.txt\n{root}/d/entry_0128_padded_name.txt\n{root}/d/entry_0129_padded_name.txt\n{root}/d/entry_0130_padded_name.txt\n{root}/d/entry_0131_padded_name.txt\n{root}/d/entry_0132_padded_name.txt\n{root}/d/entry_0133_padded_name.txt\n{root}/d/entry_0134_padded_name.txt\n{root}/d/entry_0135_padded_name.txt\n{root}/d/entry_0136_padded_name.txt\n{root}/d/entry_0137_padded_name.txt\n{root}/d/entry_0138_padded_name.txt\n{root}/d/entry_0139_padded_name.txt\n{root}/d/entry_0140_padded_name.txt\n{root}/d/entry_0141_padded_name.txt\n{root}/d/entry_0142_padded_name.txt\n{root}/d/entry_0143_padded_name.txt\n{root}/d/entry_0144_padded_name.txt\n{root}/d/entry_0145_padded_name.txt\n{root}/d/entry_0146_padded_name.txt\n{root}/d/entry_0147_padded_name.txt\n{root}/d/entry_0148_padded_name.txt\n{root}/d/entry_0149_padded_name.txt\n{root}/d/entry_0150_padded_name.txt\n{root}/d/entry_0151_padded_name.txt\n{root}/d/entry_0152_padded_name.txt\n{root}/d/entry_0153_padded_name.txt\n{root}/d/entry_0154_padded_name.txt\n{root}/d/entry_01<response clipped><NOTE>Due to the max output limit, only part of this directory has been shown to you. You should use `ls -la` instead to view large directories incrementally.</NOTE>name.txt\n{root}/d/entry_0242_padded_name.txt\n{root}/d/entry_0243_padded_name.txt\n{root}/d/entry_0244_padded_name.txt\n{root}/d/entry_0245_padded_name.txt\n{root}/d/entry_0246_padded_name.txt\n{root}/d/entry_0247_padded_name.txt\n{root}/d/entry_0248_padded_name.txt\n{root}/d/entry_0249_padded_name.txt\n{root}/d/entry_0250_padded_name.txt\n{root}/d/entry_0251_padded_name.txt\n{root}/d/entry_0252_padded_name.txt\n{root}/d/entry_0253_padded_name.txt\n{root}/d/entry_0254_padded_name.txt\n{root}/d/entry_0255_padded_name.txt\n{root}/d/entry_0256_padded_name.txt\n{root}/d/entry_0257_padded_name.txt\n{root}/d/entry_0258_padded_name.txt\n{root}/d/entry_0259_padded_name.txt\n{root}/d/entry_0260_padded_name.txt\n{root}/d/entry_0261_padded_name.txt\n{root}/d/entry_0262_padded_name.txt\n{root}/d/entry_0263_padded_name.txt\n{root}/d/entry_0264_padded_name.txt\n{root}/d/entry_0265_padded_name.txt\n{root}/d/entry_0266_padded_name.txt\n{root}/d/entry_0267_padded_name.txt\n{root}/d/entry_0268_padded_name.txt\n{root}/d/entry_0269_padded_name.txt\n{root}/d/entry_0270_padded_name.txt\n{root}/d/entry_0271_padded_name.txt\n{root}/d/entry_0272_padded_name.txt\n{root}/d/entry_0273_padded_name.txt\n{root}/d/entry_0274_padded_name.txt\n{root}/d/entry_0275_padded_name.txt\n{root}/d/entry_0276_padded_name.txt\n{root}/d/entry_0277_padded_name.txt\n{root}/d/entry_0278_padded_name.txt\n{root}/d/entry_0279_padded_name.txt\n{root}/d/entry_0280_padded_name.txt\n{root}/d/entry_0281_padded_name.txt\n{root}/d/entry_0282_padded_name.txt\n{root}/d/entry_0283_padded_name.txt\n{root}/d/entry_0284_padded_name.txt\n{root}/d/entry_0285_padded_name.txt\n{root}/d/entry_0286_padded_name.txt\n{root}/d/entry_0287_padded_name.txt\n{root}/d/entry_0288_padded_name.txt\n{root}/d/entry_0289_padded_name.txt\n{root}/d/entry_0290_padded_name.txt\n{root}/d/entry_0291_padded_name.txt\n{root}/d/entry_0292_padded_name.txt\n{root}/d/entry_0293_padded_name.txt\n{root}/d/entry_0294_padded_name.txt\n{root}/d/entry_0295_padded_name.txt\n{root}/d/entry_0296_padded_name.txt\n{root}/d/entry_0297_padded_name.txt\n{root}/d/entry_0298_padded_name.txt\n{root}/d/entry_0299_padded_name.txt\n{root}/d/entry_0300_padded_name.txt\n{root}/d/entry_0301_padded_name.txt\n{root}/d/entry_0302_padded_name.txt\n{root}/d/entry_0303_padded_name.txt\n{root}/d/entry_0304_padded_name.txt\n{root}/d/entry_0305_padded_name.txt\n{root}/d/entry_0306_padded_name.txt\n{root}/d/entry_0307_padded_name.txt\n{root}/d/entry_0308_padded_name.txt\n{root}/d/entry_0309_padded_name.txt\n{root}/d/entry_0310_padded_name.txt\n{root}/d/entry_0311_padded_name.txt\n{root}/d/entry_0312_padded_name.txt\n{root}/d/entry_0313_padded_name.txt\n{root}/d/entry_0314_padded_name.txt\n{root}/d/entry_0315_padded_name.txt\n{root}/d/entry_0316_padded_name.txt\n{root}/d/entry_0317_padded_name.txt\n{root}/d/entry_0318_padded_name.txt\n{root}/d/entry_0319_padded_name.txt\n{root}/d/entry_0320_padded_name.txt\n{root}/d/entry_0321_padded_name.txt\n{root}/d/entry_0322_padded_name.txt\n{root}/d/entry_0323_padded_name.txt\n{root}/d/entry_0324_padded_name.txt\n{root}/d/entry_0325_padded_name.txt\n{root}/d/entry_0326_padded_name.txt\n{root}/d/entry_0327_padded_name.txt\n{root}/d/entry_0328_padded_name.txt\n{root}/d/entry_0329_padded_name.txt\n{root}/d/entry_0330_padded_name.txt\n{root}/d/entry_0331_padded_name.txt\n{root}/d/entry_0332_padded_name.txt\n{root}/d/entry_0333_padded_name.txt\n{root}/d/entry_0334_padded_name.txt\n{root}/d/entry_0335_padded_name.txt\n{root}/d/entry_0336_padded_name.txt\n{root}/d/entry_0337_padded_name.txt\n{root}/d/entry_0338_padded_name.txt\n{root}/d/entry_0339_padded_name.txt\n{root}/d/entry_0340_padded_name.txt\n{root}/d/entry_0341_padded_name.txt\n{root}/d/entry_0342_padded_name.txt\n{root}/d/entry_0343_padded_name.txt\n{root}/d/entry_0344_padded_name.txt\n{root}/d/entry_0345_padded_name.txt\n{root}/d/entry_0346_padded_name.txt\n{root}/d/entry_0347_padded_name.txt\n{root}/d/entry_0348_padded_name.txt\n{root}/d/entry_0349_padded_name.txt\n{root}/d/entry_0350_padded_name.txt\n{root}/d/entry_0351_padded_name.txt\n{root}/d/entry_0352_padded_name.txt\n{root}/d/entry_0353_padded_name.txt\n{root}/d/entry_0354_padded_name.txt\n{root}/d/entry_0355_padded_name.txt\n{root}/d/entry_0356_padded_name.txt\n{root}/d/entry_0357_padded_name.txt\n{root}/d/entry_0358_padded_name.txt\n{root}/d/entry_0359_padded_name.txt\n{root}/d/entry_0360_padded_name.txt\n{root}/d/entry_0361_padded_name.txt\n{root}/d/entry_0362_padded_name.txt\n{root}/d/entry_0363_padded_name.txt\n{root}/d/entry_0364_padded_name.txt\n{root}/d/entry_0365_padded_name.txt\n{root}/d/entry_0366_padded_name.txt\n{root}/d/entry_0367_padded_name.txt\n{root}/d/entry_0368_padded_name.txt\n{root}/d/entry_0369_padded_name.txt\n{root}/d/entry_0370_padded_name.txt\n{root}/d/entry_0371_padded_name.txt\n{root}/d/entry_0372_padded_name.txt\n{root}/d/entry_0373_padded_name.txt\n{root}/d/entry_0374_padded_name.txt\n{root}/d/entry_0375_padded_name.txt\n{root}/d/entry_0376_padded_name.txt\n{root}/d/entry_0377_padded_name.txt\n{root}/d/entry_0378_padded_name.txt\n{root}/d/entry_0379_padded_name.txt\n{root}/d/entry_0380_padded_name.txt\n{root}/d/entry_0381_padded_name.txt\n{root}/d/entry_0382_padded_name.txt\n{root}/d/entry_0383_padded_name.txt\n{root}/d/entry_0384_padded_name.txt\n{root}/d/entry_0385_padded_name.txt\n{root}/d/entry_0386_padded_name.txt\n{root}/d/entry_0387_padded_name.txt\n{root}/d/entry_0388_padded_name.txt\n{root}/d/entry_0389_padded_name.txt\n{root}/d/entry_0390_padded_name.txt\n{root}/d/entry_0391_padded_name.txt\n{root}/d/entry_0392_padded_name.txt\n{root}/d/entry_0393_padded_name.txt\n{root}/d/entry_0394_padded_name.txt\n{root}/d/entry_0395_padded_name.txt\n{root}/d/entry_0396_padded_name.txt\n{root}/d/entry_0397_padded_name.txt\n{root}/d/entry_0398_padded_name.txt\n{root}/d/entry_0399_padded_name.txt"
       }
      ],
      "is_error": false,
@@ -4272,7 +4257,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "view",
@@ -4505,7 +4489,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "create",
@@ -4705,7 +4688,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "str_replace",
@@ -5009,7 +4991,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "str_replace",
@@ -5135,7 +5116,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "str_replace",
@@ -5239,7 +5219,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "str_replace",
@@ -5437,7 +5416,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "str_replace",
@@ -5485,7 +5463,6 @@
    "symlinks": {
     "link.txt": "target.txt"
    },
-   "root_length": 19,
    "actions": [
     {
      "command": "str_replace",
@@ -5577,7 +5554,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "insert",
@@ -5854,7 +5830,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "insert",
@@ -5918,7 +5893,6 @@
     }
    },
    "symlinks": {},
-   "root_length": 19,
    "actions": [
     {
      "command": "str_replace",

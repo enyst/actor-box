@@ -1,0 +1,218 @@
+"""Record what the SDK's terminal makes of commands before it sends them.
+
+For each command: `split_bash_commands` (the statements a multi-line input
+is refused as), `escape_bash_special_chars` (the text sent to the shell)
+and `needs_heredoc_completion_boundary` (whether the completion marker is
+appended), from `openhands.tools.terminal.utils.command`, which reads the
+command with tree-sitter-bash. Also the PS1 prompt the shells are given.
+
+Run with the agent-server's venv:
+  cd /tmp
+  OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_terminal_bash.py > $ACTOR_BOX/test/fixtures/terminal_bash_cases.json
+"""
+
+import json
+import sys
+
+from openhands.tools.terminal.metadata import CmdOutputMetadata
+from openhands.tools.terminal.utils.command import (
+    escape_bash_special_chars,
+    needs_heredoc_completion_boundary,
+    split_bash_commands,
+)
+
+CASES = [
+    "",
+    "   ",
+    "ls",
+    "echo hello && pwd",
+    "echo one\necho two",
+    "echo one\n\necho two\n",
+    "echo a; echo b",
+    "echo a;\necho b",
+    "echo a &&\necho b",
+    "echo a |\n  grep a",
+    "ls # a comment\npwd",
+    "# only a comment",
+    "# comment\nls",
+    "ls\n# trailing comment",
+    "echo 'one\ntwo'",
+    'echo "one\ntwo"',
+    "echo $'a\\nb'\necho c",
+    "echo 'unclosed",
+    'echo "unclosed',
+    "echo $(date\necho x)",
+    "echo `date`\npwd",
+    "if true; then\n  echo yes\nfi",
+    "if true; then\n  echo yes\nfi\necho after",
+    "for i in 1 2 3; do\n  echo $i\ndone",
+    "while false; do :; done\necho end",
+    "case $x in\n  a) echo a;;\n  *) echo other;;\nesac",
+    "{ echo a\necho b; }",
+    "( cd /tmp\npwd )",
+    "fi",
+    "echo )",
+    "echo a &&",
+    "cat <<EOF\nhello\nEOF",
+    "cat <<EOF\nhello\nEOF\necho after",
+    "cat <<'EOF' > notes.txt\nfirst line\n  indented $HOME\nEOF\ncat notes.txt",
+    "cat <<-EOF\n\thello\n\tEOF\necho after",
+    'cat <<"END"\n$not_expanded\nEND\nls',
+    "cat <<EOF\nunterminated",
+    "python - <<'EOF'\nprint('hi')\nEOF",
+    "find . -name '*.py' -exec grep -l foo {} \\;",
+    "echo x; echo y\\;z",
+    "echo 'a\\;b' \"c\\;d\" e\\;f",
+    "echo a\\|b a\\&b a\\<b a\\>b",
+    "echo ${HOME}\\; $(echo \\;) `echo \\;`",
+    "echo hi # tail \\; comment",
+    "echo ${#API_TOKEN}",
+    "read -p 'Name? ' name && echo \"Hello, $name\"",
+    "printf '\\033[31mred\\033[0m\\n'",
+    "ls missing-file",
+    "echo hi &> /dev/null",
+    "echo a\\\nb",
+    "x=1\ny=2",
+    "sleep 1 &\nwait",
+    "echo $((1 + 2))\necho $(( 3 ))",
+    "[[ -f x ]] && echo yes",
+    "echo \"$(echo \"nested\")\"\npwd",
+    "git commit -m 'msg' && git push",
+    "seq 1 15000",
+    # Statements tree-sitter reads across newlines: a function header and
+    # its body, compound commands, groups, continuations and operators at a
+    # line's end.
+    "say_hello()\n{ echo hello; }",
+    "say_hello()\n{ echo hello; }\nsay_hello",
+    "say_hello() { echo hello; }\nsay_hello",
+    "say_hello()\n\n{ echo hello; }",
+    "say_hello ( )\n{ echo hello; }",
+    "function say_hello\n{ echo hello; }",
+    "function say_hello()\n{ echo hello; }",
+    "function say_hello { echo hi; }\nsay_hello",
+    "f()\n(echo sub)",
+    "f()\nif true; then echo y; fi",
+    "f()\nfor i in 1; do echo $i; done",
+    "f()\n# comment\n{ echo hi; }",
+    "f()\necho hi",
+    "f() {\n  echo a\n  echo b\n}\nf",
+    "f()\n{\n  echo a\n}",
+    "if true\nthen\n  echo y\nelse\n  echo n\nfi",
+    "if true; then echo y; elif false; then echo z; fi\necho after",
+    "for i in 1 2\ndo\n  echo $i\ndone",
+    "for i in \\\n 1 2; do echo $i; done",
+    "for ((i=0; i<2; i++)); do\n  echo $i\ndone",
+    "while true\ndo\n  break\ndone",
+    "until false\ndo break; done\necho x",
+    "case x in\n a)\n  echo a\n  ;;\nesac\necho z",
+    "case x in a|b) echo ab;; esac",
+    "{\n echo a\n}\necho b",
+    "(\n echo a\n)\necho b",
+    "echo a \\\n  b \\\n  c",
+    "echo a ||\necho b",
+    "echo a |&\ncat",
+    "echo a &\necho b",
+    "echo a && \\\necho b",
+    "echo a\n&& echo b",
+    "select x in a b; do echo $x; break; done",
+    "f() { echo hi; }; f",
+    "if [ 1 ]; then\n  f() {\n    echo nested\n  }\nfi",
+    "x=(1\n2\n3)\necho ${x[@]}",
+    "x=(1 2)\necho ${x[0]}",
+    "echo $( echo a\n echo b )",
+    "cat <<EOF | grep a\na\nEOF\necho next",
+    "[[ a == a &&\n b == b ]] && echo y",
+    "echo {a,b}\necho c",
+    "{ echo a; } | cat\necho b",
+    "f() ( echo sub )\nf",
+    "! true\necho x",
+    "time sleep 0\necho x",
+    "coproc cat\necho x",
+    "declare -f f\nf()\n{ :; }",
+    "f ()\n{\necho a\n}\nf",
+    # A function body tree-sitter-bash reads ({ }, ( ), [[ ]], (( )), if) and
+    # its parse errors (a loop or a case as the body, a header with none).
+    "f()",
+    "f() ",
+    "function f",
+    "function f()",
+    "x=()\necho a",
+    "echo()\n{ :; }\necho()",
+    "f()\n\n\n(echo)",
+    "f() # c\n{ :; }",
+    "f() {\n:\n} > /tmp/out\nf",
+    "f()\n((1))",
+    "f()\n[[ 1 ]]",
+    "f() \\\n{ :; }",
+    "function f\n\n{ :; }\nf",
+    "function\nf",
+    "a=b()\n{ :; }",
+    "f()\n{ :; } &\nf",
+    "f()\nf2()\n{ :; }",
+    "f(x)\n{ :; }",
+    "f() ; { :; }",
+    "f()\nselect x in a; do :; done",
+    "f()\nwhile :; do :; done\nf",
+    "f()\nuntil :; do :; done",
+    "f()\ncase a in a) ;; esac",
+    "function f()\n(echo)\nf",
+    "f()\nuntil :; do :; done\nf",
+    "f()\nselect x in a; do :; done\nf",
+    "f()\ncase a in a) ;; esac\nf",
+    "f()\n((1))\nf",
+    "f()\n[[ 1 ]]\nf",
+    "f()\nif true; then :; fi\nf",
+    "f()\nfor i in 1; do :; done\nf",
+    "f()\nfor ((;;)); do :; done\nf",
+    "f()\n(echo)\nf",
+    "f() while :; do :; done\nf",
+    "f() if :; then :; fi\nf",
+    "f() [[ 1 ]]\nf",
+    "f() ((1))\nf",
+    "f() case a in a) ;; esac\nf",
+    "f() for i in 1; do :; done\nf",
+    "f() until :; do :; done\nf",
+    "f() select x in a; do :; done\nf",
+    "function f while :; do :; done\nf",
+    "a=b()\necho",
+    "x=(1)\necho",
+    "x+=(1)\necho",
+    "a[1]=b\necho",
+    "f() { :; }\n\n# c\nf",
+    "f(){ :; }\nf",
+    "f(){\n:\n}\nf",
+    "f()(echo)\nf",
+    "function f{ :; }\nf",
+    "function f() { :; }\nf",
+    "if true; then\n  g()\n  {\n    :\n  }\nfi\ng",
+    "f() {\n  if true; then\n    echo y\n  fi\n}\nf",
+    "x=()\ny=()",
+    "ls ()\n{ :; }",
+    "time()\n{ :; }",
+    "f\\\n()\n{ :; }",
+    "f() {  # c\n :\n}\nf",
+    "say_hello()\n{ echo hello; }\n\nsay_hello",
+    "for f in a; do\n  g() { :; }\ndone\necho",
+    "{ f() { :; }\n}\nf",
+]
+
+
+def main():
+    out = {
+        "ps1": CmdOutputMetadata.to_ps1_prompt(),
+        "cases": [
+            {
+                "command": c,
+                "split": split_bash_commands(c),
+                "escaped": escape_bash_special_chars(c),
+                "heredoc_boundary": needs_heredoc_completion_boundary(c),
+            }
+            for c in CASES
+        ],
+    }
+    json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
+    print()
+
+
+if __name__ == "__main__":
+    main()

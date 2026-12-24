@@ -36,12 +36,26 @@ defmodule ActorBox.AgentRunHTTPTest do
   @uuid ~r/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
   @hex32 ~r/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/
   @latency ~r/"(latency|timestamp)": ?[0-9][0-9.e\-]*/
+  @hostname ~r/("hostname": ?")[^"\\]*(")/
+  @username ~r/("username": ?")[^"\\]*(")/
+  # The recorder's ROOT and LOCK: every scenario runs in the same fixed
+  # directory on both sides (not under TMPDIR), so outputs, where a long one
+  # is cut and saved outputs' hash names are the same on every machine; the
+  # flock on the file beside it keeps runs on one machine apart.
+  @root "/tmp/actor-box-qa-run"
+  @lock "/tmp/actor-box-qa-run.lock"
+  # The recorder's DEFAULT_MODE: a file created with the default mode (0o666
+  # less the umask; the recorder's is 022, this process's may differ).
+  @default_mode "{0o666-umask}"
   @quiet_ms 1000
+  @marker ~r{(?:^|/)events/\.eventlog-len-(\d+)\.marker$}
+  @event_file ~r{(?:^|/)events/event-\d+-[^/]+\.json$}
 
   setup do
     previous = ActorBox.Config.current()
     previous_dir = System.get_env("OH_PERSISTENCE_DIR")
     previous_chromium = Application.fetch_env(:actor_box, :chromium)
+    previous_terminal = Application.fetch_env(:actor_box, :terminal_executor)
 
     on_exit(fn ->
       ActorBox.Config.put(previous)
@@ -55,8 +69,14 @@ defmodule ActorBox.AgentRunHTTPTest do
         :error -> Application.delete_env(:actor_box, :chromium)
       end
 
+      case previous_terminal do
+        {:ok, value} -> Application.put_env(:actor_box, :terminal_executor, value)
+        :error -> Application.delete_env(:actor_box, :terminal_executor)
+      end
+
       ActorBox.Conversations.Catalog.reset()
       ActorBox.Conversations.Loaded.reset()
+      ActorBox.Tools.Terminal.Sessions.close_all()
     end)
 
     pid =
@@ -70,13 +90,19 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   for scenario <- @scenarios do
     @scenario scenario
+    # The terminal runs in tmux, as Python's does where it is installed.
+    if String.starts_with?(Object.get(scenario, "name"), "the terminal:") do
+      @tag :tmux
+      @tag timeout: 300_000
+    end
+
     test "the Python server's run: #{Object.get(scenario, "name")}", %{port: port} do
       replay(@scenario, port)
     end
   end
 
   @tag :python
-  @tag timeout: 600_000
+  @tag timeout: 1_200_000
   test "live: Python and actor-box run the same turns against the same fake model", %{
     port: port
   } do
@@ -104,8 +130,9 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   ## Replay
 
-  defp replay(scenario, port) do
-    root = new_root(Object.get(scenario, "root_length"))
+  defp replay(scenario, port), do: with_root(&replay(scenario, port, &1))
+
+  defp replay(scenario, port, root) do
     File.mkdir_p!(Path.join(root, "conversations"))
     setup_files(root, Object.get(scenario, "files"))
     # The script names workspace paths as `{root}/...`; the fake model's
@@ -114,6 +141,7 @@ defmodule ActorBox.AgentRunHTTPTest do
       PyJSON.decode(String.replace(PyJSON.encode!(Object.get(scenario, "llm")), "{root}", root))
 
     fake = FakeLLM.start(script)
+    restore_env = pin_env(root)
     configure(root, Object.get(scenario, "config"))
     {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}} end)
     ctx = %{root: root, llm: fake.url, fake: fake, counters: counters, port: port, sockets: %{}}
@@ -144,6 +172,35 @@ defmodule ActorBox.AgentRunHTTPTest do
       check_requests(Object.get(scenario, "llm_requests"), FakeLLM.requests(fake), ctx)
     after
       FakeLLM.stop(fake)
+      restore_env.()
+    end
+  end
+
+  # The recorder's pinned_env: an empty executable `{root}/bin/python` first
+  # on PATH (the interpreter the terminal's prompt reports, part of the text
+  # a long output is cut from), HOME an empty `{root}/home`, a C.UTF-8
+  # locale, no TMUX or CDPATH. The server's terminals inherit it.
+  defp pin_env(root) do
+    saved = System.get_env()
+    python = Path.join([root, "bin", "python"])
+    File.mkdir_p!(Path.dirname(python))
+    File.write!(python, "")
+    File.chmod!(python, 0o755)
+    File.mkdir_p!(Path.join(root, "home"))
+
+    System.put_env(%{
+      "PATH" => Path.dirname(python) <> ":" <> System.get_env("PATH", ""),
+      "HOME" => Path.join(root, "home"),
+      "LANG" => "C.UTF-8",
+      "LC_ALL" => "C.UTF-8"
+    })
+
+    System.delete_env("TMUX")
+    System.delete_env("CDPATH")
+
+    fn ->
+      for {k, _} <- System.get_env(), not Map.has_key?(saved, k), do: System.delete_env(k)
+      System.put_env(saved)
     end
   end
 
@@ -260,10 +317,10 @@ defmodule ActorBox.AgentRunHTTPTest do
   end
 
   defp check_changes(name, want, before, after_, ctx) do
+    files = (Map.keys(before) ++ Map.keys(after_)) |> Enum.uniq() |> Enum.sort()
+
     got =
-      (Map.keys(before) ++ Map.keys(after_))
-      |> Enum.uniq()
-      |> Enum.sort()
+      files
       |> Enum.flat_map(fn file ->
         cond do
           not Map.has_key?(after_, file) ->
@@ -283,6 +340,9 @@ defmodule ActorBox.AgentRunHTTPTest do
             []
         end
       end)
+      # Sorted again once normalized, as the recorder does.
+      |> Enum.sort_by(&elem(&1, 0))
+      |> Enum.map(fn {file, entry} -> {file, default_mode(entry, Object.get(want, file))} end)
 
     assert Enum.map(got, &elem(&1, 0)) == Enum.map(want.pairs, &elem(&1, 0)),
            "#{name}: changed files differ\n" <>
@@ -293,6 +353,33 @@ defmodule ActorBox.AgentRunHTTPTest do
       assert g == w,
              "#{name}: #{file} differs\n" <>
                diff(PyJSON.encode!(w), PyJSON.encode!(g))
+    end
+  end
+
+  # The recorder's DEFAULT_MODE, where the recording has it: this process's
+  # default mode reads as the marker.
+  defp default_mode(nil, _want), do: nil
+
+  defp default_mode(entry, want) do
+    if want != nil and Object.get(want, "mode") == @default_mode and
+         Object.get(entry, "mode") == own_default_mode(),
+       do: Object.put(entry, "mode", @default_mode),
+       else: entry
+  end
+
+  defp own_default_mode do
+    case :persistent_term.get({__MODULE__, :default_mode}, nil) do
+      nil ->
+        probe = Path.join(System.tmp_dir!(), "qa-run-umask-#{System.unique_integer([:positive])}")
+        File.write!(probe, "")
+        {:ok, %File.Stat{mode: mode}} = File.stat(probe)
+        File.rm!(probe)
+        mode = "0o" <> Integer.to_string(Bitwise.band(mode, 0o777), 8)
+        :persistent_term.put({__MODULE__, :default_mode}, mode)
+        mode
+
+      mode ->
+        mode
     end
   end
 
@@ -328,7 +415,6 @@ defmodule ActorBox.AgentRunHTTPTest do
   defp norm(text, ctx) do
     text = Regex.replace(@no_response, text, "\\1{response}")
     text = text |> String.replace(ctx.root, "{root}") |> String.replace(ctx.llm, "{llm}")
-    text = clipped_root(text, ctx.root)
 
     text =
       Regex.replace(@uuid, text, fn id ->
@@ -341,62 +427,11 @@ defmodule ActorBox.AgentRunHTTPTest do
       end)
 
     text = Regex.replace(@time, text, "{time}")
+    text = Regex.replace(@hostname, text, "\\1{hostname}\\2")
+    text = Regex.replace(@username, text, "\\1{username}\\2")
 
     Regex.replace(@latency, text, fn whole, name ->
       (whole |> String.split(":") |> hd()) <> ~s(: "{) <> name <> ~s(}")
-    end)
-  end
-
-  # The recorder's PATH_EDGE: a cut root piece only counts next to one of
-  # these (the head piece also after an escaped newline or tab, the tail
-  # piece also before a "/" or a backslash).
-  @path_edge ~c" \t\n'\"`:=("
-
-  # The recorder's clipped_root: a root cut by a middle truncation reads
-  # `{root-head}` before the notice and `{root-tail}` after it.
-  defp clipped_root(text, root) do
-    case :binary.split(text, "<response clipped>") do
-      [head, rest] ->
-        head = cut_end(head, root)
-
-        case :binary.split(rest, "</NOTE>") do
-          [notice, tail] ->
-            head <>
-              "<response clipped>" <>
-              notice <> "</NOTE>" <> clipped_root(cut_start(tail, root), root)
-
-          [_] ->
-            head <> "<response clipped>" <> rest
-        end
-
-      [_] ->
-        text
-    end
-  end
-
-  defp cut_end(head, root) do
-    Enum.find_value((byte_size(root) - 1)..1//-1, head, fn k ->
-      piece = binary_part(root, 0, k)
-
-      rest = binary_part(head, 0, max(byte_size(head) - k, 0))
-
-      edge? =
-        rest == "" or :binary.last(rest) in @path_edge or String.ends_with?(rest, ["\\n", "\\t"])
-
-      if String.ends_with?(head, piece) and edge?,
-        do: rest <> "{root-head}"
-    end)
-  end
-
-  defp cut_start(tail, root) do
-    Enum.find_value((byte_size(root) - 1)..1//-1, tail, fn k ->
-      piece = binary_part(root, byte_size(root) - k, k)
-
-      rest = if byte_size(tail) >= k, do: binary_part(tail, k, byte_size(tail) - k), else: ""
-
-      if String.starts_with?(tail, piece) and
-           (rest == "" or :binary.first(rest) in [?/, ?\\ | @path_edge]),
-         do: "{root-tail}" <> rest
     end)
   end
 
@@ -423,14 +458,37 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   ## The server
 
-  # As long as the recorder's root (some outputs are cut at a length that
-  # counts it), when the recording says how long that was.
-  defp new_root(length) do
-    prefix = Path.join(System.tmp_dir!(), "qa-run-")
-    n = if length, do: length - byte_size(prefix), else: 8
-    assert n > 0, "the temporary directory's path is too long to match the recording's root"
-    alphabet = ~c"abcdefghijklmnopqrstuvwxyz0123456789"
-    prefix <> for(_ <- 1..n, into: "", do: <<Enum.random(alphabet)>>)
+  # `@root`, made empty for one scenario and removed after it, under the
+  # flock the recorder holds for its whole run (util-linux `flock`, kept
+  # running by the port until it is closed; where there is no `flock`, as on
+  # macOS, runs are not kept apart).
+  defp with_root(fun) do
+    lock = lock_root()
+
+    try do
+      File.rm_rf!(@root)
+      File.mkdir_p!(@root)
+      fun.(@root)
+    after
+      File.rm_rf(@root)
+      if lock, do: Port.close(lock)
+    end
+  end
+
+  defp lock_root do
+    if flock = System.find_executable("flock") do
+      port =
+        Port.open({:spawn_executable, flock}, [
+          :binary,
+          :exit_status,
+          args: [@lock, "sh", "-c", "echo locked; exec cat >/dev/null"]
+        ])
+
+      receive do
+        {^port, {:data, _}} -> port
+        {^port, {:exit_status, status}} -> flunk("flock #{@lock} failed (#{status})")
+      end
+    end
   end
 
   # setup_files: a scenario's workspace files, written before the server
@@ -461,7 +519,7 @@ defmodule ActorBox.AgentRunHTTPTest do
     browser = Object.get(config, "enable_browser") == true
 
     File.write!(
-      root <> "-config.json",
+      Path.join(root, "config.json"),
       JSON.encode!(%{session_api_keys: [@session_key], enable_browser: browser})
     )
 
@@ -469,8 +527,15 @@ defmodule ActorBox.AgentRunHTTPTest do
     # where the recording was made.
     Application.put_env(:actor_box, :chromium, "/usr/bin/chromium")
 
+    # The recorder's `terminal_without_executor`: a terminal that cannot run.
+    Application.put_env(
+      :actor_box,
+      :terminal_executor,
+      Object.get(config, "terminal_without_executor") != true
+    )
+
     env = %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")}
-    ActorBox.Config.put(ActorBox.Config.load(env, root <> "-config.json"))
+    ActorBox.Config.put(ActorBox.Config.load(env, Path.join(root, "config.json")))
     ActorBox.Conversations.Catalog.reset()
     ActorBox.Conversations.Loaded.reset()
   end
@@ -488,9 +553,6 @@ defmodule ActorBox.AgentRunHTTPTest do
       files(root, deadline)
     end
   end
-
-  @marker ~r{(?:^|/)events/\.eventlog-len-(\d+)\.marker$}
-  @event_file ~r{(?:^|/)events/event-\d+-[^/]+\.json$}
 
   defp settled?(snapshot) do
     {counts, markers} =

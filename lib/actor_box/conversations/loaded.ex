@@ -54,6 +54,12 @@ defmodule ActorBox.Conversations.Loaded do
     entry
   end
 
+  @doc """
+  Count an access to `id` as activity (`EventService.touch`), without
+  reading or replacing the entry; whether it is held.
+  """
+  def touch(dir, id), do: GenServer.call(__MODULE__, {:touch, {dir, id}, now()})
+
   @doc "Forget `id` (closed: archived, deleted or evicted). Returns nil."
   def drop(dir, id) do
     GenServer.call(__MODULE__, {:drop, {dir, id}})
@@ -79,6 +85,14 @@ defmodule ActorBox.Conversations.Loaded do
   def handle_call({:get, key}, _from, state), do: {:reply, Map.get(state, key), state}
   def handle_call({:put, key, entry}, _from, state), do: {:reply, :ok, Map.put(state, key, entry)}
   def handle_call({:drop, key}, _from, state), do: {:reply, :ok, Map.delete(state, key)}
+
+  def handle_call({:touch, key, now}, _from, state) do
+    case state do
+      %{^key => entry} -> {:reply, true, Map.put(state, key, %{entry | touched: now})}
+      _ -> {:reply, false, state}
+    end
+  end
+
   def handle_call(:reset, _from, _state), do: {:reply, :ok, %{}}
   def handle_call(:sweep, _from, state), do: {:reply, :ok, evict(state)}
 

@@ -224,13 +224,35 @@ the catalog's verified models and an unknown OpenAI-compatible one.
 `test/fixtures/agent_run_http.json` records the Python server running agent
 turns against a scripted fake OpenAI-compatible model (every answer,
 frame, file change and LLM request; see the script's docstring and
-docs/conformance.md, "F05"), tool calls included. About two minutes.
+docs/conformance.md, "F05"), tool calls included, the terminal among them
+(in tmux, as Python runs it where tmux is installed). About four and a
+half minutes (the terminal's soft timeout waits 30 seconds). It replays on
+any machine: the recorder pins its umask (022) and records a file created
+with the default mode as `"{0o666-umask}"`, which the replay matches with
+its own umask's default; each scenario runs in the same fixed directory
+on both sides, `/tmp/actor-box-qa-run` (made afresh per scenario, not
+under TMPDIR; an flock on `/tmp/actor-box-qa-run.lock` keeps a recording
+and a replay on one machine apart), so outputs, where a long one is cut
+and saved outputs' `terminal_output_<sha8>.txt` names are the same
+everywhere; with the same environment on both sides (an empty executable `{root}/bin/python` first on PATH, so the
+interpreter the terminal's prompt reports, part of the text a long output
+is cut from, is `{root}/bin/python`; HOME an empty `{root}/home`; a
+C.UTF-8 locale; no TMUX or CDPATH); no terminal command prints a host's
+own text (a command-not-found message, versions, system files). Two
+recordings on one machine are byte-identical.
+`test/fixtures/terminal_bash_cases.json` records what the terminal's
+command helpers (tree-sitter-bash) make of 57 commands: the statements a
+multi-line input is refused as, the escaped text, the heredoc boundary,
+and the PS1 prompt.
 
 The tools' own outputs come from the tools directly:
 `test/fixtures/file_editor_cases.json` is openhands-tools' file editor run
 on small cases (each case's files, its actions on one editor, every
 observation and the files left behind, plus byte chunks with binaryornot's
-verdict); `lib/actor_box/tools/binary_check.ex` is binaryornot's decision
+verdict), each case in the fixed root `/tmp/actor-box-qa-fe` (the replay
+uses the same one, so a cut path reads the same on every host; both
+hold an flock on `/tmp/actor-box-qa-fe.lock`, so runs wait for each other);
+`lib/actor_box/tools/binary_check.ex` is binaryornot's decision
 tree, extension and signature lists translated; and
 `lib/actor_box/tools/cjk_codecs.ex` holds Python's CJK codecs (gb2312,
 big5, shift_jis, euc-jp, euc-kr) as bit tables, which the tree's features
@@ -241,6 +263,7 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_data.py $ACTOR_BOX/priv/python/llm_catalog.json > $ACTOR_BOX/priv/python/agent_data.json
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_agent_run_http.py > $ACTOR_BOX/test/fixtures/agent_run_http.json
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_file_editor.py > $ACTOR_BOX/test/fixtures/file_editor_cases.json
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_terminal_bash.py > $ACTOR_BOX/test/fixtures/terminal_bash_cases.json
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_binaryornot.py > $ACTOR_BOX/lib/actor_box/tools/binary_check.ex
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_cjk_codecs.py > $ACTOR_BOX/lib/actor_box/tools/cjk_codecs.ex
 ```

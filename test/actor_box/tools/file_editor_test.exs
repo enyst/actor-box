@@ -5,7 +5,7 @@ defmodule ActorBox.Tools.FileEditorTest do
   # editor, and every observation (as event files dump it) and the files
   # left behind must be the same here. The root is made as long as
   # Python's, since output cut at a length depends on it.
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
 
   alias ActorBox.PyJSON
   alias ActorBox.PyJSON.Object
@@ -50,7 +50,8 @@ defmodule ActorBox.Tools.FileEditorTest do
   end
 
   defp replay(c) do
-    root = new_root(Object.get(c, "root_length"))
+    lock = lock_root()
+    root = new_root()
     key = make_ref()
 
     try do
@@ -76,23 +77,41 @@ defmodule ActorBox.Tools.FileEditorTest do
     after
       FileEditor.forget(key)
       File.rm_rf!(root)
+      if lock, do: Port.close(lock)
     end
   end
 
   defp norm(text, root),
     do: Regex.replace(@tmp, String.replace(text, root, "{root}"), "\\1{tmp}\\2")
 
-  defp new_root(length) do
-    prefix = Path.join(System.tmp_dir!(), "qa-fe-")
-    n = length - byte_size(prefix)
-    assert n > 0, "the temporary directory's path is too long to match Python's root"
+  # The recorder's fixed root (gen_file_editor.py ROOT), whatever TMPDIR is,
+  # and the flock beside it that keeps runs on one machine apart (the
+  # recorder holds it for its whole run). util-linux `flock` holds it while
+  # the port is open; where there is none, as on macOS, runs are not kept
+  # apart.
+  @root "/tmp/actor-box-qa-fe"
+  @lock "/tmp/actor-box-qa-fe.lock"
 
-    suffix =
-      for _ <- 1..n, into: "", do: <<Enum.random(~c"abcdefghijklmnopqrstuvwxyz0123456789")>>
+  defp lock_root do
+    if flock = System.find_executable("flock") do
+      port =
+        Port.open({:spawn_executable, flock}, [
+          :binary,
+          :exit_status,
+          args: [@lock, "sh", "-c", "echo locked; exec cat >/dev/null"]
+        ])
 
-    root = prefix <> suffix
-    File.mkdir_p!(root)
-    root
+      receive do
+        {^port, {:data, _}} -> port
+        {^port, {:exit_status, status}} -> flunk("flock #{@lock} failed (#{status})")
+      end
+    end
+  end
+
+  defp new_root do
+    File.rm_rf!(@root)
+    File.mkdir_p!(@root)
+    @root
   end
 
   defp write_files(root, files, symlinks) do
