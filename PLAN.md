@@ -24,7 +24,7 @@ Measured on `enyst/openhands-agent-server` at `d4ad53b` (version 1.67.0):
 | `openhands-sdk` (agent loop, LLM, events, conversation state, MCP, skills, hooks) | about 95,000 lines |
 | `openhands-tools` (terminal, file editor, browser, task tools, project tools...) | about 22,000 lines |
 | `openhands-workspace` | about 3,400 lines |
-| REST contract, as the server serves it | 168 paths, 201 operations, 624 schemas (166, 199 and 636 at `637b267`, the current `priv/contract/openapi.json`) |
+| REST contract, as the server serves it | 168 paths, 201 operations, 624 schemas (166, 199 and 636 at `325dc3d`, the current `priv/contract/openapi.json`) |
 | All routes, with sockets and Docker-runtime mode | 262 |
 | Verification feature map | 43 families, 1,182 sub-features |
 
