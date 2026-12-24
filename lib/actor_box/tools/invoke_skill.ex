@@ -86,13 +86,11 @@ defmodule ActorBox.Tools.InvokeSkill do
       ] ++ if(working_dir, do: [cd: working_dir], else: [])
 
     port = Port.open({:spawn_executable, "/bin/sh"}, options)
-
-    {:os_pid, os_pid} = Port.info(port, :os_pid)
     deadline = System.monotonic_time(:millisecond) + trunc(@timeout * 1000)
 
     result =
       try do
-        collect(port, [], deadline, os_pid)
+        await(port, deadline)
       after
         stderr = File.read(err)
         File.rm(err)
@@ -124,6 +122,21 @@ defmodule ActorBox.Tools.InvokeSkill do
     end
   end
 
+  @doc """
+  The command's `{exit_code, stdout}` (or `:timeout`) from its port. A
+  command that has already exited has no OS pid left (`Port.info/2` is
+  nil): its output and exit status are still waiting in the mailbox.
+  """
+  def await(port, deadline) do
+    os_pid =
+      case Port.info(port, :os_pid) do
+        {:os_pid, pid} -> pid
+        nil -> nil
+      end
+
+    collect(port, [], deadline, os_pid)
+  end
+
   defp collect(port, acc, deadline, os_pid) do
     left = max(deadline - System.monotonic_time(:millisecond), 0)
 
@@ -132,7 +145,8 @@ defmodule ActorBox.Tools.InvokeSkill do
       {^port, {:exit_status, code}} -> {code, IO.iodata_to_binary(acc)}
     after
       left ->
-        System.cmd("kill", ["-9", Integer.to_string(os_pid)], stderr_to_stdout: true)
+        if os_pid,
+          do: System.cmd("kill", ["-9", Integer.to_string(os_pid)], stderr_to_stdout: true)
 
         receive do
           {^port, {:exit_status, _}} -> :ok
