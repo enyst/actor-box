@@ -157,6 +157,23 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_workspaces_http.py > $ACTOR_BOX/test/fixtures/workspaces_http.json
 ```
 
+## Files
+
+`test/fixtures/files_http.json` records the Python server's answers to the
+file routes (`/api/file/...` and the `/api/conversations/{id}/file/...`
+aliases) on a temporary tree, with the tree afterwards, scenario by
+scenario (see the script's docstring and docs/conformance.md, "F14").
+About a minute; run it as root for the permission scenario (`chattr +i`).
+`QA_ONLY=<scenario name>` records one scenario.
+Long values that are mostly one short unit repeated (the multi-MiB
+uploads) are stored as `"<key>_repeat": {prefix, unit, count, suffix}`,
+which the replay expands, so the fixture stays about 0.5 MB.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_files_http.py > $ACTOR_BOX/test/fixtures/files_http.json
+```
+
 ## Conversations
 
 `test/fixtures/conversations_http.json` records conversations directories
@@ -224,8 +241,9 @@ actor-box (`check_conversations_reads.py`), and the Python server taking
 turns with actor-box creating, patching, archiving and deleting on one
 directory (`check_conversations_lifecycle.py`), and the Python server
 reading the events and socket replays of a directory actor-box and it
-both appended to (`check_conversation_events.py`), run as the tests tagged
-`:python`:
+both appended to (`check_conversation_events.py`), and a fresh recording
+of the file routes replayed on actor-box (`gen_files_http.py`), run as the
+tests tagged `:python`:
 
 ```sh
 ACTOR_BOX_PYTHON=$AGENT_SERVER/.venv/bin/python mix test --only python

@@ -146,19 +146,28 @@ defmodule ActorBox.Static do
 
   # -- FileResponse ----------------------------------------------------------
 
-  defp file_response(conn, full, stat) do
+  @doc """
+  Send `full` (stat with posix times) as Starlette's `FileResponse` sends
+  it: `content-type`, `accept-ranges`, `content-length`, `last-modified`,
+  `etag`, byte ranges. Options: `:content_type` (default: guessed from the
+  name), `:filename` (an attachment `content-disposition`, as Starlette
+  quotes it) and `:conditional` (answer 304 to `If-None-Match` and
+  `If-Modified-Since`, as `StaticFiles` does; default true).
+  """
+  def file_response(conn, full, stat, opts \\ []) do
     etag = etag(full)
     last_modified = http_date(stat.mtime)
 
-    if not_modified?(conn, etag, last_modified) do
+    if Keyword.get(opts, :conditional, true) and not_modified?(conn, etag, last_modified) do
       conn |> put_resp_header("etag", etag) |> send_resp(304, "")
     else
-      content_type = content_type(full)
+      content_type = Keyword.get_lazy(opts, :content_type, fn -> content_type(full) end)
 
       conn =
         conn
         |> put_resp_header("content-type", content_type)
         |> put_resp_header("accept-ranges", "bytes")
+        |> disposition(Keyword.get(opts, :filename))
         |> put_resp_header("content-length", Integer.to_string(stat.size))
         |> put_resp_header("last-modified", last_modified)
         |> put_resp_header("etag", etag)
@@ -172,6 +181,19 @@ defmodule ActorBox.Static do
         ranged(conn, full, stat.size, content_type, range)
       end
     end
+  end
+
+  defp disposition(conn, nil), do: conn
+
+  defp disposition(conn, filename) do
+    quoted = URI.encode(filename, &(URI.char_unreserved?(&1) or &1 == ?/))
+
+    value =
+      if quoted == filename,
+        do: ~s(attachment; filename="#{filename}"),
+        else: "attachment; filename*=utf-8''" <> quoted
+
+    put_resp_header(conn, "content-disposition", value)
   end
 
   defp content_type(full) do
@@ -211,7 +233,7 @@ defmodule ActorBox.Static do
   defp plain(conn, status, body, headers) do
     conn =
       Enum.reduce(
-        ~w(content-type accept-ranges content-length last-modified etag),
+        ~w(content-type accept-ranges content-disposition content-length last-modified etag),
         conn,
         &delete_resp_header(&2, &1)
       )
