@@ -37,6 +37,8 @@ defmodule ActorBox.AgentRunHTTPTest do
   @hex32 ~r/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/
   @latency ~r/"(latency|timestamp)": ?[0-9][0-9.e\-]*/
   @hostname ~r/("hostname": ?")[^"\\]*(")/
+  @username ~r/("username": ?")[^"\\]*(")/
+  @saved_output ~r/terminal_output_[0-9a-f]{8}\.txt/
   @python ~r/("py_interpreter_path": ?")[^"\\]+(")/
   @python_line ~r/\[Python interpreter: [^\]\\]+\]/
   @quiet_ms 1000
@@ -131,7 +133,7 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     fake = FakeLLM.start(script)
     configure(root, Object.get(scenario, "config"))
-    {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}} end)
+    {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}, sha8s: %{}} end)
     ctx = %{root: root, llm: fake.url, fake: fake, counters: counters, port: port, sockets: %{}}
 
     try do
@@ -299,6 +301,8 @@ defmodule ActorBox.AgentRunHTTPTest do
             []
         end
       end)
+      # Sorted again once normalized, as the recorder does.
+      |> Enum.sort_by(&elem(&1, 0))
 
     assert Enum.map(got, &elem(&1, 0)) == Enum.map(want.pairs, &elem(&1, 0)),
            "#{name}: changed files differ\n" <>
@@ -358,6 +362,13 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     text = Regex.replace(@time, text, "{time}")
     text = Regex.replace(@hostname, text, "\\1{hostname}\\2")
+    text = Regex.replace(@username, text, "\\1{username}\\2")
+
+    text =
+      Regex.replace(@saved_output, text, fn name ->
+        "terminal_output_{sha8:#{number(ctx, :sha8s, name)}}.txt"
+      end)
+
     text = Regex.replace(@python, text, "\\1{python}\\2")
     text = Regex.replace(@python_line, text, "[Python interpreter: {python}]")
 

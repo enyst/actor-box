@@ -55,8 +55,12 @@ Normalized in answers, frames, files and LLM requests alike (`Norm`):
 - a response latency or a cost's timestamp (`"latency": <float>`,
   `"timestamp": <float>`) becomes `"{latency}"` / `"{timestamp}"`;
 - the host name and the Python interpreter a terminal's prompt reports
-  (`"hostname"`, `"py_interpreter_path"`, `[Python interpreter: ...]`)
-  become `{hostname}` and `{python}`: they belong to the machine.
+  (`"hostname"`, `"username"`, `"py_interpreter_path"`,
+  `[Python interpreter: ...]`) become `{hostname}`, `{username}` and
+  `{python}`, and a saved long output's `terminal_output_<sha8>.txt`
+  name becomes `terminal_output_{sha8:N}.txt` (numbered as first seen,
+  changed files sorted by their normalized names): they belong to the
+  machine.
 
 The `stats` state update is racy in Python: the LLM layer's stats callback
 hands it to a worker thread that appends it once it gets the state lock,
@@ -168,6 +172,10 @@ NO_RESPONSE = re.compile(r'((?:or reasoning|is less than 1)\. Response: )[^"\\]*
 LATENCY = re.compile(r'"(latency|timestamp)": ?[0-9][0-9.e\-]*')
 # The machine's host name and Python, as a terminal's prompt reports them.
 HOSTNAME = re.compile(r'("hostname": ?")[^"\\]*(")')
+USERNAME = re.compile(r'("username": ?")[^"\\]*(")')
+# The saved long output's name hashes the whole output, which names the
+# machine's Python interpreter.
+SAVED_OUTPUT = re.compile(r"terminal_output_[0-9a-f]{8}\.txt")
 PYTHON = re.compile(r'("py_interpreter_path": ?")[^"\\]+(")')
 PYTHON_LINE = re.compile(r"\[Python interpreter: [^\]\\]+\]")
 
@@ -216,6 +224,7 @@ class Norm:
         self.llm_url = llm_url
         self.uuids = {}
         self.hexes = {}
+        self.sha8s = {}
 
     def __call__(self, text):
         text = NO_RESPONSE.sub(r"\1{response}", text)
@@ -225,9 +234,14 @@ class Norm:
         text = HEX32.sub(self._hex, text)
         text = TIME.sub("{time}", text)
         text = HOSTNAME.sub(r"\1{hostname}\2", text)
+        text = USERNAME.sub(r"\1{username}\2", text)
+        text = SAVED_OUTPUT.sub(self._sha8, text)
         text = PYTHON.sub(r"\1{python}\2", text)
         text = PYTHON_LINE.sub("[Python interpreter: {python}]", text)
         return LATENCY.sub(lambda m: m.group(0).split(":")[0] + ': "{' + m.group(1) + '}"', text)
+
+    def _sha8(self, m):
+        return "terminal_output_{sha8:%d}.txt" % self.sha8s.setdefault(m.group(0), len(self.sha8s) + 1)
 
     def _uuid(self, m):
         value = m.group(0)
@@ -473,7 +487,9 @@ def changes(before, after, norm):
             if "text" in entry:
                 entry["text"] = norm(entry["text"])
             out[norm(name)] = entry
-    return out
+    # Sorted again once normalized: a saved output's name hashes text that
+    # names the machine, so its place among the real names can move.
+    return dict(sorted(out.items()))
 
 
 def setup_files(root, files):
