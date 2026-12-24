@@ -43,6 +43,7 @@ defmodule ActorBox.Config do
     conversations_path: :string,
     bash_events_dir: :string,
     conversation_worktree_root: :string,
+    workspace_root: :string,
     static_files_path: {:optional, :string},
     enable_browser: :boolean,
     lease_ttl_seconds: :float,

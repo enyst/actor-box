@@ -15,6 +15,8 @@ defmodule ActorBox.Router do
   alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
   alias ActorBox.Conversations.API, as: ConversationsAPI
   alias ActorBox.Conversations.{Events, Lifecycle}
+  alias ActorBox.Files.API, as: FilesAPI
+  alias ActorBox.Files.Form
   alias ActorBox.LLM.{ConnectionsAPI, Subscription}
   alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
@@ -120,7 +122,23 @@ defmodule ActorBox.Router do
     {"POST", "/api/workspaces"} => :workspaces_add,
     {"DELETE", "/api/workspaces"} => :workspace_delete,
     {"POST", "/api/workspaces/parents"} => :workspace_parents_add,
-    {"DELETE", "/api/workspaces/parents"} => :workspace_parent_delete
+    {"DELETE", "/api/workspaces/parents"} => :workspace_parent_delete,
+    {"GET", "/api/file/home"} => :file_home,
+    {"GET", "/api/file/search_subdirs"} => :file_search_subdirs,
+    {"POST", "/api/file/upload"} => :file_upload,
+    {"GET", "/api/file/download"} => :file_download,
+    {"POST", "/api/file/create_directory"} => :file_create_directory,
+    {"GET", "/api/file/download-trajectory/{conversation_id}"} => :file_trajectory,
+    {"GET", "/api/file/archive"} => :file_archive,
+    {"POST", "/api/conversations/{runtime_conversation_id}/file/upload"} => :runtime_file_upload,
+    {"GET", "/api/conversations/{runtime_conversation_id}/file/download"} =>
+      :runtime_file_download,
+    {"POST", "/api/conversations/{runtime_conversation_id}/file/create_directory"} =>
+      :runtime_file_create_directory,
+    {"GET",
+     "/api/conversations/{runtime_conversation_id}/file/download-trajectory/{conversation_id}"} =>
+      :runtime_file_trajectory,
+    {"GET", "/api/conversations/{runtime_conversation_id}/file/archive"} => :file_archive
   }
 
   @impl true
@@ -179,8 +197,13 @@ defmodule ActorBox.Router do
 
       {:ok, route, params} ->
         with {:ok, conn} <- read_json_body(conn, route),
+             {:ok, conn} <- read_form_body(conn, route),
              :ok <- gate(route) do
-          conn |> fetch_query_params() |> dispatch(route, params)
+          try do
+            conn |> fetch_query_params() |> dispatch(route, params)
+          after
+            Form.cleanup(conn.private[:form])
+          end
         else
           {:respond, status, body} -> json(conn, status, body)
           {:closed, detail} -> server_error(conn, 503, detail)
@@ -251,6 +274,17 @@ defmodule ActorBox.Router do
   end
 
   defp read_json_body(conn, _route), do: {:ok, conn}
+
+  # A form body is read before authentication too (Starlette's
+  # `request.form()`); a body it cannot parse is a 400.
+  defp read_form_body(conn, %{body: %{media: "multipart/form-data"}}) do
+    case Form.read(conn) do
+      {:ok, items, conn} -> {:ok, put_private(conn, :form, items)}
+      {:error, detail, _conn} -> {:respond, 400, %{detail: detail}}
+    end
+  end
+
+  defp read_form_body(conn, _route), do: {:ok, conn}
 
   defp read_all(conn, acc) do
     case Plug.Conn.read_body(conn, length: @max_body) do
@@ -615,6 +649,76 @@ defmodule ActorBox.Router do
   defp apply_handler(:workspace_parent_delete, conn, _params),
     do: render(conn, WorkspacesAPI.delete_parent(conn.query_string))
 
+  defp apply_handler(:file_home, conn, _params),
+    do: render(conn, FilesAPI.home(conn.query_string))
+
+  defp apply_handler(:file_search_subdirs, conn, _params),
+    do: render(conn, FilesAPI.search_subdirs(conn.query_string, conn.private.principal))
+
+  defp apply_handler(:file_upload, conn, _params),
+    do: render(conn, FilesAPI.upload(conn.query_string, conn.private[:form] || []))
+
+  defp apply_handler(:file_download, conn, _params),
+    do: render(conn, FilesAPI.download(conn.query_string))
+
+  defp apply_handler(:file_create_directory, conn, _params),
+    do: render(conn, FilesAPI.create_directory(conn.query_string))
+
+  defp apply_handler(:file_trajectory, conn, %{"conversation_id" => id}),
+    do: render(conn, FilesAPI.download_trajectory(id))
+
+  defp apply_handler(:file_archive, conn, _params), do: render(conn, FilesAPI.archive())
+
+  defp apply_handler(:runtime_file_upload, conn, %{"runtime_conversation_id" => id}) do
+    form = conn.private[:form] || []
+    query = conn.query_string
+
+    render(
+      conn,
+      FilesAPI.runtime(id, query, fn -> FilesAPI.path_errors(query, form) end, fn ->
+        FilesAPI.upload(query, form)
+      end)
+    )
+  end
+
+  defp apply_handler(:runtime_file_download, conn, %{"runtime_conversation_id" => id}) do
+    query = conn.query_string
+
+    render(
+      conn,
+      FilesAPI.runtime(id, query, fn -> FilesAPI.path_errors(query) end, fn ->
+        FilesAPI.download(query)
+      end)
+    )
+  end
+
+  defp apply_handler(:runtime_file_create_directory, conn, %{"runtime_conversation_id" => id}) do
+    query = conn.query_string
+
+    render(
+      conn,
+      FilesAPI.runtime(id, query, fn -> FilesAPI.path_errors(query) end, fn ->
+        FilesAPI.create_directory(query)
+      end)
+    )
+  end
+
+  defp apply_handler(:runtime_file_trajectory, conn, %{
+         "runtime_conversation_id" => id,
+         "conversation_id" => trajectory_id
+       }) do
+    render(
+      conn,
+      FilesAPI.runtime(
+        id,
+        conn.query_string,
+        fn -> FilesAPI.trajectory_errors(trajectory_id) end,
+        fn -> FilesAPI.download_trajectory(trajectory_id) end,
+        trajectory_id
+      )
+    )
+  end
+
   defp apply_handler(:openapi, conn, _params) do
     conn
     |> put_resp_header("content-type", "application/json")
@@ -739,6 +843,28 @@ defmodule ActorBox.Router do
   end
 
   defp render(conn, {:server_error, status, detail}), do: server_error(conn, status, detail)
+
+  # A file download: Starlette's FileResponse, as an attachment.
+  defp render(conn, {:file, path, filename}) do
+    case File.stat(path, time: :posix) do
+      {:ok, stat} ->
+        Static.file_response(conn, path, stat,
+          content_type: "application/octet-stream",
+          filename: filename,
+          conditional: false
+        )
+
+      {:error, reason} ->
+        render(conn, {:unhandled, "File at path #{path} could not be read: #{reason}"})
+    end
+  end
+
+  # A file built for this response and removed once it is sent.
+  defp render(conn, {:temp_file, path, filename}) do
+    render(conn, {:file, path, filename})
+  after
+    File.rm(path)
+  end
 
   # An exception the Python server does not catch: its handler's 500, with
   # a fresh error id.

@@ -19,6 +19,7 @@ A pass count includes Preconditions when they pass.
 | F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (20 scenarios: 50 HTTP requests, 4 sockets and 38 frames, 31 LLM requests; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box. Executing tool calls is the next slice | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05). Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
+| F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
 | F17 Workspace registry | Not run under the harness yet. Against recorded Python answers (225 requests, 29 scenarios): list, add and add parents (dedupe by `path` against the file and within one body, `parentPath` present, absent, `null`, empty or sent as `parent_path`, unknown fields dropped, non-ASCII), delete from either list (404 per list, 422 without `path`, the last of a repeated `path` wins, encoded queries), every body refusal (empty, too long, wrong types, missing fields, lengths counted in characters), a no-op that writes no `workspaces.json`, eleven kinds of unloadable file (409 on every route, the file left alone, a newer `schema_version` included), ten loadable variants (rewritten by alias with `None` left out), `workspaces.json` as a folder (500 `OperationFailed`), no key, signed tokens (a reader lists but cannot write), an open server | see below |
 | F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
 | F20 LLM profiles | Under the harness, with no provider key in the sandbox (a placeholder `DEEPSEEK_API_KEY`, so the DeepSeek preset fails on both servers): 11 of 38 entries pass, against 14 for the Python server on a fresh run, `F20.store-busy` and `F20.store-busy-responsive` included (another process holding the store lock; see "Store locks" below). The three that pass only on Python are deferrals: three validations against the recipe's local stub endpoint (`F20.validate-provider-errors`, `F20.validate-quota-exhausted`, `F20.validate-unreachable-bounded`), which need the LLM client. Against recorded Python answers (578 requests, 22 scenarios, shared with F23): list, get in every exposure mode, save, validate, delete, rename and activate, with `.json` aliases, name and body refusals, the 50-profile limit, linked provider connections, agent profiles that name a profile, the active pointer, unreadable and corrupt files, a rename whose citation rewrite fails (500 with the `OSError`, the pointer left alone; an inline test makes the folder immutable with `chattr +i`), lost and previous keys, no cipher, signed tokens; `PATCH /api/settings` `active_profile` loads and applies a stored profile. Deferred (501): validating against a live provider, a subscription profile with a stored ChatGPT login | see below |
@@ -486,6 +487,66 @@ Not matched:
 ```sh
 cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_conversation_events_http.py > $ACTOR_BOX/test/fixtures/conversation_events_http.json
+```
+
+## F14, how it was run
+
+Recorded at `enyst/openhands-agent-server@325dc3d`.
+`scripts/fixtures/gen_files_http.py` drives the Python server in process
+(`create_app`, FastAPI's TestClient) through 17 scenarios (283 requests).
+Each lays down a fresh tree in a temporary directory: a home (`HOME`, so
+`Path.home()`), the workspace root `srv/workspace` holding the
+conversations, bash events and worktree directories, the persistence
+directory (`OH_PERSISTENCE_DIR`) and the config file
+(`OPENHANDS_AGENT_SERVER_CONFIG_PATH`), and a folder outside the root;
+files with fixed mtimes, symlinks in, out and dangling, a FIFO, names with
+spaces, quotes and non-ASCII characters. Scenarios move the workspace root
+(to `/`, into the conversations directory, to a missing folder, through a
+symlink, onto a file), change `HOME`'s spelling, make folders immutable
+(`chattr +i`, the only way to refuse root a write) for the permission
+errors, and create and archive conversations for the runtime aliases.
+`test/actor_box/files_http_test.exs` lays down the same tree and requires
+the same status, headers (sorted; `content-length` where actor-box sets
+one) and body for every step: JSON with key order, text or bytes, a zip by
+its entries in archive order. Afterwards the whole tree must be what
+Python left (the server stores' own folders aside). The permission
+scenario is skipped where `chattr +i` cannot be set.
+
+The policy (`ActorBox.Files.Policy`) is `file_access.py`'s: the root and
+the protected paths resolved as `Path.resolve()` resolves them, `HOME`
+read on each request. The multipart parser (`ActorBox.Files.Form`) follows
+python-multipart's decisions between a parse error and a quiet result
+(leading CR/LF, a preamble, header tokens and limits, a part cut off by the
+end of the body, the epilogue) and Starlette's own 400 messages, and runs
+before authentication, as FastAPI reads a form body first. OS errors are
+worded as `str(OSError)` (Linux errno numbers and glibc messages), with
+the level `Path.mkdir(parents=True)` failed at.
+
+Not matched:
+
+- The ETag of a download is the MD5 of the file's bytes, not of the
+  mtime and size (see "Static files"); `Last-Modified` matches only to
+  the second.
+- The trajectory zip has the same entries, order and bytes, but not the
+  same container: Erlang's `:zip` stores small files, sets no Unix modes
+  and writes DOS times from the archive's build, where Python's
+  `zipfile` deflates every file and keeps each file's mtime and mode.
+- A multipart body is read with a non-UTF-8 `charset` as Latin-1 (Python
+  decodes any codec it knows); `application/x-www-form-urlencoded` is
+  decoded with Plug's decoder rather than python-multipart's query-string
+  parser (a field without `=` and the field limits are not checked).
+- A `HOME` that is a file answers `favorites: []`; Python's `scandir`
+  raises and the route answers 500.
+- `update_last_execution_time()` is not kept: `server_info.idle_time`
+  stays the uptime.
+- Paths with exactly two leading slashes are resolved as one slash.
+- The uploaded part is copied from a temporary file into place, as
+  Starlette's spooled file is; a failure mid-copy truncates the target as
+  Python's does (`F14.upload-atomic`).
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_files_http.py > $ACTOR_BOX/test/fixtures/files_http.json
 ```
 
 ## F17, how it was run
