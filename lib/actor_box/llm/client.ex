@@ -201,33 +201,47 @@ defmodule ActorBox.LLM.Client do
       "usage=Usage(completion_tokens=#{r.(usage[:completion_tokens])}, prompt_tokens=#{r.(usage[:prompt_tokens])}))"
   end
 
-  # LiteLLM's exception_type for an OpenAI-compatible endpoint: the class
-  # by status code, and the message the endpoint's error object carries
-  # (`{"error": {"message": ...}}`, the OpenAI SDK's error body), as
-  # `str()` of the exception reads: "litellm.InternalServerError:
-  # InternalServerError: OpenAIException - <message>". Only the status
-  # branch is ported (not the checks on the error's text that come before
-  # it); without a message the text is "HTTP <status>: <body>".
+  # LiteLLM's exception_type for an OpenAI-compatible endpoint, then the
+  # SDK's map_provider_exception: the class by status code (only LiteLLM's
+  # status branch is ported, not the checks on the error's text before it),
+  # and the text `str()` of it reads: "litellm.InternalServerError:
+  # InternalServerError: OpenAIException - <message>", the message the
+  # endpoint's error object carries (`{"error": {"message": ...}}`). Without
+  # one the text is "HTTP <status>: <body>". A 400, 403, 404 or other
+  # status whose text reads as an authentication failure
+  # (looks_like_auth_error) is one; a 403 or another status LiteLLM has no
+  # class for stays its APIError, and a 404 its NotFoundError, neither
+  # retried; a 502 (BadGatewayError) is retried and stays one.
   defp status_error(status, body, llm) do
-    kind =
-      cond do
-        status in [401, 403] -> :auth
-        status == 429 -> :rate_limit
-        status >= 500 -> :server
-        true -> :bad_request
-      end
+    {class, prefix, kind} = litellm_class(status)
 
     message =
       case error_message(body) do
-        nil ->
-          "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
-
-        text ->
-          {class, prefix} = litellm_class(status)
-          "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
+        nil -> "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
+        text -> "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
       end
 
+    kind =
+      if kind in [:bad_request, :api_error, :not_found] and auth_text?(message),
+        do: :auth,
+        else: kind
+
     %Error{kind: kind, status: status, message: message}
+  end
+
+  @auth_patterns [
+    "invalid api key",
+    "unauthorized",
+    "missing api key",
+    "invalid authentication",
+    "access denied",
+    "status 401",
+    "status 403"
+  ]
+
+  defp auth_text?(message) do
+    text = String.downcase(message)
+    Enum.any?(@auth_patterns, &String.contains?(text, &1))
   end
 
   defp error_message(body) do
@@ -246,16 +260,16 @@ defmodule ActorBox.LLM.Client do
 
   defp litellm_class(status) do
     case status do
-      s when s in [400, 422] -> {"BadRequestError", ""}
-      401 -> {"AuthenticationError", "AuthenticationError: "}
-      404 -> {"NotFoundError", "NotFoundError: "}
-      408 -> {"Timeout", "Timeout Error: "}
-      429 -> {"RateLimitError", "RateLimitError: "}
-      500 -> {"InternalServerError", "InternalServerError: "}
-      502 -> {"BadGatewayError", "BadGatewayError: "}
-      503 -> {"ServiceUnavailableError", "ServiceUnavailableError: "}
-      504 -> {"Timeout", "Timeout Error: "}
-      _ -> {"APIError", "APIError: "}
+      s when s in [400, 422] -> {"BadRequestError", "", :bad_request}
+      401 -> {"AuthenticationError", "AuthenticationError: ", :auth}
+      404 -> {"NotFoundError", "NotFoundError: ", :not_found}
+      408 -> {"Timeout", "Timeout Error: ", :timeout}
+      429 -> {"RateLimitError", "RateLimitError: ", :rate_limit}
+      500 -> {"InternalServerError", "InternalServerError: ", :server}
+      502 -> {"BadGatewayError", "BadGatewayError: ", :bad_gateway}
+      503 -> {"ServiceUnavailableError", "ServiceUnavailableError: ", :server}
+      504 -> {"Timeout", "Timeout Error: ", :timeout}
+      _ -> {"APIError", "APIError: ", :api_error}
     end
   end
 

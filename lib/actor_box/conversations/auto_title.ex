@@ -13,8 +13,9 @@ defmodule ActorBox.Conversations.AutoTitle do
   cut to 50 characters (47 and `...`). An empty answer, an ACP-managed LLM
   or a failed call fall back to the message itself, cut the same way; a
   failed call also logs a `ConversationErrorEvent` while the conversation
-  has no title. Each answer is metered in the conversation's stats by the
-  LLM's usage id, as the agent's calls are (logged, not saved).
+  has no title. Each answer is metered in the conversation's stats when
+  the LLM's usage id is one the conversation registered (the agent's, or a
+  profile sharing it), as the agent's calls are (logged, not saved).
 
   The title is saved in `meta.json` with a new `updated_at` (no event),
   unless the conversation got a title meanwhile or is gone.
@@ -161,7 +162,6 @@ defmodule ActorBox.Conversations.AutoTitle do
       context: %{session_id: id, prompt_cache_key: id}
     }
 
-    # Metered by its usage id, a title profile's LLM too.
     on_answer = fn response, info ->
       Run.record_answer(dir, hex, call, response, info)
       :ok

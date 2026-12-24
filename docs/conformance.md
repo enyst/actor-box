@@ -317,8 +317,8 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Forty scenarios on an in-process Python server (`autotitle` off but
-in 37 to 40):
+sent. Forty-one scenarios on an in-process Python server (`autotitle` off
+but in 37 to 41):
 
 1. a conversation created with an `initial_message`, its reply, a second
    message with `run` (non-ASCII text), the final response each time, and
@@ -481,6 +481,8 @@ in 37 to 40):
 40. `title_llm_profile`: the title asked of a saved LLM profile (its own
     `temperature` and token cap), the template without the message
     placeholder getting it appended.
+41. a title profile with a usage id of its own: titled, its answer not
+    metered (the conversation never registered that usage id).
 
 The title's answer waits for the agent's request and the agent's answer
 waits for the title (the fake model tells the title request apart by its
@@ -615,12 +617,15 @@ Not matched:
   the request (vision is off for the recorded model); a model with vision
   would get them in Python. The SDK's `grep` fallback without `rg` or
   `grep` on the path (a Python script) is not ported.
-- Autotitle (on by default) is not ported: Python asks the model for a
-  title in parallel; actor-box leaves the title unset.
-- The error text of a failed call is actor-box's (`HTTP 400: <body>`), not
-  LiteLLM's exception message; the class names follow the SDK's mapping
-  (`LLMBadRequestError`, `LLMAuthenticationError`, `LLMRateLimitError`,
-  `LLMServiceUnavailableError`, `LLMTimeoutError`). Context-window errors
+- Autotitle: see "F05, automatic titles".
+- A failed call's class follows LiteLLM's status branch and the SDK's
+  mapping: 400 and 422 `LLMBadRequestError`, 401 `LLMAuthenticationError`,
+  408 and 504 `LLMTimeoutError` (retried), 429 `LLMRateLimitError`, 500 and
+  503 `LLMServiceUnavailableError`, 502 `BadGatewayError` (retried), 404
+  `NotFoundError`, any other `APIError`; a 400, 404 or other status whose
+  text reads as an authentication failure is `LLMAuthenticationError`. The
+  text is LiteLLM's when the error body carries a message, else
+  `HTTP <status>: <body>`. Context-window errors
   are not told apart (no condensation), and stuck detection, budgets
   (`max_budget_per_run`), hooks, the condenser and confirmation mode do not
   act.
@@ -770,16 +775,19 @@ text, a conversation with `autotitle` and no title gets one in the
 background (one at a time), from `title_llm_profile` when it loads, else
 the agent's LLM; the answer loses `<think>` blocks and is cut to 50 code
 points; an empty answer, the ACP sentinel or a failed call fall back to the
-message, and a failed call also logs a `ConversationErrorEvent`. Each answer
-is metered by the LLM's usage id and logged as a stats update without
-saving the state, as Python's telemetry callback does. The title goes to
+message, and a failed call also logs a `ConversationErrorEvent`. An answer
+is metered when the LLM's usage id is one the conversation registered (the
+agent's, or a title profile sharing it; scenario 41 has one with its own)
+and logged as a stats update without saving the state, as Python's
+telemetry callback does. The title goes to
 `meta.json` with a new `updated_at`, and to the search catalog.
 
 An HTTP error from the model now reads as LiteLLM's exception does for an
 OpenAI-compatible endpoint (`litellm.InternalServerError:
 InternalServerError: OpenAIException - <message>`), when the error body
-carries a message; only the status branch of LiteLLM's mapping is ported,
-not the checks on the error's text before it.
+carries a message, and its class (and so its retries) follows LiteLLM's
+status branch (see "Not matched" under F05 above); the checks LiteLLM makes
+on the error's text before that branch are not ported.
 
 Not matched: a title profile that fails to load for another reason than
 a missing file or a bad value ends Python's job without a title; here it

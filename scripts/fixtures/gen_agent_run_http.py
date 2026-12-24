@@ -189,6 +189,7 @@ IDS.update(
     untitled="c0ffee97-0000-4000-8000-000000000097",
     titlelater="c0ffee98-0000-4000-8000-000000000098",
     titleprofile="c0ffee99-0000-4000-8000-000000000099",
+    titleusage="c0ffee9b-0000-4000-8000-00000000009b",
 )
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -1826,6 +1827,21 @@ TITLE_SCENARIOS = [
             release("the agent's answer comes"),
             wait("titleprofile"),
             http("get it", A + "/{titleprofile}"),
+        ],
+    },
+    {
+        # A title profile with a usage id of its own: the conversation never
+        # registered it, so its answer is not metered.
+        "name": "an automatic title from a profile with its own usage id",
+        "title_llm": [after_agent(completion("Own usage", 1, 11, 3))],
+        "llm": [gated(completion("Ok.", 1, 17, 7))],
+        "steps": [
+            http("a title LLM profile", "/api/profiles/qa-titler", "POST", {"llm": llm(usage_id="titler"), "include_secrets": True}),
+            create("create with the profile", "titleusage", "Count the tokens.", autotitle=True, title_llm_profile="qa-titler"),
+            titled("titleusage"),
+            release("the agent's answer comes"),
+            wait("titleusage"),
+            http("get it", A + "/{titleusage}"),
         ],
     },
 ]

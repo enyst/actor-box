@@ -1381,17 +1381,33 @@ defmodule ActorBox.Conversations.Run do
 
   @doc """
   An answer of a call made outside the run (the title's), metered in the
-  conversation's stats as `Telemetry.on_response` does: the update is
-  logged, and the state saved with the next change (nothing else saves it).
+  conversation's stats as `Telemetry.on_response` does when its LLM's
+  usage id is registered there: the update is logged, and the state saved
+  with the next change (nothing else saves it).
   """
   def record_answer(_dir, hex, call, response, info) do
     section(hex, fn dir, cipher, entry ->
-      entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher, false)
-      Loaded.put(dir, hex, entry)
+      if registered?(entry, call.llm) do
+        entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher, false)
+        Loaded.put(dir, hex, entry)
+      end
+
       :ok
     end)
 
     :ok
+  end
+
+  # Only an LLM the conversation registered (its usage id in the stats) is
+  # metered; a title profile with a usage id of its own is not.
+  defp registered?(entry, llm) do
+    usage =
+      entry.state
+      |> Model.get("stats")
+      |> Model.dump(:plaintext)
+      |> Object.get("usage_to_metrics")
+
+    Object.has_key?(usage || %Object{}, Object.get(llm, "usage_id") || "default")
   end
 
   @doc """
