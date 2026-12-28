@@ -111,6 +111,16 @@ defmodule ActorBox.Bash.Runner do
     fifo = Path.join(tmp, "stderr")
     {_, 0} = System.cmd("mkfifo", ["-m", "600", fifo])
 
+    # Whatever happens, the FIFO, its folder and its reader go.
+    try do
+      run_ports(service, command, id, cwd, tmp, fifo)
+    after
+      with port when is_port(port) <- Process.get(:bash_stderr_port), do: close(port)
+      File.rm_rf(tmp)
+    end
+  end
+
+  defp run_ports(service, command, id, cwd, tmp, fifo) do
     env = env()
 
     err =
@@ -121,6 +131,7 @@ defmodule ActorBox.Bash.Runner do
         env: env
       ])
 
+    Process.put(:bash_stderr_port, err)
     script = "exec </dev/null 2>\"$1\"; exec /bin/sh -c \"$0\""
 
     main =
@@ -135,7 +146,14 @@ defmodule ActorBox.Bash.Runner do
           if(cwd, do: [cd: cwd], else: [])
       )
 
-    {:os_pid, os_pid} = Port.info(main, :os_pid)
+    # A quick command can be gone (its port closed) already: nothing left
+    # to signal then.
+    os_pid =
+      case Port.info(main, :os_pid) do
+        {:os_pid, pid} -> pid
+        nil -> nil
+      end
+
     timeout = Object.get(command, "timeout")
     timer = Process.send_after(self(), :timeout, max(timeout, 0) * 1000)
 
@@ -162,8 +180,6 @@ defmodule ActorBox.Bash.Runner do
     state = loop(state)
     Process.cancel_timer(timer)
     finish(state)
-    close(err)
-    File.rm_rf(tmp)
   end
 
   defp env do
@@ -282,6 +298,8 @@ defmodule ActorBox.Bash.Runner do
       ms -> {:running, state}
     end
   end
+
+  defp signal(nil, _sig), do: :ok
 
   defp signal(os_pid, sig),
     do: System.cmd("kill", ["-#{sig}", "--", "-#{os_pid}"], stderr_to_stdout: true)

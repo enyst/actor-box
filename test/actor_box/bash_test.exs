@@ -48,6 +48,41 @@ defmodule ActorBox.BashTest do
     assert Object.get(output, "stdout") == File.cwd!() <> "\n"
   end
 
+  test "quick commands always finish with their output and leave nothing behind", %{
+    service: service
+  } do
+    for _ <- 1..100 do
+      {:ok, command, pid} =
+        Bash.start(service, PyJSON.object(command: "pwd", cwd: nil, timeout: 10))
+
+      Bash.await(pid)
+      id = Object.get(command, "id")
+      refute File.exists?(Path.join(System.tmp_dir!(), "actor-box-bash-" <> id))
+
+      {[output], nil} =
+        ActorBox.Bash.Store.search(
+          service.dir,
+          %{kind: "BashOutput", command_id: id},
+          false,
+          nil,
+          10,
+          nil
+        )
+
+      assert Object.get(output, "exit_code") == 0
+    end
+  end
+
+  # At shutdown children stop in reverse order: the running-commands table
+  # must outlive the runners, which unregister as they end.
+  test "the running-commands table starts before the runners" do
+    ids = ActorBox.Supervisor |> Supervisor.which_children() |> Enum.map(&elem(&1, 0))
+    running = Enum.find_index(ids, &(&1 == ActorBox.Bash.Running))
+    runners = Enum.find_index(ids, &(&1 == ActorBox.Bash.Runners))
+    # which_children lists the last started first.
+    assert runners < running
+  end
+
   defp wait_until(fun, tries \\ 100) do
     cond do
       fun.() -> :ok
