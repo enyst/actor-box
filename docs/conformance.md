@@ -628,10 +628,17 @@ Not matched:
   (`content_policy`, `content filtering policy`, `output blocked by
   content filtering`) is `LLMContentPolicyViolationError`: the agent
   appends the SDK's "rephrase" user message and the run goes on, and a
-  title call falls back to the first message. A 2xx answer that is not
-  JSON is LiteLLM's `InternalServerError` (status 500, the OpenAI client's
-  parse error in the text), so `LLMServiceUnavailableError` and retried;
-  valid JSON that is not a completion stays `LLMResponseError`. Retries follow `transient_error_condition`: the
+  title call falls back to the first message. A 2xx answer LiteLLM
+  refuses is its `InternalServerError` (status 500), so
+  `LLMServiceUnavailableError` and retried: a body that is not UTF-8 or
+  not JSON (a leading BOM is fine), JSON that is not an object, an object
+  without a list of `choices`, a choice without a message and role. The
+  text is LiteLLM's; for a body that does not decode it differs between
+  the agent's async call and the title's sync one, as in Python. Not
+  matched: for a malformed choice Python's text carries a traceback, and
+  actor-box says only `Invalid response object`; an answer carrying an
+  `error` object is not treated specially. An empty `choices` list is
+  still `LLMNoResponseError`. Retries follow `transient_error_condition`: the
   retried classes or a 408, 409, 429 or 5xx status, never an exhausted
   quota (`insufficient_quota`, `usage_limit_reached`, a spent budget). The
   text is LiteLLM's when the error body carries a message, else

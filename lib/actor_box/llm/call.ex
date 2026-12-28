@@ -7,11 +7,13 @@ defmodule ActorBox.LLM.Call do
   - `messages`: `[%{role:, content: [part], ...}]`, each part
     `%{type: "text", text:, cache_prompt:}`;
   - `tools`: the declared tools (`ActorBox.Agent.Tools.Tool`);
+  - `sync`: made as `LLM.completion` makes it (the title) rather than
+    on the agent's async path (LiteLLM words some errors differently);
   - `context`: the call context (`session_id` and `prompt_cache_key`, the
     conversation id, as `LLMCallContext.for_conversation` makes them).
   """
 
-  defstruct [:llm, :features, messages: [], tools: [], context: %{}]
+  defstruct [:llm, :features, messages: [], tools: [], context: %{}, sync: false]
 
   @type t :: %__MODULE__{}
 end

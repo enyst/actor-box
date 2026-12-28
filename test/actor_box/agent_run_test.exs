@@ -196,26 +196,45 @@ defmodule ActorBox.AgentRunTest do
     assert Object.get(error, "code") == "LLMServiceUnavailableError"
 
     assert Object.get(error, "detail") ==
-             "litellm.InternalServerError: InternalServerError: OpenAIException - error - " <>
-               "Expecting value: line 1 column 1 (char 0), Received response - " <>
-               "<APIResponse [200 OK] type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>, " <>
-               "Type of response - <class 'openai._legacy_response.LegacyAPIResponse'>"
+             "litellm.InternalServerError: InternalServerError: OpenAIException - " <>
+               "Expecting value: line 1 column 1 (char 0)"
 
     assert length(FakeLLM.requests(fake)) == 2
     FakeLLM.stop(fake)
   end
 
-  test "a 200 that is not JSON, then a reply, finishes", ctx do
-    fake =
-      FakeLLM.start([
-        PyJSON.object(raw: "not json at all"),
-        completion(PyJSON.object(role: "assistant", content: "Fine."))
-      ])
+  for {name, raw} <- [
+        {"not JSON", "not json at all"},
+        {"not UTF-8", <<0xFF>>},
+        {"a list", "[]"},
+        {"choices that are not a list", ~s({"choices":"invalid"})},
+        {"no choices", ~s({"id":"x"})},
+        {"a choice without a message", ~s({"choices":[{"index":0}]})}
+      ] do
+    test "a 200 that is #{name}, then a reply: retried, finishes", ctx do
+      fake =
+        FakeLLM.start([
+          PyJSON.object(raw: unquote(raw)),
+          completion(PyJSON.object(role: "assistant", content: "Fine."))
+        ])
 
+      create(ctx, fake, "Hi.", @fast_retries)
+      wait(ctx)
+      assert kinds(ctx, "ConversationErrorEvent") == []
+      assert status(ctx) == "finished"
+      assert length(FakeLLM.requests(fake)) == 2
+      FakeLLM.stop(fake)
+    end
+  end
+
+  test "a completion after a UTF-8 BOM is fine", ctx do
+    reply = completion(PyJSON.object(role: "assistant", content: "Fine."))
+    raw = <<0xEF, 0xBB, 0xBF>> <> PyJSON.encode!(Object.get(reply, "json"))
+    fake = FakeLLM.start([PyJSON.object(raw: raw)])
     create(ctx, fake, "Hi.", @fast_retries)
     wait(ctx)
-    assert kinds(ctx, "ConversationErrorEvent") == []
     assert status(ctx) == "finished"
+    assert length(FakeLLM.requests(fake)) == 1
     FakeLLM.stop(fake)
   end
 

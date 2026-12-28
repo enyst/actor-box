@@ -159,6 +159,7 @@ defmodule ActorBox.Conversations.AutoTitle do
         %{role: "user", content: [part(user_prompt(text, Model.get(entry.stored, "prompt")))]}
       ],
       tools: [],
+      sync: true,
       context: %{session_id: id, prompt_cache_key: id}
     }
 
