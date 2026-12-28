@@ -245,10 +245,14 @@ everywhere; with the same environment on both sides (an empty executable `{root}
 interpreter the terminal's prompt reports, part of the text a long output
 is cut from, is `{root}/bin/python`; HOME `{root}/home`, where only the
 skills scenario puts user skills (the recorder points the SDK's
-import-time user skill directories at the scenario's root); a
+import-time user skill directories at the scenario's root, and its
+default LLM profile store at the scenario's `persist/profiles`, which
+`switch_llm` lists); a
 C.UTF-8 locale; no TMUX or CDPATH); no terminal command prints a host's
 own text (a command-not-found message, versions, system files). Two
-recordings on one machine are byte-identical.
+recordings on one machine are byte-identical. The automatic-title scenarios
+answer the title request (told apart by its system prompt) from a script
+of their own, `title_llm`, and record it under `title_requests`.
 `test/fixtures/terminal_bash_cases.json` records what the terminal's
 command helpers (tree-sitter-bash) make of 57 commands: the statements a
 multi-line input is refused as, the escaped text, the heredoc boundary,

@@ -31,6 +31,7 @@ defmodule ActorBox.LLM.ChatCompletions do
   alias ActorBox.LLM.{Call, Error, Features, Response}
   alias ActorBox.PyJSON
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Settings.Validators
 
   @default_base %{
     "openai" => "https://api.openai.com/v1"
@@ -335,46 +336,170 @@ defmodule ActorBox.LLM.ChatCompletions do
   ## Answers
 
   @impl true
-  def parse(_call, body) do
-    case PyJSON.decode(body) do
-      {:ok, %Object{} = data} ->
-        case Object.get(data, "choices") do
-          [%Object{} = choice | _] ->
-            message = Object.get(choice, "message") || %Object{}
+  def parse(call, body) do
+    with {:ok, data} <- answer_object(call, body) do
+      case Object.get(data, "choices") do
+        [%Object{} = choice | _] ->
+          message = Object.get(choice, "message")
 
-            with {:ok, blocks} <- thinking_blocks(Object.get(message, "thinking_blocks")) do
-              {:ok,
-               %Response{
-                 id: Object.get(data, "id"),
-                 content: Object.get(message, "content"),
-                 reasoning_content: Object.get(message, "reasoning_content"),
-                 thinking_blocks: blocks,
-                 tool_calls: Object.get(message, "tool_calls") || [],
-                 finish_reason: Object.get(choice, "finish_reason"),
-                 usage: usage(Object.get(data, "usage"))
-               }}
-            end
-
-          choices when choices in [nil, []] ->
-            # No choice: metered, then no response (Gemini does this).
+          with {:ok, blocks} <- thinking_blocks(Object.get(message, "thinking_blocks")) do
             {:ok,
              %Response{
                id: Object.get(data, "id"),
-               choices: false,
+               content: Object.get(message, "content"),
+               reasoning_content: Object.get(message, "reasoning_content"),
+               thinking_blocks: blocks,
+               tool_calls: Object.get(message, "tool_calls") || [],
+               finish_reason: Object.get(choice, "finish_reason"),
                usage: usage(Object.get(data, "usage"))
              }}
+          end
 
-          _ ->
-            malformed()
-        end
-
-      _ ->
-        malformed()
+        [] ->
+          # No choice: metered, then no response (Gemini does this).
+          {:ok,
+           %Response{
+             id: Object.get(data, "id"),
+             choices: false,
+             usage: usage(Object.get(data, "usage"))
+           }}
+      end
     end
   end
 
-  defp malformed,
-    do: {:error, %Error{kind: :malformed, message: "The model's answer is not a chat completion"}}
+  # What the OpenAI client and LiteLLM accept as a completion: JSON (a
+  # leading BOM is fine), an object, with a list of choices that each have
+  # a message with a role. Anything else LiteLLM raises as an
+  # InternalServerError (status 500), which the SDK retries. Its text
+  # differs between LLM.completion (sync: the title) and the agent's async
+  # path for a body that does not decode.
+  defp answer_object(call, body) do
+    with {:ok, text} <- text(to_string(body)),
+         {:ok, value} <- json(text) do
+      case value do
+        %Object{} = data ->
+          case {Object.has_key?(data, "choices"), Object.get(data, "choices")} do
+            {false, _} ->
+              invalid(
+                call,
+                "litellm.APIError: LiteLLM: provider returned a response with no " <>
+                  "'choices'. Raw keys: #{raw_keys(data)}"
+              )
+
+            {true, choices} when not is_list(choices) ->
+              invalid(
+                call,
+                "litellm.APIError: LiteLLM: provider returned 'choices' that is not " <>
+                  "a list (#{Validators.py_type(choices)}). Raw keys: #{raw_keys(data)}"
+              )
+
+            {true, choices} ->
+              if Enum.all?(choices, &choice?/1),
+                do: {:ok, data},
+                else: invalid(call, "Invalid response object")
+          end
+
+        other ->
+          invalid(
+            call,
+            "Empty or invalid response from LLM endpoint. Received: " <>
+              "#{Validators.py_repr(other)}. Check the reverse proxy or model server configuration."
+          )
+      end
+    else
+      {:undecodable, reason} -> invalid(call, undecodable(call, reason))
+    end
+  end
+
+  defp choice?(%Object{} = choice) do
+    case Object.get(choice, "message") do
+      %Object{} = message -> Object.has_key?(message, "role")
+      _ -> false
+    end
+  end
+
+  defp choice?(_), do: false
+
+  defp raw_keys(data), do: Validators.py_repr(Object.keys(data))
+
+  # json.loads on bytes: json.detect_encoding picks UTF-8 (a BOM dropped),
+  # UTF-16 or UTF-32 from a BOM or the pattern of zero bytes.
+  defp text(<<0xEF, 0xBB, 0xBF, rest::binary>>), do: utf8(rest)
+  defp text(<<0xFF, 0xFE, 0, 0, rest::binary>>), do: other(rest, {:utf32, :little})
+  defp text(<<0, 0, 0xFE, 0xFF, rest::binary>>), do: other(rest, {:utf32, :big})
+  defp text(<<0xFF, 0xFE, rest::binary>>), do: other(rest, {:utf16, :little})
+  defp text(<<0xFE, 0xFF, rest::binary>>), do: other(rest, {:utf16, :big})
+  defp text(<<0, 0, _, _, _::binary>> = b), do: other(b, {:utf32, :big})
+  defp text(<<0, _, _, _, _::binary>> = b), do: other(b, {:utf16, :big})
+  defp text(<<_, 0, 0, 0, _::binary>> = b), do: other(b, {:utf32, :little})
+  defp text(<<_, 0, _, _, _::binary>> = b), do: other(b, {:utf16, :little})
+  defp text(<<0, _>> = b), do: other(b, {:utf16, :big})
+  defp text(<<_, 0>> = b), do: other(b, {:utf16, :little})
+  defp text(b), do: utf8(b)
+
+  # Not matched: Python's codec message for a bad UTF-16 or UTF-32 body.
+  defp other(body, encoding) do
+    case :unicode.characters_to_binary(body, encoding, :utf8) do
+      text when is_binary(text) -> {:ok, text}
+      _ -> {:undecodable, "#{codec_name(encoding)} codec can't decode the response"}
+    end
+  end
+
+  defp codec_name({:utf16, :little}), do: "'utf-16-le'"
+  defp codec_name({:utf16, :big}), do: "'utf-16-be'"
+  defp codec_name({:utf32, :little}), do: "'utf-32-le'"
+  defp codec_name({:utf32, :big}), do: "'utf-32-be'"
+
+  defp utf8(body) do
+    case :unicode.characters_to_binary(body, :utf8, :utf8) do
+      text when is_binary(text) ->
+        {:ok, text}
+
+      {:incomplete, good, _} ->
+        {:undecodable, codec_error(good, body, "unexpected end of data")}
+
+      {:error, good, <<byte, _::binary>>} ->
+        reason =
+          if byte in 0x80..0xBF or byte in [0xC0, 0xC1] or byte >= 0xF5,
+            do: "invalid start byte",
+            else: "invalid continuation byte"
+
+        {:undecodable, codec_error(good, body, reason)}
+    end
+  end
+
+  defp codec_error(good, body, reason) do
+    pos = byte_size(good)
+    byte = :binary.at(body, pos)
+    hex = byte |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(2, "0")
+    "'utf-8' codec can't decode byte 0x#{hex} in position #{pos}: #{reason}"
+  end
+
+  defp json(text) do
+    case ActorBox.PyErrors.json_loads(text) do
+      {:ok, value} -> {:ok, value}
+      {:error, reason} -> {:undecodable, reason}
+    end
+  end
+
+  defp undecodable(%Call{sync: true}, reason) do
+    "error - #{reason}, Received response - <APIResponse [200 OK] " <>
+      "type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>, Type of response - " <>
+      "<class 'openai._legacy_response.LegacyAPIResponse'>"
+  end
+
+  defp undecodable(_call, reason), do: reason
+
+  defp invalid(call, text) do
+    {:error,
+     %Error{
+       kind: :server,
+       status: 500,
+       message:
+         "litellm.InternalServerError: InternalServerError: " <>
+           "#{ActorBox.LLM.Client.exception_provider(call.llm)} - #{text}"
+     }}
+  end
 
   # Message.from_llm_chat_message: a block of type "thinking" is a
   # ThinkingBlock (`thinking`, `signature` or nil), any other a

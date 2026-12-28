@@ -60,7 +60,18 @@ defmodule ActorBox.Conversations.Run do
   require Logger
 
   alias ActorBox.Agent.{Prompt, ToolCalls, Tools}
-  alias ActorBox.Conversations.{EventLog, Events, Lease, Lifecycle, Loaded, Store, Subscribers}
+
+  alias ActorBox.Conversations.{
+    AutoTitle,
+    EventLog,
+    Events,
+    Lease,
+    Lifecycle,
+    Loaded,
+    Store,
+    Subscribers
+  }
+
   alias ActorBox.LLM.{Call, Client, Error, Features, Metrics}
   alias ActorBox.PyJSON
   alias ActorBox.PyJSON.Object
@@ -317,7 +328,9 @@ defmodule ActorBox.Conversations.Run do
             cipher
           )
 
-        {:ok, Loaded.put(dir, hex, entry)}
+        entry = Loaded.put(dir, hex, entry)
+        AutoTitle.schedule(dir, hex, entry, message)
+        {:ok, entry}
       end
     end)
   end
@@ -993,6 +1006,14 @@ defmodule ActorBox.Conversations.Run do
             next(dir, hex, cipher, entry, last_user_message_id, iteration)
         end
 
+      {:error, %Error{kind: :content_policy} = error} ->
+        # A content-filter block is deterministic: the SDK nudges the model
+        # to rephrase and the run goes on.
+        Logger.warning("LLM output blocked by content filter: #{error.message}")
+        {entry, _} = append(conv_dir, entry, content_filter_nudge(), cipher)
+        entry = Loaded.put(dir, hex, entry)
+        next(dir, hex, cipher, entry, last_user_message_id, iteration)
+
       {:error, %Error{} = error} ->
         # Answers before the failure (empty replies) were metered as they
         # came (on_answer), whatever the failure.
@@ -1317,6 +1338,22 @@ defmodule ActorBox.Conversations.Run do
     )
   end
 
+  @content_filter_nudge "Your previous response was blocked by the model's content filter. " <>
+                          "Please continue, rephrasing to avoid the flagged content."
+
+  defp content_filter_nudge do
+    nudge()
+    |> Object.put("source", "user")
+    |> Object.put(
+      "llm_message",
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(cache_prompt: false, type: "text", text: @content_filter_nudge)],
+        thinking_blocks: []
+      )
+    )
+  end
+
   # After a step: a message that arrived meanwhile runs another; the
   # iteration limit ends the run.
   defp next(dir, hex, cipher, entry, last_user_message_id, iteration) do
@@ -1358,7 +1395,75 @@ defmodule ActorBox.Conversations.Run do
 
   # Telemetry.on_response, then the stats callback's update event (only
   # the totals of each usage, as ConversationStats serializes for events).
-  defp record_stats(conv_dir, entry, call, response, info, cipher) do
+  ## The automatic title (ActorBox.Conversations.AutoTitle)
+
+  @doc "Claim the conversation's title generation: false if one is going."
+  def claim_title(conv_dir), do: :ets.insert_new(@table, {{:title, Path.expand(conv_dir)}})
+
+  @doc "The title generation of the conversation is over."
+  def release_title(conv_dir), do: :ets.delete(@table, {:title, Path.expand(conv_dir)})
+
+  @doc """
+  An answer of a call made outside the run (the title's), metered in the
+  conversation's stats as `Telemetry.on_response` does when its LLM's
+  usage id is registered there: the update is logged, and the state saved
+  with the next change (nothing else saves it).
+  """
+  def record_answer(_dir, hex, call, response, info) do
+    section(hex, fn dir, cipher, entry ->
+      if registered?(entry, call.llm) do
+        entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher, false)
+        Loaded.put(dir, hex, entry)
+      end
+
+      :ok
+    end)
+
+    :ok
+  end
+
+  # Only an LLM the conversation registered (its usage id in the stats) is
+  # metered; a title profile with a usage id of its own is not.
+  defp registered?(entry, llm) do
+    usage =
+      entry.state
+      |> Model.get("stats")
+      |> Model.dump(:plaintext)
+      |> Object.get("usage_to_metrics")
+
+    Object.has_key?(usage || %Object{}, Object.get(llm, "usage_id") || "default")
+  end
+
+  @doc """
+  The title call failed (`AutoTitleSubscriber._on_title_error`): a
+  `ConversationErrorEvent`, while the conversation has no title. The
+  status is left as it is.
+  """
+  def title_error(_dir, hex, code, detail) do
+    section(hex, fn dir, cipher, entry ->
+      if Model.get(entry.stored, "title") == nil do
+        event =
+          PyJSON.object(
+            id: EventLog.uuid4(),
+            timestamp: EventLog.timestamp(),
+            source: "environment",
+            code: code,
+            detail: detail,
+            classification: classification(code, detail),
+            kind: "ConversationErrorEvent"
+          )
+
+        {entry, _} = append(Path.join(dir, hex), entry, event, cipher)
+        Loaded.put(dir, hex, entry)
+      end
+
+      :ok
+    end)
+
+    :ok
+  end
+
+  defp record_stats(conv_dir, entry, call, response, info, cipher, save? \\ true) do
     features = Features.for_llm(call.llm)
 
     stats =
@@ -1372,7 +1477,8 @@ defmodule ActorBox.Conversations.Run do
       )
 
     {:ok, model} = Model.validate("ConversationStats", stats)
-    entry = save(conv_dir, %{entry | state: Model.put(entry.state, "stats", model)}, cipher)
+    entry = %{entry | state: Model.put(entry.state, "stats", model)}
+    entry = if save?, do: save(conv_dir, entry, cipher), else: entry
 
     value =
       PyJSON.object(stats: Model.dump(model, :redact))

@@ -249,8 +249,17 @@ defmodule ActorBox.Conversations.API do
     else
       case Store.info(dir, record, children, cipher) do
         %Model{} = info ->
+          # Not over a record a write has replaced meanwhile (a new title):
+          # this answer was composed from the older metadata.
           Catalog.update(dir, id, fn r ->
-            %{r | signature: signature, cache: info, status: Model.get(info, "execution_status")}
+            if r.stored == record.stored,
+              do: %{
+                r
+                | signature: signature,
+                  cache: info,
+                  status: Model.get(info, "execution_status")
+              },
+              else: r
           end)
 
           {:info, info}
@@ -297,7 +306,11 @@ defmodule ActorBox.Conversations.API do
               end
           end
 
-        if record != catalog.records[id], do: Catalog.update(dir, id, fn _ -> record end)
+        old = catalog.records[id]
+
+        if record != old,
+          do: Catalog.update(dir, id, &if(&1.stored == old.stored, do: record, else: &1))
+
         {id, record}
       end)
 
