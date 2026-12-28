@@ -193,101 +193,31 @@ defmodule ActorBox.Skills.Loader do
     all
   end
 
-  @ext_name ~r/\A[a-z0-9]+(?:-[a-z0-9]+)*\z/
-
   @doc """
-  `load_installed_skills(dir)`: the enabled skills `.installed.json` tracks
-  (whose directories exist) and the untracked skill directories found
-  there, each loaded from its SKILL.md. The metadata file is not rewritten.
+  `load_installed_skills()`: `list_installed_skills()` (which reconciles
+  and saves `.installed.json`, as `ActorBox.Skills.Installed.list/1`), then
+  each enabled skill whose directory exists, loaded from its SKILL.md (one
+  that fails is logged and skipped).
   """
   def load_installed_skills(dir) do
     dir = Paths.resolve(dir)
 
-    if File.exists?(dir) do
-      tracked = installed_metadata(dir)
-
-      valid =
-        for {name, info} <- tracked,
-            Regex.match?(@ext_name, name),
-            File.exists?(Path.join(dir, name)),
-            do: info
-
-      discovered =
-        for item <- Paths.iterdir(dir),
-            File.dir?(item),
-            not String.starts_with?(Path.basename(item), "."),
-            not List.keymember?(tracked, Path.basename(item), 0),
-            Regex.match?(@ext_name, Path.basename(item)),
-            {:ok, skill} <- [load_skill_dir(item)],
-            Model.get(skill, "name") == Path.basename(item),
-            do: %{"name" => Path.basename(item), "enabled" => true}
-
-      for info <- valid ++ discovered,
-          info["enabled"] != false,
-          path = Path.join(dir, info["name"]),
-          File.exists?(path),
-          {:ok, skill} <- [load_skill_dir(path)],
-          do: skill
-    else
-      []
-    end
+    for info <- ActorBox.Skills.Installed.list(dir),
+        info["enabled"],
+        path = Path.join(dir, info["name"]),
+        File.exists?(path),
+        skill <- installed_skill(path, info["name"]),
+        do: skill
   end
 
-  defp installed_metadata(dir) do
-    with {:ok, bytes} <- File.read(Path.join(dir, ".installed.json")),
-         {:ok, %Object{} = data} <- PyJSON.decode(bytes),
-         {:ok, entries} <- installed_entries(data) do
-      entries
-    else
-      {:error, :enoent} ->
+  defp installed_skill(path, name) do
+    case ActorBox.Skills.Installed.load_dir(path) do
+      {:ok, skill} ->
+        [skill]
+
+      {:invalid, message} ->
+        Logger.warning("Failed to load installed extension '#{name}'; skipping it: #{message}")
         []
-
-      _ ->
-        Logger.warning("Failed to load installed extension metadata: invalid .installed.json")
-        []
-    end
-  end
-
-  defp installed_entries(data) do
-    legacy =
-      Enum.flat_map(~w(plugins skills), fn key ->
-        case Object.get(data, key) do
-          %Object{pairs: pairs} -> pairs
-          _ -> []
-        end
-      end)
-
-    own =
-      case Object.get(data, "extensions") do
-        %Object{pairs: pairs} -> pairs
-        nil -> []
-        _ -> :invalid
-      end
-
-    with pairs when is_list(pairs) <- own,
-         merged =
-           Enum.reduce(legacy ++ pairs, [], fn {k, v}, acc -> List.keystore(acc, k, 0, {k, v}) end),
-         true <- Enum.all?(merged, fn {_, v} -> valid_info?(v) end) do
-      {:ok,
-       Enum.map(merged, fn {k, v} ->
-         {k, %{"name" => Object.get(v, "name"), "enabled" => Object.get(v, "enabled", true)}}
-       end)}
-    else
-      _ -> :error
-    end
-  end
-
-  defp valid_info?(%Object{} = v),
-    do:
-      is_binary(Object.get(v, "name")) and is_binary(Object.get(v, "source")) and
-        is_binary(Object.get(v, "install_path")) and is_boolean(Object.get(v, "enabled", true))
-
-  defp valid_info?(_), do: false
-
-  defp load_skill_dir(dir) do
-    case find_skill_md(dir) do
-      nil -> {:error, "Skill directory is missing SKILL.md: #{dir}"}
-      md -> Skill.load(md, strict: true)
     end
   end
 
@@ -725,70 +655,208 @@ defmodule ActorBox.Skills.Loader do
   end
 
   @doc """
-  `skills_service.load_all_skills(...)` for the public, user and project
-  tiers: `{:ok, %{skills: [...], sources: %{...}}}`. Sandbox, registered
-  marketplace and organization skills answer `{:error, "Not implemented in
-  actor-box yet: ..."}` when asked for.
+  `skills_service.load_all_skills(...)`: `{:ok, %{skills: [...], sources:
+  %{...}}}`, sandbox < registered marketplaces < public and user < org <
+  project. Options: `:load_public`, `:load_user`, `:load_project`,
+  `:load_org`, `:project_dir`, `:org_repos` (`[{url, name}]`),
+  `:sandbox_exposed_urls` (`[%{name, url, port}]`), `:marketplace_path`,
+  `:registered_marketplaces` (only their count matters here) and
+  `:load_registered_marketplaces`. Loading registered marketplaces answers
+  `{:error, "Not implemented in actor-box yet: ..."}`.
   """
   def load_all_skills(opts \\ []) do
-    cond do
-      Keyword.get(opts, :sandbox_exposed_urls, []) not in [nil, []] ->
-        {:error, "Not implemented in actor-box yet: sandbox skills (sandbox_exposed_urls)"}
+    load_public = Keyword.get(opts, :load_public, true)
 
-      Keyword.get(opts, :registered_marketplaces, []) not in [nil, []] ->
-        {:error, "Not implemented in actor-box yet: registered marketplace skills"}
+    load_registered =
+      case Keyword.get(opts, :load_registered_marketplaces) do
+        nil -> load_public
+        value -> value
+      end
 
-      Keyword.get(opts, :load_org, true) and Keyword.get(opts, :org_repos, []) not in [nil, []] ->
-        {:error, "Not implemented in actor-box yet: organization skills (org_repos)"}
+    if load_registered and Keyword.get(opts, :auto_load_marketplaces, 0) > 0 do
+      {:error, "Not implemented in actor-box yet: registered marketplace skills"}
+    else
+      sandbox =
+        case sandbox_skill(Keyword.get(opts, :sandbox_exposed_urls) || []) do
+          nil -> []
+          skill -> [skill]
+        end
 
-      true ->
-        load_public = Keyword.get(opts, :load_public, true)
-        load_project = Keyword.get(opts, :load_project, true)
-        project_dir = Keyword.get(opts, :project_dir)
+      load_project = Keyword.get(opts, :load_project, true)
+      project_dir = Keyword.get(opts, :project_dir)
 
-        base =
-          load_available_skills(
-            nil,
-            Keyword.merge(opts,
-              include_user: Keyword.get(opts, :load_user, true),
-              include_project: false,
-              include_public: load_public,
-              marketplace_path: Keyword.get(opts, :marketplace_path, @default_marketplace)
-            )
+      base =
+        load_available_skills(
+          nil,
+          Keyword.merge(opts,
+            include_user: Keyword.get(opts, :load_user, true),
+            include_project: false,
+            include_public: load_public,
+            marketplace_path: Keyword.get(opts, :marketplace_path, @default_marketplace)
+          )
+        )
+
+      org_repos = Keyword.get(opts, :org_repos) || []
+
+      org =
+        if Keyword.get(opts, :load_org, true) and org_repos != [] do
+          skills =
+            merge_skills(Enum.map(org_repos, fn {url, name} -> load_org_skills(url, name) end))
+
+          Logger.info("Loaded #{length(skills)} organization skills")
+          skills
+        else
+          []
+        end
+
+      project =
+        load_available_skills(
+          if(load_project, do: project_dir),
+          Keyword.merge(opts,
+            include_user: false,
+            include_project: load_project,
+            include_public: false
+          )
+        )
+
+      skills =
+        merge_skills([
+          sandbox,
+          [],
+          Enum.map(base, &elem(&1, 1)),
+          org,
+          Enum.map(project, &elem(&1, 1))
+        ])
+
+      Logger.info("Loaded #{length(skills)} skills")
+
+      {:ok,
+       %{
+         skills: skills,
+         sources:
+           PyJSON.object(
+             sandbox: length(sandbox),
+             registered_marketplaces: 0,
+             sdk_base: length(base),
+             org: length(org),
+             project: length(project)
+           )
+       }}
+    end
+  end
+
+  @work_hosts "The user has access to the following hosts for accessing " <>
+                "a web application, each of which has a corresponding port:\n"
+
+  @doc """
+  `create_sandbox_skill(exposed_urls)`: the always-on `work_hosts` skill
+  listing the `WORKER_` URLs, or `nil` when there are none.
+  """
+  def sandbox_skill(urls) do
+    case Enum.filter(urls, &String.starts_with?(&1.name, "WORKER_")) do
+      [] ->
+        nil
+
+      workers ->
+        hosts = Enum.map_join(workers, "\n", &"* #{&1.url} (port #{&1.port})")
+
+        {:ok, skill} =
+          Skill.build(
+            name: "work_hosts",
+            content: @work_hosts <> hosts,
+            trigger: nil,
+            source: nil
           )
 
-        project =
-          load_available_skills(
-            if(load_project, do: project_dir),
-            Keyword.merge(opts,
-              include_user: false,
-              include_project: load_project,
-              include_public: false
-            )
+        skill
+    end
+  end
+
+  @doc """
+  `load_org_skills_from_url(org_repo_url, org_name)`: a shallow clone into
+  a fresh temporary directory (removed afterwards), then the skills of its
+  `skills/` and, for names not seen yet, `microagents/`. A failed clone
+  is an empty list; Git's output is never logged (it may hold credentials).
+  """
+  def load_org_skills(url, org_name) do
+    tmp =
+      Path.join(
+        System.tmp_dir!(),
+        "openhands_org_skills_#{org_name}_#{System.unique_integer([:positive])}"
+      )
+
+    Logger.info("Cloning organization skills repository for #{org_name}")
+
+    try do
+      if clone_org(url, tmp) do
+        from_skills = org_dir_skills(Path.join(tmp, "skills"))
+
+        from_micro =
+          org_dir_skills(Path.join(tmp, "microagents"))
+          |> Enum.reduce(
+            {[], MapSet.new(Enum.map(from_skills, &Model.get(&1, "name")))},
+            fn skill, {acc, seen} ->
+              name = Model.get(skill, "name")
+
+              if MapSet.member?(seen, name),
+                do: {acc, seen},
+                else: {acc ++ [skill], MapSet.put(seen, name)}
+            end
           )
+          |> elem(0)
 
-        skills =
-          merge_skills([
-            [],
-            [],
-            Enum.map(base, &elem(&1, 1)),
-            [],
-            Enum.map(project, &elem(&1, 1))
-          ])
+        skills = from_skills ++ from_micro
+        Logger.info("Loaded #{length(skills)} organization skills for #{org_name}")
+        skills
+      else
+        []
+      end
+    after
+      File.rm_rf(tmp)
+    end
+  end
 
-        Logger.info("Loaded #{length(skills)} skills")
+  defp clone_org(url, dest) do
+    env =
+      ActorBox.Tools.Terminal.Env.sanitized()
+      |> Map.put("GIT_TERMINAL_PROMPT", "0")
+      |> Enum.to_list()
 
-        {:ok,
-         %{
-           skills: skills,
-           sources: %{
-             "sandbox" => 0,
-             "registered_marketplaces" => 0,
-             "sdk_base" => length(base),
-             "org" => 0,
-             "project" => length(project)
-           }
-         }}
+    timeout = System.find_executable("timeout")
+    git = System.find_executable("git") || "git"
+
+    {cmd, args} =
+      if timeout,
+        do: {timeout, ["-s", "KILL", "120", git, "clone", "--depth", "1", url, dest]},
+        else: {git, ["clone", "--depth", "1", url, dest]}
+
+    case System.cmd(cmd, args, env: env, stderr_to_stdout: true, cd: System.tmp_dir!()) do
+      {_, 0} ->
+        true
+
+      {_, 137} when timeout != nil ->
+        Logger.warning("Git clone timed out for organization repository #{org_name_of(dest)}")
+        false
+
+      _ ->
+        Logger.debug("Organization repository not found or access denied")
+        false
+    end
+  end
+
+  defp org_name_of(dest),
+    do:
+      dest
+      |> Path.basename()
+      |> String.replace_prefix("openhands_org_skills_", "")
+      |> String.replace(~r/_\d+$/, "")
+
+  defp org_dir_skills(dir) do
+    if File.exists?(dir) do
+      {repo, knowledge, agent} = load_skills_from_dir(dir)
+      Enum.map(repo ++ knowledge ++ agent, &elem(&1, 1))
+    else
+      []
     end
   end
 

@@ -902,12 +902,69 @@ Agent-run scenario 36 checks this against Python.
 
 Not ported:
 - Ambient plugins (they answer 501).
-- Organization, sandbox and registered-marketplace skills.
-- Updating the public clone with an empty `EXTENSIONS_REF`.
+- Registered-marketplace skills (`auto_load` registrations answer 501).
 - YAML that PyYAML accepts but this parser refuses (`!!binary`, complex
   keys, `!!set`/`!!omap`/`!!pairs`, `%` directives); such a skill fails to
   load.
-- The `/api/skills` routes.
+
+## The /api/skills routes, how it was run
+
+`skills_router.py`: `POST /api/skills` (sandbox, public, user, org and
+project skills merged), `GET /catalog`, `POST /sync`, `GET
+/marketplace`, and the installed skills (`POST /install`, `GET
+/installed`, `GET`/`PATCH`/`DELETE /installed/{skill_name}`, `POST
+/installed/{skill_name}/refresh`). Recorded on the Python server in
+process (`scripts/fixtures/gen_skills_http.py`,
+`test/fixtures/skills_http.json`, 4 scenarios) and replayed by
+`test/actor_box/skills_http_test.exs`; the root, `installed_at`, commit ids
+and an organization clone's temporary folder are normalized, nothing
+else. The installed skills folder (its `.installed.json` included) is
+compared at the end of each.
+
+1. merged skills and the catalog: user skills from `~/.agents/skills`,
+   `<persistence>/skills` and `microagents`, an untracked installed skill
+   (listing it writes `.installed.json`, as Python does), project skills
+   overriding a user skill by name, a missing project folder, the
+   `work_hosts` sandbox skill (only `WORKER_` URLs), organization
+   repositories (`git clone --depth 1`: `skills/` first, then new names
+   from `microagents/`, a later repository winning a name, a failed clone
+   skipped), `load_org` off, registrations without `auto_load` or with
+   registered marketplaces off, body errors (a union `bool | list[str]`
+   field, a list, no body), the catalog with each skill's origin.
+2. installed skills from local folders: install, the 409 on a second
+   install, a ref, a `repo_path` (escaping or missing: 400), a missing
+   folder (400), no SKILL.md or a name unlike its folder (422), no
+   description, unparseable sources and GitHub shorthands (400), body
+   errors (`min_length`); list, get, enable and disable (path and body
+   errors together), a forced reinstall keeping `enabled`, refresh (a
+   source gone: 400, the copy kept), skills copied in by hand (discovered,
+   or skipped when misnamed), a tracked folder removed (dropped on the next
+   list), uninstall.
+3. installed skills from git repositories (`file://` URLs): a subfolder,
+   its sibling from the cached clone (updated without a ref: fetch, then
+   reset to the branch), the first again (409), refresh after an upstream
+   commit, a subfolder at a branch and its refresh on the remembered
+   branch, a branch that differs from main (its refresh follows the
+   branch, not main), a missing ref then a refresh, a repository root (named after
+   the repository, copied with its `.git`), a missing branch, repository
+   or subfolder (400).
+4. sync and the marketplace with the public extensions off, and the
+   installed routes with no installed folder.
+
+Differences, not recorded:
+
+- The marketplace catalog with the public catalog enabled, and loading
+  registered marketplaces' skills, answer 501.
+- `sync` with the public extensions on runs the same strict refresh of
+  `<persistence>/cache/skills/public-skills`, not recorded here (it needs
+  the network).
+- A `MarketplaceRegistration`'s `repo_path` checks are not applied to
+  request bodies.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_skills_http.py > $ACTOR_BOX/test/fixtures/skills_http.json
+```
 
 ## The bash routes, how it was run
 
