@@ -16,8 +16,10 @@ defmodule ActorBox.Skills.GitCache do
   object ID is fetched directly. When the remote cannot be reached, a
   matching cached ref is used; a ref the remote confirms missing fails.
 
-  Not ported: an update without a ref (`_update_repository`, reached by an
-  empty `EXTENSIONS_REF`): it answers `Not implemented in actor-box yet`.
+  Without a ref, a missing clone is cloned and used as it is. Not ported:
+  updating an existing clone without a ref (`_update_repository`, reached by
+  an empty `EXTENSIONS_REF` or an installed skill's refresh): it answers
+  `Not implemented in actor-box yet`.
   """
 
   require Logger
@@ -36,9 +38,11 @@ defmodule ActorBox.Skills.GitCache do
   @doc """
   `try_cached_clone_or_update(url, repo_path, ref=ref, update=True)`: the
   repository's path, or `nil` (logged) when Git fails or the lock wait runs
-  out.
+  out. Option `strict: true` (`strict=True`): a ref the remote cannot
+  refresh fails instead of falling back to the matching cached ref.
   """
-  def clone_or_update(url, repo_path, ref) do
+  def clone_or_update(url, repo_path, ref, opts \\ []) do
+    Process.put(:git_cache_strict, Keyword.get(opts, :strict, false))
     File.mkdir_p!(Path.dirname(repo_path))
     lock = Path.join(Path.dirname(repo_path), Path.basename(repo_path) <> ".lock")
 
@@ -60,23 +64,37 @@ defmodule ActorBox.Skills.GitCache do
         Logger.warning("Error managing repository: Not implemented in actor-box yet: #{what}")
         nil
     end
+  after
+    Process.delete(:git_cache_strict)
+  end
+
+  @doc "Whether `repo_path` holds a clone (`<repo>/.git` exists)."
+  def cloned?(repo_path),
+    do: File.exists?(repo_path) and File.exists?(Path.join(repo_path, ".git"))
+
+  @doc "`GitHelper.get_head_commit(repo_path)`: `{:ok, sha}` or `{:error, message}`."
+  def head_commit(repo_path) do
+    case catch_git(fn -> git!(["rev-parse", "HEAD"], repo_path, 10) end) do
+      {:ok, sha} -> {:ok, sha}
+      {:error, error} -> {:error, error.message}
+    end
   end
 
   defp do_clone_or_update(url, repo_path, ref) do
-    if ref in [nil, ""] do
-      throw(
-        {:not_implemented,
-         "updating the public skills clone without a ref (empty EXTENSIONS_REF)"}
-      )
-    end
+    no_ref = ref in [nil, ""]
 
-    if File.exists?(repo_path) and File.exists?(Path.join(repo_path, ".git")) do
-      checkout_requested_ref(repo_path, ref)
-    else
-      Logger.info("Cloning repository from #{redact(url)}")
-      if File.exists?(repo_path), do: File.rm_rf!(repo_path)
-      git!(["clone", "--depth", "1", url, repo_path], nil, 120)
-      checkout_requested_ref(repo_path, ref)
+    cond do
+      cloned?(repo_path) and no_ref ->
+        throw({:not_implemented, "updating a cached clone without a ref (_update_repository)"})
+
+      cloned?(repo_path) ->
+        checkout_requested_ref(repo_path, ref)
+
+      true ->
+        Logger.info("Cloning repository from #{redact(url)}")
+        if File.exists?(repo_path), do: File.rm_rf!(repo_path)
+        git!(["clone", "--depth", "1", url, repo_path], nil, 120)
+        unless no_ref, do: checkout_requested_ref(repo_path, ref)
     end
 
     repo_path
@@ -170,6 +188,9 @@ defmodule ActorBox.Skills.GitCache do
   end
 
   defp cached_fallback(ref, error, commit) do
+    # allow_cached=not strict
+    if Process.get(:git_cache_strict), do: throw({:git_error, error})
+
     Logger.warning(
       "Could not refresh requested ref #{redact(ref)}: #{error.message}. Using the matching cached ref."
     )
@@ -485,5 +506,6 @@ defmodule ActorBox.Skills.GitCache do
 
   defp py_strip(text), do: ActorBox.Settings.Validators.py_strip(text)
 
-  defp redact(text), do: Regex.replace(~r{(://)[^/@\s]+@}, text, "\\1****@")
+  @doc false
+  def redact(text), do: Regex.replace(~r{(://)[^/@\s]+@}, text, "\\1****@")
 end

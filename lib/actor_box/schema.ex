@@ -27,7 +27,7 @@ defmodule ActorBox.Schema do
   @schemas document |> get.("components") |> get.("schemas") |> Map.get(:pairs) |> Map.new()
 
   @unsupported ~w(pattern minItems maxItems uniqueItems minProperties maxProperties multipleOf
-                  oneOf allOf discriminator const minLength maxLength)
+                  oneOf allOf discriminator const)
 
   @bounds [
     {"minimum", "ge", "greater_than_equal", "greater than or equal to"},
@@ -87,8 +87,42 @@ defmodule ActorBox.Schema do
       {[_null], [schema]} ->
         if input == nil, do: {:ok, nil, []}, else: check(schema, input, loc, nil)
 
+      {[], members} ->
+        union(members, input, loc)
+
       _ ->
-        raise ArgumentError, "only `X | None` unions are supported yet (#{inspect(loc)})"
+        raise ArgumentError,
+              "only `X | None` and plain unions are supported yet (#{inspect(loc)})"
+    end
+  end
+
+  # A smart union of simple members: the first member that accepts the
+  # input; otherwise each member's errors, tagged with its type in the loc.
+  defp union(members, input, loc) do
+    results = Enum.map(members, &{&1, check(&1, input, [], nil)})
+
+    case Enum.find(results, &match?({_, {:ok, _, []}}, &1)) do
+      {_, ok} ->
+        ok
+
+      nil ->
+        errors =
+          for {member, {_, _, errors}} <- results,
+              error <- errors,
+              do: %{error | loc: loc ++ [tag(member) | error.loc]}
+
+        {:error, nil, errors}
+    end
+  end
+
+  defp tag(member) do
+    case get(member, "type") do
+      "boolean" -> "bool"
+      "string" -> "str"
+      "integer" -> "int"
+      "number" -> "float"
+      "array" -> "list[#{tag(get(member, "items"))}]"
+      other -> raise ArgumentError, "union member #{inspect(other)} is not supported yet"
     end
   end
 
@@ -172,6 +206,9 @@ defmodule ActorBox.Schema do
     do:
       raise(ArgumentError, "schema type #{inspect(type)} is not supported yet (#{inspect(loc)})")
 
+  defp scalar({:ok, value}, schema, input, loc) when is_binary(value),
+    do: lengths(value, schema, input, loc)
+
   defp scalar({:ok, value}, schema, input, loc), do: bounds(value, schema, input, loc)
   defp scalar({:error, type, msg}, _schema, input, loc), do: fail(type, loc, msg, input)
 
@@ -194,6 +231,35 @@ defmodule ActorBox.Schema do
         _ -> nil
       end
     end)
+  end
+
+  defp lengths(value, schema, input, loc) do
+    length = String.length(value)
+    min = get(schema, "minLength")
+    max = get(schema, "maxLength")
+
+    cond do
+      min != nil and length < min ->
+        fail(
+          "string_too_short",
+          loc,
+          "String should have at least #{min} character#{if min == 1, do: "", else: "s"}",
+          input,
+          PyJSON.object(min_length: min)
+        )
+
+      max != nil and length > max ->
+        fail(
+          "string_too_long",
+          loc,
+          "String should have at most #{max} character#{if max == 1, do: "", else: "s"}",
+          input,
+          PyJSON.object(max_length: max)
+        )
+
+      true ->
+        {:ok, value, []}
+    end
   end
 
   defp within?(:nan, _, _), do: false

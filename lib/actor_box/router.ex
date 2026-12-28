@@ -22,6 +22,7 @@ defmodule ActorBox.Router do
   alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
   alias ActorBox.Settings.API, as: SettingsAPI
+  alias ActorBox.Skills.API, as: SkillsAPI
   alias ActorBox.Sockets.Socket
   alias ActorBox.Workspaces.API, as: WorkspacesAPI
 
@@ -156,6 +157,16 @@ defmodule ActorBox.Router do
       :bash_execute,
     {"DELETE", "/api/bash/bash_events"} => :bash_clear,
     {"DELETE", "/api/conversations/{runtime_conversation_id}/bash/bash_events"} => :bash_clear,
+    {"POST", "/api/skills"} => :skills_load,
+    {"GET", "/api/skills/catalog"} => :skills_catalog,
+    {"POST", "/api/skills/sync"} => :skills_sync,
+    {"POST", "/api/skills/install"} => :skills_install,
+    {"GET", "/api/skills/installed"} => :skills_installed,
+    {"GET", "/api/skills/installed/{skill_name}"} => :skills_get,
+    {"PATCH", "/api/skills/installed/{skill_name}"} => :skills_set_enabled,
+    {"DELETE", "/api/skills/installed/{skill_name}"} => :skills_uninstall,
+    {"POST", "/api/skills/installed/{skill_name}/refresh"} => :skills_refresh,
+    {"GET", "/api/skills/marketplace"} => :skills_marketplace,
     {"POST", "/api/bash/bash_commands/{command_id}/stop"} => :bash_stop,
     {"POST", "/api/conversations/{runtime_conversation_id}/bash/bash_commands/{command_id}/stop"} =>
       :bash_stop
@@ -738,6 +749,33 @@ defmodule ActorBox.Router do
       )
     )
   end
+
+  defp apply_handler(:skills_load, conn, _params),
+    do: render(conn, SkillsAPI.load(conn.private[:body]))
+
+  defp apply_handler(:skills_catalog, conn, _params), do: render(conn, SkillsAPI.catalog())
+  defp apply_handler(:skills_sync, conn, _params), do: render(conn, SkillsAPI.sync())
+
+  defp apply_handler(:skills_install, conn, _params),
+    do: render(conn, SkillsAPI.install(conn.private[:body]))
+
+  defp apply_handler(:skills_installed, conn, _params),
+    do: render(conn, SkillsAPI.list_installed())
+
+  defp apply_handler(:skills_get, conn, %{"skill_name" => name}),
+    do: render(conn, SkillsAPI.get_installed(name))
+
+  defp apply_handler(:skills_set_enabled, conn, %{"skill_name" => name}),
+    do: render(conn, SkillsAPI.set_enabled(name, conn.private[:body]))
+
+  defp apply_handler(:skills_uninstall, conn, %{"skill_name" => name}),
+    do: render(conn, SkillsAPI.uninstall(name))
+
+  defp apply_handler(:skills_refresh, conn, %{"skill_name" => name}),
+    do: render(conn, SkillsAPI.refresh(name))
+
+  defp apply_handler(:skills_marketplace, conn, _params),
+    do: render(conn, SkillsAPI.marketplace())
 
   defp apply_handler(:bash_search, conn, params) do
     render(

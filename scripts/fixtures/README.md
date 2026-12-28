@@ -186,6 +186,18 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_bash_http.py > $ACTOR_BOX/test/fixtures/bash_http.json
 ```
 
+## Skills routes
+
+`test/fixtures/skills_http.json` records the Python server's answers to the
+`/api/skills` routes (see the script's docstring and docs/conformance.md,
+"The /api/skills routes"). A few seconds. `QA_ONLY=<scenario name>`
+records one scenario.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_skills_http.py > $ACTOR_BOX/test/fixtures/skills_http.json
+```
+
 ## Conversations
 
 `test/fixtures/conversations_http.json` records conversations directories
@@ -318,8 +330,8 @@ turns with actor-box creating, patching, archiving and deleting on one
 directory (`check_conversations_lifecycle.py`), and the Python server
 reading the events and socket replays of a directory actor-box and it
 both appended to (`check_conversation_events.py`), and a fresh recording
-of the file routes and the bash routes replayed on actor-box
-(`gen_files_http.py`, `gen_bash_http.py`), run as the
+of the file routes, the bash routes and the skills routes replayed on
+actor-box (`gen_files_http.py`, `gen_bash_http.py`, `gen_skills_http.py`), run as the
 tests tagged `:python`:
 
 ```sh

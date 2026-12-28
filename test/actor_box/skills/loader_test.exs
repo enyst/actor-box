@@ -176,16 +176,7 @@ defmodule ActorBox.Skills.LoaderTest do
         {:ok, %{skills: skills, sources: sources}} =
           Loader.load_all_skills(opts ++ [load_org: false, project_dir: path.("work")])
 
-        PyJSON.object(
-          skills: dumps(skills),
-          sources:
-            PyJSON.object(
-              Enum.map(
-                ~w(sandbox registered_marketplaces sdk_base org project),
-                &{&1, sources[&1]}
-              )
-            )
-        )
+        PyJSON.object(skills: dumps(skills), sources: sources)
     end
   end
 
@@ -362,16 +353,37 @@ defmodule ActorBox.Skills.LoaderTest do
     assert Loader.merge_skills([[a, b], [a2]]) == [a2, b]
   end
 
-  test "sources Python cannot be loaded from yet answer a clear error" do
-    assert {:error, "Not implemented in actor-box yet: " <> _} =
-             Loader.load_all_skills(org_repos: [{"https://x/y", "org"}])
+  test "the sandbox skill lists the WORKER_ URLs, registered marketplaces are not ported" do
+    {:ok, %{skills: [skill], sources: sources}} =
+      Loader.load_all_skills(
+        load_public: false,
+        load_user: false,
+        load_project: false,
+        sandbox_exposed_urls: [
+          %{name: "WORKER_1", url: "http://x", port: 1},
+          %{name: "VSCODE", url: "http://v", port: 2},
+          %{name: "WORKER_2", url: "http://y", port: 3}
+        ]
+      )
+
+    assert Model.get(skill, "name") == "work_hosts"
+    assert Model.get(skill, "trigger") == nil
+
+    assert Model.get(skill, "content") ==
+             "The user has access to the following hosts for accessing a web application, " <>
+               "each of which has a corresponding port:\n* http://x (port 1)\n* http://y (port 3)"
+
+    assert Object.get(sources, "sandbox") == 1
 
     assert {:error, "Not implemented in actor-box yet: " <> _} =
+             Loader.load_all_skills(auto_load_marketplaces: 1)
+
+    assert {:ok, _} =
              Loader.load_all_skills(
-               sandbox_exposed_urls: [%{name: "WORKER_1", url: "http://x", port: 1}]
+               auto_load_marketplaces: 1,
+               load_public: false,
+               load_user: false,
+               load_project: false
              )
-
-    assert {:error, "Not implemented in actor-box yet: " <> _} =
-             Loader.load_all_skills(registered_marketplaces: [%{name: "m"}])
   end
 end
