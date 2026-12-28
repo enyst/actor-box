@@ -365,7 +365,7 @@ defmodule ActorBox.Conversations.Run do
            {:json, 501,
             PyJSON.object(
               detail:
-                "Not implemented in actor-box yet: plugins found in #{Enum.join(found, ", ")}"
+                "Not implemented in actor-box yet: loading the plugins #{Enum.join(found, ", ")}"
             )}}
 
         [] ->
@@ -398,35 +398,12 @@ defmodule ActorBox.Conversations.Run do
     end
   end
 
-  # load_available_plugins(include_user=True, include_project=True) would find
-  # something: the directories holding a plugin.
+  # load_available_plugins(work_dir, include_user=True, include_project=True):
+  # the ambient plugins' names.
   defp ambient_plugins(working_dir) do
-    home = SkillPaths.home()
-    persistence = SkillPaths.persistence_dir()
-    installed = Path.join([persistence, "plugins", "installed"])
-
-    dirs =
-      [Path.join([home, ".agents", "plugins"]), Path.join(persistence, "plugins"), installed] ++
-        if(working_dir,
-          do: [
-            Path.join([working_dir, ".agents", "plugins"]),
-            Path.join([working_dir, ".openhands", "plugins"])
-          ],
-          else: []
-        )
-
-    Enum.filter(dirs, fn dir ->
-      case File.ls(dir) do
-        {:ok, names} ->
-          Enum.any?(names, fn name ->
-            path = Path.join(dir, name)
-            File.dir?(path) and path != installed
-          end)
-
-        _ ->
-          false
-      end
-    end)
+    working_dir
+    |> ActorBox.Plugins.Discovery.load_available(include_user: true, include_project: true)
+    |> Enum.map(& &1.name)
   end
 
   defp ensure_system_prompt(conv_dir, entry, cipher) do

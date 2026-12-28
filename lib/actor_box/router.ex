@@ -23,6 +23,7 @@ defmodule ActorBox.Router do
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
   alias ActorBox.Settings.API, as: SettingsAPI
   alias ActorBox.Skills.API, as: SkillsAPI
+  alias ActorBox.Plugins.API, as: PluginsAPI
   alias ActorBox.Sockets.Socket
   alias ActorBox.Workspaces.API, as: WorkspacesAPI
 
@@ -167,6 +168,14 @@ defmodule ActorBox.Router do
     {"DELETE", "/api/skills/installed/{skill_name}"} => :skills_uninstall,
     {"POST", "/api/skills/installed/{skill_name}/refresh"} => :skills_refresh,
     {"GET", "/api/skills/marketplace"} => :skills_marketplace,
+    {"POST", "/api/plugins"} => :plugins_load,
+    {"POST", "/api/plugins/install"} => :plugins_install,
+    {"GET", "/api/plugins/installed"} => :plugins_installed,
+    {"GET", "/api/plugins/installed/{plugin_name}"} => :plugins_get,
+    {"PATCH", "/api/plugins/installed/{plugin_name}"} => :plugins_set_enabled,
+    {"DELETE", "/api/plugins/installed/{plugin_name}"} => :plugins_uninstall,
+    {"POST", "/api/plugins/installed/{plugin_name}/refresh"} => :plugins_refresh,
+    {"GET", "/api/plugins/marketplace"} => :plugins_marketplace,
     {"POST", "/api/bash/bash_commands/{command_id}/stop"} => :bash_stop,
     {"POST", "/api/conversations/{runtime_conversation_id}/bash/bash_commands/{command_id}/stop"} =>
       :bash_stop
@@ -776,6 +785,30 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:skills_marketplace, conn, _params),
     do: render(conn, SkillsAPI.marketplace())
+
+  defp apply_handler(:plugins_load, conn, _params),
+    do: render(conn, PluginsAPI.load(conn.private[:body]))
+
+  defp apply_handler(:plugins_install, conn, _params),
+    do: render(conn, PluginsAPI.install(conn.private[:body]))
+
+  defp apply_handler(:plugins_installed, conn, _params),
+    do: render(conn, PluginsAPI.list_installed())
+
+  defp apply_handler(:plugins_get, conn, %{"plugin_name" => name}),
+    do: render(conn, PluginsAPI.get_installed(name))
+
+  defp apply_handler(:plugins_set_enabled, conn, %{"plugin_name" => name}),
+    do: render(conn, PluginsAPI.set_enabled(name, conn.private[:body]))
+
+  defp apply_handler(:plugins_uninstall, conn, %{"plugin_name" => name}),
+    do: render(conn, PluginsAPI.uninstall(name))
+
+  defp apply_handler(:plugins_refresh, conn, %{"plugin_name" => name}),
+    do: render(conn, PluginsAPI.refresh(name))
+
+  defp apply_handler(:plugins_marketplace, conn, _params),
+    do: render(conn, PluginsAPI.marketplace())
 
   defp apply_handler(:bash_search, conn, params) do
     render(

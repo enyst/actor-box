@@ -1,0 +1,2195 @@
+{
+ "generated_from": {
+  "openhands-agent-server": "1.67.0",
+  "pydantic": "2.14.4"
+ },
+ "session_key": "qa-plugins-session-key",
+ "git_env": {
+  "GIT_AUTHOR_NAME": "qa",
+  "GIT_AUTHOR_EMAIL": "qa@example.invalid",
+  "GIT_COMMITTER_NAME": "qa",
+  "GIT_COMMITTER_EMAIL": "qa@example.invalid",
+  "GIT_AUTHOR_DATE": "2020-01-01T00:00:00Z",
+  "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z",
+  "GIT_CONFIG_GLOBAL": "/dev/null",
+  "GIT_CONFIG_NOSYSTEM": "1"
+ },
+ "cache_path_samples": [
+  {
+   "source": "/tmp/x/plugins/alpha",
+   "path": "/data/alpha-15821da2bfa8b0d1"
+  },
+  {
+   "source": "/a b/Weird_Name.v2",
+   "path": "/data/Weird_Name-v2-1f857a152465b398"
+  },
+  {
+   "source": "/",
+   "path": "/data/repo-8a5edab282632443"
+  },
+  {
+   "source": "/srv/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+   "path": "/data/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn-f6771267f70edd32"
+  }
+ ],
+ "scenarios": [
+  {
+   "name": "available plugins",
+   "files": {
+    "home/.agents/plugins/alpha/.claude-plugin/plugin.json": "{\"name\": \"alpha\", \"version\": \"0.2.0\", \"description\": \"Alpha.\", \"author\": \"Ann <ann@example.invalid>\", \"entry_command\": \"run\"}",
+    "home/.agents/plugins/alpha/skills/one/SKILL.md": "---\nname: one\ndescription: The first skill.\n---\nUse it well.\n",
+    "home/.agents/plugins/alpha/skills/one/scripts/go.sh": "echo go\n",
+    "home/.agents/plugins/alpha/skills/notes.md": "---\ntriggers:\n- notes\n---\nTake notes.\n",
+    "home/.agents/plugins/alpha/skills/always.md": "Always on.\n",
+    "home/.agents/plugins/alpha/skills/README.md": "Not a skill.\n",
+    "home/.agents/plugins/alpha/skills/nested/deep.md": "Too deep.\n",
+    "home/.agents/plugins/alpha/skills/loose/SKILL.md": "---\nname: Loose_Name\n---\nNo description, odd name.\n",
+    "home/.agents/plugins/alpha/skills/broken/SKILL.md": "---\nname: [unclosed\n---\nBad YAML.\n",
+    "home/.agents/plugins/alpha/commands/run.md": "---\ndescription: Run the thing.\nargument-hint: [target]\n---\nRun $ARGUMENTS.\n",
+    "home/.agents/plugins/alpha/commands/plain.md": "Just a body, no frontmatter.\n",
+    "home/.agents/plugins/alpha/commands/null.md": "---\ndescription:\n---\nNull description.\n",
+    "home/.agents/plugins/alpha/commands/number.md": "---\ndescription: 42\n---\nA number.\n",
+    "home/.agents/plugins/alpha/commands/README.md": "Skipped.\n",
+    "home/.agents/plugins/alpha/commands/Readme.md": "---\ndescription: Kept, the name differs.\n---\nx\n",
+    "home/.agents/plugins/alpha/commands/shout.MD": "---\ndescription: Upper-case suffix.\n---\nx\n",
+    "home/.agents/plugins/alpha/commands/notes.txt": "Not a command.\n",
+    "home/.agents/plugins/alpha/.git/HEAD": "ref: refs/heads/main\n",
+    "home/.agents/plugins/alpha/hooks/hooks.json": "{}",
+    "home/.agents/plugins/alpha/.mcp.json": "{\"mcpServers\": {\"x\": {\"command\": \"x\"}}}",
+    "outside/secret.md": "Outside the plugin.\n",
+    "outside/dir/file.txt": "Outside.\n",
+    "home/.agents/plugins/bare/SKILL.md": "---\nname: bare-skill\ndescription: A single-skill plugin.\n---\nUse it well.\n",
+    "home/.agents/plugins/bare/README.md": "Bare.\n",
+    "home/.agents/plugins/zz-file": "A file, not a plugin folder.\n",
+    "persist/plugins/alpha/.plugin/plugin.json": "{\"name\": \"alpha\", \"description\": \"A second alpha, skipped.\"}",
+    "persist/plugins/both/.plugin/plugin.json": "{\"name\": \"both\", \"description\": \"From .plugin.\"}",
+    "persist/plugins/both/.claude-plugin/plugin.json": "{\"name\": \"both-claude\", \"description\": \"Not read.\"}",
+    "persist/plugins/broken/.plugin/plugin.json": "{not json",
+    "persist/plugins/noname/.plugin/plugin.json": "{\"version\": \"1\"}",
+    "persist/plugins/badtype/.plugin/plugin.json": "{\"name\": 3}",
+    "persist/plugins/nullversion/.plugin/plugin.json": "{\"name\": \"nullversion\", \"version\": null}",
+    "persist/plugins/listed/.plugin/plugin.json": "[1, 2]",
+    "persist/plugins/authored/.plugin/plugin.json": "{\"name\": \"authored\", \"author\": {\"name\": \"A\", \"email\": null, \"extra\": 1}}",
+    "persist/plugins/badauthor/.plugin/plugin.json": "{\"name\": \"badauthor\", \"author\": 5}",
+    "persist/plugins/bom/.plugin/plugin.json": "﻿{\"name\": \"bom\"}",
+    "persist/plugins/agentp/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"agentp\", \"version\": \"2.1.0\", \"description\": \"Portable.\", \"keywords\": [\"a\", \"b\"], \"homepage\": \"https://example.invalid\", \"unknown\": 1, \"extensions\": {\"dev.openhands\": {\"entry_command\": \"go\"}, \"other.ns\": {\"x\": 1}}}",
+    "persist/plugins/agentp/dev.openhands/commands/go.md": "---\ndescription: Go.\n---\nGo!\n",
+    "persist/plugins/agentp/commands/ignored.md": "---\ndescription: Not in this format.\n---\nx\n",
+    "persist/plugins/agentp/skills/s1/SKILL.md": "---\nname: s1\ndescription: Portable skill.\n---\nUse it well.\n",
+    "persist/plugins/agentp/mcp.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json\", \"mcpServers\": {\"local\": {\"type\": \"stdio\", \"command\": \"node\", \"args\": [\"${PLUGIN_ROOT}/x.js\"], \"cwd\": \"${PLUGIN_DATA}\"}, \"remote\": {\"type\": \"streamable-http\", \"url\": \"https://example.invalid/mcp\"}, \"bad\": {\"type\": \"stdio\", \"command\": \"../escape\"}}}",
+    "persist/plugins/agentbom/plugin.json": "﻿{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"agentbom\", \"extensions\": [1]}",
+    "persist/plugins/agentbom/mcp.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json\", \"mcpServers\": {\"remote\": {\"type\": \"streamable-http\", \"url\": \"https://example.invalid/mcp\"}}}",
+    "persist/plugins/agentbad/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"bad--name\"}",
+    "persist/plugins/agentlong/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+    "persist/plugins/agentkw/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"agentkw\", \"keywords\": [1]}",
+    "persist/plugins/agentext/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"agentext\", \"extensions\": {\"dev.openhands\": {\"entry_command\": 5}}}",
+    "persist/plugins/agentnoschema/plugin.json": "{\"name\": \"not-used\"}",
+    "persist/plugins/agentwrong/plugin.json": "{\"$schema\": \"https://example.invalid/schema.json\", \"name\": \"agentwrong\"}",
+    "persist/plugins/agentjunk/plugin.json": "not json",
+    "persist/plugins/agentarray/plugin.json": "[]",
+    "persist/plugins/agentmcpbad/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"agentmcpbad\"}",
+    "persist/plugins/agentmcpbad/mcp.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json\", \"mcpServers\": {\"x\": {\"type\": \"stdio\", \"command\": \"node\"}}, \"extra\": 1}",
+    "persist/plugins/agentcwd/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"agentcwd\"}",
+    "persist/plugins/agentcwd/mcp.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json\", \"mcpServers\": {\"escapes\": {\"type\": \"stdio\", \"command\": \"node\", \"cwd\": \"./${PLUGIN_DATA}\"}, \"env\": {\"type\": \"stdio\", \"command\": \"node\", \"env\": {\"PLUGIN_ROOT\": \"x\"}}, \"dotted\": {\"type\": \"stdio\", \"command\": \"./bin/../../x\"}}}",
+    "persist/plugins/agentcmd/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"agentcmd\"}",
+    "persist/plugins/agentcmd/bin/server": "#!/bin/sh\n",
+    "persist/plugins/agentcmd/mcp.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json\", \"mcpServers\": {\"packaged\": {\"type\": \"stdio\", \"command\": \"./bin/server\", \"cwd\": \"./bin\", \"env\": {\"A\": \"${PLUGIN_DATA}/a\"}}}}",
+    "work/.agents/plugins/proj/.claude-plugin/plugin.json": "{\"name\": \"alpha\", \"description\": \"Project alpha.\"}",
+    "work/.openhands/plugins/proj2/.claude-plugin/plugin.json": "{\"name\": \"proj2\"}",
+    "work/.openhands/plugins/proj2/commands/hello.md": "---\ndescription: Hello.\n---\nHi.\n",
+    "repo/.agents/plugins/rootplug/.plugin/plugin.json": "{\"name\": \"rootplug\", \"description\": \"At the git root.\"}",
+    "repo/sub/.openhands/plugins/subplug/.plugin/plugin.json": "{\"name\": \"subplug\"}",
+    "repo/sub/.openhands/plugins/dup/.plugin/plugin.json": "{\"name\": \"rootplug\", \"description\": \"The working folder wins.\"}"
+   },
+   "symlinks": {
+    "home/.agents/plugins/alpha/linked": "outside/dir",
+    "home/.agents/plugins/alpha/skills/escape.md": "outside/secret.md",
+    "home/.agents/plugins/alpha/link-file.txt": "outside/secret.md",
+    "persist/plugins/escaper/.plugin": "outside/dir"
+   },
+   "repos": [
+    "repo"
+   ],
+   "steps": [
+    {
+     "name": "user plugins",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": [
+       {
+        "name": "alpha",
+        "version": "0.2.0",
+        "description": "Alpha.",
+        "path": "{root}/home/.agents/plugins/alpha",
+        "skills": [
+         {
+          "name": "always",
+          "description": null
+         },
+         {
+          "name": "Loose_Name",
+          "description": null
+         },
+         {
+          "name": "notes",
+          "description": null
+         },
+         {
+          "name": "one",
+          "description": "The first skill."
+         },
+         {
+          "name": "alpha:Readme",
+          "description": "Kept, the name differs."
+         },
+         {
+          "name": "alpha:null",
+          "description": "None"
+         },
+         {
+          "name": "alpha:number",
+          "description": "42"
+         },
+         {
+          "name": "alpha:plain",
+          "description": "Command plain from alpha"
+         },
+         {
+          "name": "alpha:run",
+          "description": "Run the thing."
+         },
+         {
+          "name": "alpha:shout",
+          "description": "Upper-case suffix."
+         }
+        ],
+        "files": [
+         ".claude-plugin/plugin.json",
+         ".mcp.json",
+         "commands/README.md",
+         "commands/Readme.md",
+         "commands/notes.txt",
+         "commands/null.md",
+         "commands/number.md",
+         "commands/plain.md",
+         "commands/run.md",
+         "commands/shout.MD",
+         "hooks/hooks.json",
+         "link-file.txt",
+         "skills/README.md",
+         "skills/always.md",
+         "skills/broken/SKILL.md",
+         "skills/escape.md",
+         "skills/loose/SKILL.md",
+         "skills/nested/deep.md",
+         "skills/notes.md",
+         "skills/one/SKILL.md",
+         "skills/one/scripts/go.sh"
+        ]
+       },
+       {
+        "name": "bare",
+        "version": "1.0.0",
+        "description": "Plugin loaded from bare",
+        "path": "{root}/home/.agents/plugins/bare",
+        "skills": [
+         {
+          "name": "bare-skill",
+          "description": "A single-skill plugin."
+         }
+        ],
+        "files": [
+         "README.md",
+         "SKILL.md"
+        ]
+       },
+       {
+        "name": "agentbom",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentbom",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentcmd",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentcmd",
+        "skills": [],
+        "files": [
+         "bin/server",
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentcwd",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentcwd",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentext",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentext",
+        "skills": [],
+        "files": [
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentmcpbad",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentmcpbad",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentnoschema",
+        "version": "1.0.0",
+        "description": "Plugin loaded from agentnoschema",
+        "path": "{root}/persist/plugins/agentnoschema",
+        "skills": [],
+        "files": [
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentp",
+        "version": "2.1.0",
+        "description": "Portable.",
+        "path": "{root}/persist/plugins/agentp",
+        "skills": [
+         {
+          "name": "s1",
+          "description": "Portable skill."
+         },
+         {
+          "name": "agentp:go",
+          "description": "Go."
+         }
+        ],
+        "files": [
+         "commands/ignored.md",
+         "dev.openhands/commands/go.md",
+         "mcp.json",
+         "plugin.json",
+         "skills/s1/SKILL.md"
+        ]
+       },
+       {
+        "name": "authored",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/authored",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "both",
+        "version": "1.0.0",
+        "description": "From .plugin.",
+        "path": "{root}/persist/plugins/both",
+        "skills": [],
+        "files": [
+         ".claude-plugin/plugin.json",
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "escaper",
+        "version": "1.0.0",
+        "description": "Plugin loaded from escaper",
+        "path": "{root}/persist/plugins/escaper",
+        "skills": [],
+        "files": []
+       }
+      ]
+     }
+    },
+    {
+     "name": "with a project",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"project_dir\": \"{root}/work\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": [
+       {
+        "name": "alpha",
+        "version": "1.0.0",
+        "description": "Project alpha.",
+        "path": "{root}/work/.agents/plugins/proj",
+        "skills": [],
+        "files": [
+         ".claude-plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "bare",
+        "version": "1.0.0",
+        "description": "Plugin loaded from bare",
+        "path": "{root}/home/.agents/plugins/bare",
+        "skills": [
+         {
+          "name": "bare-skill",
+          "description": "A single-skill plugin."
+         }
+        ],
+        "files": [
+         "README.md",
+         "SKILL.md"
+        ]
+       },
+       {
+        "name": "agentbom",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentbom",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentcmd",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentcmd",
+        "skills": [],
+        "files": [
+         "bin/server",
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentcwd",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentcwd",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentext",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentext",
+        "skills": [],
+        "files": [
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentmcpbad",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/agentmcpbad",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentnoschema",
+        "version": "1.0.0",
+        "description": "Plugin loaded from agentnoschema",
+        "path": "{root}/persist/plugins/agentnoschema",
+        "skills": [],
+        "files": [
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "agentp",
+        "version": "2.1.0",
+        "description": "Portable.",
+        "path": "{root}/persist/plugins/agentp",
+        "skills": [
+         {
+          "name": "s1",
+          "description": "Portable skill."
+         },
+         {
+          "name": "agentp:go",
+          "description": "Go."
+         }
+        ],
+        "files": [
+         "commands/ignored.md",
+         "dev.openhands/commands/go.md",
+         "mcp.json",
+         "plugin.json",
+         "skills/s1/SKILL.md"
+        ]
+       },
+       {
+        "name": "authored",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/authored",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "both",
+        "version": "1.0.0",
+        "description": "From .plugin.",
+        "path": "{root}/persist/plugins/both",
+        "skills": [],
+        "files": [
+         ".claude-plugin/plugin.json",
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "escaper",
+        "version": "1.0.0",
+        "description": "Plugin loaded from escaper",
+        "path": "{root}/persist/plugins/escaper",
+        "skills": [],
+        "files": []
+       },
+       {
+        "name": "proj2",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/work/.openhands/plugins/proj2",
+        "skills": [
+         {
+          "name": "proj2:hello",
+          "description": "Hello."
+         }
+        ],
+        "files": [
+         ".claude-plugin/plugin.json",
+         "commands/hello.md"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "a project inside a git repository",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"load_user\": false, \"project_dir\": \"{root}/repo/sub\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": [
+       {
+        "name": "rootplug",
+        "version": "1.0.0",
+        "description": "The working folder wins.",
+        "path": "{root}/repo/sub/.openhands/plugins/dup",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "subplug",
+        "version": "1.0.0",
+        "description": "",
+        "path": "{root}/repo/sub/.openhands/plugins/subplug",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "project only, no folder",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"load_user\": false}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": []
+     }
+    },
+    {
+     "name": "nothing",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"load_user\": false, \"load_project\": false, \"project_dir\": \"{root}/work\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": []
+     }
+    },
+    {
+     "name": "an empty project_dir",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"load_user\": false, \"project_dir\": \"\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": []
+     }
+    },
+    {
+     "name": "a missing project",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"load_user\": false, \"project_dir\": \"{root}/missing\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": []
+     }
+    },
+    {
+     "name": "wrong types",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"load_user\": \"maybe\", \"project_dir\": 3}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "bool_parsing",
+        "loc": [
+         "body",
+         "load_user"
+        ],
+        "msg": "Input should be a valid boolean, unable to interpret input",
+        "input": "maybe"
+       },
+       {
+        "type": "string_type",
+        "loc": [
+         "body",
+         "project_dir"
+        ],
+        "msg": "Input should be a valid string",
+        "input": 3
+       }
+      ]
+     }
+    },
+    {
+     "name": "not an object",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "[1]",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "model_attributes_type",
+        "loc": [
+         "body"
+        ],
+        "msg": "Input should be a valid dictionary or object to extract fields from",
+        "input": [
+         1
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "no body",
+     "method": "POST",
+     "path": "/api/plugins",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     }
+    }
+   ],
+   "installed_after": [],
+   "plugin_data_after": [
+    "agentcmd-<hash>",
+    "agentp-<hash>"
+   ]
+  },
+  {
+   "name": "installed plugins from local folders",
+   "files": {
+    "src/alpha/.plugin/plugin.json": "{\"name\": \"alpha\", \"version\": \"1.0.0\", \"description\": \"First version.\"}",
+    "src/alpha/skills/a1/SKILL.md": "---\nname: a1\ndescription: Alpha's skill.\n---\nUse it well.\n",
+    "src/alpha/commands/hi.md": "---\ndescription: Say hi.\n---\nHi.\n",
+    "src/beta/.claude-plugin/plugin.json": "{\"name\": \"beta\", \"version\": \"2.0.0\"}",
+    "src/gamma-pack/plugins/gamma/.plugin/plugin.json": "{\"name\": \"gamma\", \"description\": \"In a pack.\"}",
+    "src/Bad_Dir/README.md": "No manifest: named after its folder.\n",
+    "src/badname/.plugin/plugin.json": "{\"name\": \"Bad Name\"}",
+    "src/broken/.plugin/plugin.json": "{",
+    "src/misnamed/.plugin/plugin.json": "{\"name\": \"other-name\"}",
+    "src/portable/plugin.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"portable\", \"version\": \"3.0.0\"}",
+    "src/portable/mcp.json": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json\", \"mcpServers\": {\"s\": {\"type\": \"stdio\", \"command\": \"node\"}}}",
+    "src/nomanifest/skills/x/SKILL.md": "---\nname: x\ndescription: A skill.\n---\nUse it well.\n",
+    "persist/plugins/beta/.plugin/plugin.json": "{\"name\": \"beta\", \"description\": \"The user folder's beta wins.\"}"
+   },
+   "symlinks": {},
+   "repos": [],
+   "steps": [
+    {
+     "name": "list before anything",
+     "method": "GET",
+     "path": "/api/plugins/installed",
+     "status": 200,
+     "response": {
+      "plugins": []
+     }
+    },
+    {
+     "name": "install alpha",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/alpha\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "alpha",
+      "version": "1.0.0",
+      "description": "First version.",
+      "enabled": true,
+      "source": "{root}/src/alpha",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/alpha",
+      "skills": [
+       {
+        "name": "a1",
+        "description": "Alpha's skill."
+       },
+       {
+        "name": "alpha:hi",
+        "description": "Say hi."
+       }
+      ],
+      "files": [
+       ".plugin/plugin.json",
+       "commands/hi.md",
+       "skills/a1/SKILL.md"
+      ]
+     }
+    },
+    {
+     "name": "install alpha again",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/alpha\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 409,
+     "response": {
+      "detail": "Plugin already installed. Use force=true to overwrite."
+     }
+    },
+    {
+     "name": "install beta with a ref",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/beta\", \"ref\": \"v1\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "beta",
+      "version": "2.0.0",
+      "description": "",
+      "enabled": true,
+      "source": "{root}/src/beta",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/beta",
+      "skills": [],
+      "files": [
+       ".claude-plugin/plugin.json"
+      ]
+     }
+    },
+    {
+     "name": "install from a subfolder",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/gamma-pack\", \"repo_path\": \"plugins/gamma\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "gamma",
+      "version": "1.0.0",
+      "description": "In a pack.",
+      "enabled": true,
+      "source": "{root}/src/gamma-pack",
+      "resolved_ref": null,
+      "repo_path": "plugins/gamma",
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/gamma",
+      "skills": [],
+      "files": [
+       ".plugin/plugin.json"
+      ]
+     }
+    },
+    {
+     "name": "install a subfolder that escapes",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/gamma-pack\", \"repo_path\": \"../alpha\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 400,
+     "response": {
+      "detail": "Failed to fetch plugin source. Check that the source is valid."
+     }
+    },
+    {
+     "name": "install a missing folder",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/none\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 400,
+     "response": {
+      "detail": "Failed to fetch plugin source. Check that the source is valid."
+     }
+    },
+    {
+     "name": "install a folder named unlike kebab-case",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/Bad_Dir\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": "Invalid plugin. Ensure it has a valid kebab-case name."
+     }
+    },
+    {
+     "name": "install a manifest with a bad name",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/badname\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": "Invalid plugin. Ensure it has a valid kebab-case name."
+     }
+    },
+    {
+     "name": "install a broken manifest",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/broken\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": "Invalid plugin. Ensure it has a valid kebab-case name."
+     }
+    },
+    {
+     "name": "install a portable plugin",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/portable\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "portable",
+      "version": "3.0.0",
+      "description": "",
+      "enabled": true,
+      "source": "{root}/src/portable",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/portable",
+      "skills": [],
+      "files": [
+       "mcp.json",
+       "plugin.json"
+      ]
+     }
+    },
+    {
+     "name": "install a folder without a manifest",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/nomanifest\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "nomanifest",
+      "version": "1.0.0",
+      "description": "Plugin loaded from nomanifest",
+      "enabled": true,
+      "source": "{root}/src/nomanifest",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/nomanifest",
+      "skills": [
+       {
+        "name": "x",
+        "description": "A skill."
+       }
+      ],
+      "files": [
+       "skills/x/SKILL.md"
+      ]
+     }
+    },
+    {
+     "name": "install an unparseable source",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"nothing\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 400,
+     "response": {
+      "detail": "Failed to fetch plugin source. Check that the source is valid."
+     }
+    },
+    {
+     "name": "install without a source",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"force\": \"yes\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body",
+         "source"
+        ],
+        "msg": "Field required",
+        "input": {
+         "force": "yes"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "install an empty source",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_too_short",
+        "loc": [
+         "body",
+         "source"
+        ],
+        "msg": "String should have at least 1 character",
+        "input": "",
+        "ctx": {
+         "min_length": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "list",
+     "method": "GET",
+     "path": "/api/plugins/installed",
+     "status": 200,
+     "response": {
+      "plugins": [
+       {
+        "name": "alpha",
+        "version": "1.0.0",
+        "description": "First version.",
+        "enabled": true,
+        "source": "{root}/src/alpha",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/alpha",
+        "skills": [
+         {
+          "name": "a1",
+          "description": "Alpha's skill."
+         },
+         {
+          "name": "alpha:hi",
+          "description": "Say hi."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/hi.md",
+         "skills/a1/SKILL.md"
+        ]
+       },
+       {
+        "name": "beta",
+        "version": "2.0.0",
+        "description": "",
+        "enabled": true,
+        "source": "{root}/src/beta",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/beta",
+        "skills": [],
+        "files": [
+         ".claude-plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "gamma",
+        "version": "1.0.0",
+        "description": "In a pack.",
+        "enabled": true,
+        "source": "{root}/src/gamma-pack",
+        "resolved_ref": null,
+        "repo_path": "plugins/gamma",
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/gamma",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "portable",
+        "version": "3.0.0",
+        "description": "",
+        "enabled": true,
+        "source": "{root}/src/portable",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/portable",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "nomanifest",
+        "version": "1.0.0",
+        "description": "Plugin loaded from nomanifest",
+        "enabled": true,
+        "source": "{root}/src/nomanifest",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/nomanifest",
+        "skills": [
+         {
+          "name": "x",
+          "description": "A skill."
+         }
+        ],
+        "files": [
+         "skills/x/SKILL.md"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "get alpha",
+     "method": "GET",
+     "path": "/api/plugins/installed/alpha",
+     "status": 200,
+     "response": {
+      "name": "alpha",
+      "version": "1.0.0",
+      "description": "First version.",
+      "enabled": true,
+      "source": "{root}/src/alpha",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/alpha",
+      "skills": [
+       {
+        "name": "a1",
+        "description": "Alpha's skill."
+       },
+       {
+        "name": "alpha:hi",
+        "description": "Say hi."
+       }
+      ],
+      "files": [
+       ".plugin/plugin.json",
+       "commands/hi.md",
+       "skills/a1/SKILL.md"
+      ]
+     }
+    },
+    {
+     "name": "get an unknown plugin",
+     "method": "GET",
+     "path": "/api/plugins/installed/zeta",
+     "status": 404,
+     "response": {
+      "detail": "Plugin 'zeta' is not installed"
+     }
+    },
+    {
+     "name": "get a bad name",
+     "method": "GET",
+     "path": "/api/plugins/installed/Bad_Name",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_pattern_mismatch",
+        "loc": [
+         "path",
+         "plugin_name"
+        ],
+        "msg": "String should match pattern '^[a-z0-9]+(?:-[a-z0-9]+)*$'",
+        "input": "Bad_Name",
+        "ctx": {
+         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "disable alpha",
+     "method": "PATCH",
+     "path": "/api/plugins/installed/alpha",
+     "body": "{\"enabled\": false}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "alpha",
+      "enabled": false
+     }
+    },
+    {
+     "name": "disable alpha again",
+     "method": "PATCH",
+     "path": "/api/plugins/installed/alpha",
+     "body": "{\"enabled\": false}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "alpha",
+      "enabled": false
+     }
+    },
+    {
+     "name": "disable an unknown plugin",
+     "method": "PATCH",
+     "path": "/api/plugins/installed/zeta",
+     "body": "{\"enabled\": false}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 404,
+     "response": {
+      "detail": "Plugin 'zeta' is not installed"
+     }
+    },
+    {
+     "name": "a bad name and a bad body",
+     "method": "PATCH",
+     "path": "/api/plugins/installed/Bad_Name",
+     "body": "{\"enabled\": \"perhaps\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_pattern_mismatch",
+        "loc": [
+         "path",
+         "plugin_name"
+        ],
+        "msg": "String should match pattern '^[a-z0-9]+(?:-[a-z0-9]+)*$'",
+        "input": "Bad_Name",
+        "ctx": {
+         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+       },
+       {
+        "type": "bool_parsing",
+        "loc": [
+         "body",
+         "enabled"
+        ],
+        "msg": "Input should be a valid boolean, unable to interpret input",
+        "input": "perhaps"
+       }
+      ]
+     }
+    },
+    {
+     "name": "no body",
+     "method": "PATCH",
+     "path": "/api/plugins/installed/alpha",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     }
+    },
+    {
+     "name": "available plugins skip disabled installs",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"load_project\": false}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": [
+       {
+        "name": "beta",
+        "version": "1.0.0",
+        "description": "The user folder's beta wins.",
+        "path": "{root}/persist/plugins/beta",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "gamma",
+        "version": "1.0.0",
+        "description": "In a pack.",
+        "path": "{root}/persist/plugins/installed/gamma",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "portable",
+        "version": "3.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/installed/portable",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "nomanifest",
+        "version": "1.0.0",
+        "description": "Plugin loaded from nomanifest",
+        "path": "{root}/persist/plugins/installed/nomanifest",
+        "skills": [
+         {
+          "name": "x",
+          "description": "A skill."
+         }
+        ],
+        "files": [
+         "skills/x/SKILL.md"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "change alpha's source",
+     "write": {
+      "src/alpha/.plugin/plugin.json": "{\"name\": \"alpha\", \"version\": \"1.1.0\", \"description\": \"Second version.\"}"
+     }
+    },
+    {
+     "name": "force install alpha",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/src/alpha\", \"force\": true}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "alpha",
+      "version": "1.1.0",
+      "description": "Second version.",
+      "enabled": false,
+      "source": "{root}/src/alpha",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/alpha",
+      "skills": [
+       {
+        "name": "a1",
+        "description": "Alpha's skill."
+       },
+       {
+        "name": "alpha:hi",
+        "description": "Say hi."
+       }
+      ],
+      "files": [
+       ".plugin/plugin.json",
+       "commands/hi.md",
+       "skills/a1/SKILL.md"
+      ]
+     }
+    },
+    {
+     "name": "alpha stays disabled",
+     "method": "GET",
+     "path": "/api/plugins/installed/alpha",
+     "status": 200,
+     "response": {
+      "name": "alpha",
+      "version": "1.1.0",
+      "description": "Second version.",
+      "enabled": false,
+      "source": "{root}/src/alpha",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/alpha",
+      "skills": [
+       {
+        "name": "a1",
+        "description": "Alpha's skill."
+       },
+       {
+        "name": "alpha:hi",
+        "description": "Say hi."
+       }
+      ],
+      "files": [
+       ".plugin/plugin.json",
+       "commands/hi.md",
+       "skills/a1/SKILL.md"
+      ]
+     }
+    },
+    {
+     "name": "change alpha's source again",
+     "write": {
+      "src/alpha/.plugin/plugin.json": "{\"name\": \"alpha\", \"version\": \"1.2.0\", \"description\": \"Third version.\"}"
+     }
+    },
+    {
+     "name": "refresh alpha",
+     "method": "POST",
+     "path": "/api/plugins/installed/alpha/refresh",
+     "status": 200,
+     "response": {
+      "message": "Plugin 'alpha' updated",
+      "plugin": {
+       "name": "alpha",
+       "version": "1.2.0",
+       "description": "Third version.",
+       "enabled": false,
+       "source": "{root}/src/alpha",
+       "resolved_ref": null,
+       "repo_path": null,
+       "installed_at": "<ts>",
+       "install_path": "{root}/persist/plugins/installed/alpha",
+       "skills": [
+        {
+         "name": "a1",
+         "description": "Alpha's skill."
+        },
+        {
+         "name": "alpha:hi",
+         "description": "Say hi."
+        }
+       ],
+       "files": [
+        ".plugin/plugin.json",
+        "commands/hi.md",
+        "skills/a1/SKILL.md"
+       ]
+      }
+     }
+    },
+    {
+     "name": "refresh an unknown plugin",
+     "method": "POST",
+     "path": "/api/plugins/installed/zeta/refresh",
+     "status": 404,
+     "response": {
+      "detail": "Plugin 'zeta' is not installed"
+     }
+    },
+    {
+     "name": "refresh a bad name",
+     "method": "POST",
+     "path": "/api/plugins/installed/Bad_Name/refresh",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_pattern_mismatch",
+        "loc": [
+         "path",
+         "plugin_name"
+        ],
+        "msg": "String should match pattern '^[a-z0-9]+(?:-[a-z0-9]+)*$'",
+        "input": "Bad_Name",
+        "ctx": {
+         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "break beta's source",
+     "write": {
+      "src/beta/.claude-plugin/plugin.json": "{\"name\": 1}"
+     }
+    },
+    {
+     "name": "refresh beta with a broken source",
+     "method": "POST",
+     "path": "/api/plugins/installed/beta/refresh",
+     "status": 422,
+     "response": {
+      "detail": "The source of plugin 'beta' no longer holds a valid plugin. The installed copy was kept."
+     }
+    },
+    {
+     "name": "remove gamma's source",
+     "rm": "src/gamma-pack/plugins/gamma"
+    },
+    {
+     "name": "refresh gamma with its source gone",
+     "method": "POST",
+     "path": "/api/plugins/installed/gamma/refresh",
+     "status": 400,
+     "response": {
+      "detail": "Failed to fetch the source of plugin 'gamma'. The installed copy was kept."
+     }
+    },
+    {
+     "name": "break the installed beta",
+     "write": {
+      "persist/plugins/installed/beta/.claude-plugin/plugin.json": "{"
+     }
+    },
+    {
+     "name": "get beta when it does not load",
+     "method": "GET",
+     "path": "/api/plugins/installed/beta",
+     "status": 200,
+     "response": {
+      "name": "beta",
+      "version": "2.0.0",
+      "description": "",
+      "enabled": true,
+      "source": "{root}/src/beta",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/beta",
+      "skills": null,
+      "files": null
+     }
+    },
+    {
+     "name": "copy a plugin in by hand",
+     "write": {
+      "persist/plugins/installed/hand/.plugin/plugin.json": "{\"name\": \"hand\", \"description\": \"Copied by hand.\"}"
+     }
+    },
+    {
+     "name": "copy a misnamed plugin in by hand",
+     "write": {
+      "persist/plugins/installed/wrong/.plugin/plugin.json": "{\"name\": \"right\"}"
+     }
+    },
+    {
+     "name": "copy a manifestless folder in by hand",
+     "write": {
+      "persist/plugins/installed/inferred/README.md": "Named after its folder.\n"
+     }
+    },
+    {
+     "name": "remove gamma's folder",
+     "rm": "persist/plugins/installed/gamma"
+    },
+    {
+     "name": "get gamma with its folder gone",
+     "method": "GET",
+     "path": "/api/plugins/installed/gamma",
+     "status": 404,
+     "response": {
+      "detail": "Plugin 'gamma' is not installed"
+     }
+    },
+    {
+     "name": "list reconciles",
+     "method": "GET",
+     "path": "/api/plugins/installed",
+     "status": 200,
+     "response": {
+      "plugins": [
+       {
+        "name": "alpha",
+        "version": "1.2.0",
+        "description": "Third version.",
+        "enabled": false,
+        "source": "{root}/src/alpha",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/alpha",
+        "skills": [
+         {
+          "name": "a1",
+          "description": "Alpha's skill."
+         },
+         {
+          "name": "alpha:hi",
+          "description": "Say hi."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/hi.md",
+         "skills/a1/SKILL.md"
+        ]
+       },
+       {
+        "name": "beta",
+        "version": "2.0.0",
+        "description": "",
+        "enabled": true,
+        "source": "{root}/src/beta",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/beta",
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "portable",
+        "version": "3.0.0",
+        "description": "",
+        "enabled": true,
+        "source": "{root}/src/portable",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/portable",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "nomanifest",
+        "version": "1.0.0",
+        "description": "Plugin loaded from nomanifest",
+        "enabled": true,
+        "source": "{root}/src/nomanifest",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/nomanifest",
+        "skills": [
+         {
+          "name": "x",
+          "description": "A skill."
+         }
+        ],
+        "files": [
+         "skills/x/SKILL.md"
+        ]
+       },
+       {
+        "name": "hand",
+        "version": "1.0.0",
+        "description": "Copied by hand.",
+        "enabled": true,
+        "source": "local",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/hand",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "inferred",
+        "version": "1.0.0",
+        "description": "Plugin loaded from inferred",
+        "enabled": true,
+        "source": "local",
+        "resolved_ref": null,
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/inferred",
+        "skills": [],
+        "files": [
+         "README.md"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "enable alpha",
+     "method": "PATCH",
+     "path": "/api/plugins/installed/alpha",
+     "body": "{\"enabled\": true}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "alpha",
+      "enabled": true
+     }
+    },
+    {
+     "name": "available plugins with the installs",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{\"load_project\": false}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": [
+       {
+        "name": "beta",
+        "version": "1.0.0",
+        "description": "The user folder's beta wins.",
+        "path": "{root}/persist/plugins/beta",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "alpha",
+        "version": "1.2.0",
+        "description": "Third version.",
+        "path": "{root}/persist/plugins/installed/alpha",
+        "skills": [
+         {
+          "name": "a1",
+          "description": "Alpha's skill."
+         },
+         {
+          "name": "alpha:hi",
+          "description": "Say hi."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/hi.md",
+         "skills/a1/SKILL.md"
+        ]
+       },
+       {
+        "name": "portable",
+        "version": "3.0.0",
+        "description": "",
+        "path": "{root}/persist/plugins/installed/portable",
+        "skills": [],
+        "files": [
+         "mcp.json",
+         "plugin.json"
+        ]
+       },
+       {
+        "name": "nomanifest",
+        "version": "1.0.0",
+        "description": "Plugin loaded from nomanifest",
+        "path": "{root}/persist/plugins/installed/nomanifest",
+        "skills": [
+         {
+          "name": "x",
+          "description": "A skill."
+         }
+        ],
+        "files": [
+         "skills/x/SKILL.md"
+        ]
+       },
+       {
+        "name": "hand",
+        "version": "1.0.0",
+        "description": "Copied by hand.",
+        "path": "{root}/persist/plugins/installed/hand",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "inferred",
+        "version": "1.0.0",
+        "description": "Plugin loaded from inferred",
+        "path": "{root}/persist/plugins/installed/inferred",
+        "skills": [],
+        "files": [
+         "README.md"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "uninstall alpha",
+     "method": "DELETE",
+     "path": "/api/plugins/installed/alpha",
+     "status": 200,
+     "response": {
+      "message": "Plugin 'alpha' uninstalled"
+     }
+    },
+    {
+     "name": "uninstall alpha again",
+     "method": "DELETE",
+     "path": "/api/plugins/installed/alpha",
+     "status": 404,
+     "response": {
+      "detail": "Plugin 'alpha' is not installed"
+     }
+    },
+    {
+     "name": "uninstall a bad name",
+     "method": "DELETE",
+     "path": "/api/plugins/installed/Bad_Name",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_pattern_mismatch",
+        "loc": [
+         "path",
+         "plugin_name"
+        ],
+        "msg": "String should match pattern '^[a-z0-9]+(?:-[a-z0-9]+)*$'",
+        "input": "Bad_Name",
+        "ctx": {
+         "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "installed_after": [
+    {
+     "path": ".installed.json",
+     "text": "{\n  \"extensions\": {\n    \"beta\": {\n      \"name\": \"beta\",\n      \"version\": \"2.0.0\",\n      \"description\": \"\",\n      \"enabled\": true,\n      \"source\": \"{root}/src/beta\",\n      \"requested_ref\": \"v1\",\n      \"resolved_ref\": null,\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/plugins/installed/beta\"\n    },\n    \"portable\": {\n      \"name\": \"portable\",\n      \"version\": \"3.0.0\",\n      \"description\": \"\",\n      \"enabled\": true,\n      \"source\": \"{root}/src/portable\",\n      \"requested_ref\": null,\n      \"resolved_ref\": null,\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/plugins/installed/portable\"\n    },\n    \"nomanifest\": {\n      \"name\": \"nomanifest\",\n      \"version\": \"1.0.0\",\n      \"description\": \"Plugin loaded from nomanifest\",\n      \"enabled\": true,\n      \"source\": \"{root}/src/nomanifest\",\n      \"requested_ref\": null,\n      \"resolved_ref\": null,\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/plugins/installed/nomanifest\"\n    },\n    \"hand\": {\n      \"name\": \"hand\",\n      \"version\": \"1.0.0\",\n      \"description\": \"Copied by hand.\",\n      \"enabled\": true,\n      \"source\": \"local\",\n      \"requested_ref\": null,\n      \"resolved_ref\": null,\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/plugins/installed/hand\"\n    },\n    \"inferred\": {\n      \"name\": \"inferred\",\n      \"version\": \"1.0.0\",\n      \"description\": \"Plugin loaded from inferred\",\n      \"enabled\": true,\n      \"source\": \"local\",\n      \"requested_ref\": null,\n      \"resolved_ref\": null,\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/plugins/installed/inferred\"\n    }\n  }\n}"
+    },
+    {
+     "path": "beta/.claude-plugin/plugin.json",
+     "text": "{"
+    },
+    {
+     "path": "hand/.plugin/plugin.json",
+     "text": "{\"name\": \"hand\", \"description\": \"Copied by hand.\"}"
+    },
+    {
+     "path": "inferred/README.md",
+     "text": "Named after its folder.\n"
+    },
+    {
+     "path": "nomanifest/skills/x/SKILL.md",
+     "text": "---\nname: x\ndescription: A skill.\n---\nUse it well.\n"
+    },
+    {
+     "path": "portable/mcp.json",
+     "text": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/mcp.schema.json\", \"mcpServers\": {\"s\": {\"type\": \"stdio\", \"command\": \"node\"}}}"
+    },
+    {
+     "path": "portable/plugin.json",
+     "text": "{\"$schema\": \"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json\", \"name\": \"portable\", \"version\": \"3.0.0\"}"
+    },
+    {
+     "path": "wrong/.plugin/plugin.json",
+     "text": "{\"name\": \"right\"}"
+    }
+   ],
+   "plugin_data_after": [
+    "portable-<hash>",
+    "portable-<hash>"
+   ]
+  },
+  {
+   "name": "installed plugins from git repositories",
+   "files": {
+    "repos/pack/plugins/delta/.plugin/plugin.json": "{\"name\": \"delta\", \"description\": \"From git.\"}",
+    "repos/pack/plugins/delta/commands/d.md": "---\ndescription: D.\n---\nd\n",
+    "repos/pack/plugins/epsilon/.plugin/plugin.json": "{\"name\": \"epsilon\"}",
+    "repos/root-plugin/skills/r/SKILL.md": "---\nname: r\ndescription: The repository is the plugin.\n---\nUse it well.\n",
+    "repos/root-plugin/nested/.git/config": "a nested .git folder\n"
+   },
+   "symlinks": {},
+   "repos": [
+    "repos/pack",
+    "repos/root-plugin"
+   ],
+   "steps": [
+    {
+     "name": "install a subfolder of a repository",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"file://{root}/repos/pack\", \"repo_path\": \"plugins/delta\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "delta",
+      "version": "1.0.0",
+      "description": "From git.",
+      "enabled": true,
+      "source": "file://{root}/repos/pack",
+      "resolved_ref": "<sha>",
+      "repo_path": "plugins/delta",
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/delta",
+      "skills": [
+       {
+        "name": "delta:d",
+        "description": "D."
+       }
+      ],
+      "files": [
+       ".plugin/plugin.json",
+       "commands/d.md"
+      ]
+     }
+    },
+    {
+     "name": "install its sibling from the cached clone",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"file://{root}/repos/pack\", \"repo_path\": \"plugins/epsilon\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "epsilon",
+      "version": "1.0.0",
+      "description": "",
+      "enabled": true,
+      "source": "file://{root}/repos/pack",
+      "resolved_ref": "<sha>",
+      "repo_path": "plugins/epsilon",
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/epsilon",
+      "skills": [],
+      "files": [
+       ".plugin/plugin.json"
+      ]
+     }
+    },
+    {
+     "name": "change delta upstream",
+     "write": {
+      "repos/pack/plugins/delta/.plugin/plugin.json": "{\"name\": \"delta\", \"version\": \"1.1.0\", \"description\": \"From git, updated.\"}"
+     }
+    },
+    {
+     "name": "commit it",
+     "commit": "repos/pack"
+    },
+    {
+     "name": "refresh delta",
+     "method": "POST",
+     "path": "/api/plugins/installed/delta/refresh",
+     "status": 200,
+     "response": {
+      "message": "Plugin 'delta' updated",
+      "plugin": {
+       "name": "delta",
+       "version": "1.1.0",
+       "description": "From git, updated.",
+       "enabled": true,
+       "source": "file://{root}/repos/pack",
+       "resolved_ref": "<sha>",
+       "repo_path": "plugins/delta",
+       "installed_at": "<ts>",
+       "install_path": "{root}/persist/plugins/installed/delta",
+       "skills": [
+        {
+         "name": "delta:d",
+         "description": "D."
+        }
+       ],
+       "files": [
+        ".plugin/plugin.json",
+        "commands/d.md"
+       ]
+      }
+     }
+    },
+    {
+     "name": "install a repository root without a manifest",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"file://{root}/repos/root-plugin\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "root-plugin",
+      "version": "1.0.0",
+      "description": "Plugin loaded from root-plugin",
+      "enabled": true,
+      "source": "file://{root}/repos/root-plugin",
+      "resolved_ref": "<sha>",
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/root-plugin",
+      "skills": [
+       {
+        "name": "r",
+        "description": "The repository is the plugin."
+       }
+      ],
+      "files": [
+       "skills/r/SKILL.md"
+      ]
+     }
+    },
+    {
+     "name": "refresh the repository root",
+     "method": "POST",
+     "path": "/api/plugins/installed/root-plugin/refresh",
+     "status": 200,
+     "response": {
+      "message": "Plugin 'root-plugin' updated",
+      "plugin": {
+       "name": "root-plugin",
+       "version": "1.0.0",
+       "description": "Plugin loaded from root-plugin",
+       "enabled": true,
+       "source": "file://{root}/repos/root-plugin",
+       "resolved_ref": "<sha>",
+       "repo_path": null,
+       "installed_at": "<ts>",
+       "install_path": "{root}/persist/plugins/installed/root-plugin",
+       "skills": [
+        {
+         "name": "r",
+         "description": "The repository is the plugin."
+        }
+       ],
+       "files": [
+        "skills/r/SKILL.md"
+       ]
+      }
+     }
+    },
+    {
+     "name": "install at a missing branch",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"file://{root}/repos/pack\", \"ref\": \"nope\", \"repo_path\": \"plugins/delta\", \"force\": true}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 400,
+     "response": {
+      "detail": "Failed to fetch plugin source. Check that the source is valid."
+     }
+    },
+    {
+     "name": "install from a missing repository",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"file://{root}/repos/none\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 400,
+     "response": {
+      "detail": "Failed to fetch plugin source. Check that the source is valid."
+     }
+    },
+    {
+     "name": "list",
+     "method": "GET",
+     "path": "/api/plugins/installed",
+     "status": 200,
+     "response": {
+      "plugins": [
+       {
+        "name": "delta",
+        "version": "1.1.0",
+        "description": "From git, updated.",
+        "enabled": true,
+        "source": "file://{root}/repos/pack",
+        "resolved_ref": "<sha>",
+        "repo_path": "plugins/delta",
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/delta",
+        "skills": [
+         {
+          "name": "delta:d",
+          "description": "D."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/d.md"
+        ]
+       },
+       {
+        "name": "epsilon",
+        "version": "1.0.0",
+        "description": "",
+        "enabled": true,
+        "source": "file://{root}/repos/pack",
+        "resolved_ref": "<sha>",
+        "repo_path": "plugins/epsilon",
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/epsilon",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       },
+       {
+        "name": "root-plugin",
+        "version": "1.0.0",
+        "description": "Plugin loaded from root-plugin",
+        "enabled": true,
+        "source": "file://{root}/repos/root-plugin",
+        "resolved_ref": "<sha>",
+        "repo_path": null,
+        "installed_at": "<ts>",
+        "install_path": "{root}/persist/plugins/installed/root-plugin",
+        "skills": [
+         {
+          "name": "r",
+          "description": "The repository is the plugin."
+         }
+        ],
+        "files": [
+         "skills/r/SKILL.md"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "installed_after": [
+    {
+     "path": ".installed.json",
+     "text": "{\n  \"extensions\": {\n    \"delta\": {\n      \"name\": \"delta\",\n      \"version\": \"1.1.0\",\n      \"description\": \"From git, updated.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"plugins/delta\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/plugins/installed/delta\"\n    },\n    \"epsilon\": {\n      \"name\": \"epsilon\",\n      \"version\": \"1.0.0\",\n      \"description\": \"\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"plugins/epsilon\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/plugins/installed/epsilon\"\n    },\n    \"root-plugin\": {\n      \"name\": \"root-plugin\",\n      \"version\": \"1.0.0\",\n      \"description\": \"Plugin loaded from root-plugin\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/root-plugin\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/plugins/installed/root-plugin\"\n    }\n  }\n}"
+    },
+    {
+     "path": "delta/.plugin/plugin.json",
+     "text": "{\"name\": \"delta\", \"version\": \"1.1.0\", \"description\": \"From git, updated.\"}"
+    },
+    {
+     "path": "delta/commands/d.md",
+     "text": "---\ndescription: D.\n---\nd\n"
+    },
+    {
+     "path": "epsilon/.plugin/plugin.json",
+     "text": "{\"name\": \"epsilon\"}"
+    },
+    {
+     "path": "root-plugin/skills/r/SKILL.md",
+     "text": "---\nname: r\ndescription: The repository is the plugin.\n---\nUse it well.\n"
+    },
+    {
+     "path": "root-plugin/.git",
+     "text": null
+    }
+   ],
+   "plugin_data_after": []
+  },
+  {
+   "name": "the marketplace with public extensions off",
+   "files": {},
+   "symlinks": {},
+   "repos": [],
+   "steps": [
+    {
+     "name": "the marketplace",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": true,
+      "plugins": []
+     }
+    },
+    {
+     "name": "list with no installed folder",
+     "method": "GET",
+     "path": "/api/plugins/installed",
+     "status": 200,
+     "response": {
+      "plugins": []
+     }
+    },
+    {
+     "name": "enable with no installed folder",
+     "method": "PATCH",
+     "path": "/api/plugins/installed/alpha",
+     "body": "{\"enabled\": true}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 404,
+     "response": {
+      "detail": "Plugin 'alpha' is not installed"
+     }
+    },
+    {
+     "name": "uninstall with no installed folder",
+     "method": "DELETE",
+     "path": "/api/plugins/installed/alpha",
+     "status": 404,
+     "response": {
+      "detail": "Plugin 'alpha' is not installed"
+     }
+    },
+    {
+     "name": "available plugins with no folders",
+     "method": "POST",
+     "path": "/api/plugins",
+     "body": "{}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "plugins": []
+     }
+    }
+   ],
+   "installed_after": [
+    {
+     "path": ".installed.json",
+     "text": "{\n  \"extensions\": {}\n}"
+    }
+   ],
+   "plugin_data_after": []
+  }
+ ]
+}

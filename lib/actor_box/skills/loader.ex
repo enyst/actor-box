@@ -48,15 +48,19 @@ defmodule ActorBox.Skills.Loader do
   ## One directory
 
   @doc """
-  `load_skills_from_dir(skill_dir, exclude_dirs=...)`: `{repo, knowledge,
-  agent}`, each a list of `{name, skill}` in dict order (a later file of the
-  same name replaces an earlier one in its place). A file that fails to load
-  is logged and skipped.
+  `load_skills_from_dir(skill_dir, strict, recursive, root, exclude_dirs)`:
+  `{repo, knowledge, agent}`, each a list of `{name, skill}` in dict order (a
+  later file of the same name replaces an earlier one in its place). A file
+  that fails to load is logged and skipped. Options: `:strict` (default
+  true), `:recursive` (default true; false takes only the folder's own
+  `.md` files), `:root` (paths that resolve outside it are skipped, and so
+  is a skill's `.mcp.json` there) and `:exclude_dirs`.
   """
   def load_skills_from_dir(skill_dir, opts \\ []) do
     skill_dir = Paths.py(skill_dir)
     strict = Keyword.get(opts, :strict, true)
-    skill_md_files = find_skill_md_directories(skill_dir)
+    root = Keyword.get(opts, :root)
+    skill_md_files = find_skill_md_directories(skill_dir, root)
     skill_md_dirs = Enum.map(skill_md_files, &Path.dirname/1)
     real_dir = Paths.resolve(skill_dir)
 
@@ -66,10 +70,17 @@ defmodule ActorBox.Skills.Loader do
           Paths.relative?(real, real_dir),
           do: Paths.py(Path.join(skill_dir, Paths.relative_to(real, real_dir)))
 
-    regular = find_regular_md_files(skill_dir, skill_md_dirs ++ rebased)
+    regular =
+      if Keyword.get(opts, :recursive, true),
+        do: find_regular_md_files(skill_dir, skill_md_dirs ++ rebased, root),
+        else: find_top_md_files(skill_dir, root)
 
     Enum.reduce(skill_md_files ++ regular, {[], [], []}, fn path, acc ->
-      case Skill.load(path, skill_base_dir: skill_dir, strict: strict) do
+      case Skill.load(path,
+             skill_base_dir: skill_dir,
+             strict: strict,
+             skip_mcp: skip_mcp?(path, root)
+           ) do
         {:ok, skill} ->
           categorize(acc, path, skill)
 
@@ -102,12 +113,33 @@ defmodule ActorBox.Skills.Loader do
       else: dict ++ [{name, value}]
   end
 
-  @doc "`find_skill_md_directories(skill_dir)`: each subdirectory's SKILL.md (any case)."
-  def find_skill_md_directories(skill_dir) do
+  # load_and_categorize(..., root): a skill's .mcp.json outside the root is
+  # not loaded.
+  defp skip_mcp?(_path, nil), do: false
+
+  defp skip_mcp?(path, root) do
+    mcp = Path.join(Path.dirname(path), ".mcp.json")
+    File.regular?(mcp) and not within?(mcp, root)
+  end
+
+  defp within?(_path, nil), do: true
+
+  defp within?(path, root) do
+    Paths.resolves_within?(path, root) ||
+      (Logger.warning("Denying #{path}: it resolves outside #{root}") && false)
+  end
+
+  @doc """
+  `find_skill_md_directories(skill_dir, root)`: each subdirectory's SKILL.md
+  (any case), skipping what resolves outside `root`.
+  """
+  def find_skill_md_directories(skill_dir, root \\ nil) do
     if File.exists?(skill_dir) do
       for subdir <- Paths.iterdir(skill_dir),
+          within?(subdir, root),
           File.dir?(subdir),
           md = find_skill_md(subdir),
+          within?(md, root),
           do: md
     else
       []
@@ -124,8 +156,8 @@ defmodule ActorBox.Skills.Loader do
         )
   end
 
-  @doc "`find_regular_md_files(skill_dir, exclude_dirs)`, recursive."
-  def find_regular_md_files(skill_dir, exclude_dirs) do
+  @doc "`find_regular_md_files(skill_dir, exclude_dirs, root=root)`, recursive."
+  def find_regular_md_files(skill_dir, exclude_dirs, root \\ nil) do
     if File.exists?(skill_dir) do
       skill_dir
       |> Paths.rglob_md()
@@ -134,6 +166,23 @@ defmodule ActorBox.Skills.Loader do
         String.downcase(Path.basename(f)) in ["readme.md", "skill.md"] or
           Enum.any?(exclude_dirs, &Paths.relative?(f, &1))
       end)
+      |> Enum.filter(&within?(&1, root))
+    else
+      []
+    end
+  end
+
+  # find_regular_md_files(skill_dir, recursive=False, root=root): the
+  # folder's own files matching `*.md` (case-sensitive, dotfiles included)
+  # but a README.
+  defp find_top_md_files(skill_dir, root) do
+    if File.exists?(skill_dir) do
+      for f <- Paths.iterdir(skill_dir),
+          String.ends_with?(Path.basename(f), ".md"),
+          File.regular?(f),
+          String.downcase(Path.basename(f)) != "readme.md",
+          within?(f, root),
+          do: f
     else
       []
     end
