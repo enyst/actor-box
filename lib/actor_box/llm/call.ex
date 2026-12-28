@@ -49,7 +49,8 @@ defmodule ActorBox.LLM.Error do
   @moduledoc """
   A failed call: `kind` (`:not_implemented`, `:bad_request`, `:auth`,
   `:rate_limit`, `:server`, `:bad_gateway`, `:timeout`, `:connection`,
-  `:malformed`, `:no_response`, `:not_found`, `:api_error`), the
+  `:malformed`, `:no_response`, `:not_found`, `:api_error`,
+  `:content_policy`), the
   HTTP `status` if any, a `message`, and `quota` (the provider says an
   allowance is exhausted: never retried). `code/1` names it as the SDK's
   exception classes do (`ConversationErrorEvent.code`). `answered` lists,
@@ -77,6 +78,7 @@ defmodule ActorBox.LLM.Error do
     case kind do
       :not_implemented -> "NotImplementedError"
       :bad_request -> "LLMBadRequestError"
+      :content_policy -> "LLMContentPolicyViolationError"
       :auth -> "LLMAuthenticationError"
       :rate_limit -> "LLMRateLimitError"
       :server -> "LLMServiceUnavailableError"

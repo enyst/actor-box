@@ -208,7 +208,8 @@ defmodule ActorBox.LLM.Client do
   # InternalServerError: OpenAIException - <message>", the message the
   # endpoint's error object carries (`{"error": {"message": ...}}`). Without
   # one the text is "HTTP <status>: <body>". A 400 or 422 whose text reads
-  # as an authentication failure (looks_like_auth_error) is one; a 403 or
+  # as an authentication failure (looks_like_auth_error) is one; a 4xx or
+  # 502 whose text names a content filter is a content-policy block; a 403 or
   # another status LiteLLM has no class for stays its APIError and a 404
   # its NotFoundError, whatever the text; a 502 stays a BadGatewayError.
   # Retries are Error.retryable?/1's; an exhausted quota
@@ -222,9 +223,33 @@ defmodule ActorBox.LLM.Client do
         text -> "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
       end
 
-    kind = if kind == :bad_request and auth_text?(message), do: :auth, else: kind
+    kind =
+      cond do
+        kind == :bad_request and auth_text?(message) ->
+          :auth
+
+        # is_content_policy_violation: LiteLLM classes the SDK maps no
+        # earlier (not rate limits, timeouts, 500 or 503).
+        kind in [:bad_request, :api_error, :not_found, :bad_gateway] and
+            content_policy_text?(message) ->
+          :content_policy
+
+        true ->
+          kind
+      end
 
     %Error{kind: kind, status: status, message: message, quota: quota?(status, message, body)}
+  end
+
+  @content_policy_patterns [
+    "content_policy",
+    "content filtering policy",
+    "output blocked by content filtering"
+  ]
+
+  defp content_policy_text?(message) do
+    text = String.downcase(message)
+    Enum.any?(@content_policy_patterns, &String.contains?(text, &1))
   end
 
   @quota_patterns ["usage_limit_reached", "insufficient_quota"]

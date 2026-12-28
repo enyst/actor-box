@@ -163,6 +163,26 @@ defmodule ActorBox.AgentRunTest do
     FakeLLM.stop(fake)
   end
 
+  test "a content-filter block nudges the model and the run goes on", ctx do
+    fake =
+      FakeLLM.start([
+        error_reply(400, "Output blocked by content filtering"),
+        completion(PyJSON.object(role: "assistant", content: "Fine."))
+      ])
+
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    assert kinds(ctx, "ConversationErrorEvent") == []
+    assert length(FakeLLM.requests(fake)) == 2
+    assert status(ctx) == "finished"
+
+    [_first, nudge, _reply] = kinds(ctx, "MessageEvent")
+    assert Object.get(nudge, "source") == "user"
+    [text] = nudge |> Object.get("llm_message") |> Object.get("content")
+    assert Object.get(text, "text") =~ "blocked by the model's content filter"
+    FakeLLM.stop(fake)
+  end
+
   test "an exhausted quota is not retried", ctx do
     reply =
       PyJSON.object(

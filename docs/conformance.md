@@ -624,7 +624,11 @@ Not matched:
   503 `LLMServiceUnavailableError`, 502 `BadGatewayError` (retried), 404
   `NotFoundError`, any other `APIError`; a 400 or 422 whose text reads as
   an authentication failure is `LLMAuthenticationError` (a 403 or 404
-  keeps its class). Retries follow `transient_error_condition`: the
+  keeps its class). A 4xx or 502 whose text names a content filter
+  (`content_policy`, `content filtering policy`, `output blocked by
+  content filtering`) is `LLMContentPolicyViolationError`: the agent
+  appends the SDK's "rephrase" user message and the run goes on, and a
+  title call falls back to the first message. Retries follow `transient_error_condition`: the
   retried classes or a 408, 409, 429 or 5xx status, never an exhausted
   quota (`insufficient_quota`, `usage_limit_reached`, a spent budget). The
   text is LiteLLM's when the error body carries a message, else

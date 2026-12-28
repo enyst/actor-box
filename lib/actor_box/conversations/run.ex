@@ -1006,6 +1006,14 @@ defmodule ActorBox.Conversations.Run do
             next(dir, hex, cipher, entry, last_user_message_id, iteration)
         end
 
+      {:error, %Error{kind: :content_policy} = error} ->
+        # A content-filter block is deterministic: the SDK nudges the model
+        # to rephrase and the run goes on.
+        Logger.warning("LLM output blocked by content filter: #{error.message}")
+        {entry, _} = append(conv_dir, entry, content_filter_nudge(), cipher)
+        entry = Loaded.put(dir, hex, entry)
+        next(dir, hex, cipher, entry, last_user_message_id, iteration)
+
       {:error, %Error{} = error} ->
         # Answers before the failure (empty replies) were metered as they
         # came (on_answer), whatever the failure.
@@ -1327,6 +1335,22 @@ defmodule ActorBox.Conversations.Run do
       activated_skills: [],
       extended_content: [],
       kind: "MessageEvent"
+    )
+  end
+
+  @content_filter_nudge "Your previous response was blocked by the model's content filter. " <>
+                          "Please continue, rephrasing to avoid the flagged content."
+
+  defp content_filter_nudge do
+    nudge()
+    |> Object.put("source", "user")
+    |> Object.put(
+      "llm_message",
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(cache_prompt: false, type: "text", text: @content_filter_nudge)],
+        thinking_blocks: []
+      )
     )
   end
 
