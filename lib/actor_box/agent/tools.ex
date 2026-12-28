@@ -13,7 +13,8 @@ defmodule ActorBox.Agent.Tools do
   `SwitchLLMTool.create` does.
 
   A client tool (`client_tools` of the start request, `ClientTool`) is
-  declared with the client's own schema. Running one is not ported.
+  declared with the client's own schema; a call is acknowledged and left
+  to the client (`ActorBox.Agent.ToolCalls`).
 
   A delegation tool with `sub_agent_scope` (an Agent Profile launch adds
   `{"tools": true}`) offers only the registered sub-agents whose tools the
@@ -212,6 +213,15 @@ defmodule ActorBox.Agent.Tools do
         else: @meta_properties
 
     own = Object.get(schema, "properties") || %Object{}
+
+    # A tool that declares its own `summary` keeps it (no meta-field), as
+    # its generated model renders it.
+    meta =
+      case Object.get(own, "summary") do
+        nil -> meta
+        field -> Object.put(meta, "summary", rendered(field))
+      end
+
     rest = Enum.reject(own.pairs, fn {k, _} -> Object.has_key?(meta, k) end)
 
     parameters =
@@ -244,6 +254,49 @@ defmodule ActorBox.Agent.Tools do
       openai: PyJSON.object(type: "function", function: function),
       prompt_guidance: nil
     )
+  end
+
+  # A client property as pydantic renders the field the SDK made of it:
+  # its type (one besides null), an array's items likewise, and its
+  # description; constraints are dropped.
+  defp rendered(%Object{} = field) do
+    type =
+      case Object.get(field, "type") do
+        types when is_list(types) ->
+          case Enum.reject(types, &(&1 == "null")) do
+            [one] -> one
+            _ -> nil
+          end
+
+        other ->
+          other
+      end
+
+    typed =
+      case type do
+        "array" ->
+          items = Object.get(field, "items")
+
+          [
+            type: "array",
+            items: if(match?(%Object{}, items), do: rendered_items(items), else: %Object{})
+          ]
+
+        t when t in ["string", "integer", "number", "boolean", "object"] ->
+          [type: t]
+
+        _ ->
+          []
+      end
+
+    description = Object.get(field, "description")
+    PyJSON.object(typed ++ if(is_binary(description), do: [description: description], else: []))
+  end
+
+  defp rendered(_), do: %Object{}
+
+  defp rendered_items(items) do
+    items |> rendered() |> Object.delete("description")
   end
 
   defp without_nones(%Object{pairs: pairs}),

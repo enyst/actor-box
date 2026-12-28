@@ -157,9 +157,11 @@ defmodule ActorBox.Agent.ToolCalls do
                 refused(call, name, error, nil, shared)
 
               {:ok, tool} ->
-                if support(name) == :not_ported,
-                  do: {:not_ported, name},
-                  else: build(call, requested, tool, arguments, shared)
+                cond do
+                  client?(tool) -> build_client(call, requested, tool, arguments, shared)
+                  support(name) == :not_ported -> {:not_ported, name}
+                  true -> build(call, requested, tool, arguments, shared)
+                end
             end
         end
     end
@@ -169,6 +171,8 @@ defmodule ActorBox.Agent.ToolCalls do
     action_type = Object.get(tool.event, "action_type")
     properties = action_type |> Model.definition() |> Object.get("properties")
     arguments = fix_malformed(arguments, properties)
+    # A refused call keeps the tool call as the model sent it.
+    original = call
 
     call =
       call
@@ -218,7 +222,115 @@ defmodule ActorBox.Agent.ToolCalls do
           "Error validating tool '#{requested}': #{PyErrors.validation_error(action_type, errors)}. Parameters provided: #{keys(arguments)}"
 
         details = Enum.map(errors, &PyJSON.object(type: &1.type, loc: &1.loc))
-        refused(call, requested, error, details, shared)
+        refused(original, requested, error, details, shared)
+    end
+  end
+
+  ## Client tools
+
+  defp client?(tool), do: Object.get(tool.event, "kind") == "ClientTool"
+
+  # A client tool's call: its arguments validated by the model
+  # Schema.from_mcp_schema makes of the client's schema (each property's
+  # py_type; a required one bare, the others `T | None` defaulting to None;
+  # extra keys forbidden). A property named `kind` or starting with `_`
+  # (kept as an alias by the SDK) is not ported.
+  defp build_client(call, requested, tool, arguments, shared) do
+    action_type = Object.get(tool.event, "action_type")
+    schema = Object.get(tool.event, "input_schema") || %Object{}
+    own = Object.get(schema, "properties") || %Object{}
+    required = Object.get(schema, "required") || []
+
+    if Enum.any?(own.pairs, fn {k, _} -> k == "kind" or String.starts_with?(k, "_") end) do
+      {:not_ported, "#{tool.name} (a parameter named kind or starting with _)"}
+    else
+      fields =
+        Enum.map(own.pairs, fn {k, spec} ->
+          type = py_type(if match?(%Object{}, spec), do: spec, else: %Object{})
+
+          if k in required,
+            do: {k, type, true},
+            else: {k, PyJSON.object(anyOf: [type, PyJSON.object(type: "null")]), false}
+        end)
+
+      properties = %Object{pairs: Enum.map(fields, fn {k, type, _} -> {k, type} end)}
+      arguments = fix_malformed(arguments, properties)
+      original = call
+
+      call =
+        call
+        |> Object.put("name", tool.name)
+        |> Object.put("arguments", PyJSON.encode_spaced!(arguments))
+
+      {_risk, arguments} = Object.pop(arguments, "security_risk")
+
+      # _extract_summary: a tool's own `summary` stays in its arguments and,
+      # trimmed, is the event's summary too.
+      {summary, arguments} =
+        if Object.has_key?(properties, "summary") do
+          own = Object.get(arguments, "summary")
+
+          if is_binary(own) and String.trim(own) != "",
+            do: {String.trim(own), arguments},
+            else: {default_summary(tool.name, arguments), arguments}
+        else
+          {summary, arguments} = Object.pop(arguments, "summary")
+
+          if is_binary(summary) and String.trim(summary) != "",
+            do: {summary, arguments},
+            else: {default_summary(tool.name, arguments), arguments}
+        end
+
+      case Model.validate_fields(action_type, fields, arguments) do
+        {:ok, %Object{pairs: pairs}} ->
+          action = %Object{
+            pairs: Enum.reject(pairs, fn {_, v} -> v == nil end) ++ [{"kind", action_type}]
+          }
+
+          action_event(call, tool.name, shared,
+            action: action,
+            security_risk: "UNKNOWN",
+            summary: summary
+          )
+
+        {:error, {:validation, errors}} ->
+          error =
+            "Error validating tool '#{requested}': #{PyErrors.validation_error(action_type, errors)}. Parameters provided: #{keys(arguments)}"
+
+          details = Enum.map(errors, &PyJSON.object(type: &1.type, loc: &1.loc))
+          refused(original, requested, error, details, shared)
+      end
+    end
+  end
+
+  # py_type: the JSON Schema type a property is validated as.
+  defp py_type(%Object{} = spec) do
+    type =
+      case Object.get(spec, "type") do
+        types when is_list(types) ->
+          case Enum.reject(types, &(&1 == "null")) do
+            [one] -> one
+            _ -> nil
+          end
+
+        other ->
+          other
+      end
+
+    case type do
+      "array" ->
+        items = Object.get(spec, "items", %Object{})
+        inner = if match?(%Object{}, items), do: py_type(items), else: %Object{}
+        PyJSON.object(type: "array", items: inner)
+
+      "object" ->
+        PyJSON.object(type: "object", additionalProperties: true)
+
+      t when t in ["string", "integer", "number", "boolean"] ->
+        PyJSON.object(type: t)
+
+      _ ->
+        %Object{}
     end
   end
 
@@ -573,8 +685,14 @@ defmodule ActorBox.Agent.ToolCalls do
     action = Object.get(action_event, "action")
     secrets = Map.get(context, :secrets, [])
 
+    client? = String.starts_with?(Object.get(action || %Object{}, "kind") || "", "ClientAction_")
+
     observation =
       case name do
+        _ when client? ->
+          # ClientToolExecutor: the client runs it; the agent goes on.
+          text_observation("Tool call dispatched to client.", "ClientToolObservation")
+
         "terminal" ->
           if support("terminal") == :ported do
             case Terminal.run(action, Map.put(context, :secrets, secrets)) do

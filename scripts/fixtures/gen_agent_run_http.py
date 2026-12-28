@@ -191,6 +191,8 @@ IDS.update(
     titleprofile="c0ffee99-0000-4000-8000-000000000099",
     titleusage="c0ffee9b-0000-4000-8000-00000000009b",
 )
+# Client tools (run by the client, acknowledged by the server).
+IDS.update(clienttools="c0ffee9a-0000-4000-8000-00000000009a", clientsummary="c0ffee9c-0000-4000-8000-00000000009c")
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -593,7 +595,11 @@ def _prompt_tokens(event):
 def _refused_call(log, error):
     """Whether an AgentErrorEvent answers a call refused before it ran (its
     action is None)."""
-    return any(e.get("id") == error.get("action_id") and e.get("action") is None for e in log if e.get("kind") == "ActionEvent")
+    return any(
+        (e.get("id") == error.get("action_id") or e.get("tool_call_id") == error.get("tool_call_id")) and e.get("action") is None
+        for e in log
+        if e.get("kind") == "ActionEvent"
+    )
 
 
 def ordered(root, retried=False, paused_in_wait=False, titled=False):
@@ -645,7 +651,7 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False):
 
 
 def run_ordered(fake, scenario):
-    for _ in range(ATTEMPTS):
+    for _ in range(scenario.get("attempts", ATTEMPTS)):
         result, root = run(fake, scenario)
         if ordered(
             root,
@@ -761,6 +767,18 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
                 out["response"] = body_json(response.text, norm)
             elif kind == "wait":
                 wait_run(client, resolve("{" + step["conv"] + "}", root, fake.url))
+            elif kind == "event_gets":
+                # GET /events/{id} for each event of a kind, by the ids the
+                # search gives (random, so not in the step).
+                base = A + "/" + resolve("{" + step["conv"] + "}", root, fake.url) + "/events"
+                items = client.get(base + "/search?limit=100", headers=headers).json()["items"]
+                out["responses"] = []
+                for item in items:
+                    if item.get("kind") == step["kind"]:
+                        response = client.get(base + "/" + item["id"], headers=headers)
+                        out["responses"].append(
+                            {"status": response.status_code, "response": body_json(response.text, norm)}
+                        )
             elif kind == "wait_title":
                 wait_title(client, resolve("{" + step["conv"] + "}", root, fake.url))
             elif kind == "release":
@@ -1847,6 +1865,107 @@ TITLE_SCENARIOS = [
 ]
 
 
+# Client tools: the server acknowledges a call ("dispatched to client") and
+# the client runs it. Their names are unique to this scenario: Python keeps
+# one schema per client tool name for the life of the process.
+QA_PANEL = {
+    "name": "qa_panel",
+    "description": "Show a panel in the client.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "view": {"type": "string", "enum": ["files", "browser"], "description": "Which panel."},
+            "count": {"type": "integer"},
+            "ratio": {"type": "number"},
+            "pinned": {"type": "boolean"},
+            "tags": {"type": "array", "items": {"type": "string"}},
+            "options": {"type": "object", "properties": {"wide": {"type": "boolean"}}},
+            "note": {"type": ["string", "null"]},
+            "anything": {},
+        },
+        "required": ["view"],
+    },
+}
+QA_COUNT = {
+    "name": "qa_count",
+    "description": "Count in the client.",
+    "parameters": {
+        "type": "object",
+        "properties": {"summary": {"type": "integer", "description": "How many.", "minimum": 0}},
+        "required": ["summary"],
+    },
+}
+QA_TITLE = {
+    "name": "qa_title",
+    "description": "Title a panel.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "summary": {"type": "string", "description": "The title.", "maxLength": 40},
+            "tags": {"type": "array", "items": {"type": "object", "properties": {"a": {}}}},
+        },
+    },
+}
+QA_PING = {"name": "qa_ping", "description": "Ping the client.", "annotations": {"readOnlyHint": True}}
+CLIENT_SCENARIOS = [
+    {
+        "name": "client tools dispatched to the client",
+        # A reply whose calls are all refused lands its stats update before
+        # or after its events, about half the time each.
+        "attempts": 24,
+        "llm": [
+            tool_reply(
+                [
+                    call(
+                        "call_panel_1",
+                        "qa_panel",
+                        {"view": "files", "count": "3", "ratio": 2, "pinned": "yes", "tags": ["a", "b"], "options": {"wide": True}, "anything": [1, {"x": None}], "summary": "show files", "security_risk": "LOW"},
+                    ),
+                    call("call_ping_1", "qa_ping", {}),
+                ],
+                1,
+                "Showing.",
+            ),
+            tool_reply(
+                [
+                    call("call_panel_2", "qa_panel", {"count": 1.5, "extra": True}),
+                    call("call_panel_3", "qa_panel", {"view": "browser", "note": None, "tags": "nope"}),
+                ],
+                2,
+                prompt=1200,
+            ),
+            completion("Shown.", 3, 1400, 10),
+        ],
+        "steps": [
+            create("create with client tools", "clienttools", "Show me the files.", client_tools=[QA_PANEL, QA_PING]),
+            wait("clienttools"),
+            http("its events", A + "/{clienttools}/events/search?limit=100"),
+            {"op": "event_gets", "name": "each action by id", "conv": "clienttools", "kind": "ActionEvent"},
+        ],
+    },
+    {
+        "name": "client tools that declare their own summary",
+        "llm": [
+            tool_reply(
+                [
+                    call("call_count_1", "qa_count", {"summary": 7}),
+                    call("call_title_1", "qa_title", {"summary": "  a padded title  ", "security_risk": "LOW"}),
+                    call("call_title_2", "qa_title", {"summary": "   "}),
+                ],
+                1,
+            ),
+            completion("Done.", 2, 1200, 10),
+        ],
+        "steps": [
+            create("create with summary-owning tools", "clientsummary", "Count and title.", client_tools=[QA_COUNT, QA_TITLE]),
+            wait("clientsummary"),
+            http("its events", A + "/{clientsummary}/events/search?limit=100"),
+            {"op": "event_gets", "name": "each action by id", "conv": "clientsummary", "kind": "ActionEvent"},
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -1863,7 +1982,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

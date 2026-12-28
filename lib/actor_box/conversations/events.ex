@@ -103,10 +103,30 @@ defmodule ActorBox.Conversations.Events do
          {:ok, source} <- open(hex, principal) do
       case lookup(EventLog.index(source.conv_dir), event_id) do
         nil -> {:json, 404, PyJSON.object(detail: "Not Found")}
-        event -> {:json, 200, event |> Model.dump(:redact) |> shown(principal)}
+        event -> {:json, 200, event |> Model.dump(:redact) |> client_action() |> shown(principal)}
       end
     end
   end
+
+  # A client action as its generated model dumps in a response: unset
+  # fields as null (search drops them, as exclude_none does).
+  defp client_action(%Object{} = event) do
+    case Object.get(event, "action") do
+      %Object{} = action ->
+        case Object.get(action, "kind") do
+          "ClientAction_" <> _ = kind ->
+            Object.put(event, "action", ActorBox.Conversations.ClientTools.complete(kind, action))
+
+          _ ->
+            event
+        end
+
+      _ ->
+        event
+    end
+  end
+
+  defp client_action(event), do: event
 
   @doc "`batch_get_conversation_events` and its `POST .../batch` alias."
   def batch(conversation_id, body, principal) do
@@ -123,7 +143,7 @@ defmodule ActorBox.Conversations.Events do
         Enum.map(p.event_ids, fn id ->
           case lookup(index, id) do
             nil -> nil
-            event -> event |> Model.dump(:redact) |> shown(principal)
+            event -> event |> Model.dump(:redact) |> client_action() |> shown(principal)
           end
         end)
 

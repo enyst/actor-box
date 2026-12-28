@@ -101,6 +101,26 @@ defmodule ActorBox.AgentRunHTTPTest do
     end
   end
 
+  # After a restart (the process's client tool kinds and the loaded
+  # conversations forgotten), the first read by id reopens the
+  # conversation and its stored client tools, as Python's does.
+  test "a client action read by id after a restart", %{port: port} do
+    scenario =
+      Enum.find(@scenarios, &(Object.get(&1, "name") == "client tools dispatched to the client"))
+
+    steps = Object.get(scenario, "steps")
+    gets = Enum.find(steps, &(Object.get(&1, "op") == "event_gets"))
+
+    again =
+      gets
+      |> Object.put("name", "each action by its saved id, first after a restart")
+      |> Object.put("saved", true)
+      |> Object.put("async", true)
+
+    restart = PyJSON.object(op: "restart", name: "a restart", async: true)
+    replay(Object.put(scenario, "steps", steps ++ [restart, again]), port)
+  end
+
   @tag :python
   @tag timeout: 1_200_000
   test "live: Python and actor-box run the same turns against the same fake model", %{
@@ -241,6 +261,42 @@ defmodule ActorBox.AgentRunHTTPTest do
         Process.sleep(200)
         wait_run(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
         ctx
+
+      "restart" ->
+        ActorBox.Conversations.ClientTools.reset()
+        ActorBox.Conversations.Loaded.reset()
+        ctx
+
+      "event_gets" ->
+        # GET /events/{id} for each event of a kind, by the search's ids
+        # (or, with "saved", by the ids the last such step read: a first
+        # direct read).
+        base = "/api/conversations/{" <> Object.get(step, "conv") <> "}/events"
+        get = &request(PyJSON.object(method: "GET", path: &1), ctx)
+
+        ids =
+          if Object.get(step, "saved") do
+            ctx.saved_ids
+          else
+            {:ok, page} = PyJSON.decode(get.(base <> "/search?limit=100").resp_body)
+
+            for item <- Object.get(page, "items"),
+                Object.get(item, "kind") == Object.get(step, "kind"),
+                do: Object.get(item, "id")
+          end
+
+        got =
+          for id <- ids do
+            conn = get.(base <> "/" <> id)
+            PyJSON.object(status: conn.status, response: body_json(norm(conn.resp_body, ctx)))
+          end
+
+        want = Object.get(step, "responses")
+
+        assert got == want,
+               "#{name}: responses differ\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
+
+        Map.put(ctx, :saved_ids, ids)
 
       "wait_title" ->
         wait_title(resolve("{" <> Object.get(step, "conv") <> "}", ctx))

@@ -208,6 +208,47 @@ defmodule ActorBox.Settings.Model do
     run(fn -> check(union, input, [], ctx(context)) end)
   end
 
+  @doc """
+  Validate `input` as a model made at run time (`create_model`, as
+  `Schema.from_mcp_schema` makes a client tool's action): `fields` lists
+  `{name, schema, required?}` in order, each schema checked as a field of
+  a compiled model is; extra keys are forbidden. `{:ok, values}` (an
+  `Object` of every field, nil for an optional one not given) or
+  `{:error, {:validation, errors}}`, errors as `validate/3` gives them.
+  """
+  def validate_fields(name, fields, input) do
+    run(fn -> runtime_fields(name, fields, input, ctx(%{})) end)
+  end
+
+  defp runtime_fields(_name, fields, %Object{} = data, ctx) do
+    results =
+      Enum.map(fields, fn {field, schema, required?} ->
+        case Object.fetch(data, field) do
+          {:ok, value} -> check(schema, value, [field], ctx)
+          :error when required? -> fail("missing", [field], "Field required", data)
+          :error -> ok(nil)
+        end
+      end)
+
+    known = MapSet.new(fields, &elem(&1, 0))
+
+    extras =
+      for {k, v} <- data.pairs, not MapSet.member?(known, k) do
+        fail("extra_forbidden", [k], "Extra inputs are not permitted", v)
+      end
+
+    collect(results ++ extras, fn checked ->
+      %Object{
+        pairs:
+          fields
+          |> Enum.zip(Enum.take(checked, length(fields)))
+          |> Enum.map(fn {{field, _, _}, {_, value, _}} -> {field, value} end)
+      }
+    end)
+  end
+
+  defp runtime_fields(name, _fields, input, _ctx), do: model_type_error(name, input, [])
+
   @doc "`PersistedSettings()`: every default, with the clock read now."
   def default, do: {:ok, _} = validate(@root_name, %Object{})
 
@@ -332,18 +373,25 @@ defmodule ActorBox.Settings.Model do
       %Object{} ->
         kind = Object.get(input, "kind")
 
-        if kind in kinds do
-          model(kind, Object.delete(input, "kind"), loc, ctx)
-        else
-          kind = if kind == nil, do: "", else: Validators.py_str(kind)
-          order = Map.get(@kind_orders, base) || Enum.sort(kinds)
-          expected = "[" <> Enum.map_join(order, ", ", &Validators.py_repr/1) <> "]"
+        cond do
+          kind in kinds ->
+            model(kind, Object.delete(input, "kind"), loc, ctx)
 
-          value_error(
-            loc,
-            "Unknown kind #{Validators.py_repr(kind)} for #{Map.fetch!(@kind_bases, base)}; Expected one of: #{expected}",
-            input
-          )
+          # A client tool's action (ClientTool: a model made at run time
+          # from the client's schema, validated when the call was made).
+          base == "Action" and is_binary(kind) and String.starts_with?(kind, "ClientAction_") ->
+            ok(input)
+
+          true ->
+            kind = if kind == nil, do: "", else: Validators.py_str(kind)
+            order = Map.get(@kind_orders, base) || Enum.sort(kinds)
+            expected = "[" <> Enum.map_join(order, ", ", &Validators.py_repr/1) <> "]"
+
+            value_error(
+              loc,
+              "Unknown kind #{Validators.py_repr(kind)} for #{Map.fetch!(@kind_bases, base)}; Expected one of: #{expected}",
+              input
+            )
         end
 
       _ ->
