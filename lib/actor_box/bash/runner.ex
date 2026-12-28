@@ -155,7 +155,8 @@ defmodule ActorBox.Bash.Runner do
       signalled: nil,
       stoppers: [],
       timed_out: false,
-      timeout: timeout
+      timeout: timeout,
+      tmp: tmp
     }
 
     state = loop(state)
@@ -210,8 +211,13 @@ defmodule ActorBox.Bash.Runner do
 
         timed_out(state)
 
+      # Shut down (the service closing): the command is killed, its FIFO
+      # removed, and no final output written, as a cancelled task does.
       {:EXIT, _, reason} when reason != :normal ->
         signal(state.os_pid, "KILL")
+        close(state.main)
+        close(state.err)
+        File.rm_rf(state.tmp)
         exit(reason)
 
       {:EXIT, _, _} ->

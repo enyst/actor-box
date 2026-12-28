@@ -53,7 +53,12 @@ defmodule ActorBox.Bash do
   pid of the process running it.
   """
   def start(service, %Object{} = request) do
-    cwd = Object.get(request, "cwd") || service.default_cwd
+    # `request.cwd or self.default_cwd`: an empty cwd is the default.
+    cwd =
+      if Object.get(request, "cwd") in [nil, ""],
+        do: service.default_cwd,
+        else: Object.get(request, "cwd")
+
     command = Store.command(Object.get(request, "command"), cwd, Object.get(request, "timeout"))
     Store.save(service.dir, command, service.cipher)
     publish(service, command)
