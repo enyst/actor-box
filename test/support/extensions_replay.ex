@@ -19,9 +19,10 @@ defmodule ActorBox.ExtensionsReplay do
   Replays one recorded scenario: its files, symlinks and git repositories
   under a fresh root, each step, then the installed folder `installed`
   (relative to the persistence folder) and, when recorded, the
-  `PLUGIN_DATA` folders.
+  `PLUGIN_DATA` folders. `on_root` gets the root before anything is
+  written.
   """
-  def replay(scenario, session_key, git_env, installed_dir) do
+  def replay(scenario, session_key, git_env, installed_dir, on_root \\ fn _root -> :ok end) do
     tmp = Path.join(System.tmp_dir!(), "qa-ext-#{Base.encode16(:crypto.strong_rand_bytes(6))}")
     File.mkdir_p!(tmp)
     root = ActorBox.Static.realpath(tmp)
@@ -33,6 +34,7 @@ defmodule ActorBox.ExtensionsReplay do
     File.write!(config_path, JSON.encode!(%{"session_api_keys" => [session_key]}))
     ActorBox.Config.put(ActorBox.Config.load(%{}, config_path))
 
+    on_root.(root)
     write(root, Object.get(scenario, "files"))
 
     for {link, target} <- Object.get(scenario, "symlinks", %Object{}).pairs do
