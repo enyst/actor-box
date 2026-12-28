@@ -13,7 +13,8 @@ defmodule ActorBox.Agent.Tools do
   `SwitchLLMTool.create` does.
 
   A client tool (`client_tools` of the start request, `ClientTool`) is
-  declared with the client's own schema. Running one is not ported.
+  declared with the client's own schema; a call is acknowledged and left
+  to the client (`ActorBox.Agent.ToolCalls`).
 
   A delegation tool with `sub_agent_scope` (an Agent Profile launch adds
   `{"tools": true}`) offers only the registered sub-agents whose tools the

@@ -295,9 +295,10 @@ Not matched:
   profiles: a `RouterLLM`), marketplaces the conversation would auto-load
   (`settings.marketplaces` trusted, `auto_load`, without a token), a
   subscription LLM profile.
-- Calling a client tool is not ported: the run stops with
-  `NotImplementedError` where Python answers `Tool call dispatched to
-  client.`
+- A client tool whose schema has a property named `kind` or starting
+  with `_` (the SDK keeps it under an alias) stops the run with
+  `NotImplementedError`; calling other client tools is ported (scenario
+  42).
 - A profile's MCP servers reach the agent, and the run refuses MCP tools
   (501, see F05), so a launch with MCP servers configured is created but
   its first message is refused.
@@ -317,7 +318,7 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Forty-one scenarios on an in-process Python server (`autotitle` off
+sent. Forty-two scenarios on an in-process Python server (`autotitle` off
 but in 37 to 41):
 
 1. a conversation created with an `initial_message`, its reply, a second
@@ -483,6 +484,14 @@ but in 37 to 41):
     placeholder getting it appended.
 41. a title profile with a usage id of its own: titled, its answer not
     metered (the conversation never registered that usage id).
+42. client tools (`client_tools`, run by the client): a call with every
+    JSON Schema type the SDK maps (lax coercions: `"3"` to 3, 2 to 2.0,
+    `"yes"` to true; an enum not enforced; `summary` kept and
+    `security_risk` dropped) and a read-only tool with no parameters, both
+    acknowledged (`ClientToolObservation`, "Tool call dispatched to
+    client."); then two refused calls (a missing required property, a
+    fractional integer and an extra key; a string for an array), each
+    keeping the tool call as the model sent it; then the event search.
 
 The title's answer waits for the agent's request and the agent's answer
 waits for the title (the fake model tells the title request apart by its
