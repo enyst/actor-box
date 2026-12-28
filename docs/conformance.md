@@ -966,6 +966,74 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_skills_http.py > $ACTOR_BOX/test/fixtures/skills_http.json
 ```
 
+## The /api/plugins routes, how it was run
+
+`plugins_router.py`: `POST /api/plugins` (the locally available plugins:
+user folders, enabled installed plugins and project folders), the installed
+plugins (`POST /install`, `GET /installed`, `GET`/`PATCH`/`DELETE
+/installed/{plugin_name}`, `POST /installed/{plugin_name}/refresh`) and
+`GET /marketplace`. Installed plugins and installed skills share one port
+of the SDK's `InstallationManager` (`ActorBox.Extensions.Installation`).
+Recorded on the Python server in process
+(`scripts/fixtures/gen_plugins_http.py`, `test/fixtures/plugins_http.json`,
+4 scenarios) and replayed by `test/actor_box/plugins_http_test.exs`; the
+root, `installed_at` and commit ids are normalized, nothing else. The
+installed plugins folder (its `.installed.json` included) and the
+`PLUGIN_DATA` folders made are compared at the end of each (those by name:
+their hash is of a path under the random root, so `cache_path_samples`
+pins `get_cache_path` on fixed paths instead).
+
+1. available plugins: both formats. Claude Code: `.plugin/plugin.json`
+   before `.claude-plugin/plugin.json`, a manifest inferred from the folder
+   name, an author string, a manifest that is not JSON, has a BOM, is a
+   list, lacks `name` or has a wrong type (skipped); `skills/` (its own
+   `.md` files and subfolders' `SKILL.md`, not deeper files, a README, a
+   bad SKILL.md skipped, a symlink out of the plugin denied, sorted by
+   source), a root `SKILL.md` plugin, commands (`<plugin>:<command>`, the
+   description fallback, a null or numeric description as Python's `str`,
+   `Readme.md` and `.MD` kept, `README.md` skipped), the file listing
+   (`.git` pruned, a symlinked folder not entered, a symlinked file
+   listed). Agent Plugins: `$schema` required and pinned, unknown fields
+   and a non-object `extensions` dropped, the name pattern and length,
+   `keywords` types, `dev.openhands` commands and `entry_command`; its
+   `mcp.json` making `PLUGIN_DATA` only for usable stdio servers (an
+   invalid document, an escaping command or cwd, a reserved env name:
+   none). Earlier user folders win a name, a project plugin replaces a user
+   plugin in place, project folders of the working folder win over its git
+   root's; body errors.
+2. installed plugins from local folders: install, 409, a ref, a
+   `repo_path` (escaping: 400), a missing folder or unparseable source
+   (400), an invalid name (inferred or in the manifest) or broken manifest
+   (422), an Agent Plugins plugin (its `PLUGIN_DATA` for the source and the
+   copy), no manifest; list, get, enable and disable (path and body errors
+   together), available plugins leaving out disabled installs and losing a
+   name to a user folder, a forced reinstall keeping `enabled`, refresh (a
+   broken source: 422, a source gone: 400, the copy kept), an installed
+   copy that no longer loads (`skills` and `files` null), plugins copied in
+   by hand (discovered, inferred, or skipped when misnamed), a tracked
+   folder removed, uninstall.
+3. installed plugins from git repositories (`file://` URLs): a subfolder,
+   its sibling from the cached clone, refresh after an upstream commit, a
+   repository root without a manifest (named after the repository, loaded
+   from a copy without `.git` at any depth), its refresh, a missing branch
+   or repository (400).
+4. the marketplace with the public extensions off, and the installed
+   routes with no installed folder.
+
+Differences, not recorded:
+
+- `POST /fetch` (the strict fetch; the UI does not call it) and the
+  marketplace catalog with the public catalog enabled answer 501.
+- A plugin's hooks, agents and Claude Code `.mcp.json` are not read: no
+  route shows them and they leave nothing on disk. Loading plugins into a
+  conversation is not ported: a conversation that would load ambient
+  plugins answers 501, now only when one actually loads.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_plugins_http.py > $ACTOR_BOX/test/fixtures/plugins_http.json
+```
+
 ## The bash routes, how it was run
 
 `bash_router.py` at `/api/bash/...` (the server's own service, in
