@@ -16,7 +16,7 @@ A pass count includes Preconditions when they pass.
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle (step 2): `POST /api/conversations` (with an `initial_message` it runs: see F05), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets run the agent on a real model (no key in the sandbox; see F05). Lifecycle against recorded Python answers and files (126 requests, 6 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
-| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (36 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
+| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (36 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. An MCP server over stdio gets its tools declared and called as in the SDK (scenarios 44 to 46; HTTP and SSE servers are not ported). Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05). Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
@@ -199,7 +199,7 @@ Not matched:
   over a conversation actor-box has loaded; actor-box then reads the state
   again (its cached state is dropped when `base_state.json` changed).
 - 501 instead of Python's answer: an `initial_message` for an agent the
-  run cannot drive yet (see F05: MCP tools, tool parameters, a
+  run cannot drive yet (see F05: MCP servers over HTTP or SSE, tool parameters, a
   model with no recorded features and no `base_url`, images, a message
   from another conversation), ACP agents (and ACP agent profiles),
   subscription LLMs, a worktree in a repository with commits (one with
@@ -299,9 +299,9 @@ Not matched:
   with `_` (the SDK keeps it under an alias) stops the run with
   `NotImplementedError`; calling other client tools is ported (scenario
   42).
-- A profile's MCP servers reach the agent, and the run refuses MCP tools
-  (501, see F05), so a launch with MCP servers configured is created but
-  its first message is refused.
+- A profile's MCP servers reach the agent; stdio servers run (F05,
+  scenarios 44 to 46), and one over HTTP or SSE is refused (501), so such
+  a launch is created but its first message is refused.
 - Store locks: a busy agent-profile or LLM-profile store answers 503
   (`Agent profile store is busy`, `LLM profile store is busy`), as in
   Python's code; checked by an ExUnit test, not against a recording, and
@@ -498,6 +498,22 @@ but in 37 to 41):
     the advertised field is the tool's as its model renders it (type,
     items, description), not the SDK's summary; the event's summary is the
     tool's string trimmed (the action keeps it as sent), else the default.
+44. an MCP server's tools (`mcp_config`, a stdio server in Elixir,
+    test/support/mcp/stdio_server.exs): its four tools follow the
+    default tools in the system prompt (`MCPToolDefinition`, the server's
+    tool as `mcp.types.Tool` keeps it, annotations with their defaults, a
+    read-only tool without `security_risk`); calls with a summary, a lax
+    coercion (`"3"` to 3), an image result (`image_urls`), an error
+    result (`is_error`), a null argument (dropped) and parameters named
+    `kind` and `_count` (passed as they are); a call with an
+    unknown argument refused (`MCPEchoAction`); then the event search and
+    each action by id.
+45. two MCP servers, one that does not start (a missing command): the
+    other's tools are named `tst_echo` and so on (the prefix counts every
+    enabled server, started or not), and a call by that name runs.
+46. an MCP server beside a disabled one (`enabled: false`): the disabled
+    one is not started and does not count, so the tools keep their own
+    names.
 
 The title's answer waits for the agent's request and the agent's answer
 waits for the title (the fake model tells the title request apart by its
@@ -676,12 +692,21 @@ Not matched:
 - Streaming is read whole: no `progress` frames on the session socket and
   no token callbacks; the reply arrives as one event, as in Python.
 - A message's image content, a message from another conversation
-  (`sender_conversation_id`), MCP tools and tools with parameters
-  answer 501 (or a `NotImplementedError` frame on a socket) before
+  (`sender_conversation_id`), MCP servers over HTTP or SSE and tools
+  with parameters answer 501 (or a `NotImplementedError` frame on a socket) before
   anything is logged. A signed-in member's `author` is not recorded on the
   message.
 - `:httpc` does not read `HTTPS_PROXY`; a model behind a proxy is not
   reached.
+- MCP (stdio servers only): a conversation's servers start when its agent
+  first gets ready, side by side, each given 30 seconds, and stop when it
+  is archived or deleted. Not ported: the one-second startup budget
+  (Python's slow server joins after the `SystemPromptEvent`; actor-box
+  waits for it), FastMCP's `server/discover` probe (actor-box goes
+  straight to `initialize` with protocol 2025-11-25), `tools/list_changed`,
+  servers added at run time, secrets expanded into a call's arguments
+  (they are masked in its output, as with every tool), OAuth, and the
+  `/api/mcp` routes.
 
 ### F05, the terminal
 

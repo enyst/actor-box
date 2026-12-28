@@ -222,7 +222,7 @@ defmodule ActorBox.Conversations.Run do
         do: Prompt.formatted_datetime(Object.get(context, "current_datetime"), launched)
 
     with :ok <- agent_kind(agent),
-         {:ok, tools} <- Tools.resolve(agent, working_dir),
+         {:ok, tools} <- Tools.resolve(agent, working_dir, mcp: mcp_key(state)),
          {:ok, {static, dynamic}} <-
            Prompt.build(agent, tools, registry,
              datetime_text: datetime,
@@ -234,6 +234,9 @@ defmodule ActorBox.Conversations.Run do
       {:error, reason} -> {:error, {:json, 501, PyJSON.object(detail: reason)}}
     end
   end
+
+  # The conversation's MCP servers are keyed by its id (32 hex digits).
+  defp mcp_key(state), do: state |> Model.get("id") |> to_string() |> String.replace("-", "")
 
   defp agent_kind(agent) do
     if Object.get(agent, "kind") in [nil, "Agent"],

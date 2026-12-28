@@ -61,18 +61,24 @@ defmodule ActorBox.Agent.Tools do
 
   defmodule Tool do
     @moduledoc "A resolved tool definition."
-    defstruct [:name, :event, :openai, :prompt_guidance]
+    defstruct [:name, :event, :openai, :prompt_guidance, mcp: nil]
   end
 
-  @doc "`{:ok, [%Tool{}]}` for an agent's plaintext dump and working directory."
-  def resolve(agent, working_dir) do
+  @doc """
+  `{:ok, [%Tool{}]}` for an agent's plaintext dump and working directory.
+  With `mcp: key`, the MCP tools of conversation `key`'s servers
+  (`ActorBox.MCP.Sessions`, started on first use) follow, as
+  `add_runtime_tools` adds them (subject to `filter_tools_regex`);
+  without it an agent with MCP servers is refused.
+  """
+  def resolve(agent, working_dir, opts \\ []) do
     specs = Object.get(agent, "tools") || []
     defaults = with_invoke_skill(Object.get(agent, "include_default_tools") || [], agent)
     regex = Object.get(agent, "filter_tools_regex")
 
-    with :ok <- no_mcp(agent),
-         {:ok, from_specs} <- collect(specs, &spec_tools(&1, parent_tools(specs, defaults))),
-         {:ok, from_defaults} <- collect(defaults, &builtin_tools/1) do
+    with {:ok, from_specs} <- collect(specs, &spec_tools(&1, parent_tools(specs, defaults))),
+         {:ok, from_defaults} <- collect(defaults, &builtin_tools/1),
+         {:ok, from_mcp} <- mcp_tools(agent, opts[:mcp]) do
       from_specs =
         if is_binary(regex) do
           {:ok, pattern} = Regex.compile("\\A(?:" <> regex <> ")")
@@ -81,9 +87,18 @@ defmodule ActorBox.Agent.Tools do
           from_specs
         end
 
+      from_mcp =
+        if is_binary(regex) do
+          {:ok, pattern} = Regex.compile("\\A(?:" <> regex <> ")")
+          Enum.filter(from_mcp, &Regex.match?(pattern, &1.name))
+        else
+          from_mcp
+        end
+
       tools =
         (from_specs ++ from_defaults)
         |> Enum.map(&localize(&1, working_dir))
+        |> Kernel.++(from_mcp)
 
       names = Enum.map(tools, & &1.name)
 
@@ -110,10 +125,11 @@ defmodule ActorBox.Agent.Tools do
       else: defaults
   end
 
-  defp no_mcp(agent) do
+  defp mcp_tools(agent, key) do
     case Object.get(agent, "mcp_config") do
+      %Object{pairs: [_ | _]} = config when key != nil -> ActorBox.MCP.Sessions.tools(key, config)
       %Object{pairs: [_ | _]} -> {:error, "Not implemented in actor-box yet: MCP tools"}
-      _ -> :ok
+      _ -> {:ok, []}
     end
   end
 

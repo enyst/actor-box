@@ -193,6 +193,12 @@ IDS.update(
 )
 # Client tools (run by the client, acknowledged by the server).
 IDS.update(clienttools="c0ffee9a-0000-4000-8000-00000000009a", clientsummary="c0ffee9c-0000-4000-8000-00000000009c")
+# MCP servers (a small stdio server in Elixir, written into the root).
+IDS.update(
+    mcp="c0ffee9d-0000-4000-8000-00000000009d",
+    mcptwo="c0ffee9e-0000-4000-8000-00000000009e",
+    mcpoff="c0ffee9f-0000-4000-8000-00000000009f",
+)
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -1966,6 +1972,75 @@ CLIENT_SCENARIOS = [
 ]
 
 
+MCP_SERVER = {"{root}/mcp/server.exs": {"text": (Path(__file__).resolve().parents[2] / "test/support/mcp/stdio_server.exs").read_text()}}
+MCP_TST = {"command": "elixir", "args": ["{root}/mcp/server.exs"]}
+MCP_SCENARIOS = [
+    {
+        "name": "an MCP server's tools",
+        "files": MCP_SERVER,
+        "llm": [
+            tool_reply(
+                [
+                    call("call_echo_1", "echo", {"text": "hello", "summary": "echo hello", "security_risk": "LOW"}),
+                    call("call_add_1", "add", {"a": 2, "b": "3"}),
+                    call("call_picture_1", "picture", {}),
+                    call("call_fail_1", "fail", {"why": "testing", "extra": None}),
+                    call("call_fruit_1", "fruit", {"kind": "apple", "_count": "3"}),
+                ],
+                1,
+            ),
+            tool_reply([call("call_echo_2", "echo", {"wrong": 1})], 2, prompt=1200),
+            completion("Done.", 3, 1400, 10),
+        ],
+        "steps": [
+            create("create with an MCP server", "mcp", "Use the tools.", agent_settings={"llm": llm(), "mcp_config": {"tst": MCP_TST}}),
+            wait("mcp"),
+            http("its events", A + "/{mcp}/events/search?limit=100"),
+            {"op": "event_gets", "name": "each action by id", "conv": "mcp", "kind": "ActionEvent"},
+        ],
+    },
+    {
+        "name": "two MCP servers, one that does not start",
+        "files": MCP_SERVER,
+        "llm": [
+            tool_reply([call("call_echo_1", "tst_echo", {"text": "prefixed"})], 1),
+            completion("Done.", 2, 1200, 10),
+        ],
+        "steps": [
+            create(
+                "create with two MCP servers",
+                "mcptwo",
+                "Echo.",
+                agent_settings={"llm": llm(), "mcp_config": {"tst": MCP_TST, "broken": {"command": "{root}/mcp/missing"}}},
+            ),
+            wait("mcptwo"),
+            http("its events", A + "/{mcptwo}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "an MCP server beside a disabled one",
+        "files": MCP_SERVER,
+        "llm": [
+            tool_reply([call("call_echo_1", "echo", {"text": "alone"})], 1),
+            completion("Done.", 2, 1200, 10),
+        ],
+        "steps": [
+            create(
+                "create with a disabled MCP server",
+                "mcpoff",
+                "Echo.",
+                agent_settings={
+                    "llm": llm(),
+                    "mcp_config": {"tst": MCP_TST, "off": {**MCP_TST, "enabled": False}},
+                },
+            ),
+            wait("mcpoff"),
+            http("its events", A + "/{mcpoff}/events/search?limit=100"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -1982,7 +2057,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

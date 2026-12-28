@@ -159,6 +159,7 @@ defmodule ActorBox.Agent.ToolCalls do
               {:ok, tool} ->
                 cond do
                   client?(tool) -> build_client(call, requested, tool, arguments, shared)
+                  tool.mcp != nil -> build_mcp(call, requested, tool, arguments, shared)
                   support(name) == :not_ported -> {:not_ported, name}
                   true -> build(call, requested, tool, arguments, shared)
                 end
@@ -238,10 +239,42 @@ defmodule ActorBox.Agent.ToolCalls do
   defp build_client(call, requested, tool, arguments, shared) do
     action_type = Object.get(tool.event, "action_type")
     schema = Object.get(tool.event, "input_schema") || %Object{}
+
+    build_schema(call, requested, tool, arguments, shared, schema, action_type, fn pairs ->
+      %Object{pairs: Enum.reject(pairs, fn {_, v} -> v == nil end) ++ [{"kind", action_type}]}
+    end)
+  end
+
+  # An MCP tool's call (MCPToolDefinition.action_from_arguments): null
+  # arguments dropped, the rest validated by the model made of its input
+  # schema (`MCP<Name>Action`), the action `MCPToolAction` with the
+  # validated values as `data`.
+  defp build_mcp(call, requested, tool, arguments, shared) do
+    schema = Object.get(tool.mcp.mcp_tool, "inputSchema") || %Object{}
+    model = "MCP" <> camel(tool.name) <> "Action"
+
+    build_schema(call, requested, tool, arguments, shared, schema, model, fn pairs ->
+      PyJSON.object(
+        data: %Object{pairs: Enum.reject(pairs, fn {_, v} -> v == nil end)},
+        kind: "MCPToolAction"
+      )
+    end)
+  end
+
+  defp camel(name) do
+    name
+    |> String.split(~r/[_\-\s]+/, trim: true)
+    |> Enum.map_join(&String.capitalize/1)
+  end
+
+  defp build_schema(call, requested, tool, arguments, shared, schema, action_type, wrap) do
     own = Object.get(schema, "properties") || %Object{}
     required = Object.get(schema, "required") || []
 
-    if Enum.any?(own.pairs, fn {k, _} -> k == "kind" or String.starts_with?(k, "_") end) do
+    # A client tool keeps such a field under an alias (not ported); an MCP
+    # tool's model takes it as it is.
+    if tool.mcp == nil and
+         Enum.any?(own.pairs, fn {k, _} -> k == "kind" or String.starts_with?(k, "_") end) do
       {:not_ported, "#{tool.name} (a parameter named kind or starting with _)"}
     else
       fields =
@@ -281,11 +314,14 @@ defmodule ActorBox.Agent.ToolCalls do
             else: {default_summary(tool.name, arguments), arguments}
         end
 
-      case Model.validate_fields(action_type, fields, arguments) do
+      validated =
+        if tool.mcp != nil,
+          do: %Object{pairs: Enum.reject(arguments.pairs, fn {_, v} -> v == nil end)},
+          else: arguments
+
+      case Model.validate_fields(action_type, fields, validated) do
         {:ok, %Object{pairs: pairs}} ->
-          action = %Object{
-            pairs: Enum.reject(pairs, fn {_, v} -> v == nil end) ++ [{"kind", action_type}]
-          }
+          action = wrap.(pairs)
 
           action_event(call, tool.name, shared,
             action: action,
@@ -686,9 +722,17 @@ defmodule ActorBox.Agent.ToolCalls do
     secrets = Map.get(context, :secrets, [])
 
     client? = String.starts_with?(Object.get(action || %Object{}, "kind") || "", "ClientAction_")
+    mcp? = Object.get(action || %Object{}, "kind") == "MCPToolAction"
 
     observation =
       case name do
+        _ when mcp? ->
+          ActorBox.MCP.Sessions.call(
+            Path.basename(context.conv_dir),
+            name,
+            Object.get(action, "data") || %Object{}
+          )
+
         _ when client? ->
           # ClientToolExecutor: the client runs it; the agent goes on.
           text_observation("Tool call dispatched to client.", "ClientToolObservation")
