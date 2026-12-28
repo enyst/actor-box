@@ -66,7 +66,7 @@ defmodule ActorBox.MCP.Client do
   def init(spec) do
     command = Object.get(spec, "command")
 
-    case executable(command, Object.get(spec, "cwd")) do
+    case executable(command, Object.get(spec, "cwd"), Object.get(spec, "env")) do
       nil ->
         {:stop,
          "[Errno 2] No such file or directory: #{ActorBox.Settings.Validators.py_repr(command)}"}
@@ -285,19 +285,42 @@ defmodule ActorBox.MCP.Client do
 
   ## The child
 
-  defp executable(command, cwd) when is_binary(command) do
+  # Popen's lookup: a bare name is searched on the child's own PATH (the
+  # server's env PATH when it sets one, else this process's), each entry
+  # an executable file; a name with a slash is taken as it is.
+  defp executable(command, cwd, extra) when is_binary(command) do
     if String.contains?(command, "/") do
       path = Path.expand(command, cwd || File.cwd!())
       if File.regular?(path), do: String.to_charlist(path)
     else
-      case System.find_executable(command) do
+      search =
+        case extra do
+          %Object{} -> Object.get(extra, "PATH")
+          _ -> nil
+        end || System.get_env("PATH") || "/bin:/usr/bin"
+
+      search
+      |> to_string()
+      |> String.split(":")
+      |> Enum.map(
+        &Path.expand(Path.join(if(&1 == "", do: ".", else: &1), command), cwd || File.cwd!())
+      )
+      |> Enum.find(&executable_file?/1)
+      |> case do
         nil -> nil
         path -> String.to_charlist(path)
       end
     end
   end
 
-  defp executable(_command, _cwd), do: nil
+  defp executable(_command, _cwd, _extra), do: nil
+
+  defp executable_file?(path) do
+    case File.stat(path) do
+      {:ok, %File.Stat{type: :regular, mode: mode}} -> Bitwise.band(mode, 0o111) != 0
+      _ -> false
+    end
+  end
 
   # The MCP SDK's default environment with the server's env over it; the
   # rest of this process's environment is unset in the child.
