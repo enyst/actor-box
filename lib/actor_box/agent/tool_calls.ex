@@ -264,17 +264,22 @@ defmodule ActorBox.Agent.ToolCalls do
 
       {_risk, arguments} = Object.pop(arguments, "security_risk")
 
+      # _extract_summary: a tool's own `summary` stays in its arguments and,
+      # trimmed, is the event's summary too.
       {summary, arguments} =
         if Object.has_key?(properties, "summary") do
-          {Object.get(arguments, "summary"), arguments}
-        else
-          Object.pop(arguments, "summary")
-        end
+          own = Object.get(arguments, "summary")
 
-      summary =
-        if is_binary(summary) and String.trim(summary) != "",
-          do: summary,
-          else: default_summary(tool.name, arguments)
+          if is_binary(own) and String.trim(own) != "",
+            do: {String.trim(own), arguments},
+            else: {default_summary(tool.name, arguments), arguments}
+        else
+          {summary, arguments} = Object.pop(arguments, "summary")
+
+          if is_binary(summary) and String.trim(summary) != "",
+            do: {summary, arguments},
+            else: {default_summary(tool.name, arguments), arguments}
+        end
 
       case Model.validate_fields(action_type, fields, arguments) do
         {:ok, %Object{pairs: pairs}} ->

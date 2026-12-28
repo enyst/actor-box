@@ -318,7 +318,7 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Forty-two scenarios on an in-process Python server (`autotitle` off
+sent. Forty-three scenarios on an in-process Python server (`autotitle` off
 but in 37 to 41):
 
 1. a conversation created with an `initial_message`, its reply, a second
@@ -491,7 +491,13 @@ but in 37 to 41):
     acknowledged (`ClientToolObservation`, "Tool call dispatched to
     client."); then two refused calls (a missing required property, a
     fractional integer and an extra key; a string for an array), each
-    keeping the tool call as the model sent it; then the event search.
+    keeping the tool call as the model sent it; then the event search,
+    and each action by id (an unset optional field is `null` there,
+    left out in the search).
+43. client tools that declare their own `summary` (an integer, a string):
+    the advertised field is the tool's as its model renders it (type,
+    items, description), not the SDK's summary; the event's summary is the
+    tool's string trimmed (the action keeps it as sent), else the default.
 
 The title's answer waits for the agent's request and the agent's answer
 waits for the title (the fake model tells the title request apart by its

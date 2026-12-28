@@ -242,6 +242,26 @@ defmodule ActorBox.AgentRunHTTPTest do
         wait_run(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
         ctx
 
+      "event_gets" ->
+        # GET /events/{id} for each event of a kind, by the search's ids.
+        base = "/api/conversations/{" <> Object.get(step, "conv") <> "}/events"
+        get = &request(PyJSON.object(method: "GET", path: &1), ctx)
+        {:ok, page} = PyJSON.decode(get.(base <> "/search?limit=100").resp_body)
+
+        got =
+          for item <- Object.get(page, "items"),
+              Object.get(item, "kind") == Object.get(step, "kind") do
+            conn = get.(base <> "/" <> Object.get(item, "id"))
+            PyJSON.object(status: conn.status, response: body_json(norm(conn.resp_body, ctx)))
+          end
+
+        want = Object.get(step, "responses")
+
+        assert got == want,
+               "#{name}: responses differ\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
+
+        ctx
+
       "wait_title" ->
         wait_title(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
         ctx

@@ -192,7 +192,7 @@ IDS.update(
     titleusage="c0ffee9b-0000-4000-8000-00000000009b",
 )
 # Client tools (run by the client, acknowledged by the server).
-IDS.update(clienttools="c0ffee9a-0000-4000-8000-00000000009a")
+IDS.update(clienttools="c0ffee9a-0000-4000-8000-00000000009a", clientsummary="c0ffee9c-0000-4000-8000-00000000009c")
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -767,6 +767,18 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
                 out["response"] = body_json(response.text, norm)
             elif kind == "wait":
                 wait_run(client, resolve("{" + step["conv"] + "}", root, fake.url))
+            elif kind == "event_gets":
+                # GET /events/{id} for each event of a kind, by the ids the
+                # search gives (random, so not in the step).
+                base = A + "/" + resolve("{" + step["conv"] + "}", root, fake.url) + "/events"
+                items = client.get(base + "/search?limit=100", headers=headers).json()["items"]
+                out["responses"] = []
+                for item in items:
+                    if item.get("kind") == step["kind"]:
+                        response = client.get(base + "/" + item["id"], headers=headers)
+                        out["responses"].append(
+                            {"status": response.status_code, "response": body_json(response.text, norm)}
+                        )
             elif kind == "wait_title":
                 wait_title(client, resolve("{" + step["conv"] + "}", root, fake.url))
             elif kind == "release":
@@ -1874,6 +1886,26 @@ QA_PANEL = {
         "required": ["view"],
     },
 }
+QA_COUNT = {
+    "name": "qa_count",
+    "description": "Count in the client.",
+    "parameters": {
+        "type": "object",
+        "properties": {"summary": {"type": "integer", "description": "How many.", "minimum": 0}},
+        "required": ["summary"],
+    },
+}
+QA_TITLE = {
+    "name": "qa_title",
+    "description": "Title a panel.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "summary": {"type": "string", "description": "The title.", "maxLength": 40},
+            "tags": {"type": "array", "items": {"type": "object", "properties": {"a": {}}}},
+        },
+    },
+}
 QA_PING = {"name": "qa_ping", "description": "Ping the client.", "annotations": {"readOnlyHint": True}}
 CLIENT_SCENARIOS = [
     {
@@ -1908,6 +1940,27 @@ CLIENT_SCENARIOS = [
             create("create with client tools", "clienttools", "Show me the files.", client_tools=[QA_PANEL, QA_PING]),
             wait("clienttools"),
             http("its events", A + "/{clienttools}/events/search?limit=100"),
+            {"op": "event_gets", "name": "each action by id", "conv": "clienttools", "kind": "ActionEvent"},
+        ],
+    },
+    {
+        "name": "client tools that declare their own summary",
+        "llm": [
+            tool_reply(
+                [
+                    call("call_count_1", "qa_count", {"summary": 7}),
+                    call("call_title_1", "qa_title", {"summary": "  a padded title  ", "security_risk": "LOW"}),
+                    call("call_title_2", "qa_title", {"summary": "   "}),
+                ],
+                1,
+            ),
+            completion("Done.", 2, 1200, 10),
+        ],
+        "steps": [
+            create("create with summary-owning tools", "clientsummary", "Count and title.", client_tools=[QA_COUNT, QA_TITLE]),
+            wait("clientsummary"),
+            http("its events", A + "/{clientsummary}/events/search?limit=100"),
+            {"op": "event_gets", "name": "each action by id", "conv": "clientsummary", "kind": "ActionEvent"},
         ],
     },
 ]

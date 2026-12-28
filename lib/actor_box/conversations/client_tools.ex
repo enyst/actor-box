@@ -19,6 +19,7 @@ defmodule ActorBox.Conversations.ClientTools do
   alias ActorBox.Settings.{Model, Validators}
 
   @key {__MODULE__, :schemas}
+  @fields {__MODULE__, :fields}
 
   @doc """
   `{:ok, [tool]}` (`Tool` models) for the request's specs, or
@@ -81,6 +82,13 @@ defmodule ActorBox.Conversations.ClientTools do
         end)
 
       :persistent_term.put(@key, known)
+
+      fields =
+        Enum.reduce(specs, :persistent_term.get(@fields, %{}), fn spec, acc ->
+          Map.put_new(acc, "ClientAction_" <> Model.get(spec, "name"), field_names(spec))
+        end)
+
+      :persistent_term.put(@fields, fields)
       {:ok, Enum.map(specs, &tool/1)}
     end
   end
@@ -100,8 +108,39 @@ defmodule ActorBox.Conversations.ClientTools do
 
   defp refuse(message), do: {:error, {:json, 422, %{detail: message}}}
 
+  defp field_names(spec) do
+    case Model.get(spec, "parameters") do
+      %Object{} = schema ->
+        case Object.get(schema, "properties") do
+          %Object{} = props -> Object.keys(props)
+          _ -> []
+        end
+
+      _ ->
+        []
+    end
+  end
+
+  @doc """
+  A client action as its generated model dumps it: every field of the
+  registered schema, in order (nil when unset), then `kind`. An action
+  whose kind is not registered in this process is left as it is.
+  """
+  def complete(kind, %Object{} = action) do
+    case Map.fetch(:persistent_term.get(@fields, %{}), kind) do
+      {:ok, names} ->
+        %Object{pairs: Enum.map(names, &{&1, Object.get(action, &1)}) ++ [{"kind", kind}]}
+
+      :error ->
+        action
+    end
+  end
+
   @doc "Forget the registered schemas (tests: a fresh process)."
-  def reset, do: :persistent_term.erase(@key)
+  def reset do
+    :persistent_term.erase(@key)
+    :persistent_term.erase(@fields)
+  end
 
   @doc """
   The `ClientToolSpec` a persisted agent tool carries (`params.spec`, its
