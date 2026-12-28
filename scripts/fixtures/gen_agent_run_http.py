@@ -2119,6 +2119,20 @@ RESEND_SCENARIOS = [
                 True,
                 quick=True,
             ),
+            http(
+                "a refused body while the command runs: answered at once",
+                A + "/{resendrun}/events",
+                "POST",
+                {"role": "user", "content": [{"type": "text"}], "run": True, "message_id": "{dashed:msgfour}"},
+                quick=True,
+            ),
+            http(
+                "an id that is no UUID while the command runs: answered at once",
+                A + "/{resendrun}/events",
+                "POST",
+                {**message("Sleep a bit."), "message_id": "not-a-uuid"},
+                quick=True,
+            ),
             wait("resendrun"),
             http(
                 "the same id with an image, no run: saved already, so not read",

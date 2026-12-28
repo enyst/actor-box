@@ -38892,6 +38892,114 @@
      }
     },
     {
+     "op": "http",
+     "name": "a refused body while the command runs: answered at once",
+     "method": "POST",
+     "path": "/api/conversations/{resendrun}/events",
+     "quick": true,
+     "body": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text"
+       }
+      ],
+      "run": true,
+      "message_id": "{dashed:msgfour}"
+     },
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "missing",
+         "loc": [
+          "body",
+          "content",
+          0,
+          "TextContent",
+          "text"
+         ],
+         "msg": "Field required",
+         "input": {
+          "type": "text"
+         }
+        },
+        {
+         "type": "literal_error",
+         "loc": [
+          "body",
+          "content",
+          0,
+          "ImageContent",
+          "type"
+         ],
+         "msg": "Input should be 'image'",
+         "input": "text",
+         "ctx": {
+          "expected": "'image'"
+         }
+        },
+        {
+         "type": "missing",
+         "loc": [
+          "body",
+          "content",
+          0,
+          "ImageContent",
+          "image_urls"
+         ],
+         "msg": "Field required",
+         "input": {
+          "type": "text"
+         }
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an id that is no UUID while the command runs: answered at once",
+     "method": "POST",
+     "path": "/api/conversations/{resendrun}/events",
+     "quick": true,
+     "body": {
+      "role": "user",
+      "content": [
+       {
+        "type": "text",
+        "text": "Sleep a bit."
+       }
+      ],
+      "run": true,
+      "message_id": "not-a-uuid"
+     },
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "uuid_parsing",
+         "loc": [
+          "body",
+          "message_id"
+         ],
+         "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+         "input": "not-a-uuid",
+         "ctx": {
+          "error": "invalid character: found `n` at 0"
+         }
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
      "op": "wait",
      "name": "wait for resendrun",
      "conv": "resendrun",

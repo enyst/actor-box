@@ -39,31 +39,41 @@ defmodule ActorBox.Conversations.RunRoutes do
         not_found =
           {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
 
-        if resent_during_run?(hex, body) do
-          success()
-        else
-          send_woken(hex, body, not_found)
+        case answer_unlocked(hex, body) do
+          nil -> send_woken(hex, body, not_found)
+          response -> response
         end
     end
   end
 
-  # EventService.send_message: a message whose id is saved is acknowledged
-  # at once while a run goes, without waiting for the step that holds the
-  # conversation (its tool calls).
-  defp resent_during_run?(hex, body) do
+  # What a loaded conversation's message gets without waiting for the step
+  # that holds it (its tool calls), as in Python, where nothing below takes
+  # the state lock: a refused body (422), or a saved message_id sent again
+  # while a run goes (EventService.send_message returns at once). nil
+  # otherwise, for the locked path.
+  defp answer_unlocked(hex, body) do
     {dir, _cipher, catalog} = API.catalog()
     conv_dir = Path.join(dir, hex)
 
     with %{} <- catalog.records[hex],
          false <- Store.archived?(dir, hex),
-         %{} <- Loaded.get(dir, hex),
-         true <- Run.running?(conv_dir),
-         {:ok, request} <- Requests.body("SendMessageRequest", body),
-         nil <- Model.get(request, "sender_conversation_id"),
-         id when id != nil <- Model.get(request, "message_id") do
-      Run.saved?(conv_dir, id)
+         %{} <- Loaded.get(dir, hex) do
+      case Requests.body("SendMessageRequest", body) do
+        {:error, response} ->
+          response
+
+        {:errors, errors} ->
+          Requests.unprocessable(errors)
+
+        {:ok, request} ->
+          id = Model.get(request, "message_id")
+
+          if id != nil and Model.get(request, "sender_conversation_id") == nil and
+               Run.running?(conv_dir) and Run.saved?(conv_dir, id),
+             do: success()
+      end
     else
-      _ -> false
+      _ -> nil
     end
   end
 

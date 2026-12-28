@@ -525,7 +525,9 @@ but in 37 to 41):
     and sending it again after the run starts nothing;
 49. a saved message sent again while its run's terminal command runs: the
     answer comes at once (a `quick` step, under a second on both sides),
-    not after the command; then the same id with image content: saved
+    not after the command, and so do a refused body (a text item with no
+    `text`) and an id that is no UUID (422); then the same id with image
+    content: saved
     already, so its content is not read (images are not ported, but the
     resend is a 200).
 
