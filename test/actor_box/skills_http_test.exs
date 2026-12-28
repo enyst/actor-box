@@ -108,6 +108,17 @@ defmodule ActorBox.SkillsHTTPTest do
       repo = Object.get(step, "commit") ->
         commit(Path.join(root, repo))
 
+      branch = Object.get(step, "on_branch") ->
+        repo = Path.join(root, Object.get(step, "repo"))
+
+        {_, code} =
+          System.cmd("git", ["rev-parse", "--verify", "-q", "refs/heads/" <> branch], cd: repo)
+
+        git(repo, ["checkout", "-q"] ++ if(code == 0, do: [], else: ["-b"]) ++ [branch])
+        write(root, Object.get(step, "files"))
+        commit(repo)
+        git(repo, ~w(checkout -q main))
+
       true ->
         sub = &String.replace(&1, "{root}", root)
         body = if b = Object.get(step, "body"), do: sub.(b)

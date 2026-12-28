@@ -944,7 +944,8 @@ compared at the end of each.
    its sibling from the cached clone (updated without a ref: fetch, then
    reset to the branch), the first again (409), refresh after an upstream
    commit, a subfolder at a branch and its refresh on the remembered
-   branch, a missing ref then a refresh, a repository root (named after
+   branch, a branch that differs from main (its refresh follows the
+   branch, not main), a missing ref then a refresh, a repository root (named after
    the repository, copied with its `.git`), a missing branch, repository
    or subfolder (400).
 4. sync and the marketplace with the public extensions off, and the

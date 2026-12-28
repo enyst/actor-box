@@ -15,7 +15,8 @@ the scenario's root, as a server started there would have them.
 A scenario's `files` are written first, and each of its `repos` becomes a
 git repository (branch `main`, one commit of everything in it). Steps run
 in order: a request (status and JSON body recorded), `write` (files),
-`rm` (a path) or `commit` (a repository's changes). Answers are normalized
+`rm` (a path), `commit` (a repository's changes) or `on_branch` (files
+committed on another branch of `repo`, main checked out again). Answers are normalized
 the same way on both sides: `{root}` for the root, `<ts>` for an
 `installed_at`, `<sha>` for a 40-digit commit id, and an organization
 clone's temporary folder as `openhands_org_skills_<tmp>`. `installed_after` is the
@@ -93,6 +94,17 @@ def commit(repo):
     git(repo, "commit", "-q", "-m", "qa", "--allow-empty")
 
 
+def on_branch(root, step):
+    """Commit `files` on branch `on_branch` of `repo` (created from main if
+    new), then check main out again."""
+    repo = root / step["repo"]
+    exists = subprocess.run(["git", "rev-parse", "--verify", "-q", "refs/heads/" + step["on_branch"]], cwd=repo, capture_output=True).returncode == 0
+    git(repo, "checkout", "-q", *([] if exists else ["-b"]), step["on_branch"])
+    write(root, step["files"])
+    commit(repo)
+    git(repo, "checkout", "-q", "main")
+
+
 def run(scenario):
     root = Path(tempfile.mkdtemp(prefix="qa-skills-")).resolve()
     persist = root / "persist"
@@ -121,6 +133,8 @@ def run(scenario):
                 shutil.rmtree(root / step["rm"])
             elif "commit" in step:
                 commit(root / step["commit"])
+            elif "on_branch" in step:
+                on_branch(root, step)
             else:
                 body = sub(step["body"]).encode() if "body" in step else None
                 response = client.request(
@@ -301,6 +315,15 @@ SCENARIOS = [
             {"name": "change epsilon upstream", "write": {"repos/pack/skills/epsilon/SKILL.md": skill_md("epsilon", "Also from git, updated.")}},
             {"name": "commit that", "commit": "repos/pack"},
             req("refresh epsilon on its requested branch", "POST", I + "/epsilon/refresh"),
+            {"name": "start a branch that differs from main", "on_branch": "next", "repo": "repos/pack",
+             "files": {"repos/pack/skills/epsilon/SKILL.md": skill_md("epsilon", "On the next branch.")}},
+            req("install epsilon at that branch", "POST", S + "/install",
+                {"source": "file://{root}/repos/pack", "ref": "next", "repo_path": "skills/epsilon", "force": True}),
+            {"name": "move the branch on", "on_branch": "next", "repo": "repos/pack",
+             "files": {"repos/pack/skills/epsilon/SKILL.md": skill_md("epsilon", "On the next branch, later.")}},
+            {"name": "and main too", "write": {"repos/pack/skills/epsilon/SKILL.md": skill_md("epsilon", "On main, later.")}},
+            {"name": "commit main", "commit": "repos/pack"},
+            req("refresh epsilon follows its branch", "POST", I + "/epsilon/refresh"),
             req("install at a tag-like missing ref", "POST", S + "/install",
                 {"source": "file://{root}/repos/pack", "ref": "v9", "repo_path": "skills/delta", "force": True}),
             req("refresh delta after the failed ref", "POST", I + "/delta/refresh"),

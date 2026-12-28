@@ -1547,6 +1547,73 @@
      }
     },
     {
+     "name": "start a branch that differs from main",
+     "on_branch": "next",
+     "repo": "repos/pack",
+     "files": {
+      "repos/pack/skills/epsilon/SKILL.md": "---\nname: epsilon\ndescription: On the next branch.\n---\nUse it well.\n"
+     }
+    },
+    {
+     "name": "install epsilon at that branch",
+     "method": "POST",
+     "path": "/api/skills/install",
+     "body": "{\"source\": \"file://{root}/repos/pack\", \"ref\": \"next\", \"repo_path\": \"skills/epsilon\", \"force\": true}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "epsilon",
+      "version": "1.0.0",
+      "description": "On the next branch.",
+      "enabled": true,
+      "source": "file://{root}/repos/pack",
+      "resolved_ref": "<sha>",
+      "repo_path": "skills/epsilon",
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/skills/installed/epsilon"
+     }
+    },
+    {
+     "name": "move the branch on",
+     "on_branch": "next",
+     "repo": "repos/pack",
+     "files": {
+      "repos/pack/skills/epsilon/SKILL.md": "---\nname: epsilon\ndescription: On the next branch, later.\n---\nUse it well.\n"
+     }
+    },
+    {
+     "name": "and main too",
+     "write": {
+      "repos/pack/skills/epsilon/SKILL.md": "---\nname: epsilon\ndescription: On main, later.\n---\nUse it well.\n"
+     }
+    },
+    {
+     "name": "commit main",
+     "commit": "repos/pack"
+    },
+    {
+     "name": "refresh epsilon follows its branch",
+     "method": "POST",
+     "path": "/api/skills/installed/epsilon/refresh",
+     "status": 200,
+     "response": {
+      "message": "Skill 'epsilon' updated",
+      "skill": {
+       "name": "epsilon",
+       "version": "1.0.0",
+       "description": "On the next branch, later.",
+       "enabled": true,
+       "source": "file://{root}/repos/pack",
+       "resolved_ref": "<sha>",
+       "repo_path": "skills/epsilon",
+       "installed_at": "<ts>",
+       "install_path": "{root}/persist/skills/installed/epsilon"
+      }
+     }
+    },
+    {
      "name": "install at a tag-like missing ref",
      "method": "POST",
      "path": "/api/skills/install",
@@ -1660,7 +1727,7 @@
        {
         "name": "epsilon",
         "version": "1.0.0",
-        "description": "Also from git, updated.",
+        "description": "On the next branch, later.",
         "enabled": true,
         "source": "file://{root}/repos/pack",
         "resolved_ref": "<sha>",
@@ -1686,7 +1753,7 @@
    "installed_after": [
     {
      "path": ".installed.json",
-     "text": "{\n  \"extensions\": {\n    \"delta\": {\n      \"name\": \"delta\",\n      \"version\": \"1.0.0\",\n      \"description\": \"From git, updated.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"skills/delta\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/delta\"\n    },\n    \"epsilon\": {\n      \"name\": \"epsilon\",\n      \"version\": \"1.0.0\",\n      \"description\": \"Also from git, updated.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"skills/epsilon\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/epsilon\"\n    },\n    \"root-skill\": {\n      \"name\": \"root-skill\",\n      \"version\": \"1.0.0\",\n      \"description\": \"The repository is the skill.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/root-skill\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/root-skill\"\n    }\n  }\n}"
+     "text": "{\n  \"extensions\": {\n    \"delta\": {\n      \"name\": \"delta\",\n      \"version\": \"1.0.0\",\n      \"description\": \"From git, updated.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"skills/delta\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/delta\"\n    },\n    \"epsilon\": {\n      \"name\": \"epsilon\",\n      \"version\": \"1.0.0\",\n      \"description\": \"On the next branch, later.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"skills/epsilon\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/epsilon\"\n    },\n    \"root-skill\": {\n      \"name\": \"root-skill\",\n      \"version\": \"1.0.0\",\n      \"description\": \"The repository is the skill.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/root-skill\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/root-skill\"\n    }\n  }\n}"
     },
     {
      "path": "delta/SKILL.md",
@@ -1694,7 +1761,7 @@
     },
     {
      "path": "epsilon/SKILL.md",
-     "text": "---\nname: epsilon\ndescription: Also from git, updated.\n---\nUse it well.\n"
+     "text": "---\nname: epsilon\ndescription: On the next branch, later.\n---\nUse it well.\n"
     },
     {
      "path": "root-skill/SKILL.md",
