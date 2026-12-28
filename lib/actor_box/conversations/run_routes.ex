@@ -5,7 +5,10 @@ defmodule ActorBox.Conversations.RunRoutes do
   - `POST /api/conversations/{id}/events` (`send_message`): the
     conversation is woken first (404 `Conversation not found: <id>`), then
     the `SendMessageRequest` validated (422), then the message delivered
-    and, with `run`, a run started (or asked of the one going).
+    and, with `run`, a run started (or asked of the one going). A
+    `message_id` already saved is not saved again; with `run` the resend
+    starts a run only while the conversation is idle and the message is
+    still the latest event the agent reads.
   - `POST /api/conversations/{id}/run`: 409 while a run is going.
   - `POST /api/conversations/{id}/pause` and `/interrupt`; a pause during
     a step's tool calls is parked for the step's end.
@@ -47,10 +50,28 @@ defmodule ActorBox.Conversations.RunRoutes do
                 Requests.unprocessable(errors)
 
               {:ok, request} ->
-                with {:ok, message} <- Run.message(Model.dump(request, :plaintext)),
-                     {:ok, _entry} <- Run.deliver(dir, hex, cipher, entry, message) do
-                  if Model.get(request, "run"), do: Run.request(dir, hex)
-                  success()
+                message_id = Model.get(request, "message_id")
+                run = Model.get(request, "run")
+                conv_dir = Path.join(dir, hex)
+
+                with {:ok, message} <- Run.message(Model.dump(request, :plaintext)) do
+                  if message_id != nil and Run.saved?(conv_dir, message_id) do
+                    # Sent again: a run starts only if none has read it.
+                    if run and not Run.running?(conv_dir) and
+                         Run.unread?(conv_dir, entry, message_id),
+                       do: Run.request(dir, hex)
+
+                    success()
+                  else
+                    case Run.deliver(dir, hex, cipher, entry, message, message_id) do
+                      {:ok, _entry} ->
+                        if run, do: Run.request(dir, hex)
+                        success()
+
+                      {:error, response} ->
+                        response
+                    end
+                  end
                 else
                   {:error, response} -> response
                 end

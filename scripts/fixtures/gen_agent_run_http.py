@@ -199,6 +199,14 @@ IDS.update(
     mcptwo="c0ffee9e-0000-4000-8000-00000000009e",
     mcpoff="c0ffee9f-0000-4000-8000-00000000009f",
 )
+# A message sent again under its message_id, and the ids it is sent under.
+IDS.update(
+    resend="c0ffeea0-0000-4000-8000-0000000000a0",
+    resendinit="c0ffeea1-0000-4000-8000-0000000000a1",
+    msgone="c0ffeea2-0000-4000-8000-0000000000a2",
+    msgtwo="c0ffeea3-0000-4000-8000-0000000000a3",
+    msgthree="c0ffeea4-0000-4000-8000-0000000000a4",
+)
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -2041,6 +2049,49 @@ MCP_SCENARIOS = [
 ]
 
 
+# A resend under the same message_id (99d282b).
+RESEND_SCENARIOS = [
+    {
+        "name": "a message sent again under its message_id is saved once",
+        "llm": [completion("First answer.", 1), completion("Second answer.", 2, 1500, 30)],
+        "steps": [
+            create("create without a message", "resend"),
+            http("a message with an id, no run", A + "/{resend}/events", "POST", {**message("Hello once.", run=False), "message_id": "{dashed:msgone}"}),
+            http("the same again, no run", A + "/{resend}/events", "POST", {**message("Hello once.", run=False), "message_id": "{dashed:msgone}"}),
+            http("its events", A + "/{resend}/events/search"),
+            http("the same again with run: unread, so it runs", A + "/{resend}/events", "POST", {**message("Hello once.", run=True), "message_id": "{dashed:msgone}"}, True),
+            wait("resend"),
+            http("the same again with run: read, so no run", A + "/{resend}/events", "POST", {**message("Hello once.", run=True), "message_id": "{dashed:msgone}"}),
+            http("other content under the same id", A + "/{resend}/events", "POST", {**message("Something else.", run=False), "message_id": "{msgone}"}),
+            http("an id that is no UUID", A + "/{resend}/events", "POST", {**message("Bad id.", run=False), "message_id": "not-a-uuid"}),
+            http("a new id, no run: idle again", A + "/{resend}/events", "POST", {**message("Hello twice.", run=False), "message_id": "{dashed:msgtwo}"}),
+            http("the first again with run: idle, but not the latest, so no run", A + "/{resend}/events", "POST", {**message("Hello once.", run=True), "message_id": "{dashed:msgone}"}),
+            wait("resend"),
+            http("still idle", A + "/{resend}"),
+            http("the new one again with run: the latest, so it runs", A + "/{resend}/events", "POST", {**message("Hello twice.", run=True), "message_id": "{dashed:msgtwo}"}, True),
+            wait("resend"),
+            http("its events at the end", A + "/{resend}/events/search"),
+            http("get it", A + "/{resend}"),
+        ],
+    },
+    {
+        "name": "an initial message's message_id is the saved event's id",
+        "llm": [completion("Initial answer.", 1)],
+        "steps": [
+            create(
+                "create with an initial message and an id",
+                "resendinit",
+                "Start here.",
+                initial_message={"role": "user", "content": [{"type": "text", "text": "Start here."}], "message_id": "{dashed:msgthree}"},
+            ),
+            wait("resendinit"),
+            http("the initial message sent again with run", A + "/{resendinit}/events", "POST", {**message("Start here.", run=True), "message_id": "{dashed:msgthree}"}),
+            http("its events", A + "/{resendinit}/events/search"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -2057,7 +2108,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
