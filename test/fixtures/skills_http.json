@@ -1432,10 +1432,10 @@
      }
     },
     {
-     "name": "install another subfolder at a branch",
+     "name": "install its sibling from the cached clone",
      "method": "POST",
      "path": "/api/skills/install",
-     "body": "{\"source\": \"file://{root}/repos/pack\", \"ref\": \"main\", \"repo_path\": \"skills/epsilon\"}",
+     "body": "{\"source\": \"file://{root}/repos/pack\", \"repo_path\": \"skills/epsilon\"}",
      "headers": {
       "Content-Type": "application/json"
      },
@@ -1450,6 +1450,133 @@
       "repo_path": "skills/epsilon",
       "installed_at": "<ts>",
       "install_path": "{root}/persist/skills/installed/epsilon"
+     }
+    },
+    {
+     "name": "install the first again",
+     "method": "POST",
+     "path": "/api/skills/install",
+     "body": "{\"source\": \"file://{root}/repos/pack\", \"repo_path\": \"skills/delta\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 409,
+     "response": {
+      "detail": "Skill already installed. Use force=true to overwrite."
+     }
+    },
+    {
+     "name": "change delta upstream",
+     "write": {
+      "repos/pack/skills/delta/SKILL.md": "---\nname: delta\ndescription: From git, updated.\n---\nUse it well.\n"
+     }
+    },
+    {
+     "name": "commit it",
+     "commit": "repos/pack"
+    },
+    {
+     "name": "refresh delta",
+     "method": "POST",
+     "path": "/api/skills/installed/delta/refresh",
+     "status": 200,
+     "response": {
+      "message": "Skill 'delta' updated",
+      "skill": {
+       "name": "delta",
+       "version": "1.0.0",
+       "description": "From git, updated.",
+       "enabled": true,
+       "source": "file://{root}/repos/pack",
+       "resolved_ref": "<sha>",
+       "repo_path": "skills/delta",
+       "installed_at": "<ts>",
+       "install_path": "{root}/persist/skills/installed/delta"
+      }
+     }
+    },
+    {
+     "name": "install a subfolder at a branch",
+     "method": "POST",
+     "path": "/api/skills/install",
+     "body": "{\"source\": \"file://{root}/repos/pack\", \"ref\": \"main\", \"repo_path\": \"skills/epsilon\", \"force\": true}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "epsilon",
+      "version": "1.0.0",
+      "description": "Also from git.",
+      "enabled": true,
+      "source": "file://{root}/repos/pack",
+      "resolved_ref": "<sha>",
+      "repo_path": "skills/epsilon",
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/skills/installed/epsilon"
+     }
+    },
+    {
+     "name": "change epsilon upstream",
+     "write": {
+      "repos/pack/skills/epsilon/SKILL.md": "---\nname: epsilon\ndescription: Also from git, updated.\n---\nUse it well.\n"
+     }
+    },
+    {
+     "name": "commit that",
+     "commit": "repos/pack"
+    },
+    {
+     "name": "refresh epsilon on its requested branch",
+     "method": "POST",
+     "path": "/api/skills/installed/epsilon/refresh",
+     "status": 200,
+     "response": {
+      "message": "Skill 'epsilon' updated",
+      "skill": {
+       "name": "epsilon",
+       "version": "1.0.0",
+       "description": "Also from git, updated.",
+       "enabled": true,
+       "source": "file://{root}/repos/pack",
+       "resolved_ref": "<sha>",
+       "repo_path": "skills/epsilon",
+       "installed_at": "<ts>",
+       "install_path": "{root}/persist/skills/installed/epsilon"
+      }
+     }
+    },
+    {
+     "name": "install at a tag-like missing ref",
+     "method": "POST",
+     "path": "/api/skills/install",
+     "body": "{\"source\": \"file://{root}/repos/pack\", \"ref\": \"v9\", \"repo_path\": \"skills/delta\", \"force\": true}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 400,
+     "response": {
+      "detail": "Failed to fetch skill source. Check that the source is valid."
+     }
+    },
+    {
+     "name": "refresh delta after the failed ref",
+     "method": "POST",
+     "path": "/api/skills/installed/delta/refresh",
+     "status": 200,
+     "response": {
+      "message": "Skill 'delta' updated",
+      "skill": {
+       "name": "delta",
+       "version": "1.0.0",
+       "description": "From git, updated.",
+       "enabled": true,
+       "source": "file://{root}/repos/pack",
+       "resolved_ref": "<sha>",
+       "repo_path": "skills/delta",
+       "installed_at": "<ts>",
+       "install_path": "{root}/persist/skills/installed/delta"
+      }
      }
     },
     {
@@ -1522,7 +1649,7 @@
        {
         "name": "delta",
         "version": "1.0.0",
-        "description": "From git.",
+        "description": "From git, updated.",
         "enabled": true,
         "source": "file://{root}/repos/pack",
         "resolved_ref": "<sha>",
@@ -1533,7 +1660,7 @@
        {
         "name": "epsilon",
         "version": "1.0.0",
-        "description": "Also from git.",
+        "description": "Also from git, updated.",
         "enabled": true,
         "source": "file://{root}/repos/pack",
         "resolved_ref": "<sha>",
@@ -1559,15 +1686,15 @@
    "installed_after": [
     {
      "path": ".installed.json",
-     "text": "{\n  \"extensions\": {\n    \"delta\": {\n      \"name\": \"delta\",\n      \"version\": \"1.0.0\",\n      \"description\": \"From git.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"skills/delta\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/delta\"\n    },\n    \"epsilon\": {\n      \"name\": \"epsilon\",\n      \"version\": \"1.0.0\",\n      \"description\": \"Also from git.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": \"main\",\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"skills/epsilon\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/epsilon\"\n    },\n    \"root-skill\": {\n      \"name\": \"root-skill\",\n      \"version\": \"1.0.0\",\n      \"description\": \"The repository is the skill.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/root-skill\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/root-skill\"\n    }\n  }\n}"
+     "text": "{\n  \"extensions\": {\n    \"delta\": {\n      \"name\": \"delta\",\n      \"version\": \"1.0.0\",\n      \"description\": \"From git, updated.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"skills/delta\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/delta\"\n    },\n    \"epsilon\": {\n      \"name\": \"epsilon\",\n      \"version\": \"1.0.0\",\n      \"description\": \"Also from git, updated.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/pack\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": \"skills/epsilon\",\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/epsilon\"\n    },\n    \"root-skill\": {\n      \"name\": \"root-skill\",\n      \"version\": \"1.0.0\",\n      \"description\": \"The repository is the skill.\",\n      \"enabled\": true,\n      \"source\": \"file://{root}/repos/root-skill\",\n      \"requested_ref\": null,\n      \"resolved_ref\": \"<sha>\",\n      \"repo_path\": null,\n      \"installed_at\": \"<ts>\",\n      \"install_path\": \"{root}/persist/skills/installed/root-skill\"\n    }\n  }\n}"
     },
     {
      "path": "delta/SKILL.md",
-     "text": "---\nname: delta\ndescription: From git.\n---\nUse it well.\n"
+     "text": "---\nname: delta\ndescription: From git, updated.\n---\nUse it well.\n"
     },
     {
      "path": "epsilon/SKILL.md",
-     "text": "---\nname: epsilon\ndescription: Also from git.\n---\nUse it well.\n"
+     "text": "---\nname: epsilon\ndescription: Also from git, updated.\n---\nUse it well.\n"
     },
     {
      "path": "root-skill/SKILL.md",

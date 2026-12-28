@@ -262,9 +262,6 @@ defmodule ActorBox.Skills.API do
 
   ## Helpers
 
-  defp unexpected({:not_implemented, what}),
-    do: {:json, 501, %{detail: "Not implemented in actor-box yet: #{what}"}}
-
   # A ValueError no route catches.
   defp unexpected({:invalid_name, message}), do: {:unhandled, message}
 

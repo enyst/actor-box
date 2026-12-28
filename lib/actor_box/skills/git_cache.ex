@@ -16,10 +16,13 @@ defmodule ActorBox.Skills.GitCache do
   object ID is fetched directly. When the remote cannot be reached, a
   matching cached ref is used; a ref the remote confirms missing fails.
 
-  Without a ref, a missing clone is cloned and used as it is. Not ported:
-  updating an existing clone without a ref (`_update_repository`, reached by
-  an empty `EXTENSIONS_REF` or an installed skill's refresh): it answers
-  `Not implemented in actor-box yet`.
+  Without a ref, a missing clone is cloned and used as it is, and an
+  existing one is updated as `_update_repository` does: the branch an
+  earlier request selected is fetched again (tags followed); otherwise
+  `git fetch origin`, then a local branch is reset to `origin/<branch>`
+  (fetched explicitly when the remote's refspecs do not map it) and a
+  detached HEAD moves to the default branch's commit. Outside strict mode
+  a failed fetch keeps the cached checkout.
   """
 
   require Logger
@@ -59,10 +62,6 @@ defmodule ActorBox.Skills.GitCache do
       {:git_error, error} ->
         Logger.warning("Git operation failed: #{error.message}")
         nil
-
-      {:not_implemented, what} ->
-        Logger.warning("Error managing repository: Not implemented in actor-box yet: #{what}")
-        nil
     end
   after
     Process.delete(:git_cache_strict)
@@ -85,7 +84,7 @@ defmodule ActorBox.Skills.GitCache do
 
     cond do
       cloned?(repo_path) and no_ref ->
-        throw({:not_implemented, "updating a cached clone without a ref (_update_repository)"})
+        update_repository(repo_path)
 
       cloned?(repo_path) ->
         checkout_requested_ref(repo_path, ref)
@@ -98,6 +97,211 @@ defmodule ActorBox.Skills.GitCache do
     end
 
     repo_path
+  end
+
+  # _update_repository(repo_path, git, strict)
+  defp update_repository(repo) do
+    strict = Process.get(:git_cache_strict, false)
+
+    requested =
+      case catch_git(fn -> git!(["config", "--get", @requested_branch], repo, 10, true) end) do
+        {:ok, branch} -> branch
+        {:error, %{exit_code: 1}} -> nil
+        {:error, error} -> throw({:git_error, error})
+      end
+
+    continue? =
+      if requested do
+        case catch_git(fn ->
+               with_follow_tags(fn -> checkout_requested_ref(repo, requested) end)
+             end) do
+          {:ok, _} ->
+            false
+
+          {:error, error} when strict ->
+            throw({:git_error, error})
+
+          {:error, %{exit_code: 2}} ->
+            clear_requested_branch(repo)
+            true
+
+          {:error, error} ->
+            Logger.warning(
+              "Failed to update requested branch: #{error.message}. Using the cached version."
+            )
+
+            false
+        end
+      else
+        true
+      end
+
+    if continue? and fetch_all(repo, strict), do: update_branch(repo, strict)
+  end
+
+  defp fetch_all(repo, strict) do
+    case catch_git(fn -> git!(["fetch", "origin"], repo, 60) end) do
+      {:ok, _} ->
+        true
+
+      {:error, error} when strict ->
+        throw({:git_error, error})
+
+      {:error, error} ->
+        Logger.warning("Failed to fetch updates: #{error.message}. Using cached version.")
+        false
+    end
+  end
+
+  defp update_branch(repo, strict) do
+    case git!(["rev-parse", "--abbrev-ref", "HEAD"], repo, 10) do
+      "HEAD" ->
+        recover_from_detached_head(repo)
+
+      branch ->
+        fetched =
+          if needs_explicit_branch_fetch?(repo, branch) do
+            case catch_git(fn ->
+                   with_follow_tags(fn -> fetch_requested_ref(repo, @heads <> branch, 60) end)
+                 end) do
+              {:ok, _} ->
+                true
+
+              {:error, error} when strict ->
+                throw({:git_error, error})
+
+              {:error, error} ->
+                Logger.warning(
+                  "Failed to fetch requested ref #{redact(@heads <> branch)}: #{error.message}. Using cached version."
+                )
+
+                false
+            end
+          else
+            true
+          end
+
+        if fetched do
+          case catch_git(fn -> git!(["reset", "--hard", "origin/" <> branch], repo, 30) end) do
+            {:ok, _} ->
+              :ok
+
+            {:error, error} ->
+              Logger.warning(
+                "Failed to reset to origin/#{branch}: #{error.message}. Using cached version."
+              )
+          end
+        end
+    end
+  end
+
+  defp recover_from_detached_head(repo) do
+    default =
+      case catch_git(fn -> git!(["symbolic-ref", "refs/remotes/origin/HEAD"], repo, 10) end) do
+        {:ok, @remotes <> branch} -> branch
+        _ -> nil
+      end
+
+    commit = default && resolve_local_requested_ref(repo, @remotes <> default, 10)
+
+    cond do
+      default == nil ->
+        Logger.warning(
+          "Repository is in detached HEAD state and default branch could not be determined. " <>
+            "Specify a ref explicitly to update, or the cached version will be used as-is."
+        )
+
+      commit == nil ->
+        Logger.warning(
+          "Repository is in detached HEAD state and the default branch commit could not be " <>
+            "resolved. The cached version will be used as-is."
+        )
+
+      true ->
+        case catch_git(fn -> git!(["checkout", "--force", "--detach", commit], repo, 30) end) do
+          {:ok, _} ->
+            :ok
+
+          {:error, error} ->
+            Logger.warning(
+              "Failed to checkout the default branch commit: #{error.message}. Using cached version."
+            )
+        end
+    end
+  end
+
+  # GitHelper.needs_explicit_branch_fetch: no refspec maps the branch to
+  # origin's, and none excludes it.
+  defp needs_explicit_branch_fetch?(repo, branch) do
+    case catch_git(fn -> git!(["config", "--get-all", "remote.origin.fetch"], repo, 10, true) end) do
+      {:ok, configured} ->
+        specs = String.split(configured, ["\r\n", "\n", "\r"], trim: true)
+        source = @heads <> branch
+
+        excluded =
+          Enum.any?(specs, fn spec ->
+            spec = String.replace_prefix(spec, "+", "")
+
+            String.starts_with?(spec, "^") and
+              match_ref_pattern(String.replace_prefix(spec, "^", ""), source) != nil
+          end)
+
+        mapped =
+          Enum.any?(specs, fn spec ->
+            spec = String.replace_prefix(spec, "+", "")
+
+            with false <- String.starts_with?(spec, "^"),
+                 [src, dest] <- String.split(spec, ":", parts: 2),
+                 wildcard when wildcard != nil <- match_ref_pattern(src, source) do
+              String.replace(dest, "*", wildcard) == @remotes <> branch
+            else
+              _ -> false
+            end
+          end)
+
+        not excluded and not mapped
+
+      {:error, %{exit_code: -1} = error} ->
+        throw({:git_error, error})
+
+      {:error, _} ->
+        true
+    end
+  end
+
+  defp match_ref_pattern(pattern, ref) do
+    case String.split(pattern, "*") do
+      [^ref] ->
+        ""
+
+      [_] ->
+        nil
+
+      [prefix, suffix] ->
+        if String.starts_with?(ref, prefix) and String.ends_with?(ref, suffix) and
+             byte_size(ref) >= byte_size(prefix) + byte_size(suffix),
+           do:
+             binary_part(
+               ref,
+               byte_size(prefix),
+               byte_size(ref) - byte_size(prefix) - byte_size(suffix)
+             ),
+           else: nil
+
+      _ ->
+        nil
+    end
+  end
+
+  defp with_follow_tags(fun) do
+    previous = Process.get(:git_cache_follow_tags, false)
+    Process.put(:git_cache_follow_tags, true)
+
+    try do
+      fun.()
+    after
+      Process.put(:git_cache_follow_tags, previous)
+    end
   end
 
   # _resolve_and_checkout_requested_ref(update=True, strict=False).
@@ -153,10 +357,22 @@ defmodule ActorBox.Skills.GitCache do
   end
 
   defp fetch_selected(repo, {source, cached, _pinned} = selected, timeout, ref) do
-    command =
-      ["fetch", "--no-tags"] ++ if(shallow?(repo, timeout), do: ["--depth", "1"], else: [])
+    follow_tags = Process.get(:git_cache_follow_tags, false)
 
-    case catch_git(fn -> git!(command ++ ["origin", source], repo, timeout, true) end) do
+    command =
+      ["fetch"] ++
+        if(follow_tags, do: [], else: ["--no-tags"]) ++
+        if(shallow?(repo, timeout), do: ["--depth", "1"], else: [])
+
+    refspec =
+      if follow_tags and cached != nil do
+        if symbolic_ref?(repo, cached, timeout), do: delete_cached_ref(repo, cached, timeout)
+        "+#{source}:#{cached}"
+      else
+        source
+      end
+
+    case catch_git(fn -> git!(command ++ ["origin", refspec], repo, timeout, true) end) do
       {:ok, _} ->
         commit =
           case catch_git(fn ->

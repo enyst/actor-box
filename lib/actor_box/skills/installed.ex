@@ -50,8 +50,7 @@ defmodule ActorBox.Skills.Installed do
   @doc """
   `install_skill(source, ref, repo_path, force)`: `{:ok, info}`,
   `{:exists, message}` (FileExistsError), `{:fetch_error, message}`,
-  `{:invalid, message}` (SkillValidationError), `{:invalid_name, message}`
-  or `{:not_implemented, what}`.
+  `{:invalid, message}` (SkillValidationError) or `{:invalid_name, message}`.
   """
   def install(source, ref, repo_path, force, dir \\ default_dir(), root_name \\ nil) do
     Logger.info("Fetching extension from #{ActorBox.Skills.GitCache.redact(source)}")
@@ -94,7 +93,6 @@ defmodule ActorBox.Skills.Installed do
       {:ok, info}
     else
       {:fetched, {:error, message}} -> {:fetch_error, message}
-      {:fetched, other} -> other
       other -> other
     end
   end

@@ -903,9 +903,6 @@ Agent-run scenario 36 checks this against Python.
 Not ported:
 - Ambient plugins (they answer 501).
 - Registered-marketplace skills (`auto_load` registrations answer 501).
-- Updating an existing clone without a ref (an empty `EXTENSIONS_REF`, or
-  refreshing an installed skill from a git source); a fresh clone without
-  a ref works.
 - YAML that PyYAML accepts but this parser refuses (`!!binary`, complex
   keys, `!!set`/`!!omap`/`!!pairs`, `%` directives); such a skill fails to
   load.
@@ -944,9 +941,12 @@ compared at the end of each.
    or skipped when misnamed), a tracked folder removed (dropped on the next
    list), uninstall.
 3. installed skills from git repositories (`file://` URLs): a subfolder,
-   a subfolder at a branch, a repository root (named after the
-   repository, copied with its `.git`), a missing branch, repository or
-   subfolder (400).
+   its sibling from the cached clone (updated without a ref: fetch, then
+   reset to the branch), the first again (409), refresh after an upstream
+   commit, a subfolder at a branch and its refresh on the remembered
+   branch, a missing ref then a refresh, a repository root (named after
+   the repository, copied with its `.git`), a missing branch, repository
+   or subfolder (400).
 4. sync and the marketplace with the public extensions off, and the
    installed routes with no installed folder.
 
@@ -954,8 +954,6 @@ Differences, not recorded:
 
 - The marketplace catalog with the public catalog enabled, and loading
   registered marketplaces' skills, answer 501.
-- Refreshing a skill installed from a git source answers 501 (Python
-  updates the cached clone without a ref).
 - `sync` with the public extensions on runs the same strict refresh of
   `<persistence>/cache/skills/public-skills`, not recorded here (it needs
   the network).

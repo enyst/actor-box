@@ -6,8 +6,7 @@ defmodule ActorBox.Skills.Fetch do
   cloned into `<cache_dir>/<repo>-<sha256(url)[:16]>` with
   `ActorBox.Skills.GitCache`.
 
-  Errors are `{:error, message}` (`ExtensionFetchError`), or
-  `{:not_implemented, what}` for what `GitCache` does not port.
+  Errors are `{:error, message}` (`ExtensionFetchError`).
   """
 
   alias ActorBox.Skills.{GitCache, Paths}
@@ -181,23 +180,19 @@ defmodule ActorBox.Skills.Fetch do
     repo = cache_path(url, cache_dir)
     File.mkdir_p!(cache_dir)
 
-    if ref in [nil, ""] and GitCache.cloned?(repo) do
-      {:not_implemented, "updating a cached clone without a ref (_update_repository)"}
-    else
-      case GitCache.clone_or_update(url, repo, ref) do
-        nil ->
-          {:error, "Failed to fetch extension from #{GitCache.redact(source)}"}
+    case GitCache.clone_or_update(url, repo, ref) do
+      nil ->
+        {:error, "Failed to fetch extension from #{GitCache.redact(source)}"}
 
-        _ ->
-          resolved =
-            case GitCache.head_commit(repo) do
-              {:ok, sha} -> sha
-              {:error, _} -> ref || "HEAD"
-            end
+      _ ->
+        resolved =
+          case GitCache.head_commit(repo) do
+            {:ok, sha} -> sha
+            {:error, _} -> ref || "HEAD"
+          end
 
-          with {:ok, path} <- apply_subpath(repo, subpath, "extension repository"),
-               do: {:ok, path, resolved}
-      end
+        with {:ok, path} <- apply_subpath(repo, subpath, "extension repository"),
+             do: {:ok, path, resolved}
     end
   end
 
