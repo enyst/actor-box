@@ -34,6 +34,19 @@ defmodule ActorBox.LLM.ChatCompletionsAnswerTest do
                "Type of response - <class 'openai._legacy_response.LegacyAPIResponse'>"
   end
 
+  test "a UTF-16 or UTF-32 completion decodes, with or without a BOM" do
+    json = ~s({"choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}]})
+    call = %Call{llm: PyJSON.object(model: "openai/fake")}
+
+    for body <- [
+          <<0xFF, 0xFE>> <> :unicode.characters_to_binary(json, :utf8, {:utf16, :little}),
+          :unicode.characters_to_binary(json, :utf8, {:utf16, :big}),
+          :unicode.characters_to_binary(json, :utf8, {:utf32, :little})
+        ] do
+      assert {:ok, %{content: "ok"}} = ChatCompletions.parse(call, body)
+    end
+  end
+
   test "JSON that is not a completion" do
     assert detail("[]") ==
              "Empty or invalid response from LLM endpoint. Received: []. Check the reverse proxy or model server configuration."

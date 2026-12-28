@@ -374,9 +374,7 @@ defmodule ActorBox.LLM.ChatCompletions do
   # differs between LLM.completion (sync: the title) and the agent's async
   # path for a body that does not decode.
   defp answer_object(call, body) do
-    body = with <<0xEF, 0xBB, 0xBF, rest::binary>> <- to_string(body), do: rest
-
-    with {:ok, text} <- utf8(body),
+    with {:ok, text} <- text(to_string(body)),
          {:ok, value} <- json(text) do
       case value do
         %Object{} = data ->
@@ -423,6 +421,34 @@ defmodule ActorBox.LLM.ChatCompletions do
   defp choice?(_), do: false
 
   defp raw_keys(data), do: Validators.py_repr(Object.keys(data))
+
+  # json.loads on bytes: json.detect_encoding picks UTF-8 (a BOM dropped),
+  # UTF-16 or UTF-32 from a BOM or the pattern of zero bytes.
+  defp text(<<0xEF, 0xBB, 0xBF, rest::binary>>), do: utf8(rest)
+  defp text(<<0xFF, 0xFE, 0, 0, rest::binary>>), do: other(rest, {:utf32, :little})
+  defp text(<<0, 0, 0xFE, 0xFF, rest::binary>>), do: other(rest, {:utf32, :big})
+  defp text(<<0xFF, 0xFE, rest::binary>>), do: other(rest, {:utf16, :little})
+  defp text(<<0xFE, 0xFF, rest::binary>>), do: other(rest, {:utf16, :big})
+  defp text(<<0, 0, _, _, _::binary>> = b), do: other(b, {:utf32, :big})
+  defp text(<<0, _, _, _, _::binary>> = b), do: other(b, {:utf16, :big})
+  defp text(<<_, 0, 0, 0, _::binary>> = b), do: other(b, {:utf32, :little})
+  defp text(<<_, 0, _, _, _::binary>> = b), do: other(b, {:utf16, :little})
+  defp text(<<0, _>> = b), do: other(b, {:utf16, :big})
+  defp text(<<_, 0>> = b), do: other(b, {:utf16, :little})
+  defp text(b), do: utf8(b)
+
+  # Not matched: Python's codec message for a bad UTF-16 or UTF-32 body.
+  defp other(body, encoding) do
+    case :unicode.characters_to_binary(body, encoding, :utf8) do
+      text when is_binary(text) -> {:ok, text}
+      _ -> {:undecodable, "#{codec_name(encoding)} codec can't decode the response"}
+    end
+  end
+
+  defp codec_name({:utf16, :little}), do: "'utf-16-le'"
+  defp codec_name({:utf16, :big}), do: "'utf-16-be'"
+  defp codec_name({:utf32, :little}), do: "'utf-32-le'"
+  defp codec_name({:utf32, :big}), do: "'utf-32-be'"
 
   defp utf8(body) do
     case :unicode.characters_to_binary(body, :utf8, :utf8) do
