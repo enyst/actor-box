@@ -25,6 +25,7 @@ defmodule ActorBox.Application do
       ActorBox.Conversations.Catalog,
       ActorBox.Conversations.Subscribers,
       ActorBox.Tools.Terminal.Sessions,
+      ActorBox.MCP.Sessions,
       ActorBox.Conversations.Run,
       {Task.Supervisor, name: ActorBox.Conversations.RunSupervisor},
       ActorBox.Conversations.Loaded | listener

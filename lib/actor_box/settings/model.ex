@@ -1406,6 +1406,20 @@ defmodule ActorBox.Settings.Model do
   def dump(list, mode, opts) when is_list(list), do: Enum.map(list, &dump(&1, mode, opts))
   def dump(value, _mode, _opts), do: value
 
+  @mcp_wire_keys %{
+    top: %{"input_schema" => "inputSchema", "output_schema" => "outputSchema", "meta" => "_meta"},
+    nested: %{
+      "annotations" => %{
+        "read_only_hint" => "readOnlyHint",
+        "destructive_hint" => "destructiveHint",
+        "idempotent_hint" => "idempotentHint",
+        "open_world_hint" => "openWorldHint"
+      },
+      "execution" => %{"task_support" => "taskSupport"},
+      "icons" => %{"mime_type" => "mimeType"}
+    }
+  }
+
   # Skill._serialize_mcp_tools: dump_mcp_config, each server without its
   # None and default fields.
   defp dump_field("Skill", "mcp_tools", %Object{pairs: pairs}, mode, opts),
@@ -1413,7 +1427,29 @@ defmodule ActorBox.Settings.Model do
       pairs: Enum.map(pairs, fn {k, server} -> {k, dump_non_default(server, mode, opts)} end)
     }
 
+  # MCPToolDefinition._write_mcp_wire_spelling: the tool always with the
+  # MCP spec's keys (_mcp_tool_to_wire_keys).
+  defp dump_field("MCPToolDefinition", "mcp_tool", value, mode, opts),
+    do: value |> dump(mode, opts) |> wire_keys(@mcp_wire_keys)
+
   defp dump_field(_model, _field, value, mode, opts), do: dump(value, mode, opts)
+
+  defp wire_keys(%Object{pairs: pairs}, renames) do
+    %Object{
+      pairs:
+        Enum.map(pairs, fn {k, v} ->
+          key = Map.get(renames.top, k, k)
+
+          case renames.nested do
+            %{^key => nested} -> {key, wire_keys(v, %{top: nested, nested: %{}})}
+            _ -> {key, v}
+          end
+        end)
+    }
+  end
+
+  defp wire_keys(list, renames) when is_list(list), do: Enum.map(list, &wire_keys(&1, renames))
+  defp wire_keys(value, _renames), do: value
 
   @doc """
   `model_dump(mode="json", exclude_none=True, exclude_defaults=True)` of a

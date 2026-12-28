@@ -514,6 +514,7 @@ defmodule ActorBox.Conversations.Lifecycle do
         with_woken(hex, fn dir, _cipher, _entry ->
           Run.stop(conv_dir)
           ActorBox.Tools.Terminal.close(conv_dir)
+          ActorBox.MCP.Sessions.close(Path.basename(conv_dir))
           File.rm_rf(conv_dir)
           Loaded.drop(dir, hex)
           Catalog.remove(dir, hex)
@@ -597,6 +598,7 @@ defmodule ActorBox.Conversations.Lifecycle do
       if entry do
         Run.stop(conv_dir)
         ActorBox.Tools.Terminal.close(conv_dir)
+        ActorBox.MCP.Sessions.close(Path.basename(conv_dir))
         entry = Run.pause_entry(dir, hex, cipher, entry)
         # EventService.pause publishes the state afterwards.
         Subscribers.publish(conv_dir, nil, Events.full_state(entry.state))
