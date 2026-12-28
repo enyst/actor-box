@@ -18,7 +18,7 @@ defmodule ActorBox.Conversations.RunRoutes do
   """
 
   alias ActorBox.{PyJSON, Requests}
-  alias ActorBox.Conversations.{API, Lifecycle, Run, Store}
+  alias ActorBox.Conversations.{API, Lifecycle, Loaded, Run, Store}
   alias ActorBox.Settings.Model
 
   @already_running "Conversation already running. Wait for completion or pause first."
@@ -39,47 +39,75 @@ defmodule ActorBox.Conversations.RunRoutes do
         not_found =
           {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
 
-        Lifecycle.with_woken(
-          hex,
-          fn dir, cipher, entry ->
-            case Requests.body("SendMessageRequest", body) do
-              {:error, response} ->
-                response
-
-              {:errors, errors} ->
-                Requests.unprocessable(errors)
-
-              {:ok, request} ->
-                message_id = Model.get(request, "message_id")
-                run = Model.get(request, "run")
-                conv_dir = Path.join(dir, hex)
-
-                with {:ok, message} <- Run.message(Model.dump(request, :plaintext)) do
-                  if message_id != nil and Run.saved?(conv_dir, message_id) do
-                    # Sent again: a run starts only if none has read it.
-                    if run and not Run.running?(conv_dir) and
-                         Run.unread?(conv_dir, entry, message_id),
-                       do: Run.request(dir, hex)
-
-                    success()
-                  else
-                    case Run.deliver(dir, hex, cipher, entry, message, message_id) do
-                      {:ok, _entry} ->
-                        if run, do: Run.request(dir, hex)
-                        success()
-
-                      {:error, response} ->
-                        response
-                    end
-                  end
-                else
-                  {:error, response} -> response
-                end
-            end
-          end,
-          not_found
-        )
+        if resent_during_run?(hex, body) do
+          success()
+        else
+          send_woken(hex, body, not_found)
+        end
     end
+  end
+
+  # EventService.send_message: a message whose id is saved is acknowledged
+  # at once while a run goes, without waiting for the step that holds the
+  # conversation (its tool calls).
+  defp resent_during_run?(hex, body) do
+    {dir, _cipher, catalog} = API.catalog()
+    conv_dir = Path.join(dir, hex)
+
+    with %{} <- catalog.records[hex],
+         false <- Store.archived?(dir, hex),
+         %{} <- Loaded.get(dir, hex),
+         true <- Run.running?(conv_dir),
+         {:ok, request} <- Requests.body("SendMessageRequest", body),
+         nil <- Model.get(request, "sender_conversation_id"),
+         id when id != nil <- Model.get(request, "message_id") do
+      Run.saved?(conv_dir, id)
+    else
+      _ -> false
+    end
+  end
+
+  defp send_woken(hex, body, not_found) do
+    Lifecycle.with_woken(
+      hex,
+      fn dir, cipher, entry ->
+        case Requests.body("SendMessageRequest", body) do
+          {:error, response} ->
+            response
+
+          {:errors, errors} ->
+            Requests.unprocessable(errors)
+
+          {:ok, request} ->
+            message_id = Model.get(request, "message_id")
+            run = Model.get(request, "run")
+            conv_dir = Path.join(dir, hex)
+
+            resent =
+              message_id != nil and Model.get(request, "sender_conversation_id") == nil and
+                Run.saved?(conv_dir, message_id)
+
+            if resent do
+              # Sent again (its content, whatever it is, not read): a
+              # run starts only if none has read it.
+              if run and not Run.running?(conv_dir) and
+                   Run.unread?(conv_dir, entry, message_id),
+                 do: Run.request(dir, hex)
+
+              success()
+            else
+              with {:ok, message} <- Run.message(Model.dump(request, :plaintext)),
+                   {:ok, _entry} <- Run.deliver(dir, hex, cipher, entry, message, message_id) do
+                if run, do: Run.request(dir, hex)
+                success()
+              else
+                {:error, response} -> response
+              end
+            end
+        end
+      end,
+      not_found
+    )
   end
 
   @doc "`POST /api/conversations/{conversation_id}/run`."

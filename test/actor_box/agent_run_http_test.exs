@@ -242,7 +242,11 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     case Object.get(step, "op") do
       "http" ->
-        conn = request(step, ctx)
+        {micros, conn} = :timer.tc(fn -> request(step, ctx) end)
+
+        # A quick step must not wait for a running step (the recorder's QUICK).
+        if Object.get(step, "quick"),
+          do: assert(micros < 1_000_000, "#{name}: took #{div(micros, 1000)} ms")
 
         assert conn.status == Object.get(step, "status"),
                "#{name}: status #{conn.status} #{conn.resp_body}"
