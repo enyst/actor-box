@@ -183,6 +183,42 @@ defmodule ActorBox.AgentRunTest do
     FakeLLM.stop(fake)
   end
 
+  test "a 200 that is not JSON is a server error: retried", ctx do
+    fake =
+      FakeLLM.start([
+        PyJSON.object(raw: "not json at all"),
+        PyJSON.object(raw: "not json at all")
+      ])
+
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    [error] = kinds(ctx, "ConversationErrorEvent")
+    assert Object.get(error, "code") == "LLMServiceUnavailableError"
+
+    assert Object.get(error, "detail") ==
+             "litellm.InternalServerError: InternalServerError: OpenAIException - error - " <>
+               "Expecting value: line 1 column 1 (char 0), Received response - " <>
+               "<APIResponse [200 OK] type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>, " <>
+               "Type of response - <class 'openai._legacy_response.LegacyAPIResponse'>"
+
+    assert length(FakeLLM.requests(fake)) == 2
+    FakeLLM.stop(fake)
+  end
+
+  test "a 200 that is not JSON, then a reply, finishes", ctx do
+    fake =
+      FakeLLM.start([
+        PyJSON.object(raw: "not json at all"),
+        completion(PyJSON.object(role: "assistant", content: "Fine."))
+      ])
+
+    create(ctx, fake, "Hi.", @fast_retries)
+    wait(ctx)
+    assert kinds(ctx, "ConversationErrorEvent") == []
+    assert status(ctx) == "finished"
+    FakeLLM.stop(fake)
+  end
+
   test "an exhausted quota is not retried", ctx do
     reply =
       PyJSON.object(

@@ -628,7 +628,10 @@ Not matched:
   (`content_policy`, `content filtering policy`, `output blocked by
   content filtering`) is `LLMContentPolicyViolationError`: the agent
   appends the SDK's "rephrase" user message and the run goes on, and a
-  title call falls back to the first message. Retries follow `transient_error_condition`: the
+  title call falls back to the first message. A 2xx answer that is not
+  JSON is LiteLLM's `InternalServerError` (status 500, the OpenAI client's
+  parse error in the text), so `LLMServiceUnavailableError` and retried;
+  valid JSON that is not a completion stays `LLMResponseError`. Retries follow `transient_error_condition`: the
   retried classes or a 408, 409, 429 or 5xx status, never an exhausted
   quota (`insufficient_quota`, `usage_limit_reached`, a spent budget). The
   text is LiteLLM's when the error body carries a message, else

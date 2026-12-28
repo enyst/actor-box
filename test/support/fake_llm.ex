@@ -4,7 +4,7 @@ defmodule ActorBox.Test.FakeLLM do
   `scripts/fixtures/gen_agent_run_http.py`, in Elixir: each
   `POST /v1/chat/completions` is recorded (method, path, the headers in
   `@headers`, the body text) and answered with the next reply of the
-  script: `{"json": body}` or `{"sse": [chunk]}` (server-sent events ending
+  script: `{"json": body}`, `{"raw": text}` (sent as is) or `{"sse": [chunk]}` (server-sent events ending
   with `data: [DONE]`), with an optional `status`; a reply with
   `"gate": true` is held until `release/1`. An exhausted script answers 500.
 
@@ -137,11 +137,14 @@ defmodule ActorBox.Test.FakeLLM do
       status = Object.get(reply, "status") || 200
 
       {type, data} =
-        case Object.get(reply, "sse") do
-          nil ->
+        case {Object.get(reply, "sse"), Object.get(reply, "raw")} do
+          {nil, raw} when is_binary(raw) ->
+            {"application/json", raw}
+
+          {nil, nil} ->
             {"application/json", PyJSON.encode_spaced!(Object.get(reply, "json"))}
 
-          chunks ->
+          {chunks, _} ->
             {"text/event-stream",
              Enum.map_join(chunks, "", &"data: #{PyJSON.encode_spaced!(&1)}\n\n") <>
                "data: [DONE]\n\n"}

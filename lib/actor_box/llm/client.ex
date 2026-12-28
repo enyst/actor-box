@@ -94,7 +94,13 @@ defmodule ActorBox.LLM.Client do
           adapter.parse_stream(call, events)
 
         {:ok, status, _headers, body} when status in 200..299 ->
-          adapter.parse(call, body)
+          case ActorBox.PyErrors.json_loads(to_string(body)) do
+            {:error, reason} when is_binary(reason) ->
+              {:error, not_json(status, reason, call.llm)}
+
+            _ ->
+              adapter.parse(call, body)
+          end
 
         {:ok, status, _headers, body} ->
           {:error, status_error(status, body, call.llm)}
@@ -239,6 +245,31 @@ defmodule ActorBox.LLM.Client do
       end
 
     %Error{kind: kind, status: status, message: message, quota: quota?(status, message, body)}
+  end
+
+  # A 2xx answer that is not JSON: the OpenAI client's parse fails and
+  # LiteLLM raises it as an InternalServerError (500), which the SDK maps
+  # to LLMServiceUnavailableError and retries.
+  defp not_json(status, reason, llm) do
+    message =
+      "litellm.InternalServerError: InternalServerError: #{exception_provider(llm)} - " <>
+        "error - #{reason}, Received response - <APIResponse [#{status} #{reason_phrase(status)}] " <>
+        "type=<class 'openai.types.chat.chat_completion.ChatCompletion'>>, Type of response - " <>
+        "<class 'openai._legacy_response.LegacyAPIResponse'>"
+
+    %Error{kind: :server, status: 500, message: message}
+  end
+
+  defp reason_phrase(status) do
+    case status do
+      200 -> "OK"
+      201 -> "Created"
+      202 -> "Accepted"
+      203 -> "Non-Authoritative Information"
+      204 -> "No Content"
+      206 -> "Partial Content"
+      _ -> ""
+    end
   end
 
   @content_policy_patterns [
