@@ -48,9 +48,9 @@ defmodule ActorBox.Conversations.RunRoutes do
 
   # What a loaded conversation's message gets without waiting for the step
   # that holds it (its tool calls), as in Python, where nothing below takes
-  # the state lock: a refused body (422), or a saved message_id sent again
-  # while a run goes (EventService.send_message returns at once). nil
-  # otherwise, for the locked path.
+  # the state lock: a refused body (422), a saved message_id sent again
+  # while a run goes (EventService.send_message returns at once), or a
+  # message parked for the step's end. nil otherwise, for the locked path.
   defp answer_unlocked(hex, body) do
     {dir, _cipher, catalog} = API.catalog()
     conv_dir = Path.join(dir, hex)
@@ -68,9 +68,26 @@ defmodule ActorBox.Conversations.RunRoutes do
         {:ok, request} ->
           id = Model.get(request, "message_id")
 
-          if id != nil and Model.get(request, "sender_conversation_id") == nil and
-               Run.running?(conv_dir) and Run.saved?(conv_dir, id),
-             do: success()
+          cond do
+            not Run.running?(conv_dir) ->
+              nil
+
+            id != nil and Model.get(request, "sender_conversation_id") == nil and
+                Run.saved?(conv_dir, id) ->
+              success()
+
+            true ->
+              # A message sent while a step's tool calls hold the state
+              # lock is parked and saved when the step ends; the run going
+              # reads it (a run asked for meets the one going).
+              case Run.message(Model.dump(request, :plaintext)) do
+                {:error, response} ->
+                  response
+
+                {:ok, message} ->
+                  if Run.park_message(conv_dir, message, id) == :parked, do: success()
+              end
+          end
       end
     else
       _ -> nil

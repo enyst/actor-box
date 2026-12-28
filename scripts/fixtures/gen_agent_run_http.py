@@ -208,6 +208,7 @@ IDS.update(
     msgthree="c0ffeea4-0000-4000-8000-0000000000a4",
     resendrun="c0ffeea5-0000-4000-8000-0000000000a5",
     msgfour="c0ffeea6-0000-4000-8000-0000000000a6",
+    msgfive="c0ffeea7-0000-4000-8000-0000000000a7",
 )
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -2131,6 +2132,20 @@ RESEND_SCENARIOS = [
                 A + "/{resendrun}/events",
                 "POST",
                 {**message("Sleep a bit."), "message_id": "not-a-uuid"},
+                quick=True,
+            ),
+            http(
+                "a new message while the command runs: parked, answered at once",
+                A + "/{resendrun}/events",
+                "POST",
+                {**message("Also this.", run=False), "message_id": "{dashed:msgfive}"},
+                quick=True,
+            ),
+            http(
+                "the parked one sent again: parked again, saved once",
+                A + "/{resendrun}/events",
+                "POST",
+                {**message("Also this.", run=True), "message_id": "{dashed:msgfive}"},
                 quick=True,
             ),
             wait("resendrun"),

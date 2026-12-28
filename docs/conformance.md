@@ -526,7 +526,10 @@ but in 37 to 41):
 49. a saved message sent again while its run's terminal command runs: the
     answer comes at once (a `quick` step, under a second on both sides),
     not after the command, and so do a refused body (a text item with no
-    `text`) and an id that is no UUID (422); then the same id with image
+    `text`) and an id that is no UUID (422), and a new message (parked,
+    as `LocalConversation.send_message` parks one while a step holds the
+    state lock, and saved when the step ends, once even when sent twice,
+    before the next model call reads it); then the same id with image
     content: saved
     already, so its content is not read (images are not ported, but the
     resend is a 200).
