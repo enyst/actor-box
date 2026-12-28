@@ -630,9 +630,9 @@ Not matched:
   appends the SDK's "rephrase" user message and the run goes on, and a
   title call falls back to the first message. A 2xx answer LiteLLM
   refuses is its `InternalServerError` (status 500), so
-  `LLMServiceUnavailableError` and retried: a body that is not UTF-8 or
-  not JSON (UTF-8, UTF-16 or UTF-32 found as `json.loads` finds them, a BOM
-  dropped), JSON that is not an object, an object
+  `LLMServiceUnavailableError` and retried: a body that cannot be decoded
+  in the encoding `json.loads` detects (UTF-8, UTF-16 or UTF-32, a BOM
+  dropped) or is not JSON, JSON that is not an object, an object
   without a list of `choices`, a choice without a message and role. The
   text is LiteLLM's; for a body that does not decode it differs between
   the agent's async call and the title's sync one, as in Python. Not
