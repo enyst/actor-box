@@ -236,7 +236,8 @@ defmodule ActorBox.Conversations.Lifecycle do
           # _launch_prepared_conversation: the message delivered, the run
           # started, the answer composed before the run takes a step.
           with_woken(hex, fn dir, cipher, entry ->
-            {:ok, entry} = Run.deliver(dir, hex, cipher, entry, message)
+            message_id = request |> Model.get("initial_message") |> Model.get("message_id")
+            {:ok, entry} = Run.deliver(dir, hex, cipher, entry, message, message_id)
             answer = {:json, 201, render(compose!(entry.stored, entry.state, []), include)}
             Run.start(dir, hex)
             answer

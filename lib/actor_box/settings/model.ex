@@ -800,7 +800,13 @@ defmodule ActorBox.Settings.Model do
         ok(Enum.join([a, b, c, d, e], "-"))
 
       {:error, reason} ->
-        fail("uuid_parsing", loc, "Input should be a valid UUID, " <> reason, input)
+        fail(
+          "uuid_parsing",
+          loc,
+          "Input should be a valid UUID, " <> reason,
+          input,
+          PyJSON.object(error: reason)
+        )
     end
   end
 

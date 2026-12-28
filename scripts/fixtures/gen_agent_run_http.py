@@ -199,6 +199,17 @@ IDS.update(
     mcptwo="c0ffee9e-0000-4000-8000-00000000009e",
     mcpoff="c0ffee9f-0000-4000-8000-00000000009f",
 )
+# A message sent again under its message_id, and the ids it is sent under.
+IDS.update(
+    resend="c0ffeea0-0000-4000-8000-0000000000a0",
+    resendinit="c0ffeea1-0000-4000-8000-0000000000a1",
+    msgone="c0ffeea2-0000-4000-8000-0000000000a2",
+    msgtwo="c0ffeea3-0000-4000-8000-0000000000a3",
+    msgthree="c0ffeea4-0000-4000-8000-0000000000a4",
+    resendrun="c0ffeea5-0000-4000-8000-0000000000a5",
+    msgfour="c0ffeea6-0000-4000-8000-0000000000a6",
+    msgfive="c0ffeea7-0000-4000-8000-0000000000a7",
+)
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -767,7 +778,10 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
                 if "body" in step:
                     kwargs["content"] = resolve(json.dumps(step["body"], ensure_ascii=False), root, fake.url).encode()
                     kwargs["headers"]["Content-Type"] = "application/json"
+                started = time.monotonic()
                 response = client.request(step.get("method", "GET"), path, **kwargs)
+                if step.get("quick") and time.monotonic() - started > QUICK:
+                    raise SystemExit(f"{scenario['name']}: {step['name']} took over {QUICK} s")
                 out["status"] = response.status_code
                 out["content_type"] = response.headers.get("content-type")
                 out["response"] = body_json(response.text, norm)
@@ -846,10 +860,17 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
 A = "/api/conversations"
 
 
-def http(name, path, method="GET", body=None, async_=False):
+# A `quick` step is answered within this many seconds (on the replay too):
+# it must not wait for a running step.
+QUICK = 1.0
+
+
+def http(name, path, method="GET", body=None, async_=False, quick=False):
     out = {"op": "http", "name": name, "method": method, "path": path}
     if async_:
         out["async"] = True
+    if quick:
+        out["quick"] = True
     if body is not None:
         out["body"] = body
     return out
@@ -2041,6 +2062,105 @@ MCP_SCENARIOS = [
 ]
 
 
+# A resend under the same message_id (99d282b).
+RESEND_SCENARIOS = [
+    {
+        "name": "a message sent again under its message_id is saved once",
+        "llm": [completion("First answer.", 1), completion("Second answer.", 2, 1500, 30)],
+        "steps": [
+            create("create without a message", "resend"),
+            http("a message with an id, no run", A + "/{resend}/events", "POST", {**message("Hello once.", run=False), "message_id": "{dashed:msgone}"}),
+            http("the same again, no run", A + "/{resend}/events", "POST", {**message("Hello once.", run=False), "message_id": "{dashed:msgone}"}),
+            http("its events", A + "/{resend}/events/search"),
+            http("the same again with run: unread, so it runs", A + "/{resend}/events", "POST", {**message("Hello once.", run=True), "message_id": "{dashed:msgone}"}, True),
+            wait("resend"),
+            http("the same again with run: read, so no run", A + "/{resend}/events", "POST", {**message("Hello once.", run=True), "message_id": "{dashed:msgone}"}),
+            http("other content under the same id", A + "/{resend}/events", "POST", {**message("Something else.", run=False), "message_id": "{msgone}"}),
+            http("an id that is no UUID", A + "/{resend}/events", "POST", {**message("Bad id.", run=False), "message_id": "not-a-uuid"}),
+            http("a new id, no run: idle again", A + "/{resend}/events", "POST", {**message("Hello twice.", run=False), "message_id": "{dashed:msgtwo}"}),
+            http("the first again with run: idle, but not the latest, so no run", A + "/{resend}/events", "POST", {**message("Hello once.", run=True), "message_id": "{dashed:msgone}"}),
+            wait("resend"),
+            http("still idle", A + "/{resend}"),
+            http("the new one again with run: the latest, so it runs", A + "/{resend}/events", "POST", {**message("Hello twice.", run=True), "message_id": "{dashed:msgtwo}"}, True),
+            wait("resend"),
+            http("its events at the end", A + "/{resend}/events/search"),
+            http("get it", A + "/{resend}"),
+        ],
+    },
+    {
+        "name": "an initial message's message_id is the saved event's id",
+        "llm": [completion("Initial answer.", 1)],
+        "steps": [
+            create(
+                "create with an initial message and an id",
+                "resendinit",
+                "Start here.",
+                initial_message={"role": "user", "content": [{"type": "text", "text": "Start here."}], "message_id": "{dashed:msgthree}"},
+            ),
+            wait("resendinit"),
+            http("the initial message sent again with run", A + "/{resendinit}/events", "POST", {**message("Start here.", run=True), "message_id": "{dashed:msgthree}"}),
+            http("its events", A + "/{resendinit}/events/search"),
+        ],
+    },
+    {
+        "name": "a saved message sent again while a tool runs, and with other content",
+        "llm": [
+            tool_reply([terminal("call_resend_1", "sleep 4 && echo slept", timeout=10)], 1),
+            completion("Slept.", 2, 1500, 10),
+        ],
+        "steps": [
+            create("create without a message", "resendrun"),
+            http("a message with an id and run", A + "/{resendrun}/events", "POST", {**message("Sleep a bit."), "message_id": "{dashed:msgfour}"}, True),
+            {"op": "sleep", "name": "the command is running", "seconds": 2},
+            http(
+                "the same again with run while the command runs: answered at once",
+                A + "/{resendrun}/events",
+                "POST",
+                {**message("Sleep a bit."), "message_id": "{dashed:msgfour}"},
+                True,
+                quick=True,
+            ),
+            http(
+                "a refused body while the command runs: answered at once",
+                A + "/{resendrun}/events",
+                "POST",
+                {"role": "user", "content": [{"type": "text"}], "run": True, "message_id": "{dashed:msgfour}"},
+                quick=True,
+            ),
+            http(
+                "an id that is no UUID while the command runs: answered at once",
+                A + "/{resendrun}/events",
+                "POST",
+                {**message("Sleep a bit."), "message_id": "not-a-uuid"},
+                quick=True,
+            ),
+            http(
+                "a new message while the command runs: parked, answered at once",
+                A + "/{resendrun}/events",
+                "POST",
+                {**message("Also this.", run=False), "message_id": "{dashed:msgfive}"},
+                quick=True,
+            ),
+            http(
+                "the parked one sent again: parked again, saved once",
+                A + "/{resendrun}/events",
+                "POST",
+                {**message("Also this.", run=True), "message_id": "{dashed:msgfive}"},
+                quick=True,
+            ),
+            wait("resendrun"),
+            http(
+                "the same id with an image, no run: saved already, so not read",
+                A + "/{resendrun}/events",
+                "POST",
+                {"role": "user", "content": [{"type": "image", "image_urls": ["data:image/png;base64,iVBORw0KGgo="]}], "run": False, "message_id": "{dashed:msgfour}"},
+            ),
+            http("its events", A + "/{resendrun}/events/search"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -2057,7 +2177,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

@@ -90,7 +90,7 @@ defmodule ActorBox.Conversations.Run do
   def init(nil) do
     :ets.new(@table, [:named_table, :public, :set])
     ActorBox.Tools.FileEditor.create_table()
-    {:ok, %{steps: %{}, pauses: MapSet.new()}}
+    {:ok, %{steps: %{}, pauses: MapSet.new(), inbox: %{}}}
   end
 
   # The step marks and the parked pauses (Python's `_step_holds_state_lock`
@@ -105,9 +105,32 @@ defmodule ActorBox.Conversations.Run do
       {:reply, :ok,
        %{state | steps: Map.put(state.steps, key, pid), pauses: MapSet.delete(state.pauses, key)}}
 
+  # The step's end: whether a pause was parked, and the messages parked
+  # meanwhile (Python's `_inbox`), in arrival order.
   def handle_call({:step_end, key}, _from, state) do
-    {:reply, MapSet.member?(state.pauses, key),
-     %{state | steps: Map.delete(state.steps, key), pauses: MapSet.delete(state.pauses, key)}}
+    {inbox, rest} = Map.pop(state.inbox, key, [])
+
+    {:reply, {MapSet.member?(state.pauses, key), Enum.reverse(inbox)},
+     %{
+       state
+       | steps: Map.delete(state.steps, key),
+         pauses: MapSet.delete(state.pauses, key),
+         inbox: rest
+     }}
+  end
+
+  def handle_call({:park_message, key, item}, _from, state) do
+    case state.steps do
+      %{^key => pid} ->
+        if Process.alive?(pid),
+          do:
+            {:reply, :parked,
+             %{state | inbox: Map.update(state.inbox, key, [item], &[item | &1])}},
+          else: {:reply, :not_held, state}
+
+      _ ->
+        {:reply, :not_held, state}
+    end
   end
 
   def handle_call({:park_pause, key}, _from, state) do
@@ -285,57 +308,99 @@ defmodule ActorBox.Conversations.Run do
   `LocalConversation.send_message` on a woken conversation (`entry`):
   `{:ok, entry}` or `{:error, answer}` when the agent cannot be made ready.
   """
-  def deliver(dir, hex, cipher, entry, %Object{} = message) do
+  def deliver(dir, hex, cipher, entry, %Object{} = message, message_id \\ nil) do
     conv_dir = Path.join(dir, hex)
 
     locked(conv_dir, fn ->
       with {:ok, entry} <- ensure_agent_ready(conv_dir, entry, cipher) do
-        entry =
-          if status(entry) in ["finished", "stuck"],
-            do: Lifecycle.set_field(conv_dir, entry, "execution_status", "idle", cipher),
-            else: entry
-
-        {extended, activated} = user_message_suffix(entry.state, message)
-
-        entry =
-          if activated != [] do
-            known = Model.get(entry.state, "activated_knowledge_skills") || []
-
-            %{
-              entry
-              | state: Model.put(entry.state, "activated_knowledge_skills", known ++ activated)
-            }
-          else
-            entry
-          end
-
-        event =
-          PyJSON.object(
-            id: EventLog.uuid4(),
-            timestamp: EventLog.timestamp(),
-            source: "user",
-            llm_message: message,
-            activated_skills: activated,
-            extended_content: extended,
-            kind: "MessageEvent"
-          )
-
-        {entry, written} = append(conv_dir, entry, event, cipher)
-
-        entry =
-          Lifecycle.set_field(
-            conv_dir,
-            entry,
-            "last_user_message_id",
-            Object.get(written, "id"),
-            cipher
-          )
-
-        entry = Loaded.put(dir, hex, entry)
-        AutoTitle.schedule(dir, hex, entry, message)
-        {:ok, entry}
+        if message_id != nil and saved?(conv_dir, message_id),
+          # sent again under the same id
+          do: {:ok, entry},
+          else: append_user_message(dir, hex, cipher, entry, message, message_id)
       end
     end)
+  end
+
+  defp append_user_message(dir, hex, cipher, entry, message, message_id) do
+    conv_dir = Path.join(dir, hex)
+
+    entry =
+      if status(entry) in ["finished", "stuck"],
+        do: Lifecycle.set_field(conv_dir, entry, "execution_status", "idle", cipher),
+        else: entry
+
+    {extended, activated} = user_message_suffix(entry.state, message)
+
+    entry =
+      if activated != [] do
+        known = Model.get(entry.state, "activated_knowledge_skills") || []
+
+        %{
+          entry
+          | state: Model.put(entry.state, "activated_knowledge_skills", known ++ activated)
+        }
+      else
+        entry
+      end
+
+    event =
+      PyJSON.object(
+        id: message_id || EventLog.uuid4(),
+        timestamp: EventLog.timestamp(),
+        source: "user",
+        llm_message: message,
+        activated_skills: activated,
+        extended_content: extended,
+        kind: "MessageEvent"
+      )
+
+    {entry, written} = append(conv_dir, entry, event, cipher)
+
+    entry =
+      Lifecycle.set_field(
+        conv_dir,
+        entry,
+        "last_user_message_id",
+        Object.get(written, "id"),
+        cipher
+      )
+
+    entry = Loaded.put(dir, hex, entry)
+    AutoTitle.schedule(dir, hex, entry, message)
+    {:ok, entry}
+  end
+
+  @doc "Whether the log has an event with this id (`id in state.events`)."
+  def saved?(conv_dir, id), do: conv_dir |> EventLog.index() |> EventLog.index_of(id) != nil
+
+  # The LLMConvertibleEvent kinds but the rejection of a step.
+  @read_kinds ~w(SystemPromptEvent MessageEvent ActionEvent ObservationEvent AgentErrorEvent CondensationSummaryEvent ContextWarningEvent ReactionEvent)
+
+  @doc """
+  `EventService._is_unread_sync`: the conversation is idle and the saved
+  message `id` is the latest event on the active branch the agent reads
+  (an `LLMConvertibleEvent`), other than the rejection of a step.
+  """
+  def unread?(conv_dir, entry, id),
+    do: status(entry) == "idle" and latest_read_id(conv_dir, entry.state) == id
+
+  defp latest_read_id(conv_dir, state) do
+    events = EventLog.read(conv_dir)
+
+    leaf =
+      EventLog.active_leaf(
+        events,
+        Model.get(state, "leaf_event_id"),
+        Model.get(state, "head_is_empty")
+      )
+
+    latest =
+      events
+      |> EventLog.active_branch(leaf)
+      |> Enum.reverse()
+      |> Enum.find(&(Object.get(&1, "kind") in @read_kinds))
+
+    latest && Object.get(latest, "id")
   end
 
   # LocalConversation._ensure_agent_ready: the agent's LLMs registered
@@ -1029,14 +1094,35 @@ defmodule ActorBox.Conversations.Run do
         execute_batch(dir, hex, cipher, entry, actions)
       catch
         kind, reason ->
-          GenServer.call(__MODULE__, {:step_end, key})
+          {_pause, inbox} = GenServer.call(__MODULE__, {:step_end, key})
+          if entry = Loaded.get(dir, hex), do: drain_inbox(dir, hex, cipher, entry, inbox)
           :erlang.raise(kind, reason, __STACKTRACE__)
       end
 
-    if GenServer.call(__MODULE__, {:step_end, key}),
-      do: pause_entry(dir, hex, cipher, entry),
-      else: entry
+    {pause, inbox} = GenServer.call(__MODULE__, {:step_end, key})
+    entry = drain_inbox(dir, hex, cipher, entry, inbox)
+    if pause, do: pause_entry(dir, hex, cipher, entry), else: entry
   end
+
+  # _drain_inbox: the messages parked during the step saved in arrival
+  # order (one already saved under its message_id is not saved again).
+  defp drain_inbox(dir, hex, cipher, entry, inbox) do
+    Enum.reduce(inbox, entry, fn {message, message_id}, entry ->
+      case deliver(dir, hex, cipher, entry, message, message_id) do
+        {:ok, entry} -> entry
+        {:error, _} -> entry
+      end
+    end)
+  end
+
+  @doc """
+  `LocalConversation.send_message`'s `_park_or_lock_state`: while a step
+  of a run holds the state lock through its tools, the message (a
+  plaintext `Message` dump) is parked for the step to save when it ends
+  (`:parked`); `:not_held` otherwise.
+  """
+  def park_message(conv_dir, %Object{} = message, message_id),
+    do: GenServer.call(__MODULE__, {:park_message, Path.expand(conv_dir), {message, message_id}})
 
   # _aexecute_actions: the batch cut after a finish, each action run in
   # order and its result appended; a finish ends the run.

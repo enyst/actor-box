@@ -16,7 +16,7 @@ A pass count includes Preconditions when they pass.
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle (step 2): `POST /api/conversations` (with an `initial_message` it runs: see F05), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets run the agent on a real model (no key in the sandbox; see F05). Lifecycle against recorded Python answers and files (126 requests, 6 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
-| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (36 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. An MCP server over stdio gets its tools declared and called as in the SDK (scenarios 44 to 46; HTTP and SSE servers are not ported). The `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal) are ported too; see "The bash routes, how it was run". The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
+| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`, a resend under the same `message_id` saved once), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (49 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. An MCP server over stdio gets its tools declared and called as in the SDK (scenarios 44 to 46; HTTP and SSE servers are not ported). The `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal) are ported too; see "The bash routes, how it was run". The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05). Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
@@ -66,7 +66,7 @@ Differences, on purpose or not yet:
 
 ## F04 reads, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d`.
+Recorded at `enyst/openhands-agent-server@99d282b`.
 `scripts/fixtures/gen_conversations_http.py` builds each scenario's
 conversations directory with a real Python server in process: conversations
 are created through `POST /api/conversations` with a placeholder model and
@@ -136,7 +136,7 @@ Not matched:
 
 ## F04 lifecycle, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d`.
+Recorded at `enyst/openhands-agent-server@99d282b`.
 `scripts/fixtures/gen_conversations_lifecycle_http.py` sends 126 requests
 in 6 scenarios to an in-process Python server (the sixth, agent profiles,
 is described in "Launching an Agent Profile" below): creating conversations
@@ -309,7 +309,7 @@ Not matched:
 
 ## F05, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d` (SDK 1.67.0, LiteLLM
+Recorded at `enyst/openhands-agent-server@99d282b` (SDK 1.67.0, LiteLLM
 1.108.3). No model key exists in the sandbox, so
 `scripts/fixtures/gen_agent_run_http.py` points the conversation's LLM at
 a fake OpenAI-compatible server (`openai/fake-model`, `base_url` on
@@ -318,7 +318,7 @@ reply of a script (JSON or a server-sent event stream; a reply can be held
 until a `release` step) and records every request: method, path, the
 headers that say something (`content-type`, `accept`, `authorization`,
 `http-referer`, `x-title`, `x-litellm-session-id`) and the body text as
-sent. Forty-three scenarios on an in-process Python server (`autotitle` off
+sent. Forty-nine scenarios on an in-process Python server (`autotitle` off
 but in 37 to 41):
 
 1. a conversation created with an `initial_message`, its reply, a second
@@ -514,6 +514,30 @@ but in 37 to 41):
 46. an MCP server beside a disabled one (`enabled: false`): the disabled
     one is not started and does not count, so the tools keep their own
     names.
+47. a message sent under a `message_id`, then again: saved once (other
+    content under the same id, or the id as 32 hex digits, changes
+    nothing); sent again with `run` while it is the latest event the agent
+    reads, it starts the run, and once answered it starts none; with a
+    later message saved after it, the conversation idle again, it starts
+    none either, and that later one sent again with `run` starts it; an id
+    that is no UUID is a 422;
+48. an `initial_message` with a `message_id`: the saved event has that id,
+    and sending it again after the run starts nothing;
+49. a saved message sent again while its run's terminal command runs: the
+    answer comes at once (a `quick` step, under a second on both sides),
+    not after the command, and so do a refused body (a text item with no
+    `text`) and an id that is no UUID (422), and a new message (parked,
+    as `LocalConversation.send_message` parks one while a step holds the
+    state lock, and saved when the step ends, once even when sent twice,
+    before the next model call reads it); then the same id with image
+    content: saved
+    already, so its content is not read (images are not ported, but the
+    resend is a 200).
+
+An outside person's message (`X-OpenHands-On-Behalf-Of`, which the
+Python server answers with 409 while a step waits for confirmation) is not
+ported: actor-box does not read that header yet, so every message is the
+signed-in member's own and may approve the waiting step, as before.
 
 The title's answer waits for the agent's request and the agent's answer
 waits for the title (the fake model tells the title request apart by its
@@ -1133,7 +1157,7 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 
 ## F06 and F07, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d`.
+Recorded at `enyst/openhands-agent-server@99d282b`.
 `scripts/fixtures/gen_conversation_events_http.py` sets up a store with an
 in-process Python server: seven conversations created (no initial
 message), patched (state updates logged), one archived; then the SDK's own
@@ -1198,7 +1222,7 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 
 ## F14, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d`.
+Recorded at `enyst/openhands-agent-server@99d282b`.
 `scripts/fixtures/gen_files_http.py` drives the Python server in process
 (`create_app`, FastAPI's TestClient) through 17 scenarios (283 requests).
 Each lays down a fresh tree in a temporary directory: a home (`HOME`, so
@@ -1258,7 +1282,7 @@ OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts
 
 ## F17, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d`, like F18.
+Recorded at `enyst/openhands-agent-server@99d282b`, like F18.
 `scripts/fixtures/gen_workspaces_http.py` drives the Python server in
 process through 29 scenarios (225 requests), each on a fresh persistence
 directory, optionally seeded with a `workspaces.json` (or a folder of that
@@ -1284,10 +1308,12 @@ with replacement characters; this holds for every route, not only
 
 ## F18, how it was run
 
-Recorded at `enyst/openhands-agent-server@325dc3d`, the commit OpenHands
-Experimental pins since late 2026-12-23 (`config/defaults.json`,
-`agentServerSource.ref`). The settings models, both form schemas and every
-answer below are the same at `637b267` and `d4fef85`, the pins before it.
+Recorded at `enyst/openhands-agent-server@99d282b`, the commit OpenHands
+Experimental pins since 2026-12-28 (`config/defaults.json`,
+`agentServerSource.ref`). Both form schemas and every answer below are the
+same at `325dc3d`, `637b267` and `d4fef85`, the pins before it; the
+settings models are too, but for `SendMessageRequest.message_id`, new at
+`99d282b`.
 They differ from `d4ad53b`, where the contract files were first taken:
 between the two, the server message queue was removed
 (`SendMessageRequest` has no `delivery` field, so a conversation diff's
@@ -1335,10 +1361,10 @@ change is a no-op, as actor-box sends no telemetry.
 
 ## F20 and F23, how it was run
 
-Fixtures checked at `enyst/openhands-agent-server@325dc3d`, like F18. The
+Fixtures checked at `enyst/openhands-agent-server@99d282b`, like F18. The
 harness counts in the table come from fresh runs per family on both
 servers at `637b267`, with no provider key on either (not rerun at
-`325dc3d`, where only verify-skill documents changed); the rest is the
+`325dc3d` or `99d282b`); the rest is the
 differential suite below.
 
 `scripts/fixtures/gen_llm_catalog.py` writes `priv/python/llm_catalog.json`
@@ -1404,10 +1430,10 @@ Python behaviours worth knowing, all reproduced:
 
 ## F21 and F22, how it was run
 
-Fixtures checked at `enyst/openhands-agent-server@325dc3d`, like F18. The
+Fixtures checked at `enyst/openhands-agent-server@99d282b`, like F18. The
 harness counts in the table come from fresh runs per family on both
 servers at `637b267`, with no provider key on either (not rerun at
-`325dc3d`, where only verify-skill documents changed); the rest is the
+`325dc3d` or `99d282b`); the rest is the
 differential suite below.
 
 `scripts/fixtures/gen_agent_profiles_http.py` drives the Python server in
@@ -1556,7 +1582,7 @@ The OpenAPI document's `/` becomes `root_redirect` while static files are
 mounted, as in Python. Python builds its document at the first request, so
 its schema count depends on what the process loaded by then (570 or 624
 at `d4ad53b`); actor-box always serves the fully loaded document (636
-schemas at `325dc3d`).
+schemas at `99d282b`).
 
 Two server-wide header fixes came with this: Bandit's response compression
 is off (it added `vary: accept-encoding`, and Python never compresses), and
@@ -1600,15 +1626,22 @@ life, also across `restart --reset-config`, which drops `--env`.
 
 ## Contract files
 
-Taken from the Python server at `enyst/openhands-agent-server@325dc3d`
+Taken from the Python server at `enyst/openhands-agent-server@99d282b`
 (version 1.67.0), the commit OpenHands Experimental pins
 (`config/defaults.json`, `agentServerSource.ref`). Regenerate them with
 `scripts/fixtures/gen_contract.py` and `gen_routes.py` (see
 `scripts/fixtures/README.md`); run at `d4ad53b`, both reproduce that
-older snapshot byte for byte. From `637b267` to `325dc3d` only verify-skill
-documents changed: run at `325dc3d`, both reproduce the `637b267` files
-byte for byte, and every recorded fixture regenerates the same apart from
-its random values (ids, Fernet tokens, times, temporary paths). From
+older snapshot byte for byte. From `325dc3d` to `99d282b` the document
+changed in one place: `SendMessageRequest` gained `message_id` (a resend
+under the same id is saved once), and `POST
+/api/conversations/{conversation_id}/events` describes the new 409 for an
+outside person's message while a step waits for confirmation; `routes.json`
+and `reader_routes.txt` are the same. Every recorded fixture regenerates
+the same at `99d282b` apart from its random values (ids, Fernet tokens,
+times, temporary paths), and `agent_run_http.json` gains the two
+`message_id` scenarios. The rest of that range is the opt-in credential
+gate (`gate:v1` references), not ported yet. From `637b267`
+to `325dc3d` only verify-skill documents changed. From
 `d4ad53b` to `637b267` the server message queue went away (the two `queued_messages` routes and the `QueuedMessage` schema),
 project artifacts gained versions, comments and a channel, `/api/channels`
 arrived (those routes are left out of the OpenAPI document, as in Python),
