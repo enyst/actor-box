@@ -110,6 +110,10 @@ defmodule ActorBox.Marketplace.Catalogs do
           {:ok, marketplace} ->
             {:ok, marketplace}
 
+          # `{**data}` raises a TypeError, which the fallback does not catch.
+          {:unhandled, _} = unhandled ->
+            unhandled
+
           {_, message} ->
             fallback(repo, message)
         end

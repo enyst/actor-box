@@ -922,6 +922,47 @@
    "plugin_data_after": []
   },
   {
+   "name": "a manifest that is a list",
+   "files": {
+    "extensions/.plugin/marketplace.json": "[]",
+    "extensions/marketplaces/default.json": "{\"name\": \"ext\", \"owner\": {\"name\": \"OpenHands\"}, \"plugins\": [{\"name\": \"city-weather\", \"source\": \"./plugins/city-weather\", \"description\": \"Weather.\"}]}",
+    "extensions/plugins/city-weather/.plugin/plugin.json": "{\"name\": \"city-weather\", \"version\": \"1.2.0\", \"description\": \"Weather now.\"}",
+    "extensions/plugins/city-weather/commands/now.md": "---\ndescription: The weather now.\n---\nCheck.\n",
+    "extensions/plugins/city-weather/skills/forecast/SKILL.md": "---\nname: forecast\ndescription: A forecast.\n---\nUse it well.\n",
+    "extensions/plugins/broken/.plugin/plugin.json": "{",
+    "extensions/plugins/dup/.plugin/plugin.json": "{\"name\": \"dup\"}",
+    "extensions/skills/github/SKILL.md": "---\nname: github\ndescription: GitHub.\n---\nUse it well.\n"
+   },
+   "symlinks": {},
+   "repos": [
+    "extensions"
+   ],
+   "steps": [
+    {
+     "name": "the skills catalog",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 500,
+     "response": {
+      "detail": "Internal Server Error",
+      "exception": "'list' object is not a mapping"
+     }
+    },
+    {
+     "name": "the plugins catalog",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 500,
+     "response": {
+      "detail": "Internal Server Error",
+      "exception": "'list' object is not a mapping"
+     }
+    }
+   ],
+   "installed_after": [],
+   "plugin_data_after": []
+  },
+  {
    "name": "an unreachable repository",
    "files": {},
    "symlinks": {},

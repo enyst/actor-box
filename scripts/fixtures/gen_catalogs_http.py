@@ -311,6 +311,15 @@ SCENARIOS = [
         ],
     },
     {
+        "name": "a manifest that is a list",
+        "files": {X + M: "[]", X + "marketplaces/default.json": market(plugins=PLUGINS[:1]), **PLUGIN_FILES},
+        "repos": ["extensions"],
+        "steps": [
+            req("the skills catalog", "GET", SM),
+            req("the plugins catalog", "GET", PM),
+        ],
+    },
+    {
         "name": "an unreachable repository",
         "steps": [
             req("the skills catalog", "GET", SM),

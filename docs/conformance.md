@@ -1043,7 +1043,7 @@ public catalog on (`ActorBox.Marketplace`, `ActorBox.Marketplace.Catalogs`).
 Both read the clone of the public extensions repository
 (`<persistence>/cache/skills/public-skills`). The recorder
 (`scripts/fixtures/gen_catalogs_http.py`, `test/fixtures/catalogs_http.json`,
-6 scenarios) patches `PUBLIC_SKILLS_REPO` to a local git repository at
+7 scenarios) patches `PUBLIC_SKILLS_REPO` to a local git repository at
 `file://{root}/extensions`, and the replay
 (`test/actor_box/catalogs_http_test.exs`) sets actor-box's
 `:public_skills_repo` application env to the same; nothing else differs.
@@ -1062,8 +1062,10 @@ Both read the clone of the public extensions repository
    result not cached: a fallback committed later shows at once).
 4. fallback files that do not validate (empty), or are a list (500, as
    Python's `{**data}` raises).
-5. an unreachable repository (empty).
-6. a plugin source object of another type (500 on both, as Python's
+5. a manifest that is a list (500 on both, the fallback not tried: the
+   same `{**data}` error escapes `Marketplace.load`).
+6. an unreachable repository (empty).
+7. a plugin source object of another type (500 on both, as Python's
    `resolve_plugin_source` raises).
 
 ```sh
