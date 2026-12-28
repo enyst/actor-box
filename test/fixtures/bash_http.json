@@ -1,0 +1,2039 @@
+{
+ "generated_from": {
+  "openhands-agent-server": "1.67.0",
+  "pydantic": "2.14.4"
+ },
+ "session_key": "qa-bash-session-key",
+ "secret_key": "qa-bash-secret-key",
+ "scenarios": [
+  {
+   "name": "execute, then search and read",
+   "encrypted": false,
+   "legacy_files": {},
+   "steps": [
+    {
+     "name": "execute with stdout, stderr and an exit code",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"echo hi; echo err >&2; exit 3\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "command_id": "<id:2>",
+      "order": 0,
+      "exit_code": 3,
+      "stdout": "hi\n",
+      "stderr": "err\n",
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "execute in a folder",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd; echo $0\", \"cwd\": \"{root}/srv/workspace/project/sub\", \"timeout\": 20}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:3>",
+      "timestamp": "<ts>",
+      "command_id": "<id:4>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": "{root}/srv/workspace/project/sub\n/bin/sh\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "execute bytes that are not UTF-8",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"printf 'a\\\\377b\\\\n'; printf '\\\\303\\\\251' >&2\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:5>",
+      "timestamp": "<ts>",
+      "command_id": "<id:6>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": "a�b\n",
+      "stderr": "é",
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "execute with nothing to say",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"true\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:7>",
+      "timestamp": "<ts>",
+      "command_id": "<id:8>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": null,
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "search everything",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "echo hi; echo err >&2; exit 3",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": 3,
+        "stdout": "hi\n",
+        "stderr": "err\n",
+        "kind": "BashOutput"
+       },
+       {
+        "command": "pwd; echo $0",
+        "cwd": "{root}/srv/workspace/project/sub",
+        "timeout": 20,
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:3>",
+        "timestamp": "<ts>",
+        "command_id": "<id:4>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "{root}/srv/workspace/project/sub\n/bin/sh\n",
+        "stderr": null,
+        "kind": "BashOutput"
+       },
+       {
+        "command": "printf 'a\\377b\\n'; printf '\\303\\251' >&2",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:6>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:5>",
+        "timestamp": "<ts>",
+        "command_id": "<id:6>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "a�b\n",
+        "stderr": "é",
+        "kind": "BashOutput"
+       },
+       {
+        "command": "true",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:8>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:7>",
+        "timestamp": "<ts>",
+        "command_id": "<id:8>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": null,
+        "stderr": null,
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search outputs",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?kind__eq=BashOutput",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": 3,
+        "stdout": "hi\n",
+        "stderr": "err\n",
+        "kind": "BashOutput"
+       },
+       {
+        "id": "<id:3>",
+        "timestamp": "<ts>",
+        "command_id": "<id:4>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "{root}/srv/workspace/project/sub\n/bin/sh\n",
+        "stderr": null,
+        "kind": "BashOutput"
+       },
+       {
+        "id": "<id:5>",
+        "timestamp": "<ts>",
+        "command_id": "<id:6>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "a�b\n",
+        "stderr": "é",
+        "kind": "BashOutput"
+       },
+       {
+        "id": "<id:7>",
+        "timestamp": "<ts>",
+        "command_id": "<id:8>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": null,
+        "stderr": null,
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search commands, newest first",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?kind__eq=BashCommand&sort_order=TIMESTAMP_DESC",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "true",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:8>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "printf 'a\\377b\\n'; printf '\\303\\251' >&2",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:6>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "pwd; echo $0",
+        "cwd": "{root}/srv/workspace/project/sub",
+        "timeout": 20,
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "echo hi; echo err >&2; exit 3",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search one command's outputs",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?command_id__eq={id:2}",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": 3,
+        "stdout": "hi\n",
+        "stderr": "err\n",
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search one command's outputs, dashed id",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?command_id__eq={dashed:2}",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": 3,
+        "stdout": "hi\n",
+        "stderr": "err\n",
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search a command id that is not an output's",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?command_id__eq=00000000000040008000000000000000",
+     "status": 200,
+     "response": {
+      "items": [],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search order > 0",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?order__gt=0",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "echo hi; echo err >&2; exit 3",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "pwd; echo $0",
+        "cwd": "{root}/srv/workspace/project/sub",
+        "timeout": 20,
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "printf 'a\\377b\\n'; printf '\\303\\251' >&2",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:6>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "true",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:8>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search order > -1",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?kind__eq=BashOutput&order__gt=-1&limit=2",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": 3,
+        "stdout": "hi\n",
+        "stderr": "err\n",
+        "kind": "BashOutput"
+       },
+       {
+        "id": "<id:3>",
+        "timestamp": "<ts>",
+        "command_id": "<id:4>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "{root}/srv/workspace/project/sub\n/bin/sh\n",
+        "stderr": null,
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": "<tsname>_BashOutput_<id:6>_<id:5>"
+     }
+    },
+    {
+     "name": "search a page of 3",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?limit=3",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "echo hi; echo err >&2; exit 3",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": 3,
+        "stdout": "hi\n",
+        "stderr": "err\n",
+        "kind": "BashOutput"
+       },
+       {
+        "command": "pwd; echo $0",
+        "cwd": "{root}/srv/workspace/project/sub",
+        "timeout": 20,
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       }
+      ],
+      "next_page_id": "<tsname>_BashOutput_<id:4>_<id:3>"
+     }
+    },
+    {
+     "name": "search the next page",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?limit=3",
+     "page_from": 12,
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "id": "<id:3>",
+        "timestamp": "<ts>",
+        "command_id": "<id:4>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "{root}/srv/workspace/project/sub\n/bin/sh\n",
+        "stderr": null,
+        "kind": "BashOutput"
+       },
+       {
+        "command": "printf 'a\\377b\\n'; printf '\\303\\251' >&2",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:6>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:5>",
+        "timestamp": "<ts>",
+        "command_id": "<id:6>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "a�b\n",
+        "stderr": "é",
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": "<tsname>_BashCommand_<id:8>"
+     }
+    },
+    {
+     "name": "search an unknown page id",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?limit=2&page_id=nope",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "echo hi; echo err >&2; exit 3",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": 3,
+        "stdout": "hi\n",
+        "stderr": "err\n",
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": "<tsname>_BashCommand_<id:4>"
+     }
+    },
+    {
+     "name": "search after the epoch",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?timestamp__gte=2000-01-01T00:00:00Z&kind__eq=BashCommand",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "echo hi; echo err >&2; exit 3",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "pwd; echo $0",
+        "cwd": "{root}/srv/workspace/project/sub",
+        "timeout": 20,
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "printf 'a\\377b\\n'; printf '\\303\\251' >&2",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:6>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "true",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:8>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search before the epoch",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?timestamp__lt=2000-01-01T00:00:00%2B02:00",
+     "status": 200,
+     "response": {
+      "items": [],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search with naive times",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?timestamp__gte=2000-01-01T00:00:00&timestamp__lt=2100-01-01&kind__eq=BashCommand",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "echo hi; echo err >&2; exit 3",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "pwd; echo $0",
+        "cwd": "{root}/srv/workspace/project/sub",
+        "timeout": 20,
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "printf 'a\\377b\\n'; printf '\\303\\251' >&2",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:6>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "true",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:8>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "search with every parameter wrong",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?kind__eq=BashError&command_id__eq=nope&timestamp__gte=x&timestamp__lt=2020-13-01&order__gt=1.5&sort_order=up&limit=0",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "literal_error",
+        "loc": [
+         "query",
+         "kind__eq"
+        ],
+        "msg": "Input should be 'BashCommand' or 'BashOutput'",
+        "input": "BashError",
+        "ctx": {
+         "expected": "'BashCommand' or 'BashOutput'"
+        }
+       },
+       {
+        "type": "uuid_parsing",
+        "loc": [
+         "query",
+         "command_id__eq"
+        ],
+        "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+        "input": "nope",
+        "ctx": {
+         "error": "invalid character: found `n` at 0"
+        }
+       },
+       {
+        "type": "datetime_from_date_parsing",
+        "loc": [
+         "query",
+         "timestamp__gte"
+        ],
+        "msg": "Input should be a valid datetime or date, input is too short",
+        "input": "x",
+        "ctx": {
+         "error": "input is too short"
+        }
+       },
+       {
+        "type": "datetime_from_date_parsing",
+        "loc": [
+         "query",
+         "timestamp__lt"
+        ],
+        "msg": "Input should be a valid datetime or date, month value is outside expected range of 1-12",
+        "input": "2020-13-01",
+        "ctx": {
+         "error": "month value is outside expected range of 1-12"
+        }
+       },
+       {
+        "type": "int_parsing",
+        "loc": [
+         "query",
+         "order__gt"
+        ],
+        "msg": "Input should be a valid integer, unable to parse string as an integer",
+        "input": "1.5"
+       },
+       {
+        "type": "enum",
+        "loc": [
+         "query",
+         "sort_order"
+        ],
+        "msg": "Input should be 'TIMESTAMP' or 'TIMESTAMP_DESC'",
+        "input": "up",
+        "ctx": {
+         "expected": "'TIMESTAMP' or 'TIMESTAMP_DESC'"
+        }
+       },
+       {
+        "type": "greater_than",
+        "loc": [
+         "query",
+         "limit"
+        ],
+        "msg": "Input should be greater than 0",
+        "input": "0",
+        "ctx": {
+         "gt": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "search with a limit over 100",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?limit=101",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "less_than_equal",
+        "loc": [
+         "query",
+         "limit"
+        ],
+        "msg": "Input should be less than or equal to 100",
+        "input": "101",
+        "ctx": {
+         "le": 100
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "get a command",
+     "method": "GET",
+     "path": "/api/bash/bash_events/{id:2}",
+     "status": 200,
+     "response": {
+      "command": "echo hi; echo err >&2; exit 3",
+      "cwd": null,
+      "timeout": 300,
+      "id": "<id:2>",
+      "timestamp": "<ts>",
+      "kind": "BashCommand"
+     }
+    },
+    {
+     "name": "get an output",
+     "method": "GET",
+     "path": "/api/bash/bash_events/{id:1}",
+     "status": 200,
+     "response": {
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "command_id": "<id:2>",
+      "order": 0,
+      "exit_code": 3,
+      "stdout": "hi\n",
+      "stderr": "err\n",
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "get an unknown id",
+     "method": "GET",
+     "path": "/api/bash/bash_events/nope",
+     "status": 404,
+     "response": {
+      "detail": "Not Found"
+     }
+    },
+    {
+     "name": "batch get",
+     "method": "GET",
+     "path": "/api/bash/bash_events/",
+     "body": "[\"{id:1}\", \"nope\", \"{id:2}\"]",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": [
+      {
+       "id": "<id:1>",
+       "timestamp": "<ts>",
+       "command_id": "<id:2>",
+       "order": 0,
+       "exit_code": 3,
+       "stdout": "hi\n",
+       "stderr": "err\n",
+       "kind": "BashOutput"
+      },
+      null,
+      {
+       "command": "echo hi; echo err >&2; exit 3",
+       "cwd": null,
+       "timeout": 300,
+       "id": "<id:2>",
+       "timestamp": "<ts>",
+       "kind": "BashCommand"
+      }
+     ]
+    },
+    {
+     "name": "batch get with no body",
+     "method": "GET",
+     "path": "/api/bash/bash_events/",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     }
+    },
+    {
+     "name": "batch get, not a list",
+     "method": "GET",
+     "path": "/api/bash/bash_events/",
+     "body": "{\"a\": 1}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "list_type",
+        "loc": [
+         "body"
+        ],
+        "msg": "Input should be a valid list",
+        "input": {
+         "a": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "batch get, not strings",
+     "method": "GET",
+     "path": "/api/bash/bash_events/",
+     "body": "[\"a\", 1, null]",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_type",
+        "loc": [
+         "body",
+         1
+        ],
+        "msg": "Input should be a valid string",
+        "input": 1
+       },
+       {
+        "type": "string_type",
+        "loc": [
+         "body",
+         2
+        ],
+        "msg": "Input should be a valid string",
+        "input": null
+       }
+      ]
+     }
+    }
+   ],
+   "files_after": [
+    {
+     "name": "<tsname>_BashCommand_<id:2>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:2>_<id:1>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:4>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:4>_<id:3>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:6>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:6>_<id:5>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:8>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:8>_<id:7>",
+     "encrypted": false
+    }
+   ]
+  },
+  {
+   "name": "start, stop and time out",
+   "encrypted": false,
+   "legacy_files": {},
+   "steps": [
+    {
+     "name": "start a long command",
+     "method": "POST",
+     "path": "/api/bash/start_bash_command",
+     "pause": 0.5,
+     "body": "{\"command\": \"echo started; sleep 30\", \"timeout\": 60}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "command": "echo started; sleep 30",
+      "cwd": null,
+      "timeout": 60,
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "kind": "BashCommand"
+     }
+    },
+    {
+     "name": "stop it",
+     "method": "POST",
+     "path": "/api/bash/bash_commands/{id:1}/stop",
+     "status": 200,
+     "response": {
+      "success": true
+     }
+    },
+    {
+     "name": "wait for its output",
+     "wait": "{id:1}"
+    },
+    {
+     "name": "its outputs",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?kind__eq=BashOutput&command_id__eq={id:1}",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "command_id": "<id:1>",
+        "order": 0,
+        "exit_code": -15,
+        "stdout": "started\n",
+        "stderr": null,
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "stop it again",
+     "method": "POST",
+     "path": "/api/bash/bash_commands/{id:1}/stop",
+     "status": 200,
+     "response": {
+      "success": true
+     }
+    },
+    {
+     "name": "stop an unknown command",
+     "method": "POST",
+     "path": "/api/bash/bash_commands/00000000-0000-4000-8000-000000000000/stop",
+     "status": 404,
+     "response": {
+      "detail": "Not Found"
+     }
+    },
+    {
+     "name": "stop a bad id",
+     "method": "POST",
+     "path": "/api/bash/bash_commands/nope/stop",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "uuid_parsing",
+        "loc": [
+         "path",
+         "command_id"
+        ],
+        "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+        "input": "nope",
+        "ctx": {
+         "error": "invalid character: found `n` at 0"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "execute past its timeout",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"echo before; sleep 10; echo after\", \"timeout\": 1}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:3>",
+      "timestamp": "<ts>",
+      "command_id": "<id:4>",
+      "order": 0,
+      "exit_code": -1,
+      "stdout": "before\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "execute a trap on SIGTERM",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"trap 'echo caught; exit 7' TERM; echo ready; sleep 10 & wait\", \"timeout\": 1}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:5>",
+      "timestamp": "<ts>",
+      "command_id": "<id:6>",
+      "order": 0,
+      "exit_code": -1,
+      "stdout": "ready\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "start and wait",
+     "method": "POST",
+     "path": "/api/bash/start_bash_command",
+     "body": "{\"command\": \"echo quick\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "command": "echo quick",
+      "cwd": null,
+      "timeout": 300,
+      "id": "<id:7>",
+      "timestamp": "<ts>",
+      "kind": "BashCommand"
+     }
+    },
+    {
+     "name": "wait for the quick one",
+     "wait": "{last}"
+    },
+    {
+     "name": "clear the events",
+     "method": "DELETE",
+     "path": "/api/bash/bash_events",
+     "status": 200,
+     "response": {
+      "cleared_count": 8
+     }
+    },
+    {
+     "name": "search after clearing",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search",
+     "status": 200,
+     "response": {
+      "items": [],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "clear nothing",
+     "method": "DELETE",
+     "path": "/api/bash/bash_events",
+     "status": 200,
+     "response": {
+      "cleared_count": 0
+     }
+    }
+   ],
+   "files_after": []
+  },
+  {
+   "name": "request bodies and folders",
+   "encrypted": false,
+   "legacy_files": {},
+   "steps": [
+    {
+     "name": "start without a command",
+     "method": "POST",
+     "path": "/api/bash/start_bash_command",
+     "body": "{\"cwd\": \"/tmp\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body",
+         "command"
+        ],
+        "msg": "Field required",
+        "input": {
+         "cwd": "/tmp"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "start with wrong types",
+     "method": "POST",
+     "path": "/api/bash/start_bash_command",
+     "body": "{\"command\": 1, \"cwd\": 2, \"timeout\": \"soon\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_type",
+        "loc": [
+         "body",
+         "command"
+        ],
+        "msg": "Input should be a valid string",
+        "input": 1
+       },
+       {
+        "type": "string_type",
+        "loc": [
+         "body",
+         "cwd"
+        ],
+        "msg": "Input should be a valid string",
+        "input": 2
+       },
+       {
+        "type": "int_parsing",
+        "loc": [
+         "body",
+         "timeout"
+        ],
+        "msg": "Input should be a valid integer, unable to parse string as an integer",
+        "input": "soon"
+       }
+      ]
+     }
+    },
+    {
+     "name": "start with a timeout as text",
+     "method": "POST",
+     "path": "/api/bash/start_bash_command",
+     "body": "{\"command\": \"true\", \"timeout\": \"5\", \"extra\": 1}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "command": "true",
+      "cwd": null,
+      "timeout": 5,
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "kind": "BashCommand"
+     }
+    },
+    {
+     "name": "wait for it",
+     "wait": "{last}"
+    },
+    {
+     "name": "start with a list",
+     "method": "POST",
+     "path": "/api/bash/start_bash_command",
+     "body": "[1]",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "model_attributes_type",
+        "loc": [
+         "body"
+        ],
+        "msg": "Input should be a valid dictionary or object to extract fields from",
+        "input": [
+         1
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "start with invalid JSON",
+     "method": "POST",
+     "path": "/api/bash/start_bash_command",
+     "body": "{",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "json_invalid",
+        "loc": [
+         "body",
+         1
+        ],
+        "msg": "JSON decode error",
+        "input": {},
+        "ctx": {
+         "error": "Expecting property name enclosed in double quotes"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "start with no body",
+     "method": "POST",
+     "path": "/api/bash/start_bash_command",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body"
+        ],
+        "msg": "Field required",
+        "input": null
+       }
+      ]
+     }
+    },
+    {
+     "name": "execute in a missing folder",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd\", \"cwd\": \"{root}/missing\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:2>",
+      "timestamp": "<ts>",
+      "command_id": "<id:3>",
+      "order": 0,
+      "exit_code": -1,
+      "stdout": null,
+      "stderr": "Error executing command: [Errno 2] No such file or directory: '{root}/missing'",
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "execute in a file",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd\", \"cwd\": \"{root}/srv/workspace/project/file.txt\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:4>",
+      "timestamp": "<ts>",
+      "command_id": "<id:5>",
+      "order": 0,
+      "exit_code": -1,
+      "stdout": null,
+      "stderr": "Error executing command: [Errno 20] Not a directory: '{root}/srv/workspace/project/file.txt'",
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "execute a missing program",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"no-such-program-qa\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:6>",
+      "timestamp": "<ts>",
+      "command_id": "<id:7>",
+      "order": 0,
+      "exit_code": 127,
+      "stdout": null,
+      "stderr": "/bin/sh: 1: no-such-program-qa: not found\n",
+      "kind": "BashOutput"
+     }
+    }
+   ],
+   "files_after": [
+    {
+     "name": "<tsname>_BashCommand_<id:1>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:1>_<id:8>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:3>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:3>_<id:2>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:5>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:5>_<id:4>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:7>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:7>_<id:6>",
+     "encrypted": false
+    }
+   ]
+  },
+  {
+   "name": "large output in chunks",
+   "encrypted": false,
+   "legacy_files": {},
+   "steps": [
+    {
+     "name": "execute 2.5 MiB of output",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"head -c 2621440 /dev/zero | tr '\\\\0' a; head -c 1048577 /dev/zero | tr '\\\\0' b >&2\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "command_id": "<id:2>",
+      "order": 3,
+      "exit_code": 0,
+      "stdout_repeat": {
+       "prefix": "",
+       "unit": "a",
+       "count": 2621440,
+       "suffix": ""
+      },
+      "stderr_repeat": {
+       "prefix": "",
+       "unit": "b",
+       "count": 1048577,
+       "suffix": ""
+      },
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "its outputs",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search?kind__eq=BashOutput",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "id": "<id:3>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": null,
+        "stdout_repeat": {
+         "prefix": "",
+         "unit": "a",
+         "count": 1048576,
+         "suffix": ""
+        },
+        "stderr": null,
+        "kind": "BashOutput"
+       },
+       {
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 1,
+        "exit_code": null,
+        "stdout_repeat": {
+         "prefix": "",
+         "unit": "a",
+         "count": 1048576,
+         "suffix": ""
+        },
+        "stderr": null,
+        "kind": "BashOutput"
+       },
+       {
+        "id": "<id:5>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 2,
+        "exit_code": null,
+        "stdout": null,
+        "stderr_repeat": {
+         "prefix": "",
+         "unit": "b",
+         "count": 1048576,
+         "suffix": ""
+        },
+        "kind": "BashOutput"
+       },
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 3,
+        "exit_code": 0,
+        "stdout_repeat": {
+         "prefix": "",
+         "unit": "a",
+         "count": 524288,
+         "suffix": ""
+        },
+        "stderr": "b",
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": null
+     }
+    }
+   ],
+   "files_after": [
+    {
+     "name": "<tsname>_BashCommand_<id:2>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:2>_<id:3>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:2>_<id:4>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:2>_<id:5>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:2>_<id:1>",
+     "encrypted": false
+    }
+   ]
+  },
+  {
+   "name": "encrypted events and legacy files",
+   "encrypted": true,
+   "legacy_files": {
+    "20200101000000000000_BashCommand_0123456789abcdef0123456789abcdef": "{\n  \"command\": \"legacy\",\n  \"cwd\": null,\n  \"timeout\": 300,\n  \"id\": \"0123456789abcdef0123456789abcdef\",\n  \"timestamp\": \"2020-01-01T00:00:00Z\",\n  \"kind\": \"BashCommand\"\n}",
+    "20200101000000000001_BashOutput_0123456789abcdef0123456789abcdef_fedcba9876543210fedcba9876543210": "{\"id\": \"fedcba98-7654-3210-fedc-ba9876543210\", \"timestamp\": \"2020-01-01T00:00:00.000001+00:00\", \"command_id\": \"0123456789abcdef0123456789abcdef\", \"order\": 0, \"exit_code\": 0, \"stdout\": \"old\\n\", \"kind\": \"BashOutput\", \"extra\": true}",
+    "20200101000000000002_BashOutput_0123456789abcdef0123456789abcdef_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": "not json",
+    "20200101000000000003_BashOutput_0123456789abcdef0123456789abcdef_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": "gAAAAAnot-a-token",
+    "20200101000000000004_BashThing_cccccccccccccccccccccccccccccccc": "{\"kind\": \"BashThing\"}",
+    ".hidden": "x"
+   },
+   "steps": [
+    {
+     "name": "execute",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"echo secret\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "command_id": "<id:2>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": "secret\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "search everything",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "legacy",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:3>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "command_id": "<id:3>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "old\n",
+        "stderr": null,
+        "kind": "BashOutput"
+       },
+       {
+        "command": "echo secret",
+        "cwd": null,
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "id": "<id:1>",
+        "timestamp": "<ts>",
+        "command_id": "<id:2>",
+        "order": 0,
+        "exit_code": 0,
+        "stdout": "secret\n",
+        "stderr": null,
+        "kind": "BashOutput"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "get the legacy output",
+     "method": "GET",
+     "path": "/api/bash/bash_events/fedcba9876543210fedcba9876543210",
+     "status": 200,
+     "response": {
+      "id": "<id:4>",
+      "timestamp": "<ts>",
+      "command_id": "<id:3>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": "old\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "get the broken one",
+     "method": "GET",
+     "path": "/api/bash/bash_events/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "status": 404,
+     "response": {
+      "detail": "Not Found"
+     }
+    }
+   ],
+   "files_after": [
+    {
+     "name": ".hidden",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:3>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:3>_<id:4>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:3>_<id:5>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:3>_<id:6>",
+     "encrypted": true
+    },
+    {
+     "name": "<tsname>_BashThing_<id:7>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:2>",
+     "encrypted": true
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:2>_<id:1>",
+     "encrypted": true
+    }
+   ]
+  },
+  {
+   "name": "a conversation's bash service",
+   "encrypted": false,
+   "legacy_files": {},
+   "steps": [
+    {
+     "name": "create the conversation",
+     "method": "POST",
+     "path": "/api/conversations",
+     "setup": true,
+     "body": "{\"conversation_id\": \"c0ffee0b000040008000000000000001\", \"workspace\": {\"working_dir\": \"{root}/srv/workspace/project\"}, \"agent_settings\": {\"llm\": {\"model\": \"placeholder/model\", \"api_key\": \"sk-qa-key\"}}}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 201
+    },
+    {
+     "name": "create one to archive",
+     "method": "POST",
+     "path": "/api/conversations",
+     "setup": true,
+     "body": "{\"conversation_id\": \"c0ffee0b000040008000000000000002\", \"workspace\": {\"working_dir\": \"{root}/srv/workspace/project\"}, \"agent_settings\": {\"llm\": {\"model\": \"placeholder/model\", \"api_key\": \"sk-qa-key\"}}}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 201
+    },
+    {
+     "name": "archive it",
+     "method": "POST",
+     "path": "/api/conversations/c0ffee0b000040008000000000000002/archive",
+     "setup": true,
+     "status": 200
+    },
+    {
+     "name": "execute in the workspace",
+     "method": "POST",
+     "path": "/api/conversations/c0ffee0b000040008000000000000001/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "command_id": "<id:2>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": "{root}/srv/workspace/project\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "execute in a folder inside",
+     "method": "POST",
+     "path": "/api/conversations/c0ffee0b000040008000000000000001/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd\", \"cwd\": \"{root}/srv/workspace/project/sub\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:3>",
+      "timestamp": "<ts>",
+      "command_id": "<id:4>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": "{root}/srv/workspace/project/sub\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "execute outside the workspace",
+     "method": "POST",
+     "path": "/api/conversations/c0ffee0b000040008000000000000001/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd\", \"cwd\": \"/tmp\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": "cwd must be inside the conversation workspace"
+     }
+    },
+    {
+     "name": "execute in a relative folder",
+     "method": "POST",
+     "path": "/api/conversations/c0ffee0b000040008000000000000001/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd\", \"cwd\": \"sub\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": "cwd must be inside the conversation workspace"
+     }
+    },
+    {
+     "name": "its search",
+     "method": "GET",
+     "path": "/api/conversations/c0ffee0b000040008000000000000001/bash/bash_events/search?kind__eq=BashCommand",
+     "status": 200,
+     "response": {
+      "items": [
+       {
+        "command": "pwd",
+        "cwd": "{root}/srv/workspace/project",
+        "timeout": 300,
+        "id": "<id:2>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       },
+       {
+        "command": "pwd",
+        "cwd": "{root}/srv/workspace/project/sub",
+        "timeout": 300,
+        "id": "<id:4>",
+        "timestamp": "<ts>",
+        "kind": "BashCommand"
+       }
+      ],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "the server's search",
+     "method": "GET",
+     "path": "/api/bash/bash_events/search",
+     "status": 200,
+     "response": {
+      "items": [],
+      "next_page_id": null
+     }
+    },
+    {
+     "name": "its event by id",
+     "method": "GET",
+     "path": "/api/conversations/c0ffee0b000040008000000000000001/bash/bash_events/{id:1}",
+     "status": 200,
+     "response": {
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "command_id": "<id:2>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": "{root}/srv/workspace/project\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "an unknown conversation",
+     "method": "POST",
+     "path": "/api/conversations/00000000000040008000000000000000/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 404,
+     "response": {
+      "detail": "Conversation not found"
+     }
+    },
+    {
+     "name": "an archived conversation",
+     "method": "POST",
+     "path": "/api/conversations/c0ffee0b000040008000000000000002/bash/execute_bash_command",
+     "body": "{\"command\": \"pwd\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 410,
+     "response": {
+      "detail": "Conversation is archived; its history is read-only"
+     }
+    },
+    {
+     "name": "a bad conversation id and a bad body",
+     "method": "POST",
+     "path": "/api/conversations/nope/bash/start_bash_command",
+     "body": "{\"cwd\": 1}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "uuid_parsing",
+        "loc": [
+         "path",
+         "runtime_conversation_id"
+        ],
+        "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+        "input": "nope",
+        "ctx": {
+         "error": "invalid character: found `n` at 0"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "a bad conversation id and a bad command id",
+     "method": "POST",
+     "path": "/api/conversations/nope/bash/bash_commands/nope/stop",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "uuid_parsing",
+        "loc": [
+         "path",
+         "runtime_conversation_id"
+        ],
+        "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+        "input": "nope",
+        "ctx": {
+         "error": "invalid character: found `n` at 0"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "a bad conversation id and bad search parameters",
+     "method": "GET",
+     "path": "/api/conversations/nope/bash/bash_events/search?limit=0",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "uuid_parsing",
+        "loc": [
+         "path",
+         "runtime_conversation_id"
+        ],
+        "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+        "input": "nope",
+        "ctx": {
+         "error": "invalid character: found `n` at 0"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "name": "clear its events",
+     "method": "DELETE",
+     "path": "/api/conversations/c0ffee0b000040008000000000000001/bash/bash_events",
+     "status": 200,
+     "response": {
+      "cleared_count": 4
+     }
+    }
+   ],
+   "files_after": []
+  },
+  {
+   "name": "the bash socket",
+   "encrypted": false,
+   "legacy_files": {},
+   "steps": [
+    {
+     "name": "execute first",
+     "method": "POST",
+     "path": "/api/bash/execute_bash_command",
+     "body": "{\"command\": \"echo before\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "id": "<id:1>",
+      "timestamp": "<ts>",
+      "command_id": "<id:2>",
+      "order": 0,
+      "exit_code": 0,
+      "stdout": "before\n",
+      "stderr": null,
+      "kind": "BashOutput"
+     }
+    },
+    {
+     "name": "resend everything",
+     "socket": "?resend_mode=all",
+     "expect": 2,
+     "frames_out": [
+      {
+       "command": "echo before",
+       "cwd": null,
+       "timeout": 300,
+       "id": "<id:2>",
+       "timestamp": "<ts>",
+       "kind": "BashCommand"
+      },
+      {
+       "id": "<id:1>",
+       "timestamp": "<ts>",
+       "command_id": "<id:2>",
+       "order": 0,
+       "exit_code": 0,
+       "stdout": "before\n",
+       "stderr": null,
+       "kind": "BashOutput"
+      }
+     ]
+    },
+    {
+     "name": "resend everything, the old way",
+     "socket": "?resend_all=true",
+     "expect": 2,
+     "frames_out": [
+      {
+       "command": "echo before",
+       "cwd": null,
+       "timeout": 300,
+       "id": "<id:2>",
+       "timestamp": "<ts>",
+       "kind": "BashCommand"
+      },
+      {
+       "id": "<id:1>",
+       "timestamp": "<ts>",
+       "command_id": "<id:2>",
+       "order": 0,
+       "exit_code": 0,
+       "stdout": "before\n",
+       "stderr": null,
+       "kind": "BashOutput"
+      }
+     ]
+    },
+    {
+     "name": "run a command on the socket",
+     "socket": "",
+     "send": [
+      "{\"command\": \"echo from-socket\"}"
+     ],
+     "expect": 2,
+     "frames_out": [
+      {
+       "command": "echo from-socket",
+       "cwd": null,
+       "timeout": 300,
+       "id": "<id:3>",
+       "timestamp": "<ts>",
+       "kind": "BashCommand"
+      },
+      {
+       "id": "<id:4>",
+       "timestamp": "<ts>",
+       "command_id": "<id:3>",
+       "order": 0,
+       "exit_code": 0,
+       "stdout": "from-socket\n",
+       "stderr": null,
+       "kind": "BashOutput"
+      }
+     ]
+    },
+    {
+     "name": "frames the socket refuses",
+     "socket": "",
+     "send": [
+      "not json",
+      "{\"cwd\": 1}",
+      "[1]",
+      {
+       "bytes": "x"
+      },
+      "{\"type\": \"auth\", \"session_api_key\": \"qa-bash-session-key\"}"
+     ],
+     "expect": 4,
+     "frames_out": [
+      {
+       "id": "<id:5>",
+       "timestamp": "<ts>",
+       "code": "JSONDecodeError",
+       "detail": "Expecting value: line 1 column 1 (char 0)",
+       "kind": "BashError"
+      },
+      {
+       "id": "<id:6>",
+       "timestamp": "<ts>",
+       "code": "ValidationError",
+       "detail": "2 validation errors for ExecuteBashRequest\ncommand\n  Field required [type=missing, input_value={'cwd': 1}, input_type=dict]\n    For further information visit https://errors.pydantic.dev/2.14/v/missing\ncwd\n  Input should be a valid string [type=string_type, input_value=1, input_type=int]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_type",
+       "kind": "BashError"
+      },
+      {
+       "id": "<id:7>",
+       "timestamp": "<ts>",
+       "code": "ValidationError",
+       "detail": "1 validation error for ExecuteBashRequest\n  Input should be a valid dictionary or instance of ExecuteBashRequest [type=model_type, input_value=[1], input_type=list]\n    For further information visit https://errors.pydantic.dev/2.14/v/model_type",
+       "kind": "BashError"
+      },
+      {
+       "id": "<id:8>",
+       "timestamp": "<ts>",
+       "code": "KeyError",
+       "detail": "'text'",
+       "kind": "BashError"
+      }
+     ]
+    }
+   ],
+   "files_after": [
+    {
+     "name": "<tsname>_BashCommand_<id:2>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:2>_<id:1>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashCommand_<id:3>",
+     "encrypted": false
+    },
+    {
+     "name": "<tsname>_BashOutput_<id:3>_<id:4>",
+     "encrypted": false
+    }
+   ]
+  }
+ ]
+}

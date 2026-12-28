@@ -21,7 +21,8 @@ defmodule ActorBox.Sockets.Socket do
   """
   @behaviour WebSock
 
-  alias ActorBox.{Access, Auth, Config, Wire}
+  alias ActorBox.{Access, Auth, Bash, Config, PyErrors, PyJSON, Schema}
+  alias ActorBox.Bash.Store
   alias ActorBox.Sockets.ConversationSocket
 
   @auth_timeout_ms 10_000
@@ -76,14 +77,15 @@ defmodule ActorBox.Sockets.Socket do
       {:ok, %{"type" => "auth"} = frame} ->
         if Map.keys(frame) -- ["type", "session_api_key"] == [],
           do: {:ok, state},
-          else: inbound(state)
+          else: inbound(state, {:text, text})
 
       _ ->
-        inbound(state)
+        inbound(state, {:text, text})
     end
   end
 
-  def handle_in(_frame, state), do: inbound(state)
+  # receive_json reads the frame's text: a binary frame has none.
+  def handle_in(_frame, state), do: inbound(state, :binary)
 
   @impl true
   def handle_info(:auth_timeout, %{principal: nil} = state),
@@ -96,6 +98,9 @@ defmodule ActorBox.Sockets.Socket do
 
   def handle_info({:conversation_close, code, reason}, %{sub: %{}} = state),
     do: close(code, reason, state)
+
+  def handle_info({:bash_event, event}, %{bash: _} = state),
+    do: {:push, {:text, PyJSON.encode!(event)}, state}
 
   def handle_info(_message, state), do: {:ok, state}
 
@@ -113,8 +118,37 @@ defmodule ActorBox.Sockets.Socket do
         {:close, code, reason} -> close(code, reason, state)
       end
     else
-      {:ok, state}
+      bash_open(state)
     end
+  end
+
+  # bash_events_socket: subscribed, then every stored event when asked.
+  defp bash_open(state) do
+    service = Bash.service()
+
+    case Bash.subscribe(service) do
+      {:error, :max_subscribers} ->
+        close(1013, "Too many bash event connections", state)
+
+      :ok ->
+        state = Map.put(state, :bash, service)
+        options = state.options || %{}
+
+        if options[:resend_mode] == "all" or
+             (options[:resend_mode] == nil and options[:resend_all]) do
+          push(Enum.map(stored(service, nil, []), &PyJSON.encode!/1), state)
+        else
+          {:ok, state}
+        end
+    end
+  end
+
+  defp stored(service, page_id, acc) do
+    {items, next} =
+      Store.search(service.dir, %{}, false, page_id, 100, service.cipher)
+
+    acc = acc ++ items
+    if next, do: stored(service, next, acc), else: acc
   end
 
   defp request(state), do: %{socket: true, route: state.route, params: state.params}
@@ -122,30 +156,85 @@ defmodule ActorBox.Sockets.Socket do
   defp push([], state), do: {:ok, state}
   defp push(frames, state), do: {:push, Enum.map(frames, &{:text, &1}), state}
 
-  defp inbound(state) do
-    case Access.authorize(Config.current(), state.principal, request(state)) do
-      :ok ->
-        bash_error("NotImplementedError", "Bash commands are not ported to actor-box yet", state)
-
-      {:error, :forbidden} ->
-        bash_error("Forbidden", "This needs write access", state)
-
-      {:error, :unavailable} ->
-        bash_error("Unavailable", "The write could not be logged, so it was refused", state)
+  defp inbound(state, frame) do
+    with {:ok, data} <- decode(frame),
+         :ok <- authorize(state),
+         {:ok, request} <- execute_request(data) do
+      {:ok, _command, _pid} = Bash.start(state.bash, request)
+      {:ok, state}
+    else
+      {:error, code, detail} -> bash_error(code, detail, state)
     end
   end
 
-  defp bash_error(code, detail, state) do
-    frame = %{
-      id: Wire.uuid_hex(),
-      timestamp: Wire.now_iso(),
-      kind: "BashError",
-      code: code,
-      detail: detail
+  defp decode(:binary), do: {:error, "KeyError", "'text'"}
+
+  defp decode({:text, text}) do
+    case PyJSON.decode(text) do
+      {:ok, data} ->
+        {:ok, data}
+
+      {:error, %PyJSON.DecodeError{msg: msg, pos: pos}} ->
+        {:error, "JSONDecodeError", json_error(text, msg, pos)}
+
+      {:error, _} ->
+        {:error, "JSONDecodeError", "Expecting value: line 1 column 1 (char 0)"}
+    end
+  end
+
+  # str(JSONDecodeError): the position as line, column and character.
+  defp json_error(text, msg, pos) do
+    before = text |> String.codepoints() |> Enum.take(pos)
+    newlines = before |> Enum.with_index() |> Enum.filter(&(elem(&1, 0) == "\n"))
+    line = length(newlines) + 1
+    column = if newlines == [], do: pos + 1, else: pos - elem(List.last(newlines), 1)
+    "#{msg}: line #{line} column #{column} (char #{pos})"
+  end
+
+  defp authorize(state) do
+    case Access.authorize(Config.current(), state.principal, request(state)) do
+      :ok ->
+        :ok
+
+      {:error, :forbidden} ->
+        {:error, "Forbidden", "This needs write access"}
+
+      {:error, :unavailable} ->
+        {:error, "Unavailable", "The write could not be logged, so it was refused"}
+    end
+  end
+
+  # ExecuteBashRequest.model_validate(data).
+  defp execute_request(data) when not is_struct(data, PyJSON.Object) do
+    error = %{
+      type: "model_type",
+      loc: [],
+      msg: "Input should be a valid dictionary or instance of ExecuteBashRequest",
+      input: data
     }
 
-    {:push, {:text, JSON.encode!(frame)}, state}
+    {:error, "ValidationError", PyErrors.validation_error("ExecuteBashRequest", [error])}
   end
+
+  defp execute_request(data) do
+    case Schema.validate("ExecuteBashRequest", data) do
+      {:ok, fields} ->
+        get = &Map.get(fields, &1)
+
+        {:ok,
+         PyJSON.object(
+           command: get.("command"),
+           cwd: get.("cwd"),
+           timeout: get.("timeout") || 300
+         )}
+
+      {:error, errors} ->
+        {:error, "ValidationError", PyErrors.validation_error("ExecuteBashRequest", errors)}
+    end
+  end
+
+  defp bash_error(code, detail, state),
+    do: {:push, {:text, PyJSON.encode!(Store.error(code, detail))}, state}
 
   defp close(code, reason, state), do: {:stop, :normal, {code, reason}, state}
 

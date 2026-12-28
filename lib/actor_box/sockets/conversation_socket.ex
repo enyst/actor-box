@@ -73,6 +73,15 @@ defmodule ActorBox.Sockets.ConversationSocket do
     end
   end
 
+  def query(%{path: "/sockets/bash-events"}, query_string) do
+    query = API.query(query_string)
+
+    with {:ok, mode} <- one_of(last(query, "resend_mode"), ["all"]),
+         {:ok, resend_all} <- bool(last(query, "resend_all")) do
+      {:ok, %{resend_mode: mode, resend_all: resend_all}}
+    end
+  end
+
   def query(_route, _query_string), do: {:ok, %{}}
 
   defp one_of(nil, _values), do: {:ok, nil}

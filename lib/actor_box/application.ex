@@ -26,6 +26,9 @@ defmodule ActorBox.Application do
       ActorBox.Conversations.Subscribers,
       ActorBox.Tools.Terminal.Sessions,
       ActorBox.MCP.Sessions,
+      {Registry, keys: :duplicate, name: ActorBox.Bash.Subscribers},
+      {Task.Supervisor, name: ActorBox.Bash.Runners},
+      %{id: ActorBox.Bash.Running, start: {ActorBox.Bash, :start_table, []}},
       ActorBox.Conversations.Run,
       {Task.Supervisor, name: ActorBox.Conversations.RunSupervisor},
       ActorBox.Conversations.Loaded | listener

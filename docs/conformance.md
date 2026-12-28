@@ -16,7 +16,7 @@ A pass count includes Preconditions when they pass.
 | F02 Authentication | Under the harness 4 of 25 entries pass: most bullets stop at the preconditions' conversation. Run one by one, 25 recipe commands pass (HTTP key rules, every socket rejection and close code, legacy socket keys, the 10 s auth timeout, all CORS cases). The workspace cookie is minted and cleared exactly as in Python (see below); the bullets that load workspace files with it need conversations. Blocked: the bullets that need a conversation, bash commands, restarts | see below |
 | F03 Deferred init | The dormant and init bullets that need no conversation match the Python server byte for byte (35 of 36 probes identical; the 36th is `/v1/models` after init, not ported). Under the harness: 13 of 26 entries pass (Preconditions included), 12 fail, and `F03.init-delivered-cors-origins` is an xpass (Python's known bug, fixed here). Fail: webhooks, bash, the events socket, settings, worktrees, run limits (Phase 1 and 2), the child launcher | see below |
 | F04 Conversation lifecycle | Reads (Phase 2, step 1): `GET /api/conversations/search`, `/count`, the batch `GET /api/conversations?ids=` and `GET /api/conversations/{id}`; and the lifecycle (step 2): `POST /api/conversations` (with an `initial_message` it runs: see F05), `PATCH`, `DELETE`, `POST .../archive` and `GET .../agent_final_response`. Not run under the harness yet: the F04 bullets run the agent on a real model (no key in the sandbox; see F05). Lifecycle against recorded Python answers and files (126 requests, 6 scenarios, see "F04 lifecycle" below); reads against recorded Python answers (100 requests, 8 scenarios): an empty store, a catalog of seven (renamed, tagged, archived, a child, statuses changed on disk, a run's metrics, a skill and MCP servers, a naive and an offset `updated_at`), all four sort orders, paging across pages and with unknown, dashed or empty page ids, status and archive filters, `include_skills`, every query and path refusal (422 bodies in parameter order, the 99-id limit), braced, URN and upper-case ids, unknown ids (404, `null` in a batch), fourteen damaged or stray folders (broken metadata and broken state, skipped names and symlinks), encrypted secrets, no key, signed tokens (a reader gets no `extra_headers`), an open server. Live checks (`:python`): both servers answer the same reads on one directory, and take turns creating, patching, archiving and deleting on one directory, each reading what the other wrote | see below |
-| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (36 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. An MCP server over stdio gets its tools declared and called as in the SDK (scenarios 44 to 46; HTTP and SSE servers are not ported). Not ported: the `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal). The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
+| F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (36 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. An MCP server over stdio gets its tools declared and called as in the SDK (scenarios 44 to 46; HTTP and SSE servers are not ported). The `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal) are ported too; see "The bash routes, how it was run". The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05). Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
@@ -812,9 +812,8 @@ recovery text and a fresh pool but is not recorded; lookup secrets are
 neither exported nor masked (static ones are); calls run one at a time,
 so a second pane (parallel calls) never opens. The `/api/bash/...`
 routes and their `bash_events` belong to the agent server's own command
-service (`BashEventService`: commands run through `/start_bash_command`
-and `/execute_bash_command`, with their own event store and socket); the
-agent's terminal does not write them, so they are left for a later slice.
+service (`BashEventService`), which the agent's terminal does not write;
+see "The bash routes, how it was run".
 
 ```sh
 cd /tmp
@@ -909,6 +908,64 @@ Not ported:
   keys, `!!set`/`!!omap`/`!!pairs`, `%` directives); such a skill fails to
   load.
 - The `/api/skills` routes.
+
+## The bash routes, how it was run
+
+`bash_router.py` at `/api/bash/...` (the server's own service, in
+`OH_BASH_EVENTS_DIR`) and at `/api/conversations/{id}/bash/...` (the
+conversation's, in its `bash_events` folder, with its workspace as the
+default `cwd`), and the `/sockets/bash-events` socket. Recorded on the
+Python server in process (`scripts/fixtures/gen_bash_http.py`,
+`test/fixtures/bash_http.json`, 7 scenarios) and replayed by
+`test/actor_box/bash_http_test.exs`; ids, times and the time prefix of
+event file names are normalized on both sides, nothing else:
+
+1. execute, then search and read: stdout, stderr and an exit code; a
+   `cwd`; bytes that are not UTF-8; no output; the search with every
+   filter (kind, command id plain and dashed, `order__gt`, both time
+   bounds aware and naive, both sort orders), paging and an unknown page
+   id, every parameter error at once, a limit over 100; get by id,
+   unknown id, the batch (a JSON list in a GET body) and its errors.
+2. start, stop and time out: a stopped command reports -15 and the output
+   so far; stopping again succeeds, an unknown id is 404, a bad one 422; a
+   timeout is -1 with the output before it (a `TERM` trap's own output is
+   not read); clearing the events, twice.
+3. request bodies and folders: the body errors (missing, wrong types,
+   a list, invalid JSON, none), a timeout as text, extra keys; a missing
+   folder, a file as `cwd` (the `OSError` text as the output's stderr),
+   a missing program.
+4. large output: 2.5 MiB of stdout and 1 MiB + 1 of stderr arrive as
+   1 MiB-character `BashOutput`s, the last with the rest and the exit code;
+   execute joins them.
+5. encrypted events (`OH_SECRET_KEY`) beside plaintext files from before,
+   a file that is not JSON, one that does not decrypt, an unknown kind and
+   a hidden file: the readable ones are served, the rest skipped.
+6. a conversation's service: the workspace as default `cwd`, a folder
+   inside, outside and relative (422), its own events apart from the
+   server's, unknown (404) and archived (410) conversations, a bad
+   conversation id (only that error, as the binding fails first).
+7. the socket: `resend_mode=all` and the deprecated `resend_all=true`
+   resend the stored events; a command frame runs (its `BashCommand` and
+   `BashOutput` come back); refused frames answer `BashError` (invalid
+   JSON, a validation error worded as pydantic words it, a list, a binary
+   frame); an auth frame is skipped.
+
+Differences, not recorded:
+
+- Python decodes each 8 KiB read on its own, so a character split across
+  two reads becomes two U+FFFD; actor-box keeps the split bytes for the
+  next read.
+- A shell killed by a signal the server did not send reports 128+N (the
+  port's exit status) where Python reports -N; a stop or timeout reports
+  as Python does.
+- stdin is closed (`/dev/null`); Python's commands inherit the server's.
+- Not ported: the retention loop (`OH_BASH_EVENTS_RETENTION_SECONDS`), the
+  `update_last_execution_time` idle tracking, and the scan semaphore.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_bash_http.py > $ACTOR_BOX/test/fixtures/bash_http.json
+```
 
 ## F06 and F07, how it was run
 
