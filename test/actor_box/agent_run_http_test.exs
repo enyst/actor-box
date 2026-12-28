@@ -112,7 +112,10 @@ defmodule ActorBox.AgentRunHTTPTest do
     gets = Enum.find(steps, &(Object.get(&1, "op") == "event_gets"))
 
     again =
-      gets |> Object.put("name", "each action by id after a restart") |> Object.put("async", true)
+      gets
+      |> Object.put("name", "each action by its saved id, first after a restart")
+      |> Object.put("saved", true)
+      |> Object.put("async", true)
 
     restart = PyJSON.object(op: "restart", name: "a restart", async: true)
     replay(Object.put(scenario, "steps", steps ++ [restart, again]), port)
@@ -265,15 +268,26 @@ defmodule ActorBox.AgentRunHTTPTest do
         ctx
 
       "event_gets" ->
-        # GET /events/{id} for each event of a kind, by the search's ids.
+        # GET /events/{id} for each event of a kind, by the search's ids
+        # (or, with "saved", by the ids the last such step read: a first
+        # direct read).
         base = "/api/conversations/{" <> Object.get(step, "conv") <> "}/events"
         get = &request(PyJSON.object(method: "GET", path: &1), ctx)
-        {:ok, page} = PyJSON.decode(get.(base <> "/search?limit=100").resp_body)
+
+        ids =
+          if Object.get(step, "saved") do
+            ctx.saved_ids
+          else
+            {:ok, page} = PyJSON.decode(get.(base <> "/search?limit=100").resp_body)
+
+            for item <- Object.get(page, "items"),
+                Object.get(item, "kind") == Object.get(step, "kind"),
+                do: Object.get(item, "id")
+          end
 
         got =
-          for item <- Object.get(page, "items"),
-              Object.get(item, "kind") == Object.get(step, "kind") do
-            conn = get.(base <> "/" <> Object.get(item, "id"))
+          for id <- ids do
+            conn = get.(base <> "/" <> id)
             PyJSON.object(status: conn.status, response: body_json(norm(conn.resp_body, ctx)))
           end
 
@@ -282,7 +296,7 @@ defmodule ActorBox.AgentRunHTTPTest do
         assert got == want,
                "#{name}: responses differ\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
 
-        ctx
+        Map.put(ctx, :saved_ids, ids)
 
       "wait_title" ->
         wait_title(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
