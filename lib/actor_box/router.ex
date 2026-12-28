@@ -13,6 +13,7 @@ defmodule ActorBox.Router do
   import Plug.Conn
 
   alias ActorBox.{Access, Auth, Body, Config, Contract, Init, PyJSON, Static, Wire}
+  alias ActorBox.Bash.API, as: BashAPI
   alias ActorBox.Conversations.API, as: ConversationsAPI
   alias ActorBox.Conversations.{Events, Lifecycle}
   alias ActorBox.Files.API, as: FilesAPI
@@ -138,7 +139,26 @@ defmodule ActorBox.Router do
     {"GET",
      "/api/conversations/{runtime_conversation_id}/file/download-trajectory/{conversation_id}"} =>
       :runtime_file_trajectory,
-    {"GET", "/api/conversations/{runtime_conversation_id}/file/archive"} => :file_archive
+    {"GET", "/api/conversations/{runtime_conversation_id}/file/archive"} => :file_archive,
+    {"GET", "/api/bash/bash_events/search"} => :bash_search,
+    {"GET", "/api/conversations/{runtime_conversation_id}/bash/bash_events/search"} =>
+      :bash_search,
+    {"GET", "/api/bash/bash_events/{event_id}"} => :bash_get,
+    {"GET", "/api/conversations/{runtime_conversation_id}/bash/bash_events/{event_id}"} =>
+      :bash_get,
+    {"GET", "/api/bash/bash_events/"} => :bash_batch,
+    {"GET", "/api/conversations/{runtime_conversation_id}/bash/bash_events/"} => :bash_batch,
+    {"POST", "/api/bash/start_bash_command"} => :bash_start,
+    {"POST", "/api/conversations/{runtime_conversation_id}/bash/start_bash_command"} =>
+      :bash_start,
+    {"POST", "/api/bash/execute_bash_command"} => :bash_execute,
+    {"POST", "/api/conversations/{runtime_conversation_id}/bash/execute_bash_command"} =>
+      :bash_execute,
+    {"DELETE", "/api/bash/bash_events"} => :bash_clear,
+    {"DELETE", "/api/conversations/{runtime_conversation_id}/bash/bash_events"} => :bash_clear,
+    {"POST", "/api/bash/bash_commands/{command_id}/stop"} => :bash_stop,
+    {"POST", "/api/conversations/{runtime_conversation_id}/bash/bash_commands/{command_id}/stop"} =>
+      :bash_stop
   }
 
   @impl true
@@ -715,6 +735,82 @@ defmodule ActorBox.Router do
         fn -> FilesAPI.trajectory_errors(trajectory_id) end,
         fn -> FilesAPI.download_trajectory(trajectory_id) end,
         trajectory_id
+      )
+    )
+  end
+
+  defp apply_handler(:bash_search, conn, params) do
+    render(
+      conn,
+      BashAPI.with_service(
+        params["runtime_conversation_id"],
+        fn -> BashAPI.search_params(conn.query_string) end,
+        &BashAPI.search/2
+      )
+    )
+  end
+
+  defp apply_handler(:bash_get, conn, %{"event_id" => event_id} = params),
+    do:
+      render(
+        conn,
+        BashAPI.with_service(
+          params["runtime_conversation_id"],
+          fn -> {[], event_id} end,
+          &BashAPI.get/2
+        )
+      )
+
+  defp apply_handler(:bash_batch, conn, params) do
+    render(
+      conn,
+      BashAPI.with_service(
+        params["runtime_conversation_id"],
+        fn -> BashAPI.batch_params(conn.private[:body]) end,
+        &BashAPI.batch/2
+      )
+    )
+  end
+
+  defp apply_handler(:bash_start, conn, params) do
+    render(
+      conn,
+      BashAPI.with_service(
+        params["runtime_conversation_id"],
+        fn -> BashAPI.request_params(conn.private[:body]) end,
+        &BashAPI.start/2
+      )
+    )
+  end
+
+  defp apply_handler(:bash_execute, conn, params) do
+    render(
+      conn,
+      BashAPI.with_service(
+        params["runtime_conversation_id"],
+        fn -> BashAPI.request_params(conn.private[:body]) end,
+        &BashAPI.execute/2
+      )
+    )
+  end
+
+  defp apply_handler(:bash_clear, conn, params),
+    do:
+      render(
+        conn,
+        BashAPI.with_service(params["runtime_conversation_id"], fn -> {[], nil} end, fn service,
+                                                                                        _ ->
+          BashAPI.clear(service)
+        end)
+      )
+
+  defp apply_handler(:bash_stop, conn, %{"command_id" => id} = params) do
+    render(
+      conn,
+      BashAPI.with_service(
+        params["runtime_conversation_id"],
+        fn -> BashAPI.stop_params(id) end,
+        &BashAPI.stop/2
       )
     )
   end

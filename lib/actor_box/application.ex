@@ -26,6 +26,11 @@ defmodule ActorBox.Application do
       ActorBox.Conversations.Subscribers,
       ActorBox.Tools.Terminal.Sessions,
       ActorBox.MCP.Sessions,
+      # Started before the runners, so it outlives them at shutdown (a
+      # runner's last act is to unregister its command).
+      %{id: ActorBox.Bash.Running, start: {ActorBox.Bash, :start_table, []}},
+      {Registry, keys: :duplicate, name: ActorBox.Bash.Subscribers},
+      {Task.Supervisor, name: ActorBox.Bash.Runners},
       ActorBox.Conversations.Run,
       {Task.Supervisor, name: ActorBox.Conversations.RunSupervisor},
       ActorBox.Conversations.Loaded | listener

@@ -437,7 +437,8 @@ defmodule ActorBox.Conversations.Events do
   end
 
   # `int` with gt=0, le=100, default 100.
-  defp limit_param(query) do
+  @doc false
+  def limit_param(query) do
     case last(query, "limit") do
       nil ->
         {:ok, 100}
@@ -479,7 +480,8 @@ defmodule ActorBox.Conversations.Events do
     end
   end
 
-  defp enum_param(query, name, values, default) do
+  @doc false
+  def enum_param(query, name, values, default) do
     case last(query, name) do
       nil ->
         {:ok, default}
@@ -531,12 +533,12 @@ defmodule ActorBox.Conversations.Events do
   end
 
   # `event_ids: list[str]`, the whole body.
-  defp ids_body(nil), do: {:error, [error("missing", ["body"], "Field required", nil)]}
+  def ids_body(nil), do: {:error, [error("missing", ["body"], "Field required", nil)]}
 
-  defp ids_body({:bytes, bytes}),
+  def ids_body({:bytes, bytes}),
     do: {:error, [error("list_type", ["body"], "Input should be a valid list", bytes)]}
 
-  defp ids_body(list) when is_list(list) do
+  def ids_body(list) when is_list(list) do
     errors =
       list
       |> Enum.with_index()
@@ -548,6 +550,6 @@ defmodule ActorBox.Conversations.Events do
     if errors == [], do: {:ok, list}, else: {:error, errors}
   end
 
-  defp ids_body(other),
+  def ids_body(other),
     do: {:error, [error("list_type", ["body"], "Input should be a valid list", other)]}
 end

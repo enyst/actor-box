@@ -87,7 +87,14 @@ defmodule ActorBox.Conversations.EventLogTest do
   end
 
   test "appends stamp the parent and keep the length marker" do
-    dir = Path.join(System.tmp_dir!(), "actor-box-events-#{System.unique_integer([:positive])}")
+    # unique_integer restarts with each run: a random name, so no earlier
+    # run's events are found there.
+    dir =
+      Path.join(
+        System.tmp_dir!(),
+        "actor-box-events-#{Base.encode16(:crypto.strong_rand_bytes(8))}"
+      )
+
     File.mkdir_p!(dir)
 
     first = EventLog.append(dir, EventLog.state_update("tags", PyJSON.object(k: "v")), nil, false)

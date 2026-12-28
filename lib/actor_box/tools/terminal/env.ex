@@ -28,6 +28,9 @@ defmodule ActorBox.Tools.Terminal.Env do
     Map.drop(env, @model_credentials)
   end
 
+  @doc "`sanitized_env()` over this process's environment (the bash service's)."
+  def sanitized, do: System.get_env() |> Map.drop(@launcher) |> sanitized()
+
   defp sanitized(env) do
     env =
       env

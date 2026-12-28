@@ -19,14 +19,18 @@ defmodule ActorBox.Test.WsClient do
     {String.to_integer(status), socket}
   end
 
-  def send_text(socket, text) do
+  def send_text(socket, text), do: send_frame(socket, 1, text)
+
+  def send_binary(socket, bytes), do: send_frame(socket, 2, bytes)
+
+  defp send_frame(socket, opcode, text) do
     mask = :crypto.strong_rand_bytes(4)
     len = byte_size(text)
 
     header =
       if len < 126,
-        do: <<1::1, 0::3, 1::4, 1::1, len::7>>,
-        else: <<1::1, 0::3, 1::4, 1::1, 126::7, len::16>>
+        do: <<1::1, 0::3, opcode::4, 1::1, len::7>>,
+        else: <<1::1, 0::3, opcode::4, 1::1, 126::7, len::16>>
 
     :gen_tcp.send(socket, header <> mask <> mask_payload(text, mask))
   end
