@@ -7,8 +7,8 @@ defmodule ActorBox.Skills.API do
   /installed/{skill_name}`, `POST /installed/{skill_name}/refresh`), and the
   marketplace catalog (`GET /marketplace`).
 
-  Not ported yet: loading registered marketplaces' skills, and the
-  marketplace catalog while the public catalog is enabled; both answer 501.
+  Not ported yet: loading registered marketplaces' skills, which answers
+  501.
 
   Answers are `{:json, status, body}`, or `{:unhandled, message}` for an
   exception Python does not catch.
@@ -135,6 +135,7 @@ defmodule ActorBox.Skills.API do
 
           _ ->
             Loader.clear_public_cache()
+            ActorBox.Marketplace.Catalogs.clear()
             {"success", "Skills repository synced successfully"}
         end
 
@@ -252,11 +253,13 @@ defmodule ActorBox.Skills.API do
 
   @doc "`get_marketplace_catalog()`."
   def marketplace do
-    if Loader.public_catalog_enabled?() do
-      {:json, 501,
-       %{detail: "Not implemented in actor-box yet: the public skills marketplace catalog"}}
-    else
-      {:json, 200, PyJSON.object(disabled: true, skills: [])}
+    case ActorBox.Marketplace.Catalogs.skills() do
+      {:ok, skills} ->
+        {:json, 200,
+         PyJSON.object(disabled: not Loader.public_catalog_enabled?(), skills: skills)}
+
+      unhandled ->
+        unhandled
     end
   end
 

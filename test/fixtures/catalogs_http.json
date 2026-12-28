@@ -1,0 +1,1030 @@
+{
+ "generated_from": {
+  "openhands-agent-server": "1.67.0",
+  "pydantic": "2.14.4"
+ },
+ "session_key": "qa-catalogs-session-key",
+ "git_env": {
+  "GIT_AUTHOR_NAME": "qa",
+  "GIT_AUTHOR_EMAIL": "qa@example.invalid",
+  "GIT_COMMITTER_NAME": "qa",
+  "GIT_COMMITTER_EMAIL": "qa@example.invalid",
+  "GIT_AUTHOR_DATE": "2020-01-01T00:00:00Z",
+  "GIT_COMMITTER_DATE": "2020-01-01T00:00:00Z",
+  "GIT_CONFIG_GLOBAL": "/dev/null",
+  "GIT_CONFIG_NOSYSTEM": "1"
+ },
+ "scenarios": [
+  {
+   "name": "catalogs from the manifest",
+   "files": {
+    "extensions/.plugin/marketplace.json": "{\"name\": \"ext\", \"owner\": {\"name\": \"OpenHands\"}, \"plugins\": [{\"name\": \"city-weather\", \"source\": \"./plugins/city-weather\", \"description\": \"Weather.\"}, {\"name\": \"remote\", \"source\": {\"source\": \"github\", \"repo\": \"acme/remote\", \"ref\": \"v1\", \"path\": \"plugins/remote\"}, \"description\": \"Remote.\"}, {\"name\": \"remote-url\", \"source\": {\"source\": \"url\", \"url\": \"https://example.invalid/x.git\"}}, {\"name\": \"not-a-plugin-dir\", \"source\": \"./skills/thing\"}, {\"name\": \"absolute\", \"source\": \"/abs/plugins/x\"}, {\"name\": \"broken-plugin\", \"source\": \"./plugins/broken\"}, {\"name\": \"missing-plugin\", \"source\": \"./plugins/missing\"}, {\"name\": \"dup\", \"source\": \"./plugins/dup\", \"description\": \"Plugin dup.\", \"strict\": \"yes\", \"keywords\": [\"k\"]}], \"skills\": [{\"name\": \"github\", \"source\": \"./skills/github\", \"description\": \"GitHub.\"}, {\"name\": \"dup\", \"source\": \"./skills/dup\", \"description\": \"Skill dup.\"}, {\"name\": \"authored\", \"source\": \"./skills/a\", \"author\": \"Ann <ann@example.invalid>\", \"extra\": 1}]}",
+    "extensions/plugins/city-weather/.plugin/plugin.json": "{\"name\": \"city-weather\", \"version\": \"1.2.0\", \"description\": \"Weather now.\"}",
+    "extensions/plugins/city-weather/commands/now.md": "---\ndescription: The weather now.\n---\nCheck.\n",
+    "extensions/plugins/city-weather/skills/forecast/SKILL.md": "---\nname: forecast\ndescription: A forecast.\n---\nUse it well.\n",
+    "extensions/plugins/broken/.plugin/plugin.json": "{",
+    "extensions/plugins/dup/.plugin/plugin.json": "{\"name\": \"dup\"}",
+    "extensions/skills/github/SKILL.md": "---\nname: github\ndescription: GitHub.\n---\nUse it well.\n"
+   },
+   "symlinks": {},
+   "repos": [
+    "extensions"
+   ],
+   "steps": [
+    {
+     "name": "the skills catalog",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "installed": false
+       },
+       {
+        "name": "remote",
+        "description": "Remote.",
+        "source": "github:acme/remote@v1/plugins/remote",
+        "installed": false
+       },
+       {
+        "name": "remote-url",
+        "description": null,
+        "source": "https://example.invalid/x.git",
+        "installed": false
+       },
+       {
+        "name": "not-a-plugin-dir",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/skills/thing",
+        "installed": false
+       },
+       {
+        "name": "absolute",
+        "description": null,
+        "source": "/abs/plugins/x",
+        "installed": false
+       },
+       {
+        "name": "broken-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/broken",
+        "installed": false
+       },
+       {
+        "name": "missing-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/missing",
+        "installed": false
+       },
+       {
+        "name": "dup",
+        "description": "Plugin dup.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "installed": false
+       },
+       {
+        "name": "github",
+        "description": "GitHub.",
+        "source": "./skills/github",
+        "installed": false
+       },
+       {
+        "name": "authored",
+        "description": null,
+        "source": "./skills/a",
+        "installed": false
+       }
+      ]
+     }
+    },
+    {
+     "name": "the plugins catalog",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "skills": [
+         {
+          "name": "forecast",
+          "description": "A forecast."
+         },
+         {
+          "name": "city-weather:now",
+          "description": "The weather now."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/now.md",
+         "skills/forecast/SKILL.md"
+        ]
+       },
+       {
+        "name": "remote",
+        "description": "Remote.",
+        "source": "github:acme/remote",
+        "ref": "v1",
+        "repo_path": "plugins/remote",
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "broken-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/broken",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "missing-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/missing",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "dup",
+        "description": "Plugin dup.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "install a catalog plugin",
+     "method": "POST",
+     "path": "/api/plugins/install",
+     "body": "{\"source\": \"{root}/persist/cache/skills/public-skills/plugins/city-weather\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "city-weather",
+      "version": "1.2.0",
+      "description": "Weather now.",
+      "enabled": true,
+      "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/plugins/installed/city-weather",
+      "skills": [
+       {
+        "name": "forecast",
+        "description": "A forecast."
+       },
+       {
+        "name": "city-weather:now",
+        "description": "The weather now."
+       }
+      ],
+      "files": [
+       ".plugin/plugin.json",
+       "commands/now.md",
+       "skills/forecast/SKILL.md"
+      ]
+     }
+    },
+    {
+     "name": "install a catalog skill",
+     "method": "POST",
+     "path": "/api/skills/install",
+     "body": "{\"source\": \"{root}/persist/cache/skills/public-skills/skills/github\"}",
+     "headers": {
+      "Content-Type": "application/json"
+     },
+     "status": 200,
+     "response": {
+      "name": "github",
+      "version": "1.0.0",
+      "description": "GitHub.",
+      "enabled": true,
+      "source": "{root}/persist/cache/skills/public-skills/skills/github",
+      "resolved_ref": null,
+      "repo_path": null,
+      "installed_at": "<ts>",
+      "install_path": "{root}/persist/skills/installed/github"
+     }
+    },
+    {
+     "name": "the plugins catalog marks it installed",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "ref": null,
+        "repo_path": null,
+        "installed": true,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "skills": [
+         {
+          "name": "forecast",
+          "description": "A forecast."
+         },
+         {
+          "name": "city-weather:now",
+          "description": "The weather now."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/now.md",
+         "skills/forecast/SKILL.md"
+        ]
+       },
+       {
+        "name": "remote",
+        "description": "Remote.",
+        "source": "github:acme/remote",
+        "ref": "v1",
+        "repo_path": "plugins/remote",
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "broken-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/broken",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "missing-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/missing",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "dup",
+        "description": "Plugin dup.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "the skills catalog marks both installed",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "installed": false
+       },
+       {
+        "name": "remote",
+        "description": "Remote.",
+        "source": "github:acme/remote@v1/plugins/remote",
+        "installed": false
+       },
+       {
+        "name": "remote-url",
+        "description": null,
+        "source": "https://example.invalid/x.git",
+        "installed": false
+       },
+       {
+        "name": "not-a-plugin-dir",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/skills/thing",
+        "installed": false
+       },
+       {
+        "name": "absolute",
+        "description": null,
+        "source": "/abs/plugins/x",
+        "installed": false
+       },
+       {
+        "name": "broken-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/broken",
+        "installed": false
+       },
+       {
+        "name": "missing-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/missing",
+        "installed": false
+       },
+       {
+        "name": "dup",
+        "description": "Plugin dup.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "installed": false
+       },
+       {
+        "name": "github",
+        "description": "GitHub.",
+        "source": "./skills/github",
+        "installed": true
+       },
+       {
+        "name": "authored",
+        "description": null,
+        "source": "./skills/a",
+        "installed": false
+       }
+      ]
+     }
+    },
+    {
+     "name": "change the manifest upstream",
+     "write": {
+      "extensions/.plugin/marketplace.json": "{\"name\": \"ext\", \"owner\": {\"name\": \"OpenHands\"}, \"plugins\": [{\"name\": \"city-weather\", \"source\": \"./plugins/city-weather\", \"description\": \"Weather.\"}], \"skills\": []}"
+     }
+    },
+    {
+     "name": "commit it",
+     "commit": "extensions"
+    },
+    {
+     "name": "the skills catalog is cached",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "installed": false
+       },
+       {
+        "name": "remote",
+        "description": "Remote.",
+        "source": "github:acme/remote@v1/plugins/remote",
+        "installed": false
+       },
+       {
+        "name": "remote-url",
+        "description": null,
+        "source": "https://example.invalid/x.git",
+        "installed": false
+       },
+       {
+        "name": "not-a-plugin-dir",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/skills/thing",
+        "installed": false
+       },
+       {
+        "name": "absolute",
+        "description": null,
+        "source": "/abs/plugins/x",
+        "installed": false
+       },
+       {
+        "name": "broken-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/broken",
+        "installed": false
+       },
+       {
+        "name": "missing-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/missing",
+        "installed": false
+       },
+       {
+        "name": "dup",
+        "description": "Plugin dup.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "installed": false
+       },
+       {
+        "name": "github",
+        "description": "GitHub.",
+        "source": "./skills/github",
+        "installed": true
+       },
+       {
+        "name": "authored",
+        "description": null,
+        "source": "./skills/a",
+        "installed": false
+       }
+      ]
+     }
+    },
+    {
+     "name": "the plugins catalog is cached",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "ref": null,
+        "repo_path": null,
+        "installed": true,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "skills": [
+         {
+          "name": "forecast",
+          "description": "A forecast."
+         },
+         {
+          "name": "city-weather:now",
+          "description": "The weather now."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/now.md",
+         "skills/forecast/SKILL.md"
+        ]
+       },
+       {
+        "name": "remote",
+        "description": "Remote.",
+        "source": "github:acme/remote",
+        "ref": "v1",
+        "repo_path": "plugins/remote",
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "broken-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/broken",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "missing-plugin",
+        "description": null,
+        "source": "{root}/persist/cache/skills/public-skills/plugins/missing",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       },
+       {
+        "name": "dup",
+        "description": "Plugin dup.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/dup",
+        "skills": [],
+        "files": [
+         ".plugin/plugin.json"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "sync",
+     "method": "POST",
+     "path": "/api/skills/sync",
+     "status": 200,
+     "response": {
+      "status": "success",
+      "message": "Skills repository synced successfully"
+     }
+    },
+    {
+     "name": "the skills catalog after sync",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "installed": false
+       }
+      ]
+     }
+    },
+    {
+     "name": "the plugins catalog after sync",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "ref": null,
+        "repo_path": null,
+        "installed": true,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "skills": [
+         {
+          "name": "forecast",
+          "description": "A forecast."
+         },
+         {
+          "name": "city-weather:now",
+          "description": "The weather now."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/now.md",
+         "skills/forecast/SKILL.md"
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "name": "uninstall the plugin",
+     "method": "DELETE",
+     "path": "/api/plugins/installed/city-weather",
+     "status": 200,
+     "response": {
+      "message": "Plugin 'city-weather' uninstalled"
+     }
+    },
+    {
+     "name": "the plugins catalog after the uninstall",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "skills": [
+         {
+          "name": "forecast",
+          "description": "A forecast."
+         },
+         {
+          "name": "city-weather:now",
+          "description": "The weather now."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/now.md",
+         "skills/forecast/SKILL.md"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "installed_after": [
+    {
+     "path": ".installed.json",
+     "text": "{\n  \"extensions\": {}\n}"
+    }
+   ],
+   "plugin_data_after": []
+  },
+  {
+   "name": "catalogs from the fallback file",
+   "files": {
+    "extensions/marketplaces/default.json": "{\"name\": \"ext\", \"owner\": {\"name\": \"OpenHands\"}, \"plugins\": [{\"name\": \"city-weather\", \"source\": \"./plugins/city-weather\", \"description\": \"Weather.\"}, {\"name\": \"remote\", \"source\": {\"source\": \"github\", \"repo\": \"acme/remote\", \"ref\": \"v1\", \"path\": \"plugins/remote\"}, \"description\": \"Remote.\"}], \"skills\": [{\"name\": \"github\", \"source\": \"./skills/github\", \"description\": \"GitHub.\"}]}",
+    "extensions/plugins/city-weather/.plugin/plugin.json": "{\"name\": \"city-weather\", \"version\": \"1.2.0\", \"description\": \"Weather now.\"}",
+    "extensions/plugins/city-weather/commands/now.md": "---\ndescription: The weather now.\n---\nCheck.\n",
+    "extensions/plugins/city-weather/skills/forecast/SKILL.md": "---\nname: forecast\ndescription: A forecast.\n---\nUse it well.\n",
+    "extensions/plugins/broken/.plugin/plugin.json": "{",
+    "extensions/plugins/dup/.plugin/plugin.json": "{\"name\": \"dup\"}",
+    "extensions/skills/github/SKILL.md": "---\nname: github\ndescription: GitHub.\n---\nUse it well.\n"
+   },
+   "symlinks": {},
+   "repos": [
+    "extensions"
+   ],
+   "steps": [
+    {
+     "name": "the skills catalog",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "installed": false
+       },
+       {
+        "name": "remote",
+        "description": "Remote.",
+        "source": "github:acme/remote@v1/plugins/remote",
+        "installed": false
+       },
+       {
+        "name": "github",
+        "description": "GitHub.",
+        "source": "./skills/github",
+        "installed": false
+       }
+      ]
+     }
+    },
+    {
+     "name": "the plugins catalog",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "skills": [
+         {
+          "name": "forecast",
+          "description": "A forecast."
+         },
+         {
+          "name": "city-weather:now",
+          "description": "The weather now."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/now.md",
+         "skills/forecast/SKILL.md"
+        ]
+       },
+       {
+        "name": "remote",
+        "description": "Remote.",
+        "source": "github:acme/remote",
+        "ref": "v1",
+        "repo_path": "plugins/remote",
+        "installed": false,
+        "path": null,
+        "skills": null,
+        "files": null
+       }
+      ]
+     }
+    }
+   ],
+   "installed_after": [],
+   "plugin_data_after": []
+  },
+  {
+   "name": "a manifest that does not validate",
+   "files": {
+    "extensions/.plugin/marketplace.json": "{\"name\": \"ext\", \"plugins\": []}",
+    "extensions/README.md": "x\n"
+   },
+   "symlinks": {},
+   "repos": [
+    "extensions"
+   ],
+   "steps": [
+    {
+     "name": "the skills catalog is empty",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": []
+     }
+    },
+    {
+     "name": "the plugins catalog is empty",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": []
+     }
+    },
+    {
+     "name": "add a fallback file upstream",
+     "write": {
+      "extensions/marketplaces/default.json": "{\"name\": \"ext\", \"owner\": {\"name\": \"OpenHands\"}, \"plugins\": [{\"name\": \"city-weather\", \"source\": \"./plugins/city-weather\", \"description\": \"Weather.\"}]}",
+      "extensions/plugins/city-weather/.plugin/plugin.json": "{\"name\": \"city-weather\", \"version\": \"1.2.0\", \"description\": \"Weather now.\"}",
+      "extensions/plugins/city-weather/commands/now.md": "---\ndescription: The weather now.\n---\nCheck.\n",
+      "extensions/plugins/city-weather/skills/forecast/SKILL.md": "---\nname: forecast\ndescription: A forecast.\n---\nUse it well.\n",
+      "extensions/plugins/broken/.plugin/plugin.json": "{",
+      "extensions/plugins/dup/.plugin/plugin.json": "{\"name\": \"dup\"}",
+      "extensions/skills/github/SKILL.md": "---\nname: github\ndescription: GitHub.\n---\nUse it well.\n"
+     }
+    },
+    {
+     "name": "commit it",
+     "commit": "extensions"
+    },
+    {
+     "name": "an empty catalog was not cached",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "installed": false
+       }
+      ]
+     }
+    },
+    {
+     "name": "nor the plugins one",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": [
+       {
+        "name": "city-weather",
+        "description": "Weather.",
+        "source": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "ref": null,
+        "repo_path": null,
+        "installed": false,
+        "path": "{root}/persist/cache/skills/public-skills/plugins/city-weather",
+        "skills": [
+         {
+          "name": "forecast",
+          "description": "A forecast."
+         },
+         {
+          "name": "city-weather:now",
+          "description": "The weather now."
+         }
+        ],
+        "files": [
+         ".plugin/plugin.json",
+         "commands/now.md",
+         "skills/forecast/SKILL.md"
+        ]
+       }
+      ]
+     }
+    }
+   ],
+   "installed_after": [],
+   "plugin_data_after": []
+  },
+  {
+   "name": "fallback files that do not validate",
+   "files": {
+    "extensions/marketplaces/default.json": "{\"name\": \"ext\", \"owner\": {\"name\": 1}}"
+   },
+   "symlinks": {},
+   "repos": [
+    "extensions"
+   ],
+   "steps": [
+    {
+     "name": "the skills catalog",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": []
+     }
+    },
+    {
+     "name": "the plugins catalog",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": []
+     }
+    },
+    {
+     "name": "a list instead",
+     "write": {
+      "extensions/marketplaces/default.json": "[]"
+     }
+    },
+    {
+     "name": "commit it",
+     "commit": "extensions"
+    },
+    {
+     "name": "the skills catalog with a list",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 500,
+     "response": {
+      "detail": "Internal Server Error",
+      "exception": "'list' object is not a mapping"
+     }
+    }
+   ],
+   "installed_after": [],
+   "plugin_data_after": []
+  },
+  {
+   "name": "a manifest that is a list",
+   "files": {
+    "extensions/.plugin/marketplace.json": "[]",
+    "extensions/marketplaces/default.json": "{\"name\": \"ext\", \"owner\": {\"name\": \"OpenHands\"}, \"plugins\": [{\"name\": \"city-weather\", \"source\": \"./plugins/city-weather\", \"description\": \"Weather.\"}]}",
+    "extensions/plugins/city-weather/.plugin/plugin.json": "{\"name\": \"city-weather\", \"version\": \"1.2.0\", \"description\": \"Weather now.\"}",
+    "extensions/plugins/city-weather/commands/now.md": "---\ndescription: The weather now.\n---\nCheck.\n",
+    "extensions/plugins/city-weather/skills/forecast/SKILL.md": "---\nname: forecast\ndescription: A forecast.\n---\nUse it well.\n",
+    "extensions/plugins/broken/.plugin/plugin.json": "{",
+    "extensions/plugins/dup/.plugin/plugin.json": "{\"name\": \"dup\"}",
+    "extensions/skills/github/SKILL.md": "---\nname: github\ndescription: GitHub.\n---\nUse it well.\n"
+   },
+   "symlinks": {},
+   "repos": [
+    "extensions"
+   ],
+   "steps": [
+    {
+     "name": "the skills catalog",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 500,
+     "response": {
+      "detail": "Internal Server Error",
+      "exception": "'list' object is not a mapping"
+     }
+    },
+    {
+     "name": "the plugins catalog",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 500,
+     "response": {
+      "detail": "Internal Server Error",
+      "exception": "'list' object is not a mapping"
+     }
+    }
+   ],
+   "installed_after": [],
+   "plugin_data_after": []
+  },
+  {
+   "name": "an unreachable repository",
+   "files": {},
+   "symlinks": {},
+   "repos": [],
+   "steps": [
+    {
+     "name": "the skills catalog",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "skills": []
+     }
+    },
+    {
+     "name": "the plugins catalog",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 200,
+     "response": {
+      "disabled": false,
+      "plugins": []
+     }
+    }
+   ],
+   "installed_after": [],
+   "plugin_data_after": []
+  },
+  {
+   "name": "a source the catalogs cannot resolve",
+   "files": {
+    "extensions/.plugin/marketplace.json": "{\"name\": \"ext\", \"owner\": {\"name\": \"OpenHands\"}, \"plugins\": [{\"name\": \"odd\", \"source\": {\"source\": \"npm\", \"package\": \"x\", \"path\": \"plugins/odd\"}}]}"
+   },
+   "symlinks": {},
+   "repos": [
+    "extensions"
+   ],
+   "steps": [
+    {
+     "name": "the skills catalog",
+     "method": "GET",
+     "path": "/api/skills/marketplace",
+     "status": 500,
+     "response": {
+      "detail": "Internal Server Error",
+      "exception": "Invalid plugin source for 'odd': source type 'npm' is missing required field"
+     }
+    },
+    {
+     "name": "the plugins catalog",
+     "method": "GET",
+     "path": "/api/plugins/marketplace",
+     "status": 500,
+     "response": {
+      "detail": "Internal Server Error",
+      "exception": "Invalid plugin source for 'odd': source type 'npm' is missing required field"
+     }
+    }
+   ],
+   "installed_after": [],
+   "plugin_data_after": []
+  }
+ ]
+}

@@ -953,8 +953,9 @@ compared at the end of each.
 
 Differences, not recorded:
 
-- The marketplace catalog with the public catalog enabled, and loading
-  registered marketplaces' skills, answer 501.
+- Loading registered marketplaces' skills answers 501. (The marketplace
+  catalog with the public catalog on is recorded separately: "The public
+  marketplace catalogs, how it was run".)
 - `sync` with the public extensions on runs the same strict refresh of
   `<persistence>/cache/skills/public-skills`, not recorded here (it needs
   the network).
@@ -1022,8 +1023,9 @@ pins `get_cache_path` on fixed paths instead).
 
 Differences, not recorded:
 
-- `POST /fetch` (the strict fetch; the UI does not call it) and the
-  marketplace catalog with the public catalog enabled answer 501.
+- `POST /fetch` (the strict fetch; the UI does not call it) answers 501.
+  The marketplace catalog with the public catalog on is recorded
+  separately (next section).
 - A plugin's hooks, agents and Claude Code `.mcp.json` are not read: no
   route shows them and they leave nothing on disk. Loading plugins into a
   conversation is not ported: a conversation that would load ambient
@@ -1032,6 +1034,43 @@ Differences, not recorded:
 ```sh
 cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_plugins_http.py > $ACTOR_BOX/test/fixtures/plugins_http.json
+```
+
+## The public marketplace catalogs, how it was run
+
+`GET /api/skills/marketplace` and `GET /api/plugins/marketplace` with the
+public catalog on (`ActorBox.Marketplace`, `ActorBox.Marketplace.Catalogs`).
+Both read the clone of the public extensions repository
+(`<persistence>/cache/skills/public-skills`). The recorder
+(`scripts/fixtures/gen_catalogs_http.py`, `test/fixtures/catalogs_http.json`,
+7 scenarios) patches `PUBLIC_SKILLS_REPO` to a local git repository at
+`file://{root}/extensions`, and the replay
+(`test/actor_box/catalogs_http_test.exs`) sets actor-box's
+`:public_skills_repo` application env to the same; nothing else differs.
+
+1. catalogs from the manifest (`.plugin/marketplace.json`): plugins first
+   (a relative source resolved under the clone, GitHub and URL source
+   objects as `<source>@<ref>/<path>` in the skills catalog, a plugin
+   winning a name over a skill), standalone skills as written, an author
+   string and extra fields; the plugins catalog keeping only `./plugins/`
+   sources, with path, skills and files for a folder in the clone (null for
+   one that does not load or is missing); `installed` after installing
+   from the catalog's coordinates and after an uninstall; an upstream change
+   hidden by the 300 s cache until `POST /api/skills/sync` clears both.
+2. catalogs from the fallback `marketplaces/default.json`.
+3. a manifest that does not validate and no fallback (empty, and an empty
+   result not cached: a fallback committed later shows at once).
+4. fallback files that do not validate (empty), or are a list (500, as
+   Python's `{**data}` raises).
+5. a manifest that is a list (500 on both, the fallback not tried: the
+   same `{**data}` error escapes `Marketplace.load`).
+6. an unreachable repository (empty).
+7. a plugin source object of another type (500 on both, as Python's
+   `resolve_plugin_source` raises).
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_catalogs_http.py > $ACTOR_BOX/test/fixtures/catalogs_http.json
 ```
 
 ## The bash routes, how it was run

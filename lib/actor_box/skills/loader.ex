@@ -39,7 +39,12 @@ defmodule ActorBox.Skills.Loader do
   @cache_ttl_ms 60_000
   @cache_key {__MODULE__, :public_cache}
 
-  def public_repo, do: @public_repo
+  @doc """
+  `PUBLIC_SKILLS_REPO`, as the catalogs and `sync` fetch it. Tests point it
+  at a local repository (application env `:public_skills_repo`), as the
+  recorder patches the Python module's constant.
+  """
+  def public_repo, do: Application.get_env(:actor_box, :public_skills_repo, @public_repo)
   def default_marketplace, do: @default_marketplace
 
   @doc "`PUBLIC_SKILLS_REF`: `EXTENSIONS_REF`, default `main`."

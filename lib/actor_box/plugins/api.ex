@@ -7,10 +7,10 @@ defmodule ActorBox.Plugins.API do
   the plugins marketplace catalog (`GET /marketplace`).
 
   Not ported yet: `POST /fetch` (the strict fetch, which the UI does not
-  call), and the marketplace catalog while the public catalog is enabled;
-  both answer 501.
+  call), which answers 501.
 
-  Answers are `{:json, status, body}`.
+  Answers are `{:json, status, body}`, or `{:unhandled, message}` for an
+  exception Python does not catch.
   """
 
   alias ActorBox.{Body, Requests}
@@ -162,11 +162,13 @@ defmodule ActorBox.Plugins.API do
 
   @doc "`get_marketplace_catalog()`."
   def marketplace do
-    if Loader.public_catalog_enabled?() do
-      {:json, 501,
-       %{detail: "Not implemented in actor-box yet: the public plugins marketplace catalog"}}
-    else
-      {:json, 200, PyJSON.object(disabled: true, plugins: [])}
+    case ActorBox.Marketplace.Catalogs.plugins() do
+      {:ok, plugins} ->
+        {:json, 200,
+         PyJSON.object(disabled: not Loader.public_catalog_enabled?(), plugins: plugins)}
+
+      unhandled ->
+        unhandled
     end
   end
 

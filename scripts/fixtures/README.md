@@ -210,6 +210,18 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_plugins_http.py > $ACTOR_BOX/test/fixtures/plugins_http.json
 ```
 
+## Marketplace catalogs
+
+`test/fixtures/catalogs_http.json` records the Python server's two public
+marketplace catalogs from a local stand-in for the extensions repository
+(see the script's docstring and docs/conformance.md, "The public
+marketplace catalogs"). A few seconds.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_catalogs_http.py > $ACTOR_BOX/test/fixtures/catalogs_http.json
+```
+
 ## Conversations
 
 `test/fixtures/conversations_http.json` records conversations directories
