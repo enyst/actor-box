@@ -194,7 +194,11 @@ IDS.update(
 # Client tools (run by the client, acknowledged by the server).
 IDS.update(clienttools="c0ffee9a-0000-4000-8000-00000000009a", clientsummary="c0ffee9c-0000-4000-8000-00000000009c")
 # MCP servers (a small stdio server in Elixir, written into the root).
-IDS.update(mcp="c0ffee9d-0000-4000-8000-00000000009d", mcptwo="c0ffee9e-0000-4000-8000-00000000009e")
+IDS.update(
+    mcp="c0ffee9d-0000-4000-8000-00000000009d",
+    mcptwo="c0ffee9e-0000-4000-8000-00000000009e",
+    mcpoff="c0ffee9f-0000-4000-8000-00000000009f",
+)
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -1981,6 +1985,7 @@ MCP_SCENARIOS = [
                     call("call_add_1", "add", {"a": 2, "b": "3"}),
                     call("call_picture_1", "picture", {}),
                     call("call_fail_1", "fail", {"why": "testing", "extra": None}),
+                    call("call_fruit_1", "fruit", {"kind": "apple", "_count": "3"}),
                 ],
                 1,
             ),
@@ -2010,6 +2015,27 @@ MCP_SCENARIOS = [
             ),
             wait("mcptwo"),
             http("its events", A + "/{mcptwo}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "an MCP server beside a disabled one",
+        "files": MCP_SERVER,
+        "llm": [
+            tool_reply([call("call_echo_1", "echo", {"text": "alone"})], 1),
+            completion("Done.", 2, 1200, 10),
+        ],
+        "steps": [
+            create(
+                "create with a disabled MCP server",
+                "mcpoff",
+                "Echo.",
+                agent_settings={
+                    "llm": llm(),
+                    "mcp_config": {"tst": MCP_TST, "off": {**MCP_TST, "enabled": False}},
+                },
+            ),
+            wait("mcpoff"),
+            http("its events", A + "/{mcpoff}/events/search?limit=100"),
         ],
     },
 ]

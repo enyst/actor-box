@@ -4,7 +4,7 @@ defmodule ActorBox.MCP.Sessions do
   starts them when the agent gets ready: the enabled servers of the
   agent's `mcp_config`, each its own connection, started side by side.
   A server that cannot start or list its tools within 30 seconds costs
-  only its own tools (a warning names it). With more than one configured
+  only its own tools (a warning names it). With more than one enabled
   server every tool is named `{server}_{tool}` (the server still calls it
   by its own name).
 
@@ -50,7 +50,8 @@ defmodule ActorBox.MCP.Sessions do
          "Not implemented in actor-box yet: the MCP server #{elem(remote, 0)} (only stdio servers are ported)"}
 
       true ->
-        {:ok, started(key, servers, length(mcp_config.pairs) > 1)}
+        # Only the enabled servers count (a failing one too).
+        {:ok, started(key, servers, length(servers) > 1)}
     end
   end
 

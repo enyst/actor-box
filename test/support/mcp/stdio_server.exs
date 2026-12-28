@@ -32,6 +32,15 @@ defmodule MCPTestServer do
     %{
       "name" => "fail",
       "inputSchema" => %{"type" => "object", "properties" => %{"why" => %{"type" => "string"}}}
+    },
+    %{
+      "name" => "fruit",
+      "description" => "Names a fruit.",
+      "inputSchema" => %{
+        "type" => "object",
+        "properties" => %{"kind" => %{"type" => "string"}, "_count" => %{"type" => "integer"}},
+        "required" => ["kind"]
+      }
     }
   ]
 
@@ -117,6 +126,16 @@ defmodule MCPTestServer do
            }
          ],
          "isError" => true
+       }}
+
+  defp result("tools/call", %{"name" => "fruit", "arguments" => args}),
+    do:
+      {:ok,
+       %{
+         "content" => [
+           %{"type" => "text", "text" => "#{args["_count"] || 1} #{args["kind"]}"}
+         ],
+         "isError" => false
        }}
 
   defp result("tools/call", %{"name" => name}), do: {:error, -32602, "Unknown tool: " <> name}

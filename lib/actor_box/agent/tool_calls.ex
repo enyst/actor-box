@@ -271,7 +271,10 @@ defmodule ActorBox.Agent.ToolCalls do
     own = Object.get(schema, "properties") || %Object{}
     required = Object.get(schema, "required") || []
 
-    if Enum.any?(own.pairs, fn {k, _} -> k == "kind" or String.starts_with?(k, "_") end) do
+    # A client tool keeps such a field under an alias (not ported); an MCP
+    # tool's model takes it as it is.
+    if tool.mcp == nil and
+         Enum.any?(own.pairs, fn {k, _} -> k == "kind" or String.starts_with?(k, "_") end) do
       {:not_ported, "#{tool.name} (a parameter named kind or starting with _)"}
     else
       fields =
