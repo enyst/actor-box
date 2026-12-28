@@ -746,6 +746,7 @@ defmodule ActorBox.Conversations.Lifecycle do
              {:ok, data} <- PyJSON.decode(raw),
              {:ok, state} <- Model.validate("ConversationState", data, %{cipher: cipher}) do
           stored = fresh_stored(dir, hex, record, cipher)
+          ActorBox.Conversations.ClientTools.restore(Model.get(stored, "client_tools"))
           prepare_workspace(stored)
           state = with_secrets(state, stored)
           entry = %{stored: stored, state: state, signature: signature(conv_dir)}

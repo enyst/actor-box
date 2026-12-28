@@ -101,6 +101,23 @@ defmodule ActorBox.AgentRunHTTPTest do
     end
   end
 
+  # After a restart (the process's client tool kinds and the loaded
+  # conversations forgotten), the first read by id reopens the
+  # conversation and its stored client tools, as Python's does.
+  test "a client action read by id after a restart", %{port: port} do
+    scenario =
+      Enum.find(@scenarios, &(Object.get(&1, "name") == "client tools dispatched to the client"))
+
+    steps = Object.get(scenario, "steps")
+    gets = Enum.find(steps, &(Object.get(&1, "op") == "event_gets"))
+
+    again =
+      gets |> Object.put("name", "each action by id after a restart") |> Object.put("async", true)
+
+    restart = PyJSON.object(op: "restart", name: "a restart", async: true)
+    replay(Object.put(scenario, "steps", steps ++ [restart, again]), port)
+  end
+
   @tag :python
   @tag timeout: 1_200_000
   test "live: Python and actor-box run the same turns against the same fake model", %{
@@ -240,6 +257,11 @@ defmodule ActorBox.AgentRunHTTPTest do
         # A socket frame sent just before may not have reached the server.
         Process.sleep(200)
         wait_run(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
+        ctx
+
+      "restart" ->
+        ActorBox.Conversations.ClientTools.reset()
+        ActorBox.Conversations.Loaded.reset()
         ctx
 
       "event_gets" ->

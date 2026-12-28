@@ -108,6 +108,32 @@ defmodule ActorBox.Conversations.ClientTools do
 
   defp refuse(message), do: {:error, {:json, 422, %{detail: message}}}
 
+  @doc """
+  `_prepare_persisted_runtime`'s `register_client_tools(stored.client_tools)`
+  on reopening a conversation: its specs' kinds become known to this
+  process (a name already known keeps its schema).
+  """
+  def restore(specs) when is_list(specs) and specs != [] do
+    :global.trans({__MODULE__, self()}, fn ->
+      known =
+        Enum.reduce(specs, :persistent_term.get(@key, %{}), fn spec, acc ->
+          Map.put_new(acc, Model.get(spec, "name"), canonical(Model.get(spec, "parameters")))
+        end)
+
+      fields =
+        Enum.reduce(specs, :persistent_term.get(@fields, %{}), fn spec, acc ->
+          Map.put_new(acc, "ClientAction_" <> Model.get(spec, "name"), field_names(spec))
+        end)
+
+      :persistent_term.put(@key, known)
+      :persistent_term.put(@fields, fields)
+    end)
+
+    :ok
+  end
+
+  def restore(_), do: :ok
+
   defp field_names(spec) do
     case Model.get(spec, "parameters") do
       %Object{} = schema ->
