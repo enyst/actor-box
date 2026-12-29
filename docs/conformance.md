@@ -20,6 +20,7 @@ A pass count includes Preconditions when they pass.
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05); during a run its frames are read while the snapshot waits for the state lock, and a message is parked until the step ends. Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
+| F15 Git | Not run under the harness yet. Against recorded Python answers (59 requests, 3 scenarios; see "F15, how it was run"): `GET /api/git/changes`, `/diff` (with `ref` or `commit`), `/commits` and `/commits/{sha}/changes`, and their conversation-addressed aliases. Not ported: repository search and pull-request status, which call a git provider with a stored token (501) | see below |
 | F17 Workspace registry | Not run under the harness yet. Against recorded Python answers (225 requests, 29 scenarios): list, add and add parents (dedupe by `path` against the file and within one body, `parentPath` present, absent, `null`, empty or sent as `parent_path`, unknown fields dropped, non-ASCII), delete from either list (404 per list, 422 without `path`, the last of a repeated `path` wins, encoded queries), every body refusal (empty, too long, wrong types, missing fields, lengths counted in characters), a no-op that writes no `workspaces.json`, eleven kinds of unloadable file (409 on every route, the file left alone, a newer `schema_version` included), ten loadable variants (rewritten by alias with `None` left out), `workspaces.json` as a folder (500 `OperationFailed`), no key, signed tokens (a reader lists but cannot write), an open server | see below |
 | F18 Settings and secrets | Under the harness 27 of 40 entries pass (Preconditions included): defaults, both schemas, auth, the LLM patch, every exposure mode, round trips, agent, conversation and misc diffs, rejected bodies, the agent-kind switch, secret upsert, list, read, delete and names, encryption at rest, the SDK's `RemoteWorkspace`, the experimental list, unreadable and missing files, no cipher, any key string, empty and placeholder values, the secret-name contract, a lost key and a supported rotation. Fail: the bullets that create LLM or agent profiles or activate them (F20, F21 and F22 routes: 501), two whose secret count is off because an earlier failed bullet left its secret behind, conversations (`F18.experimental-switch`) and projects (`F18.experimental-file-changes`). Two fail against the Python server too: `F18.upgrade-from-release` finds no `v*` tag in a checkout whose remote is not `origin`, and `F18.corrupted-files` expects 409 for the retired `conversation_reactions` switch, which Python answers 404 (`Unknown experimental feature`) | see below |
 | F20 LLM profiles | Under the harness, with no provider key in the sandbox (a placeholder `DEEPSEEK_API_KEY`, so the DeepSeek preset fails on both servers): 11 of 38 entries pass, against 14 for the Python server on a fresh run, `F20.store-busy` and `F20.store-busy-responsive` included (another process holding the store lock; see "Store locks" below). The three that pass only on Python are deferrals: three validations against the recipe's local stub endpoint (`F20.validate-provider-errors`, `F20.validate-quota-exhausted`, `F20.validate-unreachable-bounded`), which need the LLM client. Against recorded Python answers (578 requests, 22 scenarios, shared with F23): list, get in every exposure mode, save, validate, delete, rename and activate, with `.json` aliases, name and body refusals, the 50-profile limit, linked provider connections, agent profiles that name a profile, the active pointer, unreadable and corrupt files, a rename whose citation rewrite fails (500 with the `OSError`, the pointer left alone; an inline test makes the folder immutable with `chattr +i`), lost and previous keys, no cipher, signed tokens; `PATCH /api/settings` `active_profile` loads and applies a stored profile. Deferred (501): validating against a live provider, a subscription profile with a stored ChatGPT login | see below |
@@ -1468,6 +1469,55 @@ Not matched:
 cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_files_http.py > $ACTOR_BOX/test/fixtures/files_http.json
 ```
+
+## F15, how it was run
+
+Recorded at `enyst/openhands-agent-server@99d282b`.
+`scripts/fixtures/gen_git_http.py` builds each scenario's repositories with
+shell commands under a pinned git environment (author, committer, dates,
+no system config, `HOME` in the root), so commit ids match on every
+machine. It then records the Python server's answers in 3 scenarios (59
+requests). `test/actor_box/git_http_test.exs` runs the same commands and
+requires the same status and JSON body.
+
+The scenarios cover:
+
+- a repository with work in progress: an edit, a deletion, a staged
+  rename (DELETED and ADDED), a staged addition, untracked files (one with
+  a space and non-ASCII), a file that is not UTF-8, and a file with CRLF
+  endings;
+- the display base each case picks: HEAD without a remote, an unborn
+  HEAD (the empty tree), a branch off a moved `main`, a fully pushed
+  branch (its upstream skipped for the fork point with `origin/main`) and
+  a dirty one (its upstream kept);
+- a folder of repositories: its nested repositories' changes, prefixed;
+- the per-file diff, both sides normalized as `"\n".join(splitlines())`,
+  and the commit-scoped diff, read from git objects;
+- the commit list with `has_more`, and one commit's changes, a root commit
+  against the empty tree;
+- the refusals: a missing `path` and parameter errors (422), an empty
+  `path`, `ref` with `commit`, and unknown refs and commits (400 with
+  git's command line); a folder that is not a repository has no changes,
+  no commits and a null diff.
+
+`ActorBox.Git` runs git as Python does: `subprocess.run(text=True,
+errors="replace")`, so invalid UTF-8 is replaced and `\r\n` becomes
+`\n`, with a 30 second timeout. The aliases at
+`/api/conversations/{runtime_conversation_id}/git/...` bind the
+conversation first, as the file routes do: an invalid id is a 422 with the
+route's own parameter errors, an unknown conversation a 404, and a `path`
+outside its workspace a 422. A reader gets git data only for a path the
+file routes would serve. Every git read that gets past the parameter and
+reader checks counts as activity for `/server_info`'s `idle_time`, as do
+Python's other marks: a file upload, download or new directory, a bash
+command started, executed or stopped, every conversation event but a state
+update, a 30 second pulse while a run is in flight, and streamed model
+text or reasoning as it arrives (at most every 30 seconds per loaded
+conversation, as `_signal_stream_activity` throttles it), and a
+change's `path` turns any backslash into `/`, as the SDK's `GitChange`
+serializer does, even in a POSIX file name.
+
+Not matched: git's own log lines. No recorded commit is dated in UTC: newer git prints `%aI` there as `Z`, older git as `+00:00`, so the answer depends on the installed git on both servers alike.
 
 ## F17, how it was run
 

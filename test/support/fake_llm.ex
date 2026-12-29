@@ -6,7 +6,10 @@ defmodule ActorBox.Test.FakeLLM do
   `@headers`, the body text) and answered with the next reply of the
   script: `{"json": body}`, `{"raw": text}` (sent as is) or `{"sse": [chunk]}` (server-sent events ending
   with `data: [DONE]`), with an optional `status`; a reply with
-  `"gate": true` is held until `release/1`. An exhausted script answers 500.
+  `"gate": true` is held until `release/1`. `{"sse_steps": [step]}` streams
+  as it goes: a step is a chunk, sent at once, or `"wait"`, which holds the
+  stream until `release/1` (each wait takes its own release). An exhausted
+  script answers 500.
 
   Title requests (the automatic title's, told apart by their system
   prompt) are answered from a script of their own (`start/2`) and listed
@@ -218,7 +221,30 @@ defmodule ActorBox.Test.FakeLLM do
       if Object.get(reply, "after_agent"), do: wait_agent(agent, 600)
 
       if Object.get(reply, "gate"), do: wait_open(agent, 600)
-      answer(conn, reply)
+
+      case Object.get(reply, "sse_steps") do
+        nil -> answer(conn, reply)
+        steps -> stream(conn, steps, agent)
+      end
+    end
+
+    defp stream(conn, steps, agent) do
+      conn =
+        conn
+        |> Elixir.Plug.Conn.put_resp_header("content-type", "text/event-stream")
+        |> Elixir.Plug.Conn.send_chunked(200)
+
+      for step <- steps do
+        if step == "wait" do
+          wait_open(agent, 600)
+          Agent.update(agent, &%{&1 | open: false})
+        else
+          {:ok, _} = Elixir.Plug.Conn.chunk(conn, "data: #{PyJSON.encode_spaced!(step)}\n\n")
+        end
+      end
+
+      {:ok, _} = Elixir.Plug.Conn.chunk(conn, "data: [DONE]\n\n")
+      conn
     end
 
     defp wait_agent(_agent, 0), do: :ok

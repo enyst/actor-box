@@ -425,6 +425,63 @@ defmodule ActorBox.AgentRunTest do
     end
   end
 
+  test "streamed text counts as activity for idle_time, at most every 30 s", ctx do
+    chunk = fn delta, finish ->
+      PyJSON.object(
+        id: "chatcmpl-unit",
+        object: "chat.completion.chunk",
+        created: 1_700_000_000,
+        model: "fake-model",
+        choices: [PyJSON.object(index: 0, delta: delta, finish_reason: finish)]
+      )
+    end
+
+    steps = [
+      "wait",
+      chunk.(PyJSON.object(role: "assistant", content: "Hel"), nil),
+      "wait",
+      chunk.(PyJSON.object(content: "lo."), nil),
+      "wait",
+      chunk.(PyJSON.object([]), "stop")
+    ]
+
+    fake = FakeLLM.start([PyJSON.object(sse_steps: steps)])
+    create(ctx, fake, "Hi.", stream: true)
+    wait_for(fn -> FakeLLM.requests(fake) != [] end)
+
+    # Held before the first chunk: nothing marks the clock.
+    Process.sleep(1100)
+    assert idle_time() >= 1.0
+
+    # The first text resets it while the reply is still open.
+    FakeLLM.release(fake)
+    wait_for(fn -> idle_time() == 0.0 end)
+    assert Run.running?(ctx.conv_dir)
+
+    # More text within 30 s is throttled.
+    Process.sleep(1100)
+    FakeLLM.release(fake)
+    Process.sleep(200)
+    assert idle_time() >= 1.0
+
+    FakeLLM.release(fake)
+    wait(ctx)
+    [reply] = kinds(ctx, "MessageEvent") |> Enum.filter(&(Object.get(&1, "source") == "agent"))
+
+    assert [%{"text" => "Hello."}] =
+             reply
+             |> Object.get("llm_message")
+             |> Object.get("content")
+             |> Enum.map(&Map.new(&1.pairs))
+
+    FakeLLM.stop(fake)
+  end
+
+  defp idle_time do
+    {200, info} = get("/server_info")
+    Object.get(info, "idle_time")
+  end
+
   ## Helpers
 
   defp completion(message, finish \\ "stop") do

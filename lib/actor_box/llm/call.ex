@@ -13,7 +13,16 @@ defmodule ActorBox.LLM.Call do
     conversation id, as `LLMCallContext.for_conversation` makes them).
   """
 
-  defstruct [:llm, :features, :gate, messages: [], tools: [], context: %{}, sync: false]
+  defstruct [
+    :llm,
+    :features,
+    :gate,
+    :on_event,
+    messages: [],
+    tools: [],
+    context: %{},
+    sync: false
+  ]
 
   @type t :: %__MODULE__{}
 end

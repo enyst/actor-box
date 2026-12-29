@@ -259,6 +259,7 @@ defmodule ActorBox.Conversations.EventLog do
     conv_dir = Path.expand(conv_dir)
     :ets.match_delete(@none_values, {{conv_dir, :_}, :_})
     :ets.delete(@none_values, {:activity, conv_dir})
+    :ets.delete(@none_values, {:stream_signal, conv_dir})
   end
 
   @doc """
@@ -288,6 +289,25 @@ defmodule ActorBox.Conversations.EventLog do
     end
   end
 
+  @doc """
+  `_signal_stream_activity`: streamed text marks the idle clock at most
+  every ACTIVITY_SIGNAL_INTERVAL (30 s) per loaded conversation; the
+  first chunk since it was loaded always does.
+  """
+  def stream_activity(conv_dir) do
+    key = {:stream_signal, Path.expand(conv_dir)}
+    now = System.monotonic_time(:millisecond)
+
+    case :ets.lookup(@none_values, key) do
+      [{_, last}] when now - last < 30_000 ->
+        :ok
+
+      _ ->
+        :ets.insert(@none_values, {key, now})
+        ActorBox.IdleClock.mark()
+    end
+  end
+
   @doc "`meta.json` was saved (with the in-memory `updated_at`)."
   def activity_saved(conv_dir) do
     if :ets.whereis(@none_values) != :undefined,
@@ -301,6 +321,7 @@ defmodule ActorBox.Conversations.EventLog do
   defp remember_activity(conv_dir, event) do
     if Object.get(event, "kind") != "ConversationStateUpdateEvent" do
       :ets.insert(@none_values, {{:activity, Path.expand(conv_dir)}, System.os_time(:nanosecond)})
+      ActorBox.IdleClock.mark()
       hold(conv_dir)
 
       ActorBox.Conversations.Catalog.update(

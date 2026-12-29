@@ -5,6 +5,7 @@ defmodule ActorBox.Application do
   @impl true
   def start(_type, _args) do
     :persistent_term.put({ActorBox, :started_at}, System.monotonic_time(:millisecond))
+    ActorBox.IdleClock.boot()
     config = ActorBox.Config.load()
     ActorBox.Config.put(config)
     ActorBox.Init.boot(config)

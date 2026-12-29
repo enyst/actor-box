@@ -9,7 +9,7 @@ defmodule ActorBox.Bash.API do
   Answers are `{:json, status, body}`.
   """
 
-  alias ActorBox.{Bash, Body, PyJSON, Requests}
+  alias ActorBox.{Bash, Body, IdleClock, PyJSON, Requests}
   alias ActorBox.Bash.Store
   alias ActorBox.Conversations.API, as: ConversationsAPI
   alias ActorBox.Conversations.{Events, Lifecycle}
@@ -164,7 +164,8 @@ defmodule ActorBox.Bash.API do
   def start(_service, {:respond, response}), do: response
 
   def start(service, request) do
-    with :ok <- cwd_inside(service, request) do
+    with :ok <- IdleClock.mark(),
+         :ok <- cwd_inside(service, request) do
       {:ok, command, _pid} = Bash.start(service, request)
       {:json, 200, command}
     end
@@ -174,7 +175,8 @@ defmodule ActorBox.Bash.API do
   def execute(_service, {:respond, response}), do: response
 
   def execute(service, request) do
-    with :ok <- cwd_inside(service, request) do
+    with :ok <- IdleClock.mark(),
+         :ok <- cwd_inside(service, request) do
       {:ok, command, pid} = Bash.start(service, request)
       Bash.await(pid)
       id = Object.get(command, "id")
@@ -255,6 +257,8 @@ defmodule ActorBox.Bash.API do
 
   @doc "`stop_bash_command`: idempotent for a finished command, 404 for an unknown one."
   def stop(service, id) do
+    IdleClock.mark()
+
     cond do
       Bash.stop(service, id) ->
         {:json, 200, PyJSON.object(success: true)}

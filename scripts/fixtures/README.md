@@ -186,6 +186,17 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_bash_http.py > $ACTOR_BOX/test/fixtures/bash_http.json
 ```
 
+## Git routes
+
+`test/fixtures/git_http.json` records the Python server's answers to the
+git routes (see the script's docstring and docs/conformance.md, "F15, how
+it was run"). A few seconds.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_git_http.py > $ACTOR_BOX/test/fixtures/git_http.json
+```
+
 ## The MCP server probe
 
 `test/fixtures/mcp_test_http.json` records the Python server's answers to
