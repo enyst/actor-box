@@ -52,13 +52,25 @@ defmodule ActorBox.Conversations.RunSlots do
   @doc "The slot this process holds for a create, if any."
   def current, do: Process.get(__MODULE__)
 
-  @doc false
+  @doc """
+  The configured capacity: validated when the config is loaded (and by
+  `InitRequest`), so only an omitted field takes the default.
+  """
   def limit(config \\ Config.current()) do
     case config.extra["max_concurrent_runs"] do
-      n when is_integer(n) and n >= 1 -> n
-      _ -> @default
+      nil ->
+        @default
+
+      n ->
+        case ActorBox.Lax.int(n) do
+          {:ok, n} when n >= 1 -> n
+          _ -> @default
+        end
     end
   end
+
+  @doc "The slot `holder` holds, if any (a run starting its successor)."
+  def held_by(holder), do: GenServer.call(__MODULE__, {:held_by, holder})
 
   @impl true
   def init(nil), do: {:ok, %{slots: %{}, monitors: %{}}}
@@ -78,6 +90,11 @@ defmodule ActorBox.Conversations.RunSlots do
     if Map.has_key?(state.slots, slot),
       do: {:reply, :ok, hold(state, slot, holder)},
       else: {:reply, :gone, state}
+  end
+
+  def handle_call({:held_by, holder}, _from, state) do
+    slot = Enum.find_value(state.monitors, fn {_, {slot, h}} -> if h == holder, do: slot end)
+    {:reply, slot, state}
   end
 
   def handle_call({:release, slot, holder}, _from, state),

@@ -155,7 +155,7 @@ defmodule ActorBox.Config do
         Map.put(acc, field, cast!(field, value))
       end)
 
-    config = %{config | extra: normalize_paths(extra)}
+    config = %{config | extra: extra |> normalize_paths() |> normalize_run_limit()}
 
     config
     |> default_session_keys(typed, env)
@@ -177,6 +177,13 @@ defmodule ActorBox.Config do
       end
     end)
   end
+
+  # `max_concurrent_runs: int = Field(default=10, ge=1)`: lax ("1" is 1),
+  # and an invalid value (0, null, "x") stops the server from starting.
+  defp normalize_run_limit(%{"max_concurrent_runs" => v} = extra),
+    do: Map.put(extra, "max_concurrent_runs", integer!(v, :max_concurrent_runs, &(&1 >= 1)))
+
+  defp normalize_run_limit(extra), do: extra
 
   # The legacy SESSION_API_KEY applies only when no session_api_keys are set.
   defp default_session_keys(config, typed, env) do

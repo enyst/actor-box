@@ -11,6 +11,26 @@ defmodule ActorBox.ConfigTest do
     Config.load(env, path)
   end
 
+  # Config.max_concurrent_runs: int = Field(default=10, ge=1), lax as
+  # pydantic is (checked against the Python model).
+  test "max_concurrent_runs is validated when loaded; only an omitted one is 10" do
+    assert ActorBox.Conversations.RunSlots.limit(load(%{})) == 10
+
+    for {given, want} <- [{"1", 1}, {" 2 ", 2}, {3.0, 3}, {true, 1}, {4, 4}] do
+      config = load(%{}, %{"max_concurrent_runs" => given})
+      assert config.extra["max_concurrent_runs"] == want
+      assert ActorBox.Conversations.RunSlots.limit(config) == want
+    end
+
+    for bad <- [0, nil, "x", -1] do
+      assert_raise ArgumentError, ~r/max_concurrent_runs/, fn ->
+        load(%{}, %{"max_concurrent_runs" => bad})
+      end
+    end
+
+    assert load(%{"OH_MAX_CONCURRENT_RUNS" => "2"}).extra["max_concurrent_runs"] == 2
+  end
+
   test "defaults match the Python server's" do
     config = load(%{})
     assert config.session_api_keys == []

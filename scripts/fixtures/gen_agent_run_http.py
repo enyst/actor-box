@@ -243,6 +243,7 @@ NAMES = [
     "capwait",
     "capbusy",
     "capnone",
+    "caprerun",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -2892,6 +2893,23 @@ GATE_SCENARIOS = [
             wait("capwait"),
             http("its events", A + "/{capwait}/events/search"),
             http("no third conversation", A + "/{capnone}"),
+        ],
+    },
+    {
+        # A message with run during a run, on a full server (capacity 1):
+        # the finishing run hands its slot to the run it starts for the
+        # message, which makes the second model call.
+        "name": "run capacity: a follow-up run takes the slot over",
+        "config": {"max_concurrent_runs": 1},
+        "llm": [gated(completion("First answer.", 1)), completion("Second answer.", 2)],
+        "steps": [
+            create("create, one iteration a run", "caprerun", "First question.", max_iterations=1),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("a second message, run", A + "/{caprerun}/events", "POST", message("Second question."), async_=True),
+            {"op": "release", "name": "the first answer comes", "async": True},
+            {"op": "sleep", "name": "the follow-up run", "seconds": 2.0, "async": True},
+            wait("caprerun"),
+            http("its events", A + "/{caprerun}/events/search"),
         ],
     },
     {

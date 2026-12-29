@@ -631,8 +631,10 @@ defmodule ActorBox.Conversations.Run do
         restart: :temporary
       )
 
+    # A create's slot, or the finishing run's own (its successor takes it
+    # over, as a chained run shares the session permit).
     admitted =
-      case RunSlots.current() do
+      case RunSlots.current() || RunSlots.held_by(self()) do
         nil -> match?({:ok, _}, RunSlots.acquire(pid))
         slot -> RunSlots.share(slot, pid) == :ok or match?({:ok, _}, RunSlots.acquire(pid))
       end
@@ -790,7 +792,7 @@ defmodule ActorBox.Conversations.Run do
         Model.get(state, "head_is_empty")
       )
 
-    messages = events |> EventLog.active_branch(leaf) |> messages()
+    messages = events |> EventLog.active_branch(leaf) |> messages() |> trailing_user()
     id = Model.get(state, "id") |> to_string()
 
     %Call{
@@ -799,6 +801,27 @@ defmodule ActorBox.Conversations.Run do
       tools: ready.tools,
       context: %{session_id: id, prompt_cache_key: id}
     }
+  end
+
+  @trailing_nudge "Your previous response has already been delivered to the user. If the user sent a new message above that your previous response did not address, respond to it now. Otherwise, continue the task."
+
+  # agent/utils._ensure_trailing_user_message: a history that ends with the
+  # assistant (a message came during the model call, so it was saved before
+  # the reply) gets a request-only user turn; it is not saved.
+  defp trailing_user(messages) do
+    case List.last(messages) do
+      %{role: "assistant"} ->
+        messages ++
+          [
+            %{
+              role: "user",
+              content: [%{type: "text", text: @trailing_nudge, cache_prompt: false}]
+            }
+          ]
+
+      _ ->
+        messages
+    end
   end
 
   @convertible ~w(SystemPromptEvent MessageEvent ActionEvent ObservationEvent AgentErrorEvent UserRejectObservation)
