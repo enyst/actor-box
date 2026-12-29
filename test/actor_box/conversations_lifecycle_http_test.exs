@@ -446,6 +446,80 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert Object.get(closed, "updated_at") == active
   end
 
+  test "a state written elsewhere keeps this server's unsaved activity time" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+    active = Object.get(info, "updated_at")
+
+    # Another server changes the state (a policy) and lets go.
+    state_file = Path.join(dir, "base_state.json")
+    {:ok, state} = PyJSON.decode(File.read!(state_file))
+
+    File.write!(
+      state_file,
+      PyJSON.encode!(
+        Object.put(state, "confirmation_policy", PyJSON.object(kind: "AlwaysConfirm"))
+      )
+    )
+
+    assert {200, _} = send_json(:get, "/api/conversations/#{hex}/events/search", nil)
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+    assert Object.get(info, "updated_at") == active
+
+    ActorBox.Conversations.Loaded.shutdown()
+    {:ok, meta} = PyJSON.decode(File.read!(Path.join(dir, "meta.json")))
+    assert Object.get(meta, "updated_at") == active
+  end
+
+  test "another live server's lease keeps meta.json from the close-time save" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    meta = Path.join(dir, "meta.json")
+    before = File.read!(meta)
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+
+    {:ok, host} = :inet.gethostname()
+
+    lease =
+      PyJSON.object(
+        owner_instance_id: "another",
+        generation: 3,
+        expires_at: System.os_time(:second) + 60.0,
+        owner_host: to_string(host),
+        owner_pid: String.to_integer(System.pid())
+      )
+
+    File.write!(Path.join(dir, "owner_lease.json"), PyJSON.encode!(lease))
+    ActorBox.Conversations.Loaded.shutdown()
+    assert File.read!(meta) == before
+  end
+
   test "a conversation met idle before the sweep is closed as the sweep closes it" do
     root = start(PyJSON.object(session_key: true))
     assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))

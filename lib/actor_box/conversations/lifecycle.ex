@@ -943,13 +943,20 @@ defmodule ActorBox.Conversations.Lifecycle do
   A closing conversation's unsaved activity time: `meta.json` as it is on
   disk, with `updated_at` moved on to it if that is later.
   """
-  def save_activity(dir, hex) do
+  def save_activity(dir, hex, activity) do
     cipher = Store.cipher()
     conv_dir = Path.join(dir, hex)
 
     with {:ok, disk} <- Store.read_stored(dir, hex, cipher),
-         newer when newer != disk <- EventLog.with_activity(conv_dir, disk) do
+         newer when newer != disk <- EventLog.at_activity(disk, activity) do
       write_meta(conv_dir, newer, cipher)
+
+      # The catalog reads it as written.
+      Catalog.update(
+        dir,
+        hex,
+        &%{&1 | stored: EventLog.at_activity(&1.stored, activity), cache: nil}
+      )
     end
 
     :ok

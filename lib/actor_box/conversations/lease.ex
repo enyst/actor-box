@@ -53,20 +53,32 @@ defmodule ActorBox.Conversations.Lease do
   leasing is off.
   """
   def with_lease(conv_dir, fun) do
-    if ttl() > 0 do
-      case claim(conv_dir) do
-        {:ok, generation} ->
-          try do
-            {:ok, fun.()}
-          after
-            release(conv_dir, generation)
-          end
+    key = {__MODULE__, :claimed, Path.expand(conv_dir)}
 
-        :held ->
-          :held
-      end
-    else
-      {:ok, fun.()}
+    cond do
+      ttl() <= 0 ->
+        {:ok, fun.()}
+
+      # Already this process's (a write inside a write): kept, not released
+      # under the outer one.
+      Process.get(key) ->
+        {:ok, fun.()}
+
+      true ->
+        case claim(conv_dir) do
+          {:ok, generation} ->
+            Process.put(key, true)
+
+            try do
+              {:ok, fun.()}
+            after
+              Process.delete(key)
+              release(conv_dir, generation)
+            end
+
+          :held ->
+            :held
+        end
     end
   end
 

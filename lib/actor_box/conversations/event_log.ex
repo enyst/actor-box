@@ -262,25 +262,26 @@ defmodule ActorBox.Conversations.EventLog do
   the next save (at the latest when the conversation is closed). `stored`
   with that time, if it is the later one.
   """
-  def with_activity(conv_dir, %Model{} = stored) do
-    case :ets.lookup(@none_values, {:activity, Path.expand(conv_dir)}) do
-      [{_, ns}] ->
-        current = Model.get(stored, "updated_at")
+  def with_activity(conv_dir, stored), do: at_activity(stored, activity(conv_dir))
 
-        if current == nil or div(ns, 1000) > PyDatetime.sort_key(current),
-          do: Model.put(stored, "updated_at", PyDatetime.from_ns(ns)),
-          else: stored
+  @doc "`stored` with `updated_at` moved on to `ns`, if that is later (nil: as it is)."
+  def at_activity(%Model{} = stored, ns) when is_integer(ns) do
+    current = Model.get(stored, "updated_at")
 
-      [] ->
-        stored
-    end
+    if current == nil or div(ns, 1000) > PyDatetime.sort_key(current),
+      do: Model.put(stored, "updated_at", PyDatetime.from_ns(ns)),
+      else: stored
   end
 
-  def with_activity(_conv_dir, stored), do: stored
+  def at_activity(stored, _ns), do: stored
 
-  @doc "Whether activity since the last `meta.json` save is unsaved."
-  def unsaved_activity?(conv_dir),
-    do: :ets.member(@none_values, {:activity, Path.expand(conv_dir)})
+  @doc "The activity time not saved to `meta.json` yet (ns), or nil."
+  def activity(conv_dir) do
+    case :ets.lookup(@none_values, {:activity, Path.expand(conv_dir)}) do
+      [{_, ns}] -> ns
+      [] -> nil
+    end
+  end
 
   @doc "`meta.json` was saved (with the in-memory `updated_at`)."
   def activity_saved(conv_dir) do

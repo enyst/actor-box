@@ -620,8 +620,13 @@ conversation is closed: evicted by the sweep, met idle before it, or the
 server stopping (a recorded scenario: a message without a run puts the
 older conversation first, before and after a restart). The close-time
 save writes only that time, and only over an older one, onto `meta.json`
-as it is then, so another server's rename survives it, as Python's write
-guard refuses a save once the conversation is not its own.
+as it is then, under the state lock and the lease as every metadata write
+is, so another server's rename survives it; a lease another live server
+holds refuses it, as Python's write guard does. Python holds the lease
+while a conversation is loaded, so another server cannot change its
+state meanwhile; actor-box claims it per write, so another server can, and
+the activity time not saved yet is then saved onto that server's
+metadata before the stale entry is let go.
 
 Not ported: the `PatternSecurityAnalyzer` and the
 `PolicyRailSecurityAnalyzer` (a run under either ends `error` with
