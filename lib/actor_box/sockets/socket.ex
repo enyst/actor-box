@@ -125,6 +125,8 @@ defmodule ActorBox.Sockets.Socket do
   def handle_info({:bash_event, event}, %{bash: _} = state),
     do: {:push, {:text, PyJSON.encode!(event)}, state}
 
+  def handle_info({:late_frames, frames}, state), do: push(frames, state)
+
   def handle_info(_message, state), do: {:ok, state}
 
   defp authenticated(state) do

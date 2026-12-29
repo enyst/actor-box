@@ -234,6 +234,16 @@ NAMES = [
     "sockinbox",
     "authors",
     "authpark",
+    "confirm",
+    "reject",
+    "risky",
+    "obo",
+    "obomsg",
+    "restart",
+    "capwait",
+    "capbusy",
+    "capnone",
+    "caprerun",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -295,6 +305,9 @@ UMASK = 0o022
 DEFAULT_MODE = "{0o666-umask}"
 
 
+FERNET = re.compile(r"gAAAAA[A-Za-z0-9_\-]+=*")
+
+
 class Norm:
     def __init__(self, root, llm_url):
         self.root = str(root)
@@ -305,6 +318,8 @@ class Norm:
     def __call__(self, text):
         text = NO_RESPONSE.sub(r"\1{response}", text)
         text = text.replace(self.root, "{root}").replace(self.llm_url, "{llm}")
+        # Fernet tokens (a cipher's saved secrets) differ at each write.
+        text = FERNET.sub("{fernet}", text)
         text = UUID.sub(self._uuid, text)
         text = HEX32.sub(self._hex, text)
         text = TIME.sub("{time}", text)
@@ -586,6 +601,9 @@ def make_config(root, config):
         preload_tools=False,
         enable_browser=config.get("enable_browser", False),
         auth_public_keys=auth_public_keys() if config.get("auth") else [],
+        # A cipher, so that the LLM key is saved and a cold wake can run.
+        **({"secret_key": config["secret_key"]} if config.get("secret_key") else {}),
+        **({"max_concurrent_runs": config["max_concurrent_runs"]} if config.get("max_concurrent_runs") else {}),
     )
 
 
@@ -821,7 +839,24 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False):
                     and _prompt_tokens(event) > 0
                 )
                 title = titled and after.get("key") == "stats"
-                if not (reply or actions or failed or again or paused or title):
+                # Confirmation mode: with an analyzer, the stats land while
+                # the verdict's secrets are masked (the lock let go), so
+                # right before the SecurityAnalysisEvent; without one, the
+                # step keeps the lock to its end, so right after the
+                # waiting status that follows the actions.
+                analysis = calls and after.get("kind") == "SecurityAnalysisEvent"
+                waited = (
+                    before.get("key") == "execution_status"
+                    and before.get("value") == "waiting_for_confirmation"
+                    and i >= 2
+                    and log[i - 2].get("kind") == "ActionEvent"
+                )
+                # A reply whose every call was refused runs nothing: the
+                # stats land as the step ends, before the next step.
+                refused = calls and before.get("kind") == "AgentErrorEvent"
+                if not (reply or actions or failed or again or paused or title or analysis or waited or refused):
+                    if os.environ.get("QA_DEBUG"):
+                        print("unordered:", [(e.get("kind"), e.get("key") or e.get("tool_name")) for e in log[max(0, i - 2) : i + 2]], file=sys.stderr)
                     return False
     return True
 
@@ -933,12 +968,36 @@ def without_terminal_executor():
 
 
 def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
-    with TestClient(create_app(make_config(root, config)), raise_server_exceptions=False) as client:
+    # A list so that a "restart" step can swap in a fresh server process
+    # state (a new app over the same files: conversations wake cold).
+    clients = [TestClient(create_app(make_config(root, config)), raise_server_exceptions=False)]
+    clients[0].__enter__()
+    try:
+        _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
+    finally:
+        clients[0].__exit__(None, None, None)
+    return _scenario_out(scenario, fake, steps, norm)
+
+
+def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients):
+    if True:
+        client = clients[0]
         before = files(root)
         for step in scenario["steps"]:
             out = dict(step)
             kind = step["op"]
-            if kind == "http":
+            if kind == "restart":
+                for ws in sockets.values():
+                    try:
+                        ws.__exit__(None, None, None)
+                    except Exception:
+                        pass
+                sockets.clear()
+                clients[0].__exit__(None, None, None)
+                clients[0] = TestClient(create_app(make_config(root, config)), raise_server_exceptions=False)
+                clients[0].__enter__()
+                client = clients[0]
+            elif kind == "http":
                 path = resolve(step["path"], root, fake.url)
                 kwargs = {"headers": step_headers(step, headers)}
                 if "body" in step:
@@ -1007,6 +1066,9 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
                 ws.__exit__(None, None, None)
             except Exception:
                 pass
+
+
+def _scenario_out(scenario, fake, steps, norm):
     requests = [
         {**r, "path": r["path"], "headers": {k: norm(v) for k, v in r["headers"].items()}, "body": norm(r["body"])}
         for r in fake.requests
@@ -2776,6 +2838,190 @@ GATE_SCENARIOS = [
             {"op": "ws_recv", "name": "the replay, with both authors", "socket": "again"},
             {"op": "ws_close", "name": "close it", "socket": "again"},
             http("its events", A + "/{authpark}/events/search"),
+        ],
+    },
+    {
+        # Confirmation mode (AlwaysConfirm): the step's actions wait for the
+        # user (waiting_for_confirmation, the run ends); accepting runs them,
+        # then the run goes on. A single finish never waits.
+        "name": "confirmation: always confirm, then accept",
+        "llm": [
+            tool_reply([editor("call_conf_1", "view", "{root}/ws/confirm")], 1),
+            tool_reply([call("call_conf_2", "finish", {"message": "Viewed it."})], 2),
+        ],
+        "steps": [
+            create("create, always confirm", "confirm", "Look at the folder.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            wait("confirm"),
+            http("waiting for confirmation", A + "/{confirm}"),
+            http("the actions wait", A + "/{confirm}/events/search"),
+            http("accept", A + "/{confirm}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("confirm"),
+            http("accept again: nothing waits, a success", A + "/{confirm}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("confirm"),
+            http("its events", A + "/{confirm}/events/search"),
+        ],
+    },
+    {
+        # The run capacity (max_concurrent_runs 1): while one conversation's
+        # run holds the slot, accepting a waiting step, /run, a message with
+        # run (saved, then 429), a socket message and a create are refused;
+        # once the slot is free, accepting runs.
+        "name": "run capacity: a full server refuses new runs",
+        "config": {"max_concurrent_runs": 1},
+        "llm": [
+            tool_reply([editor("call_cap_1", "view", "{root}/ws/capwait")], 1),
+            gated(completion("Done here.", 2)),
+            completion("Seen it.", 3),
+        ],
+        "steps": [
+            create("create, always confirm", "capwait", "Look at the folder.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            wait("capwait"),
+            create("create another, its run holds the slot", "capbusy", "Say done."),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("accept: no free slot", A + "/{capwait}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            http("run: no free slot", A + "/{capwait}/run", "POST", async_=True),
+            http("a message, run: saved, no free slot", A + "/{capwait}/events", "POST", message("Any news?"), async_=True),
+            {"op": "ws_open", "name": "events socket", "socket": "events", "path": "/sockets/events/{capwait}", "async": True},
+            {"op": "ws_recv", "name": "snapshot", "socket": "events", "async": True},
+            {"op": "ws_send", "name": "a socket message", "socket": "events", "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "Hello?"}]}), "async": True},
+            {"op": "ws_recv", "name": "the refusal", "socket": "events", "async": True},
+            {"op": "ws_close", "name": "close events", "socket": "events", "async": True},
+            http("a third conversation: no free slot", A, "POST", {"conversation_id": "{dashed:capnone}", "workspace": {"working_dir": "{root}/ws/capnone"}, "agent_settings": {"llm": llm()}, "autotitle": False}, async_=True),
+            {"op": "release", "name": "the busy run's answer comes", "async": True},
+            wait("capbusy"),
+            http("accept: the slot is free", A + "/{capwait}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("capwait"),
+            http("its events", A + "/{capwait}/events/search"),
+            http("no third conversation", A + "/{capnone}"),
+        ],
+    },
+    {
+        # A message with run during a run, on a full server (capacity 1):
+        # the finishing run hands its slot to the run it starts for the
+        # message, which makes the second model call.
+        "name": "run capacity: a follow-up run takes the slot over",
+        "config": {"max_concurrent_runs": 1},
+        "llm": [gated(completion("First answer.", 1)), completion("Second answer.", 2)],
+        "steps": [
+            create("create, one iteration a run", "caprerun", "First question.", max_iterations=1),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("a second message, run", A + "/{caprerun}/events", "POST", message("Second question."), async_=True),
+            {"op": "release", "name": "the first answer comes", "async": True},
+            {"op": "sleep", "name": "the follow-up run", "seconds": 2.0, "async": True},
+            wait("caprerun"),
+            http("its events", A + "/{caprerun}/events/search"),
+        ],
+    },
+    {
+        # EventService.start reapplies the stored (meta.json) policy: a
+        # policy set over the API lasts until the conversation wakes cold.
+        "name": "confirmation: the policy after a restart",
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [
+            tool_reply([editor("call_rst_1", "view", "{root}/ws/restart")], 1),
+        ],
+        "steps": [
+            create("create, always confirm", "restart", None, tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            http("never confirm", A + "/{restart}/confirmation_policy", "POST", {"policy": {"kind": "NeverConfirm"}}),
+            http("the policy set", A + "/{restart}"),
+            {"op": "restart", "name": "a restart"},
+            http("a message, run: the stored policy is back", A + "/{restart}/events", "POST", message("Look at the folder."), async_=True),
+            wait("restart"),
+            http("waiting again", A + "/{restart}"),
+            http("its events", A + "/{restart}/events/search"),
+            http("a refused body for an unknown conversation: 404 first", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/events/respond_to_confirmation", "POST", {"reason": "no accept"}),
+            http("a refused policy for an unknown conversation: 422 first", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/confirmation_policy", "POST", {"policy": {"kind": "Nope"}}),
+        ],
+    },
+    {
+        # Rejecting: each pending action gets a UserRejectObservation with the
+        # reason, the conversation is idle; the next message's run reads it.
+        "name": "confirmation: reject, then a message",
+        "llm": [
+            tool_reply([editor("call_rej_1", "view", "{root}/ws/reject"), editor("call_rej_2", "view", "{root}/ws")], 1),
+            completion("Understood, I will not look.", 2),
+        ],
+        "steps": [
+            create("create, always confirm", "reject", "Look at the folders.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            wait("reject"),
+            http("reject with a reason", A + "/{reject}/events/respond_to_confirmation", "POST", {"accept": False, "reason": "Not now."}),
+            http("idle", A + "/{reject}"),
+            http("reject again: nothing pending", A + "/{reject}/events/respond_to_confirmation", "POST", {"accept": False}),
+            http("a refused body", A + "/{reject}/events/respond_to_confirmation", "POST", {"reason": "no accept"}),
+            http("an unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/events/respond_to_confirmation", "POST", {"accept": True}),
+            http("the policy of an unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/confirmation_policy", "POST", {"policy": {"kind": "NeverConfirm"}}),
+            http("a policy and a bad id", A + "/not-a-uuid/confirmation_policy", "POST", {"policy": {"kind": "Nope"}}),
+            http("a message, run", A + "/{reject}/events", "POST", message("Fine, carry on."), async_=True),
+            wait("reject"),
+            http("its events", A + "/{reject}/events/search"),
+        ],
+    },
+    {
+        # ConfirmRisky with the LLM analyzer: the model's security_risk is
+        # the action's risk (read-only tools stay UNKNOWN), a
+        # SecurityAnalysisEvent records the verdict, and only a HIGH (or
+        # UNKNOWN) risk waits. An invalid risk is the call's error.
+        "name": "confirmation: risky actions, the LLM analyzer",
+        # Five calls, each stats update racing the step for the lock.
+        "attempts": int(os.environ.get("QA_ATTEMPTS", 60)),
+        "llm": [
+            tool_reply([editor("call_risk_1", "view", "{root}/ws/risky", security_risk="LOW")], 1),
+            tool_reply([editor("call_risk_2", "view", "{root}/ws/risky", security_risk="EXTREME")], 2),
+            tool_reply([call("call_risk_3", "think", {"thought": "Read-only.", "security_risk": "HIGH"}), editor("call_risk_4", "view", "{root}/ws", security_risk="MEDIUM")], 3),
+            tool_reply([editor("call_risk_5", "view", "{root}/ws", security_risk="HIGH")], 4),
+            completion("Done.", 5),
+        ],
+        "steps": [
+            create(
+                "create, confirm risky",
+                "risky",
+                "Look around.",
+                tools=["file_editor", "think"],
+                confirmation_policy={"kind": "ConfirmRisky", "threshold": "HIGH", "confirm_unknown": True},
+                security_analyzer={"kind": "LLMSecurityAnalyzer"},
+            ),
+            wait("risky"),
+            http("waiting on the HIGH risk", A + "/{risky}"),
+            http("never confirm from now on", A + "/{risky}/confirmation_policy", "POST", {"policy": {"kind": "NeverConfirm"}}),
+            http("a refused policy", A + "/{risky}/confirmation_policy", "POST", {"policy": {"kind": "ConfirmRisky", "threshold": "UNKNOWN"}}),
+            http("still waiting", A + "/{risky}"),
+            http("accept", A + "/{risky}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("risky"),
+            http("its events", A + "/{risky}/events/search"),
+        ],
+    },
+    {
+        # An outside person's message (X-OpenHands-On-Behalf-Of) never
+        # approves a waiting step: with run it is saved and answered 409.
+        # A member's message with run approves it.
+        "name": "confirmation: an outside person's message does not approve",
+        "config": {"auth": True},
+        "llm": [
+            tool_reply([editor("call_obo_1", "view", "{root}/ws/obo")], 1),
+            completion("Looked, and read both messages.", 2),
+        ],
+        "steps": [
+            {**create("a member creates it, always confirm", "obo", "Look at the folder.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}), "token": {"name": "QA Member"}},
+            wait("obo"),
+            {
+                **http("an outside person's message with run: saved, 409", A + "/{obo}/events", "POST", {**message("Go ahead from Slack."), "message_id": "{dashed:obomsg}"}),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            {
+                **http("sent again: still 409", A + "/{obo}/events", "POST", {**message("Go ahead from Slack."), "message_id": "{dashed:obomsg}"}),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            {
+                **http("without run: saved, a success", A + "/{obo}/events", "POST", message("Just a note.", run=False)),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            http("still waiting", A + "/{obo}"),
+            {**http("the member's message with run approves", A + "/{obo}/events", "POST", message("Yes, go ahead."), async_=True), "token": {"name": "QA Member"}},
+            wait("obo"),
+            http("its events", A + "/{obo}/events/search"),
         ],
     },
 ]

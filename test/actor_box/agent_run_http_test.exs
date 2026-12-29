@@ -574,6 +574,7 @@ defmodule ActorBox.AgentRunHTTPTest do
   defp norm(text, ctx) do
     text = Regex.replace(@no_response, text, "\\1{response}")
     text = text |> String.replace(ctx.root, "{root}") |> String.replace(ctx.llm, "{llm}")
+    text = Regex.replace(~r/gAAAAA[A-Za-z0-9_\-]+=*/, text, "{fernet}")
 
     text =
       Regex.replace(@uuid, text, fn id ->
@@ -679,15 +680,24 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     File.write!(
       Path.join(root, "config.json"),
-      JSON.encode!(%{
-        session_api_keys: [@session_key],
-        enable_browser: browser,
-        auth_public_keys:
-          if(Object.get(config, "auth") == true,
-            do: [TokenSigner.config_entry(@auth_key)],
-            else: []
-          )
-      })
+      JSON.encode!(
+        %{
+          secret_key: Object.get(config, "secret_key"),
+          session_api_keys: [@session_key],
+          enable_browser: browser,
+          auth_public_keys:
+            if(Object.get(config, "auth") == true,
+              do: [TokenSigner.config_entry(@auth_key)],
+              else: []
+            )
+        }
+        |> Map.merge(
+          case Object.get(config, "max_concurrent_runs") do
+            nil -> %{}
+            n -> %{max_concurrent_runs: n}
+          end
+        )
+      )
     )
 
     # A Chromium is "found" so that enable_browser alone decides, as it did

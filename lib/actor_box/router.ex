@@ -73,6 +73,9 @@ defmodule ActorBox.Router do
     {"POST", "/api/conversations/{conversation_id}/events/batch"} => :events_batch,
     {"POST", "/api/conversations/{conversation_id}/events"} => :send_message,
     {"POST", "/api/conversations/{conversation_id}/run"} => :conversation_run,
+    {"POST", "/api/conversations/{conversation_id}/events/respond_to_confirmation"} =>
+      :respond_to_confirmation,
+    {"POST", "/api/conversations/{conversation_id}/confirmation_policy"} => :confirmation_policy,
     {"POST", "/api/conversations/{conversation_id}/pause"} => :conversation_pause,
     {"POST", "/api/conversations/{conversation_id}/interrupt"} => :conversation_interrupt,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
@@ -534,8 +537,23 @@ defmodule ActorBox.Router do
         ActorBox.Conversations.RunRoutes.send_message(
           id,
           conn.private[:body],
-          Auth.author(conn.private.principal)
+          Auth.author(conn.private.principal),
+          conn.private.principal.on_behalf_of == nil
         )
+      )
+
+  defp apply_handler(:respond_to_confirmation, conn, %{"conversation_id" => id}),
+    do:
+      render(
+        conn,
+        ActorBox.Conversations.RunRoutes.respond_to_confirmation(id, conn.private[:body])
+      )
+
+  defp apply_handler(:confirmation_policy, conn, %{"conversation_id" => id}),
+    do:
+      render(
+        conn,
+        ActorBox.Conversations.RunRoutes.set_confirmation_policy(id, conn.private[:body])
       )
 
   defp apply_handler(:conversation_run, conn, %{"conversation_id" => id}),

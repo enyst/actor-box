@@ -78,7 +78,14 @@ defmodule ActorBox.Conversations.Lifecycle do
       if Map.has_key?(catalog.records, hex) do
         reuse(dir, cipher, catalog, hex, include)
       else
-        create_new(request, hex, dir, cipher, catalog, include, author)
+        # Admission first (RunSlot.acquire): a full server creates nothing;
+        # the first run shares the slot.
+        case ActorBox.Conversations.RunSlots.with_slot(fn ->
+               create_new(request, hex, dir, cipher, catalog, include, author)
+             end) do
+          {:ok, response} -> response
+          :full -> detail(429, ActorBox.Conversations.Run.run_limit())
+        end
       end
     end
   end
@@ -756,7 +763,14 @@ defmodule ActorBox.Conversations.Lifecycle do
           stored = fresh_stored(dir, hex, record, cipher)
           ActorBox.Conversations.ClientTools.restore(Model.get(stored, "client_tools"))
           prepare_workspace(stored)
-          state = with_secrets(state, stored)
+          # EventService.start: the stored policy and analyzer set again,
+          # over whatever the API set since (saved if they differ).
+          woken = with_policies(state, stored)
+
+          if Model.dump(woken, :redact) |> policies() != Model.dump(state, :redact) |> policies(),
+            do: write_state(conv_dir, woken, cipher)
+
+          state = with_secrets(woken, stored)
           entry = %{stored: stored, state: state, signature: signature(conv_dir)}
           {:ok, Loaded.put(dir, hex, recover_running(conv_dir, entry, cipher))}
         else

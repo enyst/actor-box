@@ -76,7 +76,7 @@ defmodule ActorBox.Agent.ToolCalls do
   and after a refused one its `AgentErrorEvent`. `{:not_ported, name}`
   when a call would run a tool actor-box has no answer for.
   """
-  def events(response, info, tools) do
+  def events(response, info, tools, opts \\ []) do
     by_name = Map.new(tools, &{&1.name, &1})
     available = Enum.map(tools, & &1.name)
 
@@ -96,6 +96,7 @@ defmodule ActorBox.Agent.ToolCalls do
       end)
 
     shared = %{
+      analyzer: Keyword.get(opts, :analyzer, false),
       thought:
         if(is_binary(response.content),
           do: [PyJSON.object(cache_prompt: false, type: "text", text: response.content)],
@@ -180,8 +181,39 @@ defmodule ActorBox.Agent.ToolCalls do
       |> Object.put("name", tool.name)
       |> Object.put("arguments", PyJSON.encode_spaced!(arguments))
 
-    {_risk, arguments} = Object.pop(arguments, "security_risk")
+    case security_risk(arguments, tool, shared) do
+      {:ok, risk, arguments} ->
+        build_validated(
+          call,
+          original,
+          requested,
+          tool,
+          arguments,
+          shared,
+          risk,
+          action_type,
+          properties
+        )
 
+      {:error, error, arguments} ->
+        error =
+          "Error validating tool '#{requested}': #{error}. Parameters provided: #{keys(arguments)}"
+
+        refused(original, requested, error, nil, shared)
+    end
+  end
+
+  defp build_validated(
+         call,
+         original,
+         requested,
+         tool,
+         arguments,
+         shared,
+         risk,
+         action_type,
+         properties
+       ) do
     {summary, arguments} =
       if Object.has_key?(properties, "summary") do
         case Object.get(arguments, "summary") do
@@ -212,7 +244,7 @@ defmodule ActorBox.Agent.ToolCalls do
 
         action_event(call, tool.name, shared,
           action: action,
-          security_risk: "UNKNOWN",
+          security_risk: risk,
           summary: summary
         )
 
@@ -224,6 +256,29 @@ defmodule ActorBox.Agent.ToolCalls do
 
         details = Enum.map(errors, &PyJSON.object(type: &1.type, loc: &1.loc))
         refused(original, requested, error, details, shared)
+    end
+  end
+
+  # Agent._extract_security_risk: `security_risk` taken out of the
+  # arguments; the action's risk only when an analyzer is set and the tool
+  # is not read-only (UNKNOWN otherwise, and when the model left it out).
+  # A value that is no SecurityRisk refuses the call.
+  @risks ~w(UNKNOWN LOW MEDIUM HIGH)
+
+  defp security_risk(arguments, tool, shared) do
+    {raw, arguments} = Object.pop(arguments, "security_risk")
+    annotations = Object.get(tool.event, "annotations")
+    read_only = match?(%Object{}, annotations) and Object.get(annotations, "readOnlyHint") == true
+
+    cond do
+      read_only or not shared.analyzer or raw == nil ->
+        {:ok, "UNKNOWN", arguments}
+
+      raw in @risks ->
+        {:ok, raw, arguments}
+
+      true ->
+        {:error, "#{ActorBox.Skills.YAML.py_repr(raw)} is not a valid SecurityRisk", arguments}
     end
   end
 
@@ -295,7 +350,16 @@ defmodule ActorBox.Agent.ToolCalls do
         |> Object.put("name", tool.name)
         |> Object.put("arguments", PyJSON.encode_spaced!(arguments))
 
-      {_risk, arguments} = Object.pop(arguments, "security_risk")
+      {risk, arguments} =
+        case security_risk(arguments, tool, shared) do
+          {:ok, risk, arguments} ->
+            {{:ok, risk}, arguments}
+
+          {:error, error, arguments} ->
+            {{:error,
+              "Error validating tool '#{requested}': #{error}. Parameters provided: #{keys(arguments)}"},
+             arguments}
+        end
 
       # _extract_summary: a tool's own `summary` stays in its arguments and,
       # trimmed, is the event's summary too.
@@ -319,13 +383,21 @@ defmodule ActorBox.Agent.ToolCalls do
           do: %Object{pairs: Enum.reject(arguments.pairs, fn {_, v} -> v == nil end)},
           else: arguments
 
-      case Model.validate_fields(action_type, fields, validated) do
+      case risk do
+        {:error, error} -> {:risk_error, error}
+        {:ok, _} -> Model.validate_fields(action_type, fields, validated)
+      end
+      |> case do
+        {:risk_error, error} ->
+          refused(original, requested, error, nil, shared)
+
         {:ok, %Object{pairs: pairs}} ->
           action = wrap.(pairs)
+          {:ok, risk} = risk
 
           action_event(call, tool.name, shared,
             action: action,
-            security_risk: "UNKNOWN",
+            security_risk: risk,
             summary: summary
           )
 

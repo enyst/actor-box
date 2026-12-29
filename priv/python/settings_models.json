@@ -2500,6 +2500,22 @@
    "compact": false,
    "by_name": false
   },
+  "ConfirmationResponseRequest": {
+   "fields": [
+    "accept",
+    "reason"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "ContextWarningEvent": {
    "fields": [
     "id",
@@ -6891,6 +6907,21 @@
      "$factory": "now_isoformat"
     }
    },
+   "compact": false,
+   "by_name": false
+  },
+  "SetConfirmationPolicyRequest": {
+   "fields": [
+    "policy"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false,
    "by_name": false
   },
@@ -15812,6 +15843,32 @@
       "default": null
      }
     },
+    "type": "object"
+   },
+   "ConfirmationResponseRequest": {
+    "properties": {
+     "accept": {
+      "type": "boolean"
+     },
+     "reason": {
+      "default": "User rejected the action.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "accept"
+    ],
+    "type": "object"
+   },
+   "SetConfirmationPolicyRequest": {
+    "properties": {
+     "policy": {
+      "$ref": "#/$defs/ConfirmationPolicyBase"
+     }
+    },
+    "required": [
+     "policy"
+    ],
     "type": "object"
    },
    "ACPToolCallEvent": {
