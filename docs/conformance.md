@@ -1007,7 +1007,7 @@ server that gives no session id gets no GET stream and no DELETE.
 `POST /api/mcp/test` (`ActorBox.MCP.Probe`) connects to one candidate
 server, lists its tools, optionally calls one tool the caller names, and
 closes the connection. `scripts/fixtures/gen_mcp_test_http.py` records
-the Python server's answers in 5 scenarios (53 requests) and
+the Python server's answers in 5 scenarios (55 requests) and
 `test/actor_box/mcp_test_http_test.exs` replays them, requiring the same
 status and JSON body. The MCP server is the test server, over stdio and,
 for one scenario, over HTTP on port 47813 (`MCP_TOKEN` set, so a request
@@ -1042,7 +1042,8 @@ Then, as in Python:
 The failures and their kinds follow the Python stack:
 
 - `connection`: fastmcp's "Client failed to connect: ...", for a command
-  that is not found (`[Errno 2] ...`) and for a server that cannot be
+  that is not found (`[Errno 2] ...`), a working directory that cannot
+  be entered (`[Errno 2]`, `[Errno 20]`), and a server that cannot be
   reached (httpx's "All connection attempts failed").
 - `timeout`: the connection and listing take longer than `timeout`. The
   message names the server.

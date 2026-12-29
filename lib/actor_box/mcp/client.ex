@@ -109,6 +109,41 @@ defmodule ActorBox.MCP.Client do
   end
 
   defp init_stdio(spec) do
+    case cwd_error(Object.get(spec, "cwd")) do
+      nil -> start_stdio(spec)
+      message -> {:stop, message}
+    end
+  end
+
+  # Popen's child changes to `cwd` before it runs the command, so a
+  # working directory it cannot enter is the error ahead of any other.
+  defp cwd_error(cwd) when is_binary(cwd) do
+    repr = ActorBox.Settings.Validators.py_repr(cwd)
+
+    case File.stat(cwd) do
+      {:ok, %File.Stat{type: :directory, mode: mode}} ->
+        # Search permission (the owner's bit is enough for the usual case).
+        if Bitwise.band(mode, 0o111) != 0,
+          do: nil,
+          else: "[Errno 13] Permission denied: #{repr}"
+
+      {:ok, _} ->
+        "[Errno 20] Not a directory: #{repr}"
+
+      {:error, :enotdir} ->
+        "[Errno 20] Not a directory: #{repr}"
+
+      {:error, :eacces} ->
+        "[Errno 13] Permission denied: #{repr}"
+
+      {:error, _} ->
+        "[Errno 2] No such file or directory: #{repr}"
+    end
+  end
+
+  defp cwd_error(_), do: nil
+
+  defp start_stdio(spec) do
     command = Object.get(spec, "command")
 
     case executable(command, Object.get(spec, "cwd"), Object.get(spec, "env")) do

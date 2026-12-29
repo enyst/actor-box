@@ -69,6 +69,8 @@ SCENARIOS = [
             {"body": body(stdio(env={"MCP_EXTRA_TOOLS": "1"}), timeout=1, tool_call={"name": "sleep", "arguments": {"ms": 3000}})},
             {"body": body({"transport": "stdio", "command": "/nonexistent/mcp-server", "args": []})},
             {"body": body({"command": "false"})},
+            {"body": body(stdio(cwd="/nonexistent/workdir"))},
+            {"body": body(stdio(cwd="/etc/hostname"))},
             {"body": body({"command": "sleep", "args": ["30"]}, name="slow one", timeout=1)},
             {"body": body({"command": "sleep", "args": ["30"]}, name="  ", timeout=1)},
             {"body": body({"command": "/nonexistent/ghp_abcdefghijklmnopqrstuvwxyz", "args": ["api_key='x'"]})},
