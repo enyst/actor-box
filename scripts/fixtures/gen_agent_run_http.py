@@ -233,6 +233,7 @@ NAMES = [
     "termlease",
     "sockinbox",
     "authors",
+    "authpark",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -2741,6 +2742,40 @@ GATE_SCENARIOS = [
             {"op": "ws_close", "name": "close session", "socket": "session"},
             http("its events", A + "/{authors}/events/search"),
             {"op": "auth_log", "name": "the write log"},
+        ],
+    },
+    {
+        # Messages parked while the step's command holds the state lock keep
+        # their authors when the step saves them: a member's on the session
+        # socket, and an agent's for an outside person over HTTP.
+        "name": "authored messages parked while a tool runs",
+        "config": {"auth": True},
+        "llm": [
+            tool_reply([terminal("call_authpark_1", "sleep 5 && echo slept", timeout=12)], 1),
+            completion("Read both notes.", 2, 1500, 10),
+        ],
+        "steps": [
+            {**create("a member creates it with a message", "authpark", "Sleep a bit."), "token": {"name": "QA Member"}},
+            {"op": "sleep", "name": "the command is running", "seconds": 1.5},
+            {"op": "ws_open", "name": "another member's session socket", "socket": "session", "path": "/sockets/session/{authpark}?after_seq=-1", "token": {"sub": "github:3", "name": "Socket Member"}},
+            {
+                "op": "ws_send",
+                "name": "a note on the socket while the command runs",
+                "socket": "session",
+                "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "A note from the socket."}]}),
+            },
+            {"op": "sleep", "name": "the socket's note is parked first", "seconds": 0.5},
+            {
+                **http("a note for an outside person while the command runs: parked", A + "/{authpark}/events", "POST", message("A note from Slack.", run=False), quick=True),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            wait("authpark"),
+            {"op": "ws_close", "name": "close the socket", "socket": "session"},
+            {"op": "ws_open", "name": "reconnect from the start", "socket": "again", "path": "/sockets/session/{authpark}?after_seq=-1"},
+            {"op": "ws_recv", "name": "the replay, with both authors", "socket": "again"},
+            {"op": "ws_close", "name": "close it", "socket": "again"},
+            http("its events", A + "/{authpark}/events/search"),
         ],
     },
 ]

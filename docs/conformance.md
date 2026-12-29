@@ -561,7 +561,11 @@ name, from the token; a token without a name saves only the id). An agent
 an id that is not `platform:...` (or names a member or a conversation) or
 a blank name 422. The write log keeps the person as `on_behalf_of`, and the
 conversation a caller without a subject names in `X-OpenHands-Conversation`
-as `conversation`; its lines are ASCII, as `json.dumps` writes them.
+as `conversation`; its lines are ASCII, as `json.dumps` writes them. A
+second scenario parks two messages while the run's command holds the
+state lock, a member's on the session socket and an agent's for an outside
+person over HTTP; both keep their authors when the step saves them, on
+disk and in a replay from `after_seq=-1`.
 
 Not ported: the 409 an outside person's message with `run` gets while a
 step waits for confirmation. Confirmation mode itself is not ported, so no
