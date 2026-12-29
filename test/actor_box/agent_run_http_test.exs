@@ -91,8 +91,10 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   for scenario <- @scenarios do
     @scenario scenario
-    # The terminal runs in tmux, as Python's does where it is installed.
-    if String.starts_with?(Object.get(scenario, "name"), "the terminal:") do
+    # The terminal runs in tmux, as Python's does where it is installed: a
+    # scenario whose model calls it needs tmux.
+    if String.starts_with?(Object.get(scenario, "name"), "the terminal:") or
+         PyJSON.encode!(Object.get(scenario, "llm")) =~ ~s("name":"terminal") do
       @tag :tmux
       @tag timeout: 300_000
     end

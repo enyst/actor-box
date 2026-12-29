@@ -252,7 +252,14 @@ defmodule ActorBox.Sockets.ConversationSocket do
         []
       end
 
-    sub = %{kind: :session, reader: reader, mark: if(replayed, do: through), through: through}
+    sub = %{
+      kind: :session,
+      reader: reader,
+      mark: if(replayed, do: through),
+      through: through,
+      snapshot_time: Object.get(snapshot, "timestamp")
+    }
+
     frames = [sync | durables] ++ [PyJSON.object(type: "transient", event: snapshot)]
     {:ok, Enum.map(frames, &PyJSON.encode!/1), sub}
   end
@@ -262,16 +269,20 @@ defmodule ActorBox.Sockets.ConversationSocket do
   @doc """
   `_SessionSubscriber.go_live`: the opening frames (the snapshot last)
   with the events buffered while the snapshot waited, in arrival order,
-  around it (`_order_around_snapshot`): a logged event past the log's end
-  as read goes after the snapshot, the rest before; each as `live/3`
-  sends it (one already replayed is not sent again).
+  around it (`_order_around_snapshot`): an event newer than the snapshot
+  goes after it, the rest before; each as `live/3` sends it (one already
+  replayed is not sent again). A logged event is newer when it lies past
+  the log's end as read; one not logged (a `full_state` published
+  meanwhile) when its timestamp is later than the snapshot's, so a state
+  published after the snapshot is never sent before it.
   """
   def go_live(frames, sub, buffered) do
     {opening, snapshot} = Enum.split(frames, -1)
 
     {newer, older} =
-      Enum.split_with(buffered, fn {seq, _event} ->
-        seq != nil and (sub.through == nil or seq > sub.through)
+      Enum.split_with(buffered, fn
+        {nil, event} -> later?(Object.get(event, "timestamp"), sub.snapshot_time)
+        {seq, _event} -> sub.through == nil or seq > sub.through
       end)
 
     emit = &Enum.flat_map(&1, fn {seq, event} -> live(sub, seq, event) end)
@@ -279,6 +290,16 @@ defmodule ActorBox.Sockets.ConversationSocket do
   end
 
   ## Live
+
+  # event.timestamp > snapshot.timestamp, as datetimes (naive ISO text).
+  defp later?(a, b) when is_binary(a) and is_binary(b) do
+    case {NaiveDateTime.from_iso8601(a), NaiveDateTime.from_iso8601(b)} do
+      {{:ok, a}, {:ok, b}} -> NaiveDateTime.compare(a, b) == :gt
+      _ -> a > b
+    end
+  end
+
+  defp later?(_a, _b), do: false
 
   @doc "The frames for an event the conversation published (`seq` nil if not logged)."
   def live(%{kind: :events} = sub, _seq, event) do
