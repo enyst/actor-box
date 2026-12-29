@@ -98,7 +98,8 @@ defmodule ActorBox.LLM.HTTP do
   defp lower(headers),
     do: Enum.map(headers, fn {k, v} -> {String.downcase(to_string(k)), to_string(v)} end)
 
-  defp ssl_opts("https" <> _ = url) do
+  @doc false
+  def ssl_opts("https" <> _ = url) do
     host = url |> URI.parse() |> Map.get(:host) |> String.to_charlist()
 
     [
@@ -109,5 +110,5 @@ defmodule ActorBox.LLM.HTTP do
     ]
   end
 
-  defp ssl_opts(_), do: []
+  def ssl_opts(_), do: []
 end

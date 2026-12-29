@@ -199,6 +199,7 @@ defmodule ActorBox.AgentRunHTTPTest do
     end
 
     configure(root, config)
+    mcp_http = start_mcp_http(root, config)
     {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}} end)
     ctx = %{root: root, llm: fake.url, fake: fake, counters: counters, port: port, sockets: %{}}
 
@@ -234,7 +235,11 @@ defmodule ActorBox.AgentRunHTTPTest do
             FakeLLM.title_requests(fake),
             ctx
           )
+
+      if mcp_http,
+        do: check_mcp_http(Object.get(scenario, "mcp_http_log"), root, ctx)
     after
+      if mcp_http, do: stop_mcp_http(mcp_http)
       FakeLLM.stop(fake)
       System.delete_env("OH_EGRESS_SOCKET")
       restore_env.()
@@ -567,6 +572,67 @@ defmodule ActorBox.AgentRunHTTPTest do
              "LLM request #{i}: body differs\n" <>
                diff(Object.get(w, "body"), Object.get(g, "body"))
     end
+  end
+
+  # The recorder's MCPHttp: the test MCP server serving HTTP on the
+  # scenario's port, its requests logged; the POSTs it received compared
+  # in order.
+  defp start_mcp_http(root, config) do
+    case Object.get(config, "mcp_http") do
+      nil ->
+        nil
+
+      port_number ->
+        env =
+          [{~c"MCP_LOG", String.to_charlist(Path.join([root, "mcp", "http.log"]))}] ++
+            case Object.get(config, "mcp_token") do
+              nil -> [{~c"MCP_TOKEN", false}]
+              token -> [{~c"MCP_TOKEN", String.to_charlist(token)}]
+            end
+
+        port =
+          Port.open({:spawn_executable, System.find_executable("elixir")}, [
+            :binary,
+            :exit_status,
+            {:line, 1024},
+            args: [Path.join([root, "mcp", "server.exs"]), "--http", to_string(port_number)],
+            env: env
+          ])
+
+        receive do
+          {^port, {:data, {:eol, "listening"}}} -> port
+        after
+          30_000 -> flunk("the MCP test server did not start")
+        end
+    end
+  end
+
+  defp stop_mcp_http(port) do
+    {:os_pid, pid} = Port.info(port, :os_pid)
+    System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
+    Port.close(port)
+  rescue
+    _ -> :ok
+  end
+
+  defp check_mcp_http(want, root, ctx) do
+    got =
+      for line <- String.split(File.read!(Path.join([root, "mcp", "http.log"])), "\n", trim: true),
+          {:ok, entry} = PyJSON.decode(line),
+          Object.get(entry, "method") == "POST" do
+        {:ok, entry} = PyJSON.decode(norm(line, ctx))
+        entry
+      end
+
+    assert length(got) == length(want),
+           "#{length(got)} MCP requests, expected #{length(want)}:\n#{PyJSON.encode!(got)}"
+
+    for {{w, g}, i} <- Enum.with_index(Enum.zip(want, got)),
+        do:
+          assert(
+            PyJSON.encode!(g) == PyJSON.encode!(w),
+            "MCP request #{i} differs\n" <> diff(PyJSON.encode!(w), PyJSON.encode!(g))
+          )
   end
 
   ## Normalizing, as the recorder's Norm does

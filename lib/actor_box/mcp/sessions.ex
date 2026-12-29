@@ -14,7 +14,7 @@ defmodule ActorBox.MCP.Sessions do
   Not ported: the agent server's one-second startup budget (a server that
   answers later joins before the first step but is missing from the
   `SystemPromptEvent`; here every server is waited for, up to 30
-  seconds), servers over HTTP or SSE (refused), servers added at run
+  seconds), OAuth for servers over HTTP (refused), servers added at run
   time, and `tools/list_changed`.
   """
 
@@ -45,13 +45,21 @@ defmodule ActorBox.MCP.Sessions do
       servers == [] ->
         {:ok, []}
 
-      remote = Enum.find(servers, fn {_, s} -> not is_binary(Object.get(s, "command")) end) ->
+      oauth = Enum.find(servers, fn {_, s} -> oauth?(s) end) ->
         {:error,
-         "Not implemented in actor-box yet: the MCP server #{elem(remote, 0)} (only stdio servers are ported)"}
+         "Not implemented in actor-box yet: the MCP server #{elem(oauth, 0)} (OAuth is not ported)"}
 
       true ->
         # Only the enabled servers count (a failing one too).
         {:ok, started(key, servers, length(servers) > 1)}
+    end
+  end
+
+  defp oauth?(server) do
+    case Object.get(server, "auth") do
+      %Object{} = auth -> Object.get(auth, "strategy") == "oauth2"
+      "oauth" -> true
+      _ -> false
     end
   end
 

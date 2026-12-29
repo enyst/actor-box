@@ -109,6 +109,8 @@ import stat
 import sys
 import fcntl
 import shutil
+import signal
+import subprocess
 import threading
 import time
 import socketserver
@@ -282,6 +284,8 @@ IDS.update(
     msgfour="c0ffeea6-0000-4000-8000-0000000000a6",
     msgfive="c0ffeea7-0000-4000-8000-0000000000a7",
 )
+# MCP servers over HTTP (the same Elixir server, serving HTTP).
+IDS.update(mcphttp="c0ffeeb0-0000-4000-8000-0000000000b0", mcpsse="c0ffeeb1-0000-4000-8000-0000000000b1")
 HEX = {name: value.replace("-", "") for name, value in IDS.items()}
 UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
@@ -918,15 +922,54 @@ def run(fake, scenario):
         os.environ["OH_EGRESS_SOCKET"] = config["egress_socket"]
     else:
         os.environ.pop("OH_EGRESS_SOCKET", None)
+    mcp_http = MCPHttp(root, config) if config.get("mcp_http") else None
     try:
         result = _run_steps(scenario, root, fake, norm, steps, sockets, headers, config)
+        if mcp_http:
+            result["mcp_http_log"] = mcp_http.posts(norm)
     finally:
+        if mcp_http:
+            mcp_http.stop()
         if gate:
             gate.stop()
         restore_env()
         if restore:
             restore()
     return result, root
+
+
+class MCPHttp:
+    """The test MCP server (`{root}/mcp/server.exs`) serving HTTP on the
+    scenario's `mcp_http` port, its requests logged to `{root}/mcp/http.log`;
+    with `mcp_token`, it answers 401 without that bearer token."""
+
+    def __init__(self, root, config):
+        self.log = root / "mcp" / "http.log"
+        env = dict(os.environ, MCP_LOG=str(self.log))
+        if config.get("mcp_token"):
+            env["MCP_TOKEN"] = config["mcp_token"]
+        self.proc = subprocess.Popen(
+            ["elixir", str(root / "mcp" / "server.exs"), "--http", str(config["mcp_http"])],
+            env=env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        if self.proc.stdout.readline().strip() != b"listening":
+            raise SystemExit("the MCP test server did not start")
+
+    def posts(self, norm):
+        """The POSTs it received, in order (the GET stream's retries and the
+        closing DELETE depend on timing and on when the server stops)."""
+        lines = self.log.read_text().splitlines() if self.log.exists() else []
+        return [json.loads(norm(line)) for line in lines if json.loads(line)["method"] == "POST"]
+
+    def stop(self):
+        try:
+            os.killpg(self.proc.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        self.proc.wait(timeout=10)
 
 
 def pinned_env(root):
@@ -2303,6 +2346,62 @@ MCP_SCENARIOS = [
 ]
 
 
+MCP_HTTP_PORT = 47811
+MCP_HTTP_SCENARIOS = [
+    {
+        "name": "an MCP server over Streamable HTTP",
+        "files": MCP_SERVER,
+        "config": {"mcp_http": MCP_HTTP_PORT, "mcp_token": "secret-token"},
+        "llm": [
+            tool_reply([call("call_echo_1", "echo", {"text": "over http"})], 1),
+            tool_reply([call("call_add_1", "add", {"a": 2, "b": 3})], 2, prompt=1200),
+            completion("Done.", 3, 1400, 10),
+        ],
+        "steps": [
+            create(
+                "create with an HTTP MCP server",
+                "mcphttp",
+                "Use the tools.",
+                agent_settings={
+                    "llm": llm(),
+                    "mcp_config": {
+                        "web": {
+                            "url": f"http://127.0.0.1:{MCP_HTTP_PORT}/mcp",
+                            "headers": {"X-Test": "yes"},
+                            "auth": {"strategy": "bearer", "value": "secret-token"},
+                        }
+                    },
+                },
+            ),
+            wait("mcphttp"),
+            http("its events", A + "/{mcphttp}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "an MCP server over SSE",
+        "files": MCP_SERVER,
+        "config": {"mcp_http": MCP_HTTP_PORT},
+        "llm": [
+            tool_reply([call("call_echo_1", "echo", {"text": "over sse"})], 1),
+            completion("Done.", 2, 1200, 10),
+        ],
+        "steps": [
+            create(
+                "create with an SSE MCP server",
+                "mcpsse",
+                "Echo.",
+                agent_settings={
+                    "llm": llm(),
+                    "mcp_config": {"old": {"url": f"http://127.0.0.1:{MCP_HTTP_PORT}/sse", "headers": {"X-Test": "sse"}}},
+                },
+            ),
+            wait("mcpsse"),
+            http("its events", A + "/{mcpsse}/events/search?limit=100"),
+        ],
+    },
+]
+
+
 # A resend under the same message_id (99d282b).
 RESEND_SCENARIOS = [
     {
@@ -3092,7 +3191,7 @@ def main():
         "session_key": SESSION_KEY,
         "ids": IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + GATE_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
