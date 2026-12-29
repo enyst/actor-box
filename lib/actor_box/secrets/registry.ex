@@ -226,20 +226,21 @@ defmodule ActorBox.Secrets.Registry do
   @doc """
   httpx's `response.text`: the body decoded with the Content-Type's
   charset when it is one Python knows, else UTF-8, undecodable bytes
-  replaced (`errors="replace"`). Charsets decoded here: UTF-8, ASCII,
-  Latin-1, cp1252, UTF-16 and UTF-32; any other falls back to UTF-8.
+  replaced (`errors="replace"`). Charsets decoded here, under every name
+  Python gives them: UTF-8, ASCII, Latin-1, cp1252, UTF-16 and UTF-32;
+  any other falls back to UTF-8.
   """
   def text("", _content_type), do: ""
 
   def text(body, content_type) do
-    case charset(content_type) do
-      c when c in ~w(ascii us-ascii 646) ->
+    case codec(charset(content_type)) do
+      :ascii ->
         for <<b <- body>>, into: "", do: if(b < 128, do: <<b>>, else: "\uFFFD")
 
-      c when c in ~w(iso-8859-1 iso8859-1 latin-1 latin1 l1 cp819 8859 iso-ir-100 iso_8859-1) ->
+      :latin_1 ->
         :unicode.characters_to_binary(body, :latin1)
 
-      c when c in ~w(cp1252 windows-1252) ->
+      :cp1252 ->
         for <<b <- body>>, into: "" do
           case ActorBox.Tools.FileEditor.cp1252(b) do
             nil -> "\uFFFD"
@@ -247,38 +248,75 @@ defmodule ActorBox.Secrets.Registry do
           end
         end
 
-      c when c in ~w(utf-16 utf16) ->
+      :utf_16 ->
         case body do
           <<0xFF, 0xFE, rest::binary>> -> wide(rest, {:utf16, :little})
           <<0xFE, 0xFF, rest::binary>> -> wide(rest, {:utf16, :big})
           _ -> wide(body, {:utf16, :little})
         end
 
-      c when c in ~w(utf-16le utf-16-le) ->
+      :utf_16_le ->
         wide(body, {:utf16, :little})
 
-      c when c in ~w(utf-16be utf-16-be) ->
+      :utf_16_be ->
         wide(body, {:utf16, :big})
 
-      c when c in ~w(utf-32 utf32) ->
+      :utf_32 ->
         case body do
           <<0xFF, 0xFE, 0, 0, rest::binary>> -> wide(rest, {:utf32, :little})
           <<0, 0, 0xFE, 0xFF, rest::binary>> -> wide(rest, {:utf32, :big})
           _ -> wide(body, {:utf32, :little})
         end
 
-      c when c in ~w(utf-32le utf-32-le) ->
+      :utf_32_le ->
         wide(body, {:utf32, :little})
 
-      c when c in ~w(utf-32be utf-32-be) ->
+      :utf_32_be ->
         wide(body, {:utf32, :big})
 
-      "utf-8-sig" ->
+      :utf_8_sig ->
         body |> String.replace_prefix(<<0xEF, 0xBB, 0xBF>>, "") |> String.replace_invalid()
 
       _ ->
         String.replace_invalid(body)
     end
+  end
+
+  # codecs.lookup for the codecs decoded here: the name lower-cased and
+  # normalized as encodings.normalize_encoding does (runs of characters
+  # other than letters, digits and dots one underscore, none at either
+  # end), then found among the codec names and encodings.aliases, as is or
+  # with dots as underscores. nil for any other codec.
+  @codecs ~w(ascii latin_1 cp1252 utf_8 utf_8_sig utf_16 utf_16_le utf_16_be utf_32 utf_32_le utf_32_be)a
+  @aliases %{
+    ascii:
+      ~w(646 ansi_x3.4_1968 ansi_x3.4_1986 ansi_x3_4_1968 cp367 csascii ibm367 iso646_us iso_646.irv_1991 iso_ir_6 us us_ascii),
+    cp1252: ~w(1252 windows_1252),
+    latin_1:
+      ~w(8859 cp819 csisolatin1 ibm819 iso8859 iso8859_1 iso_8859_1 iso_8859_1_1987 iso_ir_100 l1 latin latin1),
+    utf_16: ~w(u16 utf16),
+    utf_16_be: ~w(unicodebigunmarked utf_16be),
+    utf_16_le: ~w(unicodelittleunmarked utf_16le),
+    utf_32: ~w(u32 utf32),
+    utf_32_be: ~w(utf_32be),
+    utf_32_le: ~w(utf_32le),
+    utf_8: ~w(cp65001 u8 utf utf8 utf8_ucs2 utf8_ucs4)
+  }
+  @names Map.new(
+           for(codec <- @codecs, do: {Atom.to_string(codec), codec}) ++
+             for({codec, names} <- @aliases, name <- names, do: {name, codec})
+         )
+
+  defp codec(nil), do: nil
+
+  defp codec(name) do
+    norm =
+      name
+      |> String.downcase()
+      |> String.split(~r/[^a-z0-9.]+/u, trim: true)
+      |> Enum.join("_")
+
+    Map.get(@names, norm) || Map.get(@names, String.replace(norm, ".", "_"))
   end
 
   # email.message's get_content_charset: the charset parameter, unquoted
