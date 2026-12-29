@@ -370,6 +370,10 @@ defmodule ActorBox.AgentRunTest do
     assert texts == ["First.", "Second.", "One.", "Two."]
     assert length(FakeLLM.requests(fake)) == 2
     assert status(ctx) == "finished"
+    # Still loaded with events this server has not saved: held, as Python
+    # holds a loaded conversation's lease, until it is closed.
+    assert File.exists?(Path.join(ctx.conv_dir, "owner_lease.json"))
+    ActorBox.Conversations.Loaded.shutdown()
     refute File.exists?(Path.join(ctx.conv_dir, "owner_lease.json"))
     FakeLLM.stop(fake)
   end

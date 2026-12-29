@@ -55,7 +55,7 @@ defmodule ActorBox.Conversations.Loaded do
           # saved, onto that server's metadata, before letting go.
           true ->
             activity = EventLog.activity(conv_dir)
-            drop(dir, id)
+            GenServer.call(__MODULE__, {:drop, {dir, id}})
             save_activity(dir, id, activity)
             nil
         end
@@ -78,6 +78,7 @@ defmodule ActorBox.Conversations.Loaded do
   @doc "Forget `id` (closed: archived, deleted or evicted). Returns nil."
   def drop(dir, id) do
     GenServer.call(__MODULE__, {:drop, {dir, id}})
+    EventLog.release_hold(Path.join(dir, id))
     nil
   end
 
@@ -104,6 +105,7 @@ defmodule ActorBox.Conversations.Loaded do
     Process.flag(:trap_exit, true)
     ActorBox.Conversations.EventLog.init_cache()
     schedule()
+    schedule_renewal()
     {:ok, %{}}
   end
 
@@ -142,6 +144,25 @@ defmodule ActorBox.Conversations.Loaded do
     schedule()
     {:noreply, evict(state)}
   end
+
+  # EventService's lease renewal (every LEASE_RENEW_INTERVAL_SECONDS): the
+  # leases held for unsaved activity, renewed in their own process, since
+  # a renewal takes the lease file's lock. A lease lost meanwhile (another
+  # server took the conversation over) is no longer held.
+  def handle_info(:renew, state) do
+    schedule_renewal()
+
+    Task.start(fn ->
+      for conv_dir <- EventLog.held() do
+        if ActorBox.Conversations.Lease.renew(conv_dir) == :lost,
+          do: EventLog.release_hold(conv_dir)
+      end
+    end)
+
+    {:noreply, state}
+  end
+
+  def handle_info(_message, state), do: {:noreply, state}
 
   defp evict(state) do
     ttl = idle_ttl()
@@ -184,7 +205,10 @@ defmodule ActorBox.Conversations.Loaded do
   # state lock and the lease as every metadata write is: a lease another
   # live server holds keeps it, as Python's write guard refuses a save once
   # the conversation is no longer its own.
-  defp save_activity(_dir, _id, nil), do: :ok
+  # The lease held for the activity is given back after the save. A
+  # conversation deleted meanwhile is not recreated (`Lease.with_lease`
+  # refuses a missing folder).
+  defp save_activity(dir, id, nil), do: EventLog.release_hold(Path.join(dir, id))
 
   defp save_activity(dir, id, activity) do
     conv_dir = Path.join(dir, id)
@@ -195,7 +219,7 @@ defmodule ActorBox.Conversations.Loaded do
       end)
     end)
 
-    :ok
+    EventLog.release_hold(conv_dir)
   end
 
   # `conversation_idle_ttl_seconds: null` keeps conversations loaded.
@@ -208,6 +232,12 @@ defmodule ActorBox.Conversations.Loaded do
         round(max(60.0, (idle_ttl() || 0) / 2) * 1000)
 
     Process.send_after(self(), :sweep, interval)
+  end
+
+  defp schedule_renewal do
+    ttl = ActorBox.Conversations.Lease.ttl()
+    interval = if ttl > 0, do: max(round(ttl * 1000 / 3), 1000), else: 15_000
+    Process.send_after(self(), :renew, interval)
   end
 
   defp now, do: System.monotonic_time(:millisecond)

@@ -11,11 +11,12 @@ defmodule ActorBox.Conversations.Lease do
   the pid gone, a zombie, or a different process start time
   (`/proc/<pid>/stat` field 22).
 
-  Python holds the lease while a conversation is loaded and renews it.
-  actor-box claims the lease around each write and releases it after, and
-  holds it for as long as a run lasts (`hold/1`, renewed by the run every
-  third of the TTL with `renew/1`, given back by `unhold/1`); a write while
-  the lease is held leaves it held. The TTL is `lease_ttl_seconds`
+  Python holds the lease while a conversation is loaded and renews it;
+  so does actor-box (`hold/1` when `Loaded` takes the conversation, renewed
+  every third of the TTL, `unhold/1` when it is closed), and a run holds
+  it too for as long as it lasts (renewed by the run). Holds are counted:
+  the lease is released with the last. A write claims it around itself and
+  leaves a held lease held. The TTL is `lease_ttl_seconds`
   (default 45; 0 turns leasing off).
   """
 
@@ -49,8 +50,8 @@ defmodule ActorBox.Conversations.Lease do
 
   @doc """
   Run `fun` owning the lease of `conv_dir`: `{:ok, fun.()}`, or `:held` when
-  another live owner has it. The lease is released after `fun`, unless
-  leasing is off.
+  another live owner has it or the folder is gone. The lease is released
+  after `fun`, unless leasing is off or it is held.
   """
   def with_lease(conv_dir, fun) do
     key = {__MODULE__, :claimed, Path.expand(conv_dir)}
@@ -82,9 +83,18 @@ defmodule ActorBox.Conversations.Lease do
     end
   end
 
-  @doc "`claim()`: `{:ok, generation}` or `:held`."
+  @doc """
+  `claim()`: `{:ok, generation}` or `:held`. A missing folder counts as
+  held: claiming does not recreate a conversation another server deleted.
+  """
   def claim(conv_dir) do
-    File.mkdir_p!(conv_dir)
+    if File.dir?(conv_dir), do: claim_present(conv_dir), else: :held
+  rescue
+    # Deleted between the check and the lock file's open.
+    _ in ActorBox.FileLock.OpenError -> :held
+  end
+
+  defp claim_present(conv_dir) do
     me = instance_id()
 
     locked(conv_dir, fn ->
@@ -121,17 +131,25 @@ defmodule ActorBox.Conversations.Lease do
   another live owner has it. Writes meanwhile renew it but do not release it.
   """
   def hold(conv_dir) do
-    if ttl() > 0 do
-      case claim(conv_dir) do
-        {:ok, generation} ->
-          :persistent_term.put(held_key(conv_dir), generation)
-          :ok
+    cond do
+      ttl() <= 0 ->
+        :ok
 
-        :held ->
-          :held
-      end
-    else
-      :ok
+      # Held already (loaded, or a run): one more holder, released with the last.
+      (held = :persistent_term.get(held_key(conv_dir), nil)) != nil ->
+        {generation, holders} = held
+        :persistent_term.put(held_key(conv_dir), {generation, holders + 1})
+        :ok
+
+      true ->
+        case claim(conv_dir) do
+          {:ok, generation} ->
+            :persistent_term.put(held_key(conv_dir), {generation, 1})
+            :ok
+
+          :held ->
+            :held
+        end
     end
   end
 
@@ -140,7 +158,8 @@ defmodule ActorBox.Conversations.Lease do
     if ttl() > 0 and held?(conv_dir) do
       case claim(conv_dir) do
         {:ok, generation} ->
-          :persistent_term.put(held_key(conv_dir), generation)
+          {_, holders} = :persistent_term.get(held_key(conv_dir))
+          :persistent_term.put(held_key(conv_dir), {generation, holders})
           :ok
 
         :held ->
@@ -158,9 +177,13 @@ defmodule ActorBox.Conversations.Lease do
       nil ->
         :ok
 
-      generation ->
+      {generation, 1} ->
         :persistent_term.erase(held_key(conv_dir))
         release(conv_dir, generation)
+
+      {generation, holders} ->
+        :persistent_term.put(held_key(conv_dir), {generation, holders - 1})
+        :ok
     end
   end
 

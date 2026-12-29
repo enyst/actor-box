@@ -660,6 +660,8 @@ defmodule ActorBox.Conversations.Run do
       section(hex, fn dir, cipher, entry ->
         case Lease.hold(conv_dir) do
           :ok ->
+            # The run's own hold, given back once (`unhold_run/1`).
+            :ets.insert(@table, {{:hold, Path.expand(conv_dir)}})
             # arun: the agent made ready, then _start_running.
             {:ok, entry} =
               case ensure_agent_ready(conv_dir, entry, cipher) do
@@ -700,6 +702,13 @@ defmodule ActorBox.Conversations.Run do
       {:unhandled, _} -> :gone
       other -> other
     end
+  end
+
+  # Holds are counted (the conversation's activity holds the lease too):
+  # a run gives back only the hold it took, even when it was stopped
+  # before taking one.
+  defp unhold_run(conv_dir) do
+    if :ets.take(@table, {:hold, Path.expand(conv_dir)}) != [], do: Lease.unhold(conv_dir)
   end
 
   defp renew(conv_dir) do
@@ -1742,7 +1751,7 @@ defmodule ActorBox.Conversations.Run do
         end
 
       :ets.delete(@table, Path.expand(conv_dir))
-      if held, do: Lease.unhold(conv_dir)
+      if held, do: unhold_run(conv_dir)
       entry = Loaded.get(dir, hex)
       if entry, do: Subscribers.publish(conv_dir, nil, Events.full_state(entry.state))
       if rerun and entry != nil and status(entry) == "idle", do: start(dir, hex)
@@ -1903,7 +1912,7 @@ defmodule ActorBox.Conversations.Run do
           end
 
           :ets.delete(@table, Path.expand(conv_dir))
-          Lease.unhold(conv_dir)
+          unhold_run(conv_dir)
           publish_state(dir, hex)
       end
 
@@ -1925,7 +1934,7 @@ defmodule ActorBox.Conversations.Run do
       pid ->
         stop_runner(pid)
         :ets.delete(@table, Path.expand(conv_dir))
-        Lease.unhold(conv_dir)
+        unhold_run(conv_dir)
     end
   end
 

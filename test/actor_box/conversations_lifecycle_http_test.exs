@@ -520,6 +520,57 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.read!(meta) == before
   end
 
+  test "unsaved activity holds the lease until the close-time save" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    meta = Path.join(dir, "meta.json")
+    lease = Path.join(dir, "owner_lease.json")
+    before = File.read!(meta) |> PyJSON.decode() |> elem(1) |> Object.get("updated_at")
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+
+    # Held as Python holds a loaded conversation's: another server's claim
+    # is refused until this one has saved its updated_at.
+    held = File.read!(lease) |> PyJSON.decode() |> elem(1)
+    assert Object.get(held, "owner_instance_id") == ActorBox.Conversations.Lease.instance_id()
+    assert Object.get(held, "expires_at") > System.os_time(:second)
+
+    ActorBox.Conversations.Loaded.shutdown()
+    refute File.exists?(lease)
+    after_ = File.read!(meta) |> PyJSON.decode() |> elem(1) |> Object.get("updated_at")
+    assert after_ > before
+  end
+
+  test "closing does not recreate a conversation another server deleted" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    File.rm_rf!(dir)
+    ActorBox.Conversations.Loaded.shutdown()
+    refute File.exists?(dir)
+  end
+
   test "a conversation met idle before the sweep is closed as the sweep closes it" do
     root = start(PyJSON.object(session_key: true))
     assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))

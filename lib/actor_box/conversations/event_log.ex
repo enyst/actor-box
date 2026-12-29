@@ -248,7 +248,12 @@ defmodule ActorBox.Conversations.EventLog do
   end
 
   @doc "Forget the cache of a conversation (`:all`: of every one)."
-  def forget(:all), do: :ets.delete_all_objects(@none_values)
+  def forget(:all) do
+    for [conv_dir] <- :ets.match(@none_values, {{:activity_hold, :"$1"}, :_}),
+        do: release_hold(conv_dir)
+
+    :ets.delete_all_objects(@none_values)
+  end
 
   def forget(conv_dir) do
     conv_dir = Path.expand(conv_dir)
@@ -296,6 +301,7 @@ defmodule ActorBox.Conversations.EventLog do
   defp remember_activity(conv_dir, event) do
     if Object.get(event, "kind") != "ConversationStateUpdateEvent" do
       :ets.insert(@none_values, {{:activity, Path.expand(conv_dir)}, System.os_time(:nanosecond)})
+      hold(conv_dir)
 
       ActorBox.Conversations.Catalog.update(
         Path.dirname(conv_dir),
@@ -305,6 +311,34 @@ defmodule ActorBox.Conversations.EventLog do
         end
       )
     end
+  end
+
+  # Python holds a conversation's lease for as long as it is loaded, so
+  # no other server takes it over while this one has an `updated_at` to
+  # save. actor-box claims the lease per write, and holds it from a
+  # loaded conversation's first event until it is closed
+  # (`release_hold/1`, after the close-time save), renewed meanwhile by
+  # `Loaded` (`held/0`).
+  defp hold(conv_dir) do
+    key = {:activity_hold, Path.expand(conv_dir)}
+
+    if :ets.insert_new(@none_values, {key, true}) and
+         ActorBox.Conversations.Lease.hold(conv_dir) != :ok,
+       do: :ets.delete(@none_values, key)
+  end
+
+  @doc "Give back the lease held for `conv_dir`'s unsaved activity, if any."
+  def release_hold(conv_dir) do
+    if :ets.whereis(@none_values) != :undefined and
+         :ets.take(@none_values, {:activity_hold, Path.expand(conv_dir)}) != [],
+       do: ActorBox.Conversations.Lease.unhold(conv_dir)
+
+    :ok
+  end
+
+  @doc "The conversation folders whose lease is held for their activity."
+  def held do
+    for [conv_dir] <- :ets.match(@none_values, {{:activity_hold, :"$1"}, :_}), do: conv_dir
   end
 
   defp remember_none(conv_dir, event) do
