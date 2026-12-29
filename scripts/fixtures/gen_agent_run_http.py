@@ -252,6 +252,7 @@ NAMES = [
     "switch",
     "switchearly",
     "switchrun",
+    "switchplain",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3181,6 +3182,13 @@ GATE_SCENARIOS = [
 # saved profile (and the same profile after an edit), the reasoning effort,
 # and the refusals; a switch before the first run and one while a turn is
 # in flight.
+def plain_create():
+    """A conversation whose agent has no condenser."""
+    step = create("create with a first message", "switchplain", "A question.")
+    step["body"]["agent_settings"]["condenser"] = {"enabled": False}
+    return step
+
+
 SWITCH_SCENARIOS = [
     {
         "name": "switching the model of a conversation",
@@ -3242,7 +3250,7 @@ SWITCH_SCENARIOS = [
     },
     {
         "name": "switching the model before the first run",
-        "llm": [completion("Early answer.", 1)],
+        "llm": [completion("Early answer.", 1), completion("Later answer.", 2)],
         "steps": [
             create("create, no message", "switchearly", None),
             http("switch_llm", A + "/{switchearly}/switch_llm", "POST", {"llm": llm(usage_id="early", temperature=0.2)}),
@@ -3250,6 +3258,15 @@ SWITCH_SCENARIOS = [
             http("a message, run", A + "/{switchearly}/events", "POST", message("A question."), async_=True),
             wait("switchearly"),
             http("after the run", A + "/{switchearly}"),
+            http("the same LLM again", A + "/{switchearly}/switch_llm", "POST", {"llm": llm(usage_id="early", temperature=0.2)}),
+            http("no new state update", A + "/{switchearly}/events/search?kind=ConversationStateUpdateEvent"),
+            http("the early usage id, another config", A + "/{switchearly}/switch_llm", "POST", {"llm": llm(usage_id="early", temperature=0.6)}),
+            http("its usage shows", A + "/{switchearly}"),
+            http("a message, run", A + "/{switchearly}/events", "POST", message("Another question."), async_=True),
+            wait("switchearly"),
+            http("after the second run", A + "/{switchearly}"),
+            http("a null llm", A + "/{switchearly}/switch_llm", "POST", {"llm": None}),
+            http("a null profile_name", A + "/{switchearly}/switch_profile", "POST", {"profile_name": None}),
             http("its events", A + "/{switchearly}/events/search"),
         ],
     },
@@ -3268,6 +3285,17 @@ SWITCH_SCENARIOS = [
             wait("switchrun"),
             http("after the run", A + "/{switchrun}"),
             http("its events", A + "/{switchrun}/events/search"),
+        ],
+    },
+    {
+        "name": "reposting the model of a conversation without a condenser",
+        "llm": [completion("An answer.", 1)],
+        "steps": [
+            plain_create(),
+            wait("switchplain"),
+            http("the same LLM", A + "/{switchplain}/switch_llm", "POST", {"llm": llm()}),
+            http("no state update", A + "/{switchplain}/events/search?kind=ConversationStateUpdateEvent"),
+            http("unchanged", A + "/{switchplain}"),
         ],
     },
 ]

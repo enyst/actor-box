@@ -141,7 +141,9 @@ defmodule ActorBox.Conversations.SwitchRoutes do
         input: nil
       )
 
+  # A required embedded field given as null is missing too (FastAPI).
   defp llm_field(:error), do: {:errors, [missing("llm")]}
+  defp llm_field({:ok, nil}), do: llm_field(:error)
 
   defp llm_field({:ok, value}) do
     case Requests.body("LLM", value) do
@@ -152,6 +154,7 @@ defmodule ActorBox.Conversations.SwitchRoutes do
   end
 
   defp string_field(:error), do: {:errors, [missing("profile_name")]}
+  defp string_field({:ok, nil}), do: string_field(:error)
   defp string_field({:ok, value}) when is_binary(value), do: {:ok, value}
 
   defp string_field({:ok, value}),

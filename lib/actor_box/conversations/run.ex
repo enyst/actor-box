@@ -1751,16 +1751,29 @@ defmodule ActorBox.Conversations.Run do
     # A call is something the LLM object remembers (see `switch_llm/4`).
     entry = Map.put(entry, :llm_called, true)
 
-    stats =
-      if MapSet.member?(Map.get(entry, :unmetered, MapSet.new()), usage_id),
-        do: stats,
-        else:
-          Metrics.record(
-            stats,
-            call.llm,
-            response,
-            Map.put(info, :max_input_tokens, Features.get(features, "max_input_tokens"))
-          )
+    info = Map.put(info, :max_input_tokens, Features.get(features, "max_input_tokens"))
+
+    {entry, stats} =
+      if MapSet.member?(Map.get(entry, :unmetered, MapSet.new()), usage_id) do
+        # Recorded in the LLM's session, which the stats do not track.
+        hidden = Map.get(Map.get(entry, :hidden_metrics, %{}), usage_id)
+        usage = if hidden, do: PyJSON.object([{usage_id, hidden}]), else: %Object{}
+
+        recorded =
+          PyJSON.object(usage_to_metrics: usage)
+          |> Metrics.record(call.llm, response, info)
+          |> Object.get("usage_to_metrics")
+          |> Object.get(usage_id)
+
+        {Map.update(
+           entry,
+           :hidden_metrics,
+           %{usage_id => recorded},
+           &Map.put(&1, usage_id, recorded)
+         ), stats}
+      else
+        {entry, Metrics.record(stats, call.llm, response, info)}
+      end
 
     {:ok, model} = Model.validate("ConversationStats", stats)
     entry = %{entry | state: Model.put(entry.state, "stats", model)}
@@ -2052,10 +2065,22 @@ defmodule ActorBox.Conversations.Run do
   # changed config is one.
   defp install_llm(conv_dir, entry, %Model{} = llm, cipher) do
     plain = Model.dump(llm, :plaintext)
-    entry = register_llm(entry, plain)
+    id = Object.get(plain, "usage_id") || "default"
+
+    # The registered LLM is reused when its config is the same; otherwise
+    # the slot is filled again (LLMRegistry.remove, then add).
+    entry =
+      case Map.fetch(Map.get(entry, :llm_registry, %{}), id) do
+        {:ok, registered} ->
+          if Lifecycle.py_equal(registered, plain), do: entry, else: register_llm(entry, plain)
+
+        :error ->
+          register_llm(entry, plain)
+      end
+
     agent = Model.get(entry.state, "agent")
     current = agent |> Model.get("llm") |> Model.dump(:plaintext)
-    agent = agent |> Model.put("llm", llm) |> mirror_condenser(current, llm)
+    {agent, mirrored} = agent |> Model.put("llm", llm) |> mirror_condenser(current, llm)
 
     entry =
       agent
@@ -2071,14 +2096,17 @@ defmodule ActorBox.Conversations.Run do
            else: register_llm(acc, other)
       end)
 
-    force = Map.get(entry, :llm_called, false)
+    # The condenser's copy of the LLM is new: once the LLM has made a call,
+    # its private state differs from the old copy's, so the agent differs.
+    force = mirrored and Map.get(entry, :llm_called, false)
     entry = Map.put(entry, :llm_called, false)
     Lifecycle.set_field(conv_dir, entry, "agent", agent, cipher, force: force)
   end
 
   # LLMRegistry.add, with ConversationStats.register_llm subscribed once the
-  # agent is ready: a new usage id starts at zero; before that, it is
-  # never metered.
+  # agent is ready: a new usage id starts at zero. Before that, its session
+  # records out of sight (`:hidden_metrics`); added again once the agent is
+  # ready, the session's counts show.
   defp register_llm(entry, %Object{} = llm) do
     id = Object.get(llm, "usage_id") || "default"
     entry = Map.update(entry, :llm_registry, %{id => llm}, &Map.put(&1, id, llm))
@@ -2087,17 +2115,21 @@ defmodule ActorBox.Conversations.Run do
       not Map.get(entry, :agent_ready, false) ->
         Map.update(entry, :unmetered, MapSet.new([id]), &MapSet.put(&1, id))
 
-      MapSet.member?(Map.get(entry, :unmetered, MapSet.new()), id) ->
-        entry
-
       true ->
+        hidden = Map.get(Map.get(entry, :hidden_metrics, %{}), id)
+
+        entry =
+          entry
+          |> Map.update(:unmetered, MapSet.new(), &MapSet.delete(&1, id))
+          |> Map.update(:hidden_metrics, %{}, &Map.delete(&1, id))
+
         stats = entry.state |> Model.get("stats") |> Model.dump(:plaintext)
         usage = Object.get(stats, "usage_to_metrics") || %Object{}
 
         if Object.has_key?(usage, id) do
           entry
         else
-          usage = Object.put(usage, id, Metrics.zero(Object.get(llm, "model")))
+          usage = Object.put(usage, id, hidden || Metrics.zero(Object.get(llm, "model")))
 
           {:ok, model} =
             Model.validate("ConversationStats", Object.put(stats, "usage_to_metrics", usage))
@@ -2130,9 +2162,9 @@ defmodule ActorBox.Conversations.Run do
              Object.delete(current, "usage_id")
            ) do
       mirrored = Model.put(new_llm, "usage_id", Model.get(own, "usage_id"))
-      Model.put(agent, "condenser", wrap.(Model.put(summarizer, "llm", mirrored)))
+      {Model.put(agent, "condenser", wrap.(Model.put(summarizer, "llm", mirrored))), true}
     else
-      _ -> agent
+      _ -> {agent, false}
     end
   end
 
