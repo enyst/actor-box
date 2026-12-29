@@ -1,21 +1,28 @@
 defmodule ActorBox.MCP.Client do
   @moduledoc """
-  One MCP server on stdio, as the SDK's `MCPClient` (FastMCP over the MCP
-  SDK's `stdio_client`) talks to it: newline-delimited JSON-RPC 2.0 on the
-  child's stdin and stdout, its stderr left to the server's.
+  One MCP server, as the SDK's `MCPClient` (FastMCP over the MCP SDK)
+  talks to it: on stdio (`stdio_client`), newline-delimited JSON-RPC 2.0
+  on the child's stdin and stdout, its stderr left to the server's; or
+  over HTTP (`ActorBox.MCP.Remote`): Streamable HTTP (each message
+  POSTed, the answer a JSON body or an event stream, the session id and
+  the negotiated protocol version sent back on every later request, a GET
+  stream opened after the handshake and tried twice, a second apart, and
+  DELETE on close) or the older SSE transport (a GET stream whose
+  `endpoint` event names where to POST, the answers coming on the stream).
 
   The child gets the MCP SDK's default environment (`HOME`, `LOGNAME`,
   `PATH`, `SHELL`, `TERM`, `USER` from this process) with the server's
   `env` over it, and runs in its `cwd` when one is given. `connect/2` is
-  `initialize` (protocol `2025-11-25`, client `fastmcp` 4.2.0), the
-  `notifications/initialized` notification, then `tools/list` page by
-  page. Closing closes the child's stdin, then sends SIGTERM after two
-  seconds and SIGKILL two seconds later if it is still there.
+  the `server/discover` probe of the 2026-07-28 protocol (`negotiate_auto`;
+  not on SSE, which is legacy only), then, as any answer but a modern
+  one makes it, `initialize` (protocol `2025-11-25`, client `fastmcp`
+  4.2.0), the `notifications/initialized` notification, then `tools/list`
+  page by page. Closing a child closes its stdin, then sends SIGTERM after
+  two seconds and SIGKILL two seconds later if it is still there.
 
-  Not ported: FastMCP's `server/discover` probe of the 2026-07-28
-  protocol (sent before `initialize`; a server that answers it is spoken
-  to in that protocol), server-to-client requests (sampling, roots,
-  elicitation: answered with "Method not found"), and
+  Not ported: the 2026-07-28 protocol itself (a server that answers the
+  probe as a modern server is refused), server-to-client requests
+  (sampling, roots, elicitation: answered with "Method not found"), and
   `notifications/tools/list_changed`.
   """
 
@@ -27,12 +34,15 @@ defmodule ActorBox.MCP.Client do
   alias ActorBox.PyJSON.Object
 
   @protocol "2025-11-25"
+  @modern "2026-07-28"
+  @handshake ~w(2024-11-05 2025-03-26 2025-06-18 2025-11-25)
   @client_info PyJSON.object(name: "fastmcp", version: "4.2.0")
   @inherited ~w(HOME LOGNAME PATH SHELL TERM USER)
 
   @doc """
-  Start the server `spec` (a plaintext `MCPServer` dump with a `command`):
-  `{:ok, pid}` or `{:error, message}` when the command cannot be run.
+  Start the server `spec` (a plaintext `MCPServer` dump with a `command`
+  or a `url`): `{:ok, pid}` or `{:error, message}` when the command cannot
+  be run or the server's configuration is refused.
   """
   def start(spec), do: GenServer.start(__MODULE__, spec)
 
@@ -64,6 +74,30 @@ defmodule ActorBox.MCP.Client do
 
   @impl true
   def init(spec) do
+    if is_binary(Object.get(spec, "command")), do: init_stdio(spec), else: init_remote(spec)
+  end
+
+  defp init_remote(spec) do
+    case ActorBox.MCP.Remote.transport(spec) do
+      {:ok, transport} ->
+        {:ok,
+         Map.merge(transport, %{
+           session: nil,
+           version: nil,
+           endpoint: nil,
+           connecting: nil,
+           get_attempts: 0,
+           next: 1,
+           pending: %{},
+           closed: false
+         })}
+
+      {:error, message} ->
+        {:stop, message}
+    end
+  end
+
+  defp init_stdio(spec) do
     command = Object.get(spec, "command")
 
     case executable(command, Object.get(spec, "cwd"), Object.get(spec, "env")) do
@@ -82,17 +116,33 @@ defmodule ActorBox.MCP.Client do
 
         port = Port.open({:spawn_executable, exe}, options)
         {:os_pid, os_pid} = Port.info(port, :os_pid)
-        {:ok, %{port: port, os_pid: os_pid, buffer: "", next: 1, pending: %{}, closed: false}}
+
+        {:ok,
+         %{
+           kind: :stdio,
+           port: port,
+           os_pid: os_pid,
+           buffer: "",
+           next: 1,
+           pending: %{},
+           closed: false
+         }}
     end
   end
 
   @impl true
   def handle_call({:connect, timeout}, from, state) do
-    params =
-      PyJSON.object(protocolVersion: @protocol, capabilities: %Object{}, clientInfo: @client_info)
-
     deadline = System.monotonic_time(:millisecond) + round(timeout * 1000)
-    {:noreply, request(state, "initialize", params, {:initialize, from, deadline, []})}
+
+    case state.kind do
+      # The endpoint comes first, on the stream.
+      :sse ->
+        ActorBox.MCP.Remote.stream(self(), state.url, sse_headers(state), :sse)
+        {:noreply, %{state | connecting: {from, deadline}}}
+
+      _ ->
+        {:noreply, discover(state, from, deadline)}
+    end
   end
 
   def handle_call({:call_tool, _name, _arguments, _timeout}, _from, %{closed: true} = state),
@@ -125,6 +175,11 @@ defmodule ActorBox.MCP.Client do
     {:noreply, %{state | pending: %{}, closed: true}}
   end
 
+  # Streamable HTTP and SSE.
+  def handle_info({:mcp_http, tag, event}, state), do: {:noreply, http_event(tag, event, state)}
+
+  def handle_info(:get_stream, state), do: {:noreply, get_stream(state)}
+
   def handle_info({:expired, id}, state) do
     case Map.pop(state.pending, id) do
       {{:call, from, _timer}, pending} ->
@@ -139,6 +194,15 @@ defmodule ActorBox.MCP.Client do
   def handle_info(_other, state), do: {:noreply, state}
 
   @impl true
+  def terminate(_reason, %{kind: :http} = state) do
+    if state.session,
+      do: ActorBox.MCP.Remote.delete(state.url, http_headers(state, []))
+
+    :ok
+  end
+
+  def terminate(_reason, %{kind: :sse}), do: :ok
+
   def terminate(_reason, state) do
     if not state.closed do
       try do
@@ -165,21 +229,206 @@ defmodule ActorBox.MCP.Client do
 
   ## JSON-RPC
 
-  defp request(state, method, params, waiting) do
+  defp request(state, method, params, waiting, extra \\ []) do
     id = state.next
-    send_message(state, PyJSON.object(jsonrpc: "2.0", id: id, method: method, params: params))
-    %{state | next: id + 1, pending: Map.put(state.pending, id, waiting)}
+
+    message =
+      if params == nil,
+        do: PyJSON.object(jsonrpc: "2.0", id: id, method: method),
+        else: PyJSON.object(jsonrpc: "2.0", id: id, method: method, params: params)
+
+    state = %{state | next: id + 1, pending: Map.put(state.pending, id, waiting)}
+    send_message(state, message, extra)
+    state
+  end
+
+  # negotiate_auto: `server/discover` at the newest modern version first
+  # (not on SSE, a legacy-only transport).
+  defp discover(state, from, deadline) do
+    meta =
+      PyJSON.object([
+        {"io.modelcontextprotocol/protocolVersion", @modern},
+        {"io.modelcontextprotocol/clientInfo", @client_info},
+        {"io.modelcontextprotocol/clientCapabilities", %Object{}}
+      ])
+
+    request(
+      state,
+      "server/discover",
+      PyJSON.object(_meta: meta),
+      {:discover, from, deadline, []},
+      [{"mcp-protocol-version", @modern}]
+    )
+  end
+
+  defp initialize(state, from, deadline) do
+    params =
+      PyJSON.object(protocolVersion: @protocol, capabilities: %Object{}, clientInfo: @client_info)
+
+    request(state, "initialize", params, {:initialize, from, deadline, []})
   end
 
   defp notify(state, method),
     do: send_message(state, PyJSON.object(jsonrpc: "2.0", method: method))
 
-  defp send_message(%{closed: true}, _message), do: :ok
+  defp send_message(state, message, extra \\ [], tag \\ nil)
+  defp send_message(%{closed: true}, _message, _extra, _tag), do: :ok
 
-  defp send_message(state, message) do
+  defp send_message(%{kind: :http} = state, message, extra, tag) do
+    ActorBox.MCP.Remote.post(
+      self(),
+      state.url,
+      http_headers(state, extra),
+      PyJSON.encode!(message),
+      tag || Object.get(message, "id")
+    )
+  end
+
+  defp send_message(%{kind: :sse} = state, message, _extra, tag) do
+    headers =
+      state.headers
+      |> ActorBox.MCP.Remote.put("accept", "*/*")
+      |> ActorBox.MCP.Remote.put("content-type", "application/json")
+
+    ActorBox.MCP.Remote.post(
+      self(),
+      state.endpoint,
+      headers,
+      PyJSON.encode!(message),
+      tag || Object.get(message, "id")
+    )
+  end
+
+  defp send_message(state, message, _extra, _tag) do
     Port.command(state.port, PyJSON.encode!(message) <> "\n")
   rescue
     ArgumentError -> :ok
+  end
+
+  # _prepare_headers: the configured headers, then the transport's
+  # (which win), then the message's own.
+  defp http_headers(state, extra) do
+    version =
+      if state.version && not List.keymember?(extra, "mcp-protocol-version", 0),
+        do: [{"mcp-protocol-version", state.version}],
+        else: []
+
+    own =
+      [{"accept", "application/json, text/event-stream"}, {"content-type", "application/json"}] ++
+        if(state.session, do: [{"mcp-session-id", state.session}], else: []) ++ version ++ extra
+
+    Enum.reduce(own, state.headers, fn {k, v}, acc -> ActorBox.MCP.Remote.put(acc, k, v) end)
+  end
+
+  defp sse_headers(state),
+    do: ActorBox.MCP.Remote.put(state.headers, "accept", "text/event-stream")
+
+  # The GET stream of Streamable HTTP: server-initiated messages, if the
+  # server offers one; two attempts, a second apart.
+  defp get_stream(%{closed: true} = state), do: state
+
+  defp get_stream(state) do
+    ActorBox.MCP.Remote.stream(self(), state.url, http_headers(state, []), :get)
+    %{state | get_attempts: state.get_attempts + 1}
+  end
+
+  # Only the answer to `initialize` sets the session id.
+  defp http_event(tag, {:session, id}, state) do
+    case state.pending do
+      %{^tag => {:initialize, _, _, _}} -> %{state | session: id}
+      _ -> state
+    end
+  end
+
+  defp http_event(_tag, {:message, msg}, state), do: dispatch(msg, state)
+
+  # The handshake's notification is through: the GET stream (only for a
+  # session, as `handle_get_stream` returns without one), then the tools.
+  defp http_event(:initialized, :done, %{connecting: {:initialized, from, deadline}} = state) do
+    state = %{state | connecting: nil}
+    state = if state.kind == :http and state.session, do: get_stream(state), else: state
+    request(state, "tools/list", nil, {:list, from, deadline, []})
+  end
+
+  defp http_event(:sse, {:event, "endpoint", data}, %{connecting: {from, deadline}} = state) do
+    endpoint = URI.merge(state.url, data) |> to_string()
+
+    if origin(endpoint) == origin(state.url) do
+      initialize(%{state | endpoint: endpoint, connecting: nil}, from, deadline)
+    else
+      GenServer.reply(
+        from,
+        {:error, "Endpoint origin does not match connection origin: #{endpoint}"}
+      )
+
+      %{state | connecting: nil}
+    end
+  end
+
+  defp http_event(tag, {:event, "message", data}, state) when tag in [:sse, :get] do
+    case PyJSON.decode(data) do
+      {:ok, %Object{} = msg} -> dispatch(msg, state)
+      _ -> state
+    end
+  end
+
+  defp http_event(_tag, {:event, _, _}, state), do: state
+
+  defp http_event(:get, :done, state) do
+    if state.get_attempts < 2, do: Process.send_after(self(), :get_stream, 1000)
+    state
+  end
+
+  defp http_event(:get, _failed, state), do: state
+
+  defp http_event(:sse, event, state) do
+    case event do
+      :done -> sse_closed(state, "Connection closed")
+      {:status, status} -> sse_closed(state, "HTTP #{status}")
+      {:failed, reason} -> sse_closed(state, "Connection error: #{inspect(reason)}")
+      _ -> state
+    end
+  end
+
+  # A request whose answer failed: answered as an error, which the probe
+  # falls back on (the MCP SDK maps an HTTP rejection to an MCPError).
+  defp http_event(id, {kind, detail}, state) when kind in [:status, :failed] do
+    case Map.pop(state.pending, id) do
+      {nil, _} ->
+        state
+
+      {waiting, pending} ->
+        text =
+          if kind == :status, do: "HTTP #{detail}", else: "Connection error: #{inspect(detail)}"
+
+        response(
+          waiting,
+          PyJSON.object(
+            jsonrpc: "2.0",
+            id: id,
+            error: PyJSON.object(code: -32600, message: text)
+          ),
+          %{state | pending: pending}
+        )
+    end
+  end
+
+  defp http_event(_tag, _event, state), do: state
+
+  defp sse_closed(state, text) do
+    case state.connecting do
+      {from, _} -> GenServer.reply(from, {:error, text})
+      {:initialized, from, _} -> GenServer.reply(from, {:error, text})
+      nil -> :ok
+    end
+
+    Enum.each(state.pending, fn {_id, waiting} -> reply_error(waiting, "Connection closed") end)
+    %{state | connecting: nil, pending: %{}, closed: true}
+  end
+
+  defp origin(url) do
+    uri = URI.parse(url)
+    {uri.scheme, uri.host, uri.port}
   end
 
   defp split(buffer) do
@@ -224,11 +473,72 @@ defmodule ActorBox.MCP.Client do
     end
   end
 
+  # Any error falls back to the handshake but -32022 naming no handshake
+  # version; an answer is modern only when it names a modern version.
+  defp response({:discover, from, deadline, _}, msg, state) do
+    case Object.get(msg, "error") do
+      nil ->
+        versions =
+          with %Object{} = result <- Object.get(msg, "result"),
+               list when is_list(list) <- Object.get(result, "supportedVersions"),
+               do: list,
+               else: (_ -> [])
+
+        if @modern in versions do
+          GenServer.reply(
+            from,
+            {:error, "Not implemented in actor-box yet: the #{@modern} MCP protocol"}
+          )
+
+          state
+        else
+          initialize(state, from, deadline)
+        end
+
+      error ->
+        supported =
+          with %Object{} <- error,
+               -32022 <- Object.get(error, "code"),
+               %Object{} = data <- Object.get(error, "data"),
+               list when is_list(list) <- Object.get(data, "supported"),
+               do: list,
+               else: (_ -> nil)
+
+        if supported != nil and not Enum.any?(supported, &(&1 in @handshake)) do
+          GenServer.reply(from, {:error, error_text(error)})
+          state
+        else
+          initialize(state, from, deadline)
+        end
+    end
+  end
+
   defp response({:initialize, from, deadline, _}, msg, state) do
     case Object.get(msg, "error") do
       nil ->
-        notify(state, "notifications/initialized")
-        request(state, "tools/list", %Object{}, {:list, from, deadline, []})
+        version =
+          with %Object{} = result <- Object.get(msg, "result"),
+               v when is_binary(v) <- Object.get(result, "protocolVersion"),
+               do: v,
+               else: (_ -> @protocol)
+
+        state = if state.kind == :http, do: %{state | version: version}, else: state
+
+        if state.kind == :stdio do
+          notify(state, "notifications/initialized")
+          request(state, "tools/list", nil, {:list, from, deadline, []})
+        else
+          # Over HTTP the tools are listed once the notification's POST is
+          # answered, as the session's writes are sent in order.
+          send_message(
+            state,
+            PyJSON.object(jsonrpc: "2.0", method: "notifications/initialized"),
+            [],
+            :initialized
+          )
+
+          %{state | connecting: {:initialized, from, deadline}}
+        end
 
       error ->
         GenServer.reply(from, {:error, error_text(error)})
