@@ -47,6 +47,7 @@ defmodule ActorBox.Config do
     static_files_path: {:optional, :string},
     enable_browser: :boolean,
     lease_ttl_seconds: :float,
+    max_concurrent_runs: :integer,
     conversation_idle_ttl_seconds: {:optional, :float},
     # MarketplaceRegistration items; `auto_load` (bool or names) comes from JSON.
     registered_marketplaces: {:list, {:model, [name: :string, source: :string]}}

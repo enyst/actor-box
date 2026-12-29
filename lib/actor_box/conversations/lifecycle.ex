@@ -78,7 +78,14 @@ defmodule ActorBox.Conversations.Lifecycle do
       if Map.has_key?(catalog.records, hex) do
         reuse(dir, cipher, catalog, hex, include)
       else
-        create_new(request, hex, dir, cipher, catalog, include, author)
+        # Admission first (RunSlot.acquire): a full server creates nothing;
+        # the first run shares the slot.
+        case ActorBox.Conversations.RunSlots.with_slot(fn ->
+               create_new(request, hex, dir, cipher, catalog, include, author)
+             end) do
+          {:ok, response} -> response
+          :full -> detail(429, ActorBox.Conversations.Run.run_limit())
+        end
       end
     end
   end

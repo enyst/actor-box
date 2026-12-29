@@ -68,6 +68,7 @@ defmodule ActorBox.Conversations.Run do
     Lease,
     Lifecycle,
     Loaded,
+    RunSlots,
     StateLock,
     Store,
     Subscribers
@@ -588,6 +589,9 @@ defmodule ActorBox.Conversations.Run do
     end)
   end
 
+  @doc "The 429 a full server gives a run (`ConversationRunLimitExceeded`)."
+  def run_limit, do: "Conversation run limit reached. Retry the request later."
+
   @doc """
   A message sent with `run`: start a run, or have the one going start
   another when it ends.
@@ -603,20 +607,46 @@ defmodule ActorBox.Conversations.Run do
         :already_running ->
           set_rerun(conv_dir, true)
           :ok
+
+        :limit ->
+          :limit
       end
     end)
   end
 
+  # The first run of a chain takes a run slot (a create's, shared, or a new
+  # one); a full server refuses it (`:limit`) before anything happens.
   defp spawn_runner(dir, hex) do
     conv_dir = Path.join(dir, hex)
 
     {:ok, pid} =
-      Task.Supervisor.start_child(@supervisor, fn -> run(dir, hex) end, restart: :temporary)
+      Task.Supervisor.start_child(
+        @supervisor,
+        fn ->
+          receive do
+            :go -> run(dir, hex)
+            :stop -> :ok
+          end
+        end,
+        restart: :temporary
+      )
 
-    # The runner waits for the lock this process holds, so it is listed
-    # before it does anything.
-    :ets.insert(@table, {Path.expand(conv_dir), pid, false})
-    :ok
+    admitted =
+      case RunSlots.current() do
+        nil -> match?({:ok, _}, RunSlots.acquire(pid))
+        slot -> RunSlots.share(slot, pid) == :ok or match?({:ok, _}, RunSlots.acquire(pid))
+      end
+
+    if admitted do
+      # The runner waits for the lock this process holds, so it is listed
+      # before it does anything.
+      :ets.insert(@table, {Path.expand(conv_dir), pid, false})
+      send(pid, :go)
+      :ok
+    else
+      send(pid, :stop)
+      :limit
+    end
   end
 
   ## The run

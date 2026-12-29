@@ -373,7 +373,11 @@ defmodule ActorBox.Sockets.ConversationSocket do
          :ok <- park_or_send(sub.conv_dir, message, author) do
       []
     else
-      {:error, code, detail} -> [error(sub, code, detail)]
+      # After the events the delivery published (they are in this socket's
+      # mailbox already), as Python sends the error once send_message raised.
+      {:error, code, detail} ->
+        send(self(), {:late_frames, [error(sub, code, detail)]})
+        []
     end
   end
 
@@ -423,8 +427,14 @@ defmodule ActorBox.Sockets.ConversationSocket do
         fn dir, cipher, entry ->
           case Run.deliver(dir, hex, cipher, entry, message, nil, author) do
             {:ok, _entry} ->
-              Run.request(dir, hex)
-              :ok
+              case Run.request(dir, hex) do
+                :ok ->
+                  :ok
+
+                :limit ->
+                  {:error, "ConversationRunLimitExceeded",
+                   ActorBox.Conversations.RunRoutes.saved_over_limit(hex)}
+              end
 
             {:error, response} ->
               ported({:error, response})

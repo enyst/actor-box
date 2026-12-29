@@ -145,6 +145,7 @@ defmodule ActorBox.Conversations.RunRoutes do
         case Run.start(dir, hex) do
           :ok -> success()
           :already_running -> {:json, 409, PyJSON.object(detail: @already_running)}
+          :limit -> run_limit()
         end
       end)
     end)
@@ -206,13 +207,13 @@ defmodule ActorBox.Conversations.RunRoutes do
       Lifecycle.with_woken(
         hex,
         fn dir, cipher, _entry ->
+          # Accepting runs (a run going already is a success).
           if Model.get(request, "accept") do
-            Run.start(dir, hex)
+            if Run.start(dir, hex) == :limit, do: run_limit(), else: success()
           else
             Run.reject(dir, hex, cipher, Model.get(request, "reason"))
+            success()
           end
-
-          success()
         end,
         conversation_not_found(hex)
       )
@@ -265,10 +266,19 @@ defmodule ActorBox.Conversations.RunRoutes do
          Model.get(entry.state, "execution_status") == "waiting_for_confirmation" do
       {:json, 409, PyJSON.object(detail: @awaits_confirmation)}
     else
-      Run.request(dir, hex)
-      success()
+      case Run.request(dir, hex) do
+        :ok -> success()
+        :limit -> {:json, 429, PyJSON.object(detail: saved_over_limit(hex))}
+      end
     end
   end
+
+  @doc "EventService.send_message's 429: the message is saved, the run is not."
+  def saved_over_limit(hex),
+    do:
+      "Message saved, but the conversation run limit was reached. Retry POST /api/conversations/#{Store.dashed(hex)}/run without resending the message."
+
+  defp run_limit, do: {:json, 429, PyJSON.object(detail: Run.run_limit())}
 
   defp with_id(conversation_id, fun) do
     case API.uuid(conversation_id, ["path", "conversation_id"]) do

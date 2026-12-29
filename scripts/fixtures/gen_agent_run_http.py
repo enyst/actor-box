@@ -240,6 +240,9 @@ NAMES = [
     "obo",
     "obomsg",
     "restart",
+    "capwait",
+    "capbusy",
+    "capnone",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -599,6 +602,7 @@ def make_config(root, config):
         auth_public_keys=auth_public_keys() if config.get("auth") else [],
         # A cipher, so that the LLM key is saved and a cold wake can run.
         **({"secret_key": config["secret_key"]} if config.get("secret_key") else {}),
+        **({"max_concurrent_runs": config["max_concurrent_runs"]} if config.get("max_concurrent_runs") else {}),
     )
 
 
@@ -2854,6 +2858,40 @@ GATE_SCENARIOS = [
             http("accept again: nothing waits, a success", A + "/{confirm}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
             wait("confirm"),
             http("its events", A + "/{confirm}/events/search"),
+        ],
+    },
+    {
+        # The run capacity (max_concurrent_runs 1): while one conversation's
+        # run holds the slot, accepting a waiting step, /run, a message with
+        # run (saved, then 429), a socket message and a create are refused;
+        # once the slot is free, accepting runs.
+        "name": "run capacity: a full server refuses new runs",
+        "config": {"max_concurrent_runs": 1},
+        "llm": [
+            tool_reply([editor("call_cap_1", "view", "{root}/ws/capwait")], 1),
+            gated(completion("Done here.", 2)),
+            completion("Seen it.", 3),
+        ],
+        "steps": [
+            create("create, always confirm", "capwait", "Look at the folder.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            wait("capwait"),
+            create("create another, its run holds the slot", "capbusy", "Say done."),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("accept: no free slot", A + "/{capwait}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            http("run: no free slot", A + "/{capwait}/run", "POST", async_=True),
+            http("a message, run: saved, no free slot", A + "/{capwait}/events", "POST", message("Any news?"), async_=True),
+            {"op": "ws_open", "name": "events socket", "socket": "events", "path": "/sockets/events/{capwait}", "async": True},
+            {"op": "ws_recv", "name": "snapshot", "socket": "events", "async": True},
+            {"op": "ws_send", "name": "a socket message", "socket": "events", "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "Hello?"}]}), "async": True},
+            {"op": "ws_recv", "name": "the refusal", "socket": "events", "async": True},
+            {"op": "ws_close", "name": "close events", "socket": "events", "async": True},
+            http("a third conversation: no free slot", A, "POST", {"conversation_id": "{dashed:capnone}", "workspace": {"working_dir": "{root}/ws/capnone"}, "agent_settings": {"llm": llm()}, "autotitle": False}, async_=True),
+            {"op": "release", "name": "the busy run's answer comes", "async": True},
+            wait("capbusy"),
+            http("accept: the slot is free", A + "/{capwait}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("capwait"),
+            http("its events", A + "/{capwait}/events/search"),
+            http("no third conversation", A + "/{capnone}"),
         ],
     },
     {

@@ -25,6 +25,7 @@ defmodule ActorBox.Application do
       ActorBox.Conversations.Catalog,
       ActorBox.Conversations.Subscribers,
       ActorBox.Conversations.StateLock,
+      ActorBox.Conversations.RunSlots,
       ActorBox.Tools.Terminal.Sessions,
       ActorBox.Secrets.Registry,
       ActorBox.MCP.Sessions,
