@@ -235,6 +235,20 @@ defmodule ActorBox.Conversations.RunRoutes do
     end)
   end
 
+  @doc "`POST /api/conversations/{conversation_id}/security_analyzer`."
+  def set_security_analyzer(conversation_id, body) do
+    with_body(conversation_id, "SetSecurityAnalyzerRequest", body, fn hex, request ->
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, _entry ->
+          Run.set_security_analyzer(dir, hex, cipher, Model.get(request, "security_analyzer"))
+          success()
+        end,
+        {:json, 404, PyJSON.object(detail: "Not Found")}
+      )
+    end)
+  end
+
   defp conversation_not_found(hex),
     do: {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
 

@@ -24,7 +24,7 @@ defmodule ActorBox.Conversations.Loaded do
   use GenServer
 
   alias ActorBox.Config
-  alias ActorBox.Conversations.{Store, Subscribers}
+  alias ActorBox.Conversations.{EventLog, Store, Subscribers}
 
   @default_idle_ttl 1200
 
@@ -37,18 +37,35 @@ defmodule ActorBox.Conversations.Loaded do
         nil
 
       entry ->
-        fresh =
-          (Subscribers.any?(Path.join(dir, id)) or
-             ActorBox.Conversations.Run.running?(Path.join(dir, id)) or
-             not idle?(entry, idle_ttl(), now())) and
-            Store.state_signature(Path.join([dir, id, "base_state.json"])) == entry.signature
+        conv_dir = Path.join(dir, id)
 
-        if fresh, do: entry, else: drop(dir, id)
+        live =
+          Subscribers.any?(conv_dir) or ActorBox.Conversations.Run.running?(conv_dir) or
+            not idle?(entry, idle_ttl(), now())
+
+        ours = Store.state_signature(Path.join(conv_dir, "base_state.json")) == entry.signature
+
+        cond do
+          live and ours ->
+            %{entry | stored: EventLog.with_activity(conv_dir, entry.stored)}
+
+          # Idle past the TTL, met before the sweep: closed as the sweep
+          # closes it (its activity saved). Or another server wrote the
+          # state since: the activity this one has not saved yet is still
+          # saved, onto that server's metadata, before letting go.
+          true ->
+            activity = EventLog.activity(conv_dir)
+            GenServer.call(__MODULE__, {:drop, {dir, id}})
+            save_activity(dir, id, activity)
+            nil
+        end
     end
   end
 
   @doc "Keep `entry` (its `touched` set to now)."
   def put(dir, id, entry) do
+    # Its lease held while it is loaded (taken under the write that loads it).
+    EventLog.hold(Path.join(dir, id))
     entry = Map.put(entry, :touched, now())
     GenServer.call(__MODULE__, {:put, {dir, id}, entry})
     entry
@@ -63,11 +80,20 @@ defmodule ActorBox.Conversations.Loaded do
   @doc "Forget `id` (closed: archived, deleted or evicted). Returns nil."
   def drop(dir, id) do
     GenServer.call(__MODULE__, {:drop, {dir, id}})
+    EventLog.release_hold(Path.join(dir, id))
     nil
   end
 
   @doc "Forget everything (a restart)."
   def reset, do: GenServer.call(__MODULE__, :reset)
+
+  @doc "Close every loaded conversation, as a server stopping does, then forget them."
+  def shutdown do
+    for {dir, id, activity} <- GenServer.call(__MODULE__, :shutdown),
+        do: save_activity(dir, id, activity)
+
+    :ok
+  end
 
   @doc "Run one idle sweep now (tests)."
   def sweep, do: GenServer.call(__MODULE__, :sweep)
@@ -77,14 +103,22 @@ defmodule ActorBox.Conversations.Loaded do
 
   @impl true
   def init(nil) do
+    # terminate/2 closes the loaded conversations when the server stops.
+    Process.flag(:trap_exit, true)
+    ActorBox.Conversations.EventLog.init_cache()
     schedule()
+    schedule_renewal()
     {:ok, %{}}
   end
 
   @impl true
   def handle_call({:get, key}, _from, state), do: {:reply, Map.get(state, key), state}
   def handle_call({:put, key, entry}, _from, state), do: {:reply, :ok, Map.put(state, key, entry)}
-  def handle_call({:drop, key}, _from, state), do: {:reply, :ok, Map.delete(state, key)}
+
+  def handle_call({:drop, {dir, id} = key}, _from, state) do
+    ActorBox.Conversations.EventLog.forget(Path.join(dir, id))
+    {:reply, :ok, Map.delete(state, key)}
+  end
 
   def handle_call({:touch, key, now}, _from, state) do
     case state do
@@ -93,7 +127,15 @@ defmodule ActorBox.Conversations.Loaded do
     end
   end
 
-  def handle_call(:reset, _from, _state), do: {:reply, :ok, %{}}
+  def handle_call(:shutdown, _from, state) do
+    {:reply, closing(state), %{}}
+  end
+
+  def handle_call(:reset, _from, _state) do
+    ActorBox.Conversations.EventLog.forget(:all)
+    {:reply, :ok, %{}}
+  end
+
   def handle_call(:sweep, _from, state), do: {:reply, :ok, evict(state)}
 
   # ConversationService._evict_idle_conversations_loop: every
@@ -105,14 +147,81 @@ defmodule ActorBox.Conversations.Loaded do
     {:noreply, evict(state)}
   end
 
+  # EventService's lease renewal (every LEASE_RENEW_INTERVAL_SECONDS): the
+  # leases held for unsaved activity, renewed in their own process, since
+  # a renewal takes the lease file's lock. A lease lost meanwhile (another
+  # server took the conversation over) is no longer held.
+  def handle_info(:renew, state) do
+    schedule_renewal()
+
+    Task.start(fn ->
+      for conv_dir <- EventLog.held() do
+        if ActorBox.Conversations.Lease.renew(conv_dir) == :lost,
+          do: EventLog.release_hold(conv_dir)
+      end
+    end)
+
+    {:noreply, state}
+  end
+
+  def handle_info(_message, state), do: {:noreply, state}
+
   defp evict(state) do
     ttl = idle_ttl()
     now = now()
 
-    Map.reject(state, fn {{dir, id}, entry} ->
-      idle?(entry, ttl, now) and not Subscribers.any?(Path.join(dir, id)) and
-        not ActorBox.Conversations.Run.running?(Path.join(dir, id))
+    {gone, kept} =
+      Map.split_with(state, fn {{dir, id}, entry} ->
+        idle?(entry, ttl, now) and not Subscribers.any?(Path.join(dir, id)) and
+          not ActorBox.Conversations.Run.running?(Path.join(dir, id))
+      end)
+
+    # Saved in their own processes: a save takes the state lock, whose
+    # holders call this server.
+    for {dir, id, activity} <- closing(gone),
+        do: Task.start(fn -> save_activity(dir, id, activity) end)
+
+    kept
+  end
+
+  @impl true
+  def terminate(_reason, state) do
+    for {dir, id, activity} <- closing(state), do: save_activity(dir, id, activity)
+    :ok
+  end
+
+  # EventService.__aexit__: the activity `updated_at` still in memory
+  # saved to meta.json, then the service is gone. Each closing
+  # conversation's unsaved activity time, taken now (its cache forgotten).
+  defp closing(entries) do
+    for {{dir, id}, _entry} <- entries do
+      conv_dir = Path.join(dir, id)
+      activity = EventLog.activity(conv_dir)
+      EventLog.forget(conv_dir)
+      {dir, id, activity}
+    end
+  end
+
+  # Only that time, and only if it is the later one, onto meta.json as it is
+  # then (another server may have renamed or retagged it since), under the
+  # state lock and the lease as every metadata write is: a lease another
+  # live server holds keeps it, as Python's write guard refuses a save once
+  # the conversation is no longer its own.
+  # The lease held for the activity is given back after the save. A
+  # conversation deleted meanwhile is not recreated (`Lease.with_lease`
+  # refuses a missing folder).
+  defp save_activity(dir, id, nil), do: EventLog.release_hold(Path.join(dir, id))
+
+  defp save_activity(dir, id, activity) do
+    conv_dir = Path.join(dir, id)
+
+    ActorBox.Conversations.Run.locked(conv_dir, fn ->
+      ActorBox.Conversations.Lease.with_lease(conv_dir, fn ->
+        ActorBox.Conversations.Lifecycle.save_activity(dir, id, activity)
+      end)
     end)
+
+    EventLog.release_hold(conv_dir)
   end
 
   # `conversation_idle_ttl_seconds: null` keeps conversations loaded.
@@ -125,6 +234,12 @@ defmodule ActorBox.Conversations.Loaded do
         round(max(60.0, (idle_ttl() || 0) / 2) * 1000)
 
     Process.send_after(self(), :sweep, interval)
+  end
+
+  defp schedule_renewal do
+    ttl = ActorBox.Conversations.Lease.ttl()
+    interval = if ttl > 0, do: max(round(ttl * 1000 / 3), 1000), else: 15_000
+    Process.send_after(self(), :renew, interval)
   end
 
   defp now, do: System.monotonic_time(:millisecond)

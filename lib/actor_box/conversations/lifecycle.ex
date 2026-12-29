@@ -218,30 +218,12 @@ defmodule ActorBox.Conversations.Lifecycle do
          {:ok, message} <- initial_message(request) do
       qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
       stored = stored_conversation(request, hex, qualnames, cipher, launched)
-      conv_dir = Path.join(dir, hex)
 
       initial = initial_state(request, stored, agent, hex)
       state = initial |> with_policies(stored) |> with_secrets(stored)
 
-      with :ok <- ready_to_run(state, message) do
-        File.mkdir_p!(conv_dir)
-
-        {:ok, entry} =
-          Lease.with_lease(conv_dir, fn ->
-            write_state(conv_dir, initial, cipher)
-
-            if Model.dump(state, :redact) |> policies() !=
-                 Model.dump(initial, :redact) |> policies(),
-               do: write_state(conv_dir, state, cipher)
-
-            prepare_workspace(stored)
-            write_meta(conv_dir, stored, cipher)
-            %{stored: stored, state: state, signature: signature(conv_dir), launched: true}
-          end)
-
-        Loaded.put(dir, hex, entry)
-        Catalog.put(dir, record(hex, stored))
-
+      with :ok <- ready_to_run(state, message),
+           :created <- persist_new(dir, hex, cipher, initial, state, stored, include) do
         if message do
           # _launch_prepared_conversation: the message delivered, the run
           # started, the answer composed before the run takes a step.
@@ -256,6 +238,71 @@ defmodule ActorBox.Conversations.Lifecycle do
           {:json, 201, render(compose!(stored, state, []), include)}
         end
       end
+    end
+  end
+
+  # _launch_prepared_conversation's locked part. The id checked again under
+  # the conversation's lock: a concurrent create of the same id may have
+  # written it since the caller's check, and is reused (200) rather than
+  # created twice (its first message delivered twice). The lease claimed
+  # for the writes stays held while the conversation is loaded
+  # (EventService.start), taken before the write's own claim ends.
+  defp persist_new(dir, hex, cipher, initial, state, stored, include) do
+    conv_dir = Path.join(dir, hex)
+
+    Run.locked(conv_dir, fn ->
+      {_, _, catalog} = API.catalog()
+
+      if Map.has_key?(catalog.records, hex) do
+        reuse(dir, cipher, catalog, hex, include)
+      else
+        File.mkdir_p!(conv_dir)
+
+        result =
+          Lease.with_lease(conv_dir, fn ->
+            with :ok <- EventLog.hold(conv_dir) do
+              register_new(dir, hex, cipher, initial, state, stored)
+            end
+          end)
+
+        case result do
+          {:ok, :created} -> :created
+          _ -> detail(409, "Another server owns this conversation")
+        end
+      end
+    end)
+  end
+
+  # The new conversation written and registered under its hold; a write
+  # that raises gives the hold back (as Python's failed start releases its
+  # lease), so no lease outlives a conversation that never loaded.
+  defp register_new(dir, hex, cipher, initial, state, stored) do
+    conv_dir = Path.join(dir, hex)
+
+    try do
+      write_state(conv_dir, initial, cipher)
+
+      if Model.dump(state, :redact) |> policies() !=
+           Model.dump(initial, :redact) |> policies(),
+         do: write_state(conv_dir, state, cipher)
+
+      prepare_workspace(stored)
+      write_meta(conv_dir, stored, cipher)
+
+      entry = %{
+        stored: stored,
+        state: state,
+        signature: signature(conv_dir),
+        launched: true
+      }
+
+      Loaded.put(dir, hex, entry)
+      Catalog.put(dir, record(hex, stored))
+      :created
+    rescue
+      error ->
+        Loaded.drop(dir, hex)
+        reraise error, __STACKTRACE__
     end
   end
 
@@ -909,6 +956,9 @@ defmodule ActorBox.Conversations.Lifecycle do
   # The event's `value`: a model stays one inside the event, so the event's
   # own dump (`exclude_none`) reaches into it; `ConversationStats` is dumped
   # by the event's validator first (Nones kept).
+  # A None value: the update carries no `value` (exclude_none).
+  defp update_value(nil), do: nil
+
   defp update_value(%Model{name: name} = value) when name != "ConversationStats",
     do: Model.dump(value, :redact, exclude_none: true)
 
@@ -936,6 +986,29 @@ defmodule ActorBox.Conversations.Lifecycle do
   # StoredConversation's `id` and `forked_from_conversation_id` are
   # `OpenHandsUUID`s, written in JSON as 32 hex digits; the generated schema
   # only says "uuid", which the model engine writes dashed.
+  @doc """
+  A closing conversation's unsaved activity time: `meta.json` as it is on
+  disk, with `updated_at` moved on to it if that is later.
+  """
+  def save_activity(dir, hex, activity) do
+    cipher = Store.cipher()
+    conv_dir = Path.join(dir, hex)
+
+    with {:ok, disk} <- Store.read_stored(dir, hex, cipher),
+         newer when newer != disk <- EventLog.at_activity(disk, activity) do
+      write_meta(conv_dir, newer, cipher)
+
+      # The catalog reads it as written.
+      Catalog.update(
+        dir,
+        hex,
+        &%{&1 | stored: EventLog.at_activity(&1.stored, activity), cache: nil}
+      )
+    end
+
+    :ok
+  end
+
   defp write_meta(conv_dir, stored, cipher) do
     data = Model.dump(stored, mode(cipher))
 
@@ -949,6 +1022,7 @@ defmodule ActorBox.Conversations.Lifecycle do
 
     text = PyJSON.encode_pydantic!(data)
     :ok = FileLock.atomic_write(Path.join(conv_dir, "meta.json"), text)
+    EventLog.activity_saved(conv_dir)
   end
 
   @doc false

@@ -72,7 +72,7 @@ from openhands.agent_server.models import (
     UpdateConversationRequest,
 )
 from openhands.sdk.conversation.request import StartConversationRequest
-from openhands.agent_server.models import ConfirmationResponseRequest, SetConfirmationPolicyRequest
+from openhands.agent_server.models import ConfirmationResponseRequest, SetConfirmationPolicyRequest, SetSecurityAnalyzerRequest
 from openhands.sdk.conversation.state import ConversationState
 from openhands.sdk.event import Event
 from openhands.sdk.utils import utc_now
@@ -168,6 +168,7 @@ EXTRA_ROOTS = (
     UpdateConversationRequest,
     ConfirmationResponseRequest,
     SetConfirmationPolicyRequest,
+    SetSecurityAnalyzerRequest,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)

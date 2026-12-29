@@ -20,7 +20,7 @@ defmodule ActorBox.Conversations.EventLog do
   agent's final response.
   """
 
-  alias ActorBox.{FileLock, PyJSON}
+  alias ActorBox.{FileLock, PyDatetime, PyJSON}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Conversations.Subscribers
   alias ActorBox.Settings.Model
@@ -225,6 +225,157 @@ defmodule ActorBox.Conversations.EventLog do
   def event(%Index{entries: entries}, i) do
     {_seq, id, path} = elem(entries, i)
 
+    case event_at(id, path) do
+      {:ok, %Model{} = event} -> {:ok, cached_value(event, path)}
+      other -> other
+    end
+  end
+
+  ## The log's event cache
+
+  # EventLog._event_cache, for the one thing it changes: a state update
+  # appended with a None value is served without `value` while its
+  # conversation stays loaded; read again from disk (after a wake), the
+  # field's default `{}` fills in.
+  @none_values __MODULE__.NoneValues
+
+  @doc false
+  def init_cache do
+    if :ets.whereis(@none_values) == :undefined,
+      do: :ets.new(@none_values, [:set, :public, :named_table])
+
+    :ok
+  end
+
+  @doc "Forget the cache of a conversation (`:all`: of every one)."
+  def forget(:all) do
+    for [conv_dir] <- :ets.match(@none_values, {{:activity_hold, :"$1"}, :_}),
+        do: release_hold(conv_dir)
+
+    :ets.delete_all_objects(@none_values)
+  end
+
+  def forget(conv_dir) do
+    conv_dir = Path.expand(conv_dir)
+    :ets.match_delete(@none_values, {{conv_dir, :_}, :_})
+    :ets.delete(@none_values, {:activity, conv_dir})
+  end
+
+  @doc """
+  `_EventSubscriber`: an event other than a state update sets the loaded
+  conversation's `updated_at` to now, in memory; `meta.json` gets it with
+  the next save (at the latest when the conversation is closed). `stored`
+  with that time, if it is the later one.
+  """
+  def with_activity(conv_dir, stored), do: at_activity(stored, activity(conv_dir))
+
+  @doc "`stored` with `updated_at` moved on to `ns`, if that is later (nil: as it is)."
+  def at_activity(%Model{} = stored, ns) when is_integer(ns) do
+    current = Model.get(stored, "updated_at")
+
+    if current == nil or div(ns, 1000) > PyDatetime.sort_key(current),
+      do: Model.put(stored, "updated_at", PyDatetime.from_ns(ns)),
+      else: stored
+  end
+
+  def at_activity(stored, _ns), do: stored
+
+  @doc "The activity time not saved to `meta.json` yet (ns), or nil."
+  def activity(conv_dir) do
+    case :ets.lookup(@none_values, {:activity, Path.expand(conv_dir)}) do
+      [{_, ns}] -> ns
+      [] -> nil
+    end
+  end
+
+  @doc "`meta.json` was saved (with the in-memory `updated_at`)."
+  def activity_saved(conv_dir) do
+    if :ets.whereis(@none_values) != :undefined,
+      do: :ets.delete(@none_values, {:activity, Path.expand(conv_dir)})
+
+    :ok
+  end
+
+  # The catalog's record shares the loaded metadata in Python (detail,
+  # batch and search read the live `updated_at`), so it moves too.
+  defp remember_activity(conv_dir, event) do
+    if Object.get(event, "kind") != "ConversationStateUpdateEvent" do
+      :ets.insert(@none_values, {{:activity, Path.expand(conv_dir)}, System.os_time(:nanosecond)})
+      hold(conv_dir)
+
+      ActorBox.Conversations.Catalog.update(
+        Path.dirname(conv_dir),
+        Path.basename(conv_dir),
+        fn r ->
+          %{r | stored: with_activity(conv_dir, r.stored), cache: nil}
+        end
+      )
+    end
+  end
+
+  # Python holds a conversation's lease for as long as it is loaded
+  # (EventService.start claims it), so no other server writes to it, or
+  # takes it over while this one has an `updated_at` to save. So does
+  # actor-box: from its creation or wake (`Loaded.put/3`) until it is
+  # closed (`release_hold/1`, after the close-time save), renewed
+  # meanwhile by `Loaded` (`held/0`).
+  @doc """
+  Hold `conv_dir`'s lease while it is loaded, once (`release_hold/1` gives
+  it back): `:ok`, or `:held` when another server owns it.
+  """
+  def hold(conv_dir) do
+    key = {:activity_hold, Path.expand(conv_dir)}
+
+    cond do
+      :ets.whereis(@none_values) == :undefined ->
+        :ok
+
+      :ets.insert_new(@none_values, {key, true}) ->
+        case ActorBox.Conversations.Lease.hold(conv_dir) do
+          :ok ->
+            :ok
+
+          :held ->
+            :ets.delete(@none_values, key)
+            :held
+        end
+
+      # Held already.
+      true ->
+        :ok
+    end
+  end
+
+  @doc "Give back the lease held for `conv_dir`'s unsaved activity, if any."
+  def release_hold(conv_dir) do
+    if :ets.whereis(@none_values) != :undefined and
+         :ets.take(@none_values, {:activity_hold, Path.expand(conv_dir)}) != [],
+       do: ActorBox.Conversations.Lease.unhold(conv_dir)
+
+    :ok
+  end
+
+  @doc "The conversation folders whose lease is held for their activity."
+  def held do
+    for [conv_dir] <- :ets.match(@none_values, {{:activity_hold, :"$1"}, :_}), do: conv_dir
+  end
+
+  defp remember_none(conv_dir, event) do
+    if Object.get(event, "kind") == "ConversationStateUpdateEvent" and
+         not Object.has_key?(event, "value"),
+       do: :ets.insert(@none_values, {{Path.expand(conv_dir), Object.get(event, "id")}, true})
+  end
+
+  defp cached_value(event, path) do
+    conv_dir = path |> Path.dirname() |> Path.dirname() |> Path.expand()
+
+    if event.name == "ConversationStateUpdateEvent" and
+         :ets.member(@none_values, {conv_dir, Model.get(event, "id")}),
+       do: Model.put(event, "value", nil),
+       else: event
+  end
+
+  defp event_at(id, path) do
     reason =
       case File.read(path) do
         {:ok, ""} ->
@@ -361,6 +512,8 @@ defmodule ActorBox.Conversations.EventLog do
       name = "event-" <> String.pad_leading(Integer.to_string(next_idx), 5, "0") <> "-#{id}.json"
       :ok = FileLock.atomic_write(Path.join(events_dir, name), PyJSON.encode_pydantic!(event))
       FileLock.atomic_write(marker(events_dir, length + 1), "")
+      remember_none(conv_dir, event)
+      remember_activity(conv_dir, event)
       Subscribers.publish(conv_dir, next_idx, event)
       event
     end)

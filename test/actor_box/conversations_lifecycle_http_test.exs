@@ -206,7 +206,8 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
     hex = String.replace(@ids["plain"], "-", "")
     dir = Path.join([root, "conversations", hex])
-    refute File.exists?(Path.join(dir, "owner_lease.json"))
+    # Ours while it is loaded.
+    assert File.exists?(Path.join(dir, "owner_lease.json"))
 
     # Another server on this host, alive (our own OS process), lease unexpired.
     {:ok, host} = :inet.gethostname()
@@ -227,13 +228,18 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {409, _} = send_json(:post, "/api/conversations/#{hex}/archive", nil)
     assert {404, _} = send_json(:delete, "/api/conversations/#{hex}", nil)
 
-    # Expired: taken over, generation one more, released after the write.
+    # Expired: taken over, generation one more, held while loaded and
+    # released when closed.
     File.write!(
       Path.join(dir, "owner_lease.json"),
       PyJSON.encode!(Object.put(lease, "expires_at", System.os_time(:second) - 1.0))
     )
 
     assert {200, _} = send_json(:patch, "/api/conversations/#{hex}", PyJSON.object(title: "x"))
+    {:ok, held} = PyJSON.decode(File.read!(Path.join(dir, "owner_lease.json")))
+    assert Object.get(held, "owner_instance_id") == ActorBox.Conversations.Lease.instance_id()
+    assert Object.get(held, "generation") == 4
+    ActorBox.Conversations.Loaded.shutdown()
     refute File.exists?(Path.join(dir, "owner_lease.json"))
   end
 
@@ -410,6 +416,230 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
   end
 
+  # _EventSubscriber's in-memory updated_at, saved when the conversation
+  # closes: only that time, over meta.json as it is now.
+  test "closing saves the activity time and keeps another server's rename" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    meta = Path.join([root, "conversations", hex, "meta.json"])
+    {:ok, created} = PyJSON.decode(File.read!(meta))
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+    active = Object.get(info, "updated_at")
+    assert active > Object.get(created, "updated_at")
+    # Not saved yet, as in Python.
+    {:ok, on_disk} = PyJSON.decode(File.read!(meta))
+    assert Object.get(on_disk, "updated_at") == Object.get(created, "updated_at")
+
+    # Another server renames it meanwhile (an earlier time than ours).
+    File.write!(meta, PyJSON.encode!(Object.put(on_disk, "title", "Renamed elsewhere")))
+    ActorBox.Conversations.Loaded.shutdown()
+
+    {:ok, closed} = PyJSON.decode(File.read!(meta))
+    assert Object.get(closed, "title") == "Renamed elsewhere"
+    assert Object.get(closed, "updated_at") == active
+  end
+
+  test "a state written elsewhere keeps this server's unsaved activity time" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+    active = Object.get(info, "updated_at")
+
+    # Another server changes the state (a policy) and lets go.
+    state_file = Path.join(dir, "base_state.json")
+    {:ok, state} = PyJSON.decode(File.read!(state_file))
+
+    File.write!(
+      state_file,
+      PyJSON.encode!(
+        Object.put(state, "confirmation_policy", PyJSON.object(kind: "AlwaysConfirm"))
+      )
+    )
+
+    assert {200, _} = send_json(:get, "/api/conversations/#{hex}/events/search", nil)
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+    assert Object.get(info, "updated_at") == active
+
+    ActorBox.Conversations.Loaded.shutdown()
+    {:ok, meta} = PyJSON.decode(File.read!(Path.join(dir, "meta.json")))
+    assert Object.get(meta, "updated_at") == active
+  end
+
+  test "another live server's lease keeps meta.json from the close-time save" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    meta = Path.join(dir, "meta.json")
+    before = File.read!(meta)
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+
+    {:ok, host} = :inet.gethostname()
+
+    lease =
+      PyJSON.object(
+        owner_instance_id: "another",
+        generation: 3,
+        expires_at: System.os_time(:second) + 60.0,
+        owner_host: to_string(host),
+        owner_pid: String.to_integer(System.pid())
+      )
+
+    File.write!(Path.join(dir, "owner_lease.json"), PyJSON.encode!(lease))
+    ActorBox.Conversations.Loaded.shutdown()
+    assert File.read!(meta) == before
+  end
+
+  test "a loaded conversation holds its lease until the close-time save" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    meta = Path.join(dir, "meta.json")
+    lease = Path.join(dir, "owner_lease.json")
+    before = File.read!(meta) |> PyJSON.decode() |> elem(1) |> Object.get("updated_at")
+    # Held from creation, as EventService.start claims it.
+    assert File.exists?(lease)
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+
+    # Held as Python holds a loaded conversation's: another server's claim
+    # is refused until this one is closed and has saved its updated_at.
+    held = File.read!(lease) |> PyJSON.decode() |> elem(1)
+    assert Object.get(held, "owner_instance_id") == ActorBox.Conversations.Lease.instance_id()
+    assert Object.get(held, "expires_at") > System.os_time(:second)
+
+    ActorBox.Conversations.Loaded.shutdown()
+    refute File.exists?(lease)
+    after_ = File.read!(meta) |> PyJSON.decode() |> elem(1) |> Object.get("updated_at")
+    assert after_ > before
+  end
+
+  # _launch_prepared_conversation's locked recheck: the second of two
+  # overlapping creates of one id reuses the first.
+  test "overlapping creates of one id make one conversation" do
+    root = start(PyJSON.object(session_key: true))
+    body = create_body(root, "plain", [])
+
+    statuses =
+      for _ <- 1..4 do
+        Task.async(fn -> elem(send_json(:post, "/api/conversations", body), 0) end)
+      end
+      |> Task.await_many(30_000)
+      |> Enum.sort()
+
+    assert statuses == [200, 200, 200, 201]
+  end
+
+  test "a create whose writes fail gives its lease back" do
+    root = start(PyJSON.object(session_key: true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    # meta.json cannot be written: a folder is in its place.
+    File.mkdir_p!(Path.join(dir, "meta.json/x"))
+
+    # Raised as Python's OSError would be (a 500 from the server).
+    assert_raise MatchError, fn ->
+      send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    end
+
+    refute File.exists?(Path.join(dir, "owner_lease.json"))
+    refute ActorBox.Conversations.Lease.held?(dir)
+    assert ActorBox.Conversations.EventLog.held() == []
+  end
+
+  test "closing does not recreate a conversation another server deleted" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    File.rm_rf!(dir)
+    ActorBox.Conversations.Loaded.shutdown()
+    refute File.exists?(dir)
+  end
+
+  test "a conversation met idle before the sweep is closed as the sweep closes it" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    meta = Path.join([dir, hex, "meta.json"])
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+
+    :sys.replace_state(ActorBox.Conversations.Loaded, fn st ->
+      Map.new(st, fn {k, e} -> {k, %{e | touched: e.touched - 1_300_000}} end)
+    end)
+
+    assert ActorBox.Conversations.Loaded.get(dir, hex) == nil
+    {:ok, closed} = PyJSON.decode(File.read!(meta))
+    assert Object.get(closed, "updated_at") == Object.get(info, "updated_at")
+  end
+
   # Python and actor-box act on one directory in turn, each reading what
   # the other wrote: actor-box creates and patches, Python patches, archives
   # and answers; actor-box reads Python's events and deletes. Runs when
@@ -446,6 +676,20 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
              send_json(:patch, "/api/conversations/#{a}", PyJSON.object(max_budget_per_run: 2))
 
     {200, ours_a} = send_json(:get, "/api/conversations/#{a}", nil)
+
+    # Loaded here, so their leases are this server's: Python's writes are
+    # refused, as a second Python server's would be.
+    [held_patch, held_archive] =
+      run_python(python, root, [
+        %{method: "PATCH", path: "/api/conversations/#{a}", body: %{tags: %{env: "prod"}}},
+        %{method: "POST", path: "/api/conversations/#{b}/archive"}
+      ])
+
+    assert Object.get(held_patch, "status") == 404
+    assert Object.get(held_archive, "status") == 409
+
+    # Closed here (this server stopping): the leases are given back.
+    ActorBox.Conversations.Loaded.shutdown()
 
     steps = [
       %{method: "GET", path: "/api/conversations/#{a}"},
@@ -714,13 +958,24 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     {conn.status, answer}
   end
 
-  defp create_body(root, name, extra) do
+  # `runnable`: an OpenAI-compatible endpoint, so a message is taken (no
+  # call is made without `run`).
+  defp create_body(root, name, extra, runnable \\ false) do
+    llm =
+      if runnable,
+        do:
+          PyJSON.object(
+            model: "openai/fake-model",
+            api_key: "sk-qa-key",
+            base_url: "http://127.0.0.1:9/v1"
+          ),
+        else: PyJSON.object(model: "placeholder/model", api_key: "sk-qa-key")
+
     base =
       PyJSON.object(
         conversation_id: @ids[name],
         workspace: PyJSON.object(working_dir: Path.join(root, "ws/#{name}")),
-        agent_settings:
-          PyJSON.object(llm: PyJSON.object(model: "placeholder/model", api_key: "sk-qa-key"))
+        agent_settings: PyJSON.object(llm: llm)
       )
 
     Enum.reduce(extra, base, fn {k, v}, acc -> Object.put(acc, to_string(k), v) end)
