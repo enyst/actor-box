@@ -234,6 +234,11 @@ NAMES = [
     "sockinbox",
     "authors",
     "authpark",
+    "confirm",
+    "reject",
+    "risky",
+    "obo",
+    "obomsg",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -821,7 +826,24 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False):
                     and _prompt_tokens(event) > 0
                 )
                 title = titled and after.get("key") == "stats"
-                if not (reply or actions or failed or again or paused or title):
+                # Confirmation mode: with an analyzer, the stats land while
+                # the verdict's secrets are masked (the lock let go), so
+                # right before the SecurityAnalysisEvent; without one, the
+                # step keeps the lock to its end, so right after the
+                # waiting status that follows the actions.
+                analysis = calls and after.get("kind") == "SecurityAnalysisEvent"
+                waited = (
+                    before.get("key") == "execution_status"
+                    and before.get("value") == "waiting_for_confirmation"
+                    and i >= 2
+                    and log[i - 2].get("kind") == "ActionEvent"
+                )
+                # A reply whose every call was refused runs nothing: the
+                # stats land as the step ends, before the next step.
+                refused = calls and before.get("kind") == "AgentErrorEvent"
+                if not (reply or actions or failed or again or paused or title or analysis or waited or refused):
+                    if os.environ.get("QA_DEBUG"):
+                        print("unordered:", [(e.get("kind"), e.get("key") or e.get("tool_name")) for e in log[max(0, i - 2) : i + 2]], file=sys.stderr)
                     return False
     return True
 
@@ -2776,6 +2798,118 @@ GATE_SCENARIOS = [
             {"op": "ws_recv", "name": "the replay, with both authors", "socket": "again"},
             {"op": "ws_close", "name": "close it", "socket": "again"},
             http("its events", A + "/{authpark}/events/search"),
+        ],
+    },
+    {
+        # Confirmation mode (AlwaysConfirm): the step's actions wait for the
+        # user (waiting_for_confirmation, the run ends); accepting runs them,
+        # then the run goes on. A single finish never waits.
+        "name": "confirmation: always confirm, then accept",
+        "llm": [
+            tool_reply([editor("call_conf_1", "view", "{root}/ws/confirm")], 1),
+            tool_reply([call("call_conf_2", "finish", {"message": "Viewed it."})], 2),
+        ],
+        "steps": [
+            create("create, always confirm", "confirm", "Look at the folder.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            wait("confirm"),
+            http("waiting for confirmation", A + "/{confirm}"),
+            http("the actions wait", A + "/{confirm}/events/search"),
+            http("accept", A + "/{confirm}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("confirm"),
+            http("accept again: nothing waits, a success", A + "/{confirm}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("confirm"),
+            http("its events", A + "/{confirm}/events/search"),
+        ],
+    },
+    {
+        # Rejecting: each pending action gets a UserRejectObservation with the
+        # reason, the conversation is idle; the next message's run reads it.
+        "name": "confirmation: reject, then a message",
+        "llm": [
+            tool_reply([editor("call_rej_1", "view", "{root}/ws/reject"), editor("call_rej_2", "view", "{root}/ws")], 1),
+            completion("Understood, I will not look.", 2),
+        ],
+        "steps": [
+            create("create, always confirm", "reject", "Look at the folders.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            wait("reject"),
+            http("reject with a reason", A + "/{reject}/events/respond_to_confirmation", "POST", {"accept": False, "reason": "Not now."}),
+            http("idle", A + "/{reject}"),
+            http("reject again: nothing pending", A + "/{reject}/events/respond_to_confirmation", "POST", {"accept": False}),
+            http("a refused body", A + "/{reject}/events/respond_to_confirmation", "POST", {"reason": "no accept"}),
+            http("an unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/events/respond_to_confirmation", "POST", {"accept": True}),
+            http("the policy of an unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/confirmation_policy", "POST", {"policy": {"kind": "NeverConfirm"}}),
+            http("a policy and a bad id", A + "/not-a-uuid/confirmation_policy", "POST", {"policy": {"kind": "Nope"}}),
+            http("a message, run", A + "/{reject}/events", "POST", message("Fine, carry on."), async_=True),
+            wait("reject"),
+            http("its events", A + "/{reject}/events/search"),
+        ],
+    },
+    {
+        # ConfirmRisky with the LLM analyzer: the model's security_risk is
+        # the action's risk (read-only tools stay UNKNOWN), a
+        # SecurityAnalysisEvent records the verdict, and only a HIGH (or
+        # UNKNOWN) risk waits. An invalid risk is the call's error.
+        "name": "confirmation: risky actions, the LLM analyzer",
+        # Five calls, each stats update racing the step for the lock.
+        "attempts": int(os.environ.get("QA_ATTEMPTS", 60)),
+        "llm": [
+            tool_reply([editor("call_risk_1", "view", "{root}/ws/risky", security_risk="LOW")], 1),
+            tool_reply([editor("call_risk_2", "view", "{root}/ws/risky", security_risk="EXTREME")], 2),
+            tool_reply([call("call_risk_3", "think", {"thought": "Read-only.", "security_risk": "HIGH"}), editor("call_risk_4", "view", "{root}/ws", security_risk="MEDIUM")], 3),
+            tool_reply([editor("call_risk_5", "view", "{root}/ws", security_risk="HIGH")], 4),
+            completion("Done.", 5),
+        ],
+        "steps": [
+            create(
+                "create, confirm risky",
+                "risky",
+                "Look around.",
+                tools=["file_editor", "think"],
+                confirmation_policy={"kind": "ConfirmRisky", "threshold": "HIGH", "confirm_unknown": True},
+                security_analyzer={"kind": "LLMSecurityAnalyzer"},
+            ),
+            wait("risky"),
+            http("waiting on the HIGH risk", A + "/{risky}"),
+            http("never confirm from now on", A + "/{risky}/confirmation_policy", "POST", {"policy": {"kind": "NeverConfirm"}}),
+            http("a refused policy", A + "/{risky}/confirmation_policy", "POST", {"policy": {"kind": "ConfirmRisky", "threshold": "UNKNOWN"}}),
+            http("still waiting", A + "/{risky}"),
+            http("accept", A + "/{risky}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("risky"),
+            http("its events", A + "/{risky}/events/search"),
+        ],
+    },
+    {
+        # An outside person's message (X-OpenHands-On-Behalf-Of) never
+        # approves a waiting step: with run it is saved and answered 409.
+        # A member's message with run approves it.
+        "name": "confirmation: an outside person's message does not approve",
+        "config": {"auth": True},
+        "llm": [
+            tool_reply([editor("call_obo_1", "view", "{root}/ws/obo")], 1),
+            completion("Looked, and read both messages.", 2),
+        ],
+        "steps": [
+            {**create("a member creates it, always confirm", "obo", "Look at the folder.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}), "token": {"name": "QA Member"}},
+            wait("obo"),
+            {
+                **http("an outside person's message with run: saved, 409", A + "/{obo}/events", "POST", {**message("Go ahead from Slack."), "message_id": "{dashed:obomsg}"}),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            {
+                **http("sent again: still 409", A + "/{obo}/events", "POST", {**message("Go ahead from Slack."), "message_id": "{dashed:obomsg}"}),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            {
+                **http("without run: saved, a success", A + "/{obo}/events", "POST", message("Just a note.", run=False)),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            http("still waiting", A + "/{obo}"),
+            {**http("the member's message with run approves", A + "/{obo}/events", "POST", message("Yes, go ahead."), async_=True), "token": {"name": "QA Member"}},
+            wait("obo"),
+            http("its events", A + "/{obo}/events/search"),
         ],
     },
 ]

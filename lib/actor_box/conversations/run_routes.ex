@@ -21,10 +21,12 @@ defmodule ActorBox.Conversations.RunRoutes do
   alias ActorBox.Conversations.{API, Lifecycle, Loaded, Run, Store}
   alias ActorBox.Settings.Model
 
+  @awaits_confirmation "Message saved, but a step waits for confirmation. Send it again with the same message_id after the decision."
+
   @already_running "Conversation already running. Wait for completion or pause first."
 
   @doc "`POST /api/conversations/{conversation_id}/events`."
-  def send_message(conversation_id, body, author \\ nil) do
+  def send_message(conversation_id, body, author \\ nil, approve_pending \\ true) do
     case API.uuid(conversation_id, ["path", "conversation_id"]) do
       {:error, path_errors} ->
         body_errors =
@@ -40,7 +42,7 @@ defmodule ActorBox.Conversations.RunRoutes do
           {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
 
         case answer_unlocked(hex, body, author) do
-          nil -> send_woken(hex, body, not_found, author)
+          nil -> send_woken(hex, body, not_found, author, approve_pending)
           response -> response
         end
     end
@@ -94,7 +96,7 @@ defmodule ActorBox.Conversations.RunRoutes do
     end
   end
 
-  defp send_woken(hex, body, not_found, author) do
+  defp send_woken(hex, body, not_found, author, approve_pending) do
     Lifecycle.with_woken(
       hex,
       fn dir, cipher, entry ->
@@ -118,16 +120,14 @@ defmodule ActorBox.Conversations.RunRoutes do
               # Sent again (its content, whatever it is, not read): a
               # run starts only if none has read it.
               if run and not Run.running?(conv_dir) and
-                   Run.unread?(conv_dir, entry, message_id),
-                 do: Run.request(dir, hex)
-
-              success()
+                   Run.unread?(conv_dir, entry, message_id, approve_pending),
+                 do: run_or_refuse(dir, hex, entry, approve_pending),
+                 else: success()
             else
               with {:ok, message} <- Run.message(Model.dump(request, :plaintext)),
-                   {:ok, _entry} <-
+                   {:ok, entry} <-
                      Run.deliver(dir, hex, cipher, entry, message, message_id, author) do
-                if run, do: Run.request(dir, hex)
-                success()
+                if run, do: run_or_refuse(dir, hex, entry, approve_pending), else: success()
               else
                 {:error, response} -> response
               end
@@ -177,6 +177,82 @@ defmodule ActorBox.Conversations.RunRoutes do
         success()
       end)
     end)
+  end
+
+  @doc """
+  `POST /api/conversations/{conversation_id}/events/respond_to_confirmation`
+  (`EventService.respond_to_confirmation`): accepting runs the
+  conversation (a run going already is a success), so the waiting actions
+  run first; rejecting gives each a `UserRejectObservation`.
+  """
+  def respond_to_confirmation(conversation_id, body) do
+    with_body(conversation_id, "ConfirmationResponseRequest", body, fn hex, request ->
+      # get_event_service's 404 names the conversation.
+      not_found =
+        {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
+
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, _entry ->
+          if Model.get(request, "accept") do
+            Run.start(dir, hex)
+          else
+            Run.reject(dir, hex, cipher, Model.get(request, "reason"))
+          end
+
+          success()
+        end,
+        not_found
+      )
+    end)
+  end
+
+  @doc "`POST /api/conversations/{conversation_id}/confirmation_policy`."
+  def set_confirmation_policy(conversation_id, body) do
+    with_body(conversation_id, "SetConfirmationPolicyRequest", body, fn hex, request ->
+      # conversation_service.get_event_service, then a bare NotFound.
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, _entry ->
+          Run.set_confirmation_policy(dir, hex, cipher, Model.get(request, "policy"))
+          success()
+        end,
+        {:json, 404, PyJSON.object(detail: "Not Found")}
+      )
+    end)
+  end
+
+  # FastAPI's request validation: the path's and the body's errors together.
+  defp with_body(conversation_id, model, body, fun) do
+    path = API.uuid(conversation_id, ["path", "conversation_id"])
+    request = Requests.body(model, body)
+
+    case {path, request} do
+      {_, {:error, response}} ->
+        response
+
+      {{:ok, hex}, {:ok, request}} ->
+        fun.(hex, request)
+
+      _ ->
+        path_errors = with {:error, errors} <- path, do: errors
+        body_errors = with {:errors, errors} <- request, do: errors
+        path_errors = if is_list(path_errors), do: path_errors, else: []
+        body_errors = if is_list(body_errors), do: body_errors, else: []
+        Requests.unprocessable(path_errors ++ body_errors)
+    end
+  end
+
+  # EventService.run(approve_pending=False): a step waiting for
+  # confirmation is not approved by this message (ConversationAwaitsConfirmation).
+  defp run_or_refuse(dir, hex, entry, approve_pending) do
+    if not approve_pending and not Run.running?(Path.join(dir, hex)) and
+         Model.get(entry.state, "execution_status") == "waiting_for_confirmation" do
+      {:json, 409, PyJSON.object(detail: @awaits_confirmation)}
+    else
+      Run.request(dir, hex)
+      success()
+    end
   end
 
   defp with_id(conversation_id, fun) do

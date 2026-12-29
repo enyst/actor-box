@@ -59,7 +59,7 @@ defmodule ActorBox.Conversations.Run do
 
   require Logger
 
-  alias ActorBox.Agent.{Prompt, ToolCalls, Tools}
+  alias ActorBox.Agent.{Confirmation, Prompt, ToolCalls, Tools}
 
   alias ActorBox.Conversations.{
     AutoTitle,
@@ -371,8 +371,12 @@ defmodule ActorBox.Conversations.Run do
   message `id` is the latest event on the active branch the agent reads
   (an `LLMConvertibleEvent`), other than the rejection of a step.
   """
-  def unread?(conv_dir, entry, id),
-    do: status(entry) == "idle" and latest_read_id(conv_dir, entry.state) == id
+  def unread?(conv_dir, entry, id, approve_pending \\ true) do
+    # Without approve_pending a waiting step counts too: the run is then
+    # refused (409), and the sender must hear it.
+    ready = if approve_pending, do: ["idle"], else: ["idle", "waiting_for_confirmation"]
+    status(entry) in ready and latest_read_id(conv_dir, entry.state) == id
+  end
 
   defp latest_read_id(conv_dir, state) do
     events = EventLog.read(conv_dir)
@@ -631,8 +635,10 @@ defmodule ActorBox.Conversations.Run do
                 {:error, _} -> {:ok, entry}
               end
 
+            # A run while a step waits for confirmation approves it
+            # ("pending actions confirmed"): its actions run first.
             entry =
-              if status(entry) in ["idle", "paused", "error", "stuck"],
+              if status(entry) in ["idle", "paused", "error", "stuck", "waiting_for_confirmation"],
                 do: Lifecycle.set_field(conv_dir, entry, "execution_status", "running", cipher),
                 else: entry
 
@@ -979,6 +985,63 @@ defmodule ActorBox.Conversations.Run do
   end
 
   # The rest of Agent.astep and the run loop, with the lock held again.
+  # _arequires_user_confirmation, then the batch. With an analyzer the
+  # stats land as the verdict's secrets are masked (the lock let go), so
+  # before its SecurityAnalysisEvent; a step that waits keeps the lock to
+  # its end, so without an analyzer they land after the waiting status;
+  # otherwise when the batch lets go of the lock, before the results.
+  defp confirm(dir, hex, cipher, entry, actions, call, stats, last_user_message_id, iteration) do
+    conv_dir = Path.join(dir, hex)
+
+    case Confirmation.analyze(entry.state, actions, call.tools) do
+      {:not_ported, kind} ->
+        entry = stats.(entry)
+
+        fail(
+          dir,
+          hex,
+          cipher,
+          entry,
+          "NotImplementedError",
+          "Not implemented in actor-box yet: the #{kind} security analyzer"
+        )
+
+        :stop
+
+      {risks, analysis} ->
+        entry =
+          if analysis do
+            entry = stats.(entry)
+            {entry, _} = append(conv_dir, entry, analysis, cipher)
+            entry
+          else
+            entry
+          end
+
+        policy = entry.state |> Model.get("confirmation_policy") |> Model.dump(:plaintext)
+
+        if Confirmation.confirm?(policy, risks) do
+          entry =
+            Lifecycle.set_field(
+              conv_dir,
+              entry,
+              "execution_status",
+              "waiting_for_confirmation",
+              cipher
+            )
+
+          entry = if analysis, do: entry, else: stats.(entry)
+          Loaded.put(dir, hex, entry)
+          :stop
+        else
+          entry = if analysis, do: entry, else: stats.(entry)
+          entry = Loaded.put(dir, hex, entry)
+          entry = run_batch(dir, hex, cipher, entry, actions)
+          next(dir, hex, cipher, entry, last_user_message_id, iteration)
+        end
+    end
+  end
+
   defp after_step(dir, hex, cipher, entry, call, result, last_user_message_id, iteration) do
     conv_dir = Path.join(dir, hex)
 
@@ -989,16 +1052,15 @@ defmodule ActorBox.Conversations.Run do
           response.tool_calls != [] ->
             # LLMResponseType.TOOL_CALLS: the action events (and the
             # errors of refused calls), the stats, then the batch.
-            case ToolCalls.events(response, info, call.tools) do
+            analyzer = Model.get(entry.state, "security_analyzer") != nil
+
+            case ToolCalls.events(response, info, call.tools, analyzer: analyzer) do
               {:ok, events} ->
                 {entry, written} =
                   Enum.reduce(events, {entry, []}, fn event, {entry, acc} ->
                     {entry, event} = append(conv_dir, entry, event, cipher)
                     {entry, [event | acc]}
                   end)
-
-                entry = record_stats(conv_dir, entry, call, response, info, cipher)
-                entry = Loaded.put(dir, hex, entry)
 
                 actions =
                   written
@@ -1007,8 +1069,19 @@ defmodule ActorBox.Conversations.Run do
                     &(Object.get(&1, "kind") == "ActionEvent" and Object.get(&1, "action") != nil)
                   )
 
-                entry = run_batch(dir, hex, cipher, entry, actions)
-                next(dir, hex, cipher, entry, last_user_message_id, iteration)
+                stats = &record_stats(conv_dir, &1, call, response, info, cipher)
+
+                confirm(
+                  dir,
+                  hex,
+                  cipher,
+                  entry,
+                  actions,
+                  call,
+                  stats,
+                  last_user_message_id,
+                  iteration
+                )
 
               {:not_ported, name} ->
                 entry = record_stats(conv_dir, entry, call, response, info, cipher)
@@ -1683,6 +1756,59 @@ defmodule ActorBox.Conversations.Run do
     else
       entry
     end
+  end
+
+  @doc """
+  `LocalConversation.reject_pending_actions` on a woken conversation: a
+  step waiting for confirmation is let go (`idle`), then each action
+  without a result gets a `UserRejectObservation` with `reason`.
+  """
+  def reject(dir, hex, cipher, reason) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+      actions = pending(conv_dir, entry)
+
+      entry =
+        if status(entry) == "waiting_for_confirmation",
+          do: Lifecycle.set_field(conv_dir, entry, "execution_status", "idle", cipher),
+          else: entry
+
+      entry =
+        Enum.reduce(actions, entry, fn action, entry ->
+          event =
+            PyJSON.object(
+              id: EventLog.uuid4(),
+              timestamp: EventLog.timestamp(),
+              source: "environment",
+              tool_name: Object.get(action, "tool_name"),
+              tool_call_id: Object.get(action, "tool_call_id"),
+              rejection_reason: reason,
+              rejection_source: "user",
+              action_id: Object.get(action, "id"),
+              kind: "UserRejectObservation"
+            )
+
+          {entry, _} = append(conv_dir, entry, event, cipher)
+          entry
+        end)
+
+      Loaded.put(dir, hex, entry)
+      :ok
+    end)
+  end
+
+  @doc "`LocalConversation.set_confirmation_policy`: the policy (a dump) saved, as a state update."
+  def set_confirmation_policy(dir, hex, cipher, policy) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+      entry = Lifecycle.set_field(conv_dir, entry, "confirmation_policy", policy, cipher)
+      Loaded.put(dir, hex, entry)
+      :ok
+    end)
   end
 
   @doc "`EventService.interrupt` on a woken conversation."
