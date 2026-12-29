@@ -89,6 +89,15 @@ defmodule ActorBox.Router do
     {"PATCH", "/api/settings/mcp/{settings_key}"} => :mcp_patch,
     {"DELETE", "/api/settings/mcp/{settings_key}"} => :mcp_delete,
     {"POST", "/api/mcp/test"} => :mcp_test,
+    {"GET", "/api/git/changes"} => :git_changes,
+    {"GET", "/api/git/diff"} => :git_diff,
+    {"GET", "/api/git/commits"} => :git_commits,
+    {"GET", "/api/git/commits/{sha}/changes"} => :git_commit_changes,
+    {"GET", "/api/conversations/{runtime_conversation_id}/git/changes"} => :runtime_git_changes,
+    {"GET", "/api/conversations/{runtime_conversation_id}/git/diff"} => :runtime_git_diff,
+    {"GET", "/api/conversations/{runtime_conversation_id}/git/commits"} => :runtime_git_commits,
+    {"GET", "/api/conversations/{runtime_conversation_id}/git/commits/{sha}/changes"} =>
+      :runtime_git_commit_changes,
     {"GET", "/api/settings/secrets"} => :secrets_list,
     {"PUT", "/api/settings/secrets"} => :secret_put,
     {"GET", "/api/settings/secrets/{name}"} => :secret_get,
@@ -606,6 +615,36 @@ defmodule ActorBox.Router do
   defp apply_handler(:mcp_test, conn, _params),
     do: render(conn, SettingsAPI.test_mcp_server(conn.private[:body]))
 
+  defp apply_handler(handler, conn, params)
+       when handler in [:git_changes, :git_diff, :git_commits, :git_commit_changes],
+       do: render(conn, git(handler, params["sha"], conn))
+
+  defp apply_handler(handler, conn, %{"runtime_conversation_id" => id} = params)
+       when handler in [
+              :runtime_git_changes,
+              :runtime_git_diff,
+              :runtime_git_commits,
+              :runtime_git_commit_changes
+            ] do
+    route =
+      handler |> Atom.to_string() |> String.replace_prefix("runtime_", "") |> String.to_atom()
+
+    kind = route |> Atom.to_string() |> String.replace_prefix("git_", "") |> String.to_atom()
+    query = conn.query_string
+
+    render(
+      conn,
+      FilesAPI.runtime(
+        id,
+        query,
+        fn -> ActorBox.Git.API.errors(kind, params["sha"], query) end,
+        fn ->
+          git(route, params["sha"], conn)
+        end
+      )
+    )
+  end
+
   defp apply_handler(:secrets_list, conn, _params),
     do:
       render(
@@ -1099,6 +1138,18 @@ defmodule ActorBox.Router do
 
   # request.client.host
   defp client(conn), do: conn.remote_ip |> :inet.ntoa() |> to_string()
+
+  defp git(:git_changes, _sha, conn),
+    do: ActorBox.Git.API.changes(conn.query_string, conn.private.principal)
+
+  defp git(:git_diff, _sha, conn),
+    do: ActorBox.Git.API.diff(conn.query_string, conn.private.principal)
+
+  defp git(:git_commits, _sha, conn),
+    do: ActorBox.Git.API.commits(conn.query_string, conn.private.principal)
+
+  defp git(:git_commit_changes, sha, conn),
+    do: ActorBox.Git.API.commit_changes(sha, conn.query_string, conn.private.principal)
 
   defp json(conn, status, body) do
     conn
