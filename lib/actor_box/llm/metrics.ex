@@ -11,7 +11,8 @@ defmodule ActorBox.LLM.Metrics do
   `custom_cost_per_token`: prompt tokens times the input rate plus
   completion tokens times the output rate); otherwise no cost is recorded.
   LiteLLM's price table for named models is not ported, so a priced model
-  without explicit rates records none.
+  without explicit rates records none, but for the credential gate's
+  `openai/gpt-4o-mini`, whose rates are recorded with its features.
   """
 
   alias ActorBox.PyJSON
@@ -89,9 +90,30 @@ defmodule ActorBox.LLM.Metrics do
         usage.prompt_tokens * Object.get(llm, "input_cost_per_token") +
           usage.completion_tokens * Object.get(llm, "output_cost_per_token")
 
+      prices = table_prices(llm) ->
+        priced(prices, usage)
+
       true ->
         nil
     end
+  end
+
+  # The prices recorded from LiteLLM's table (the credential gate's model
+  # only), as LiteLLM's generic_cost_per_token counts them: cached prompt
+  # tokens at the cache-read rate, the rest at the input rate.
+  defp table_prices(llm) do
+    case ActorBox.LLM.Features.for_llm(llm) do
+      nil -> nil
+      features -> Object.get(features, "prices")
+    end
+  end
+
+  defp priced(prices, usage) do
+    cached = usage.cache_read_tokens || 0
+
+    (usage.prompt_tokens - cached) * Object.get(prices, "input_cost_per_token") +
+      cached * Object.get(prices, "cache_read_input_token_cost") +
+      usage.completion_tokens * Object.get(prices, "output_cost_per_token")
   end
 
   defp add_cost(metrics, nil, _model), do: metrics

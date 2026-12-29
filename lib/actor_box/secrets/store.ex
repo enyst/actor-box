@@ -22,6 +22,7 @@ defmodule ActorBox.Secrets.Store do
   require Logger
 
   alias ActorBox.Cipher
+  alias ActorBox.Secrets.Egress
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.{Model, Store}
 
@@ -118,23 +119,90 @@ defmodule ActorBox.Secrets.Store do
 
   defp normalize(data), do: data
 
-  @doc "`get_secret`: the value, or nil when there is none."
+  @doc """
+  `get_secret`: the value, or nil when there is none. Only a direct value
+  leaves the store this way: a gate reference is refused
+  (`{:error, {:gate, message}}`).
+  """
   def get_secret(store, name) do
+    case get_for_local_resolution(store, name) do
+      {:ok, value} ->
+        if Egress.protected?(value),
+          do: Egress.error("Protected credentials require a supported gate route."),
+          else: {:ok, value}
+
+      error ->
+        error
+    end
+  end
+
+  @doc """
+  `get_for_local_resolution`: the stored value or gate reference, or nil.
+  A gate slot whose state cannot be read is refused rather than missing.
+  """
+  def get_for_local_resolution(store, name) do
     locked(store, fn ->
-      with {:ok, secrets} when secrets != nil <- load(store),
-           {_, %{secret: value}} when value != nil <- List.keyfind(secrets, name, 0) do
-        {:ok, value}
-      else
-        {:error, _} = error -> error
-        _ -> {:ok, nil}
+      case load(store) do
+        {:ok, nil} ->
+          if Egress.supports_slot?(name) and File.exists?(path(store)),
+            do: Egress.error("Cannot read credential gate state."),
+            else: {:ok, nil}
+
+        {:ok, secrets} ->
+          case List.keyfind(secrets, name, 0) do
+            {_, %{secret: nil}} ->
+              if Egress.supports_slot?(name),
+                do: Egress.error("Cannot read credential gate state."),
+                else: {:ok, nil}
+
+            {_, %{secret: value}} ->
+              {:ok, value}
+
+            nil ->
+              {:ok, nil}
+          end
+
+        error ->
+          error
       end
     end)
   end
 
-  @doc "`set_secret` (an upsert). `:ok`, `{:error, :refused}` or `{:error, posix}`."
+  @doc """
+  `load_for_listing`: `load/1`, but a server opted in to the gate must tell
+  missing from unreadable state, so an unreadable file is refused there
+  (`{:error, {:gate, message}}`).
+  """
+  def load_for_listing(store) do
+    if Egress.opted_in?() do
+      locked(store, fn ->
+        case load(store, strict: true) do
+          {:ok, nil} ->
+            if File.exists?(path(store)),
+              do: Egress.error("Cannot read credential gate state."),
+              else: {:ok, nil}
+
+          other ->
+            other
+        end
+      end)
+    else
+      load(store)
+    end
+  end
+
+  @doc """
+  `set_secret` (an upsert). `:ok`, `{:error, :refused}`, `{:error, posix}`
+  or `{:error, {:gate, message}}`: the keep value (`gate:v1:keep`) keeps
+  a protected entry's reference, and a reference replaces or is replaced
+  only by a reference to the same slot.
+  """
   def set_secret(store, name, value, description) do
     locked(store, fn ->
-      with {:ok, secrets} <- load_for_update(store) do
+      with {:ok, secrets} <- load_for_update(store),
+           previous = previous_value(secrets, name),
+           {:ok, value} <- kept(value, previous, name),
+           :ok <- check_replacement(name, previous, value) do
         entry = %{secret: value, description: description}
 
         secrets =
@@ -175,6 +243,35 @@ defmodule ActorBox.Secrets.Store do
           error
       end
     end)
+  end
+
+  defp previous_value(secrets, name) do
+    case List.keyfind(secrets, name, 0) do
+      {_, %{secret: value}} -> value
+      nil -> nil
+    end
+  end
+
+  # A description-only PUT never sends the reference back to the client or
+  # overwrites a concurrent rotation.
+  defp kept(value, previous, name) do
+    cond do
+      value != Egress.keep() ->
+        {:ok, value}
+
+      previous in [nil, ""] ->
+        Egress.error("Missing gate registration.")
+
+      true ->
+        with :ok <- Egress.check_reference(previous, name), do: {:ok, previous}
+    end
+  end
+
+  # _check_replacement.
+  defp check_replacement(name, previous, value) do
+    if Egress.protected?(previous) or Egress.protected?(value),
+      do: Egress.check_reference(value, name),
+      else: :ok
   end
 
   defp load_for_update(store) do

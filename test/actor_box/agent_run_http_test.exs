@@ -20,6 +20,7 @@ defmodule ActorBox.AgentRunHTTPTest do
   alias ActorBox.PyJSON.Object
   alias ActorBox.Test.{FakeLLM, WsClient}
 
+  @gate_socket "/tmp/actor-box-qa-gate.sock"
   @fixture_path "test/fixtures/agent_run_http.json"
   @external_resource @fixture_path
   {:ok, fixture} = PyJSON.decode(File.read!(@fixture_path))
@@ -166,8 +167,23 @@ defmodule ActorBox.AgentRunHTTPTest do
       )
 
     fake = FakeLLM.start(script, title_script)
+    config = Object.get(scenario, "config")
+
+    # The recorder's FakeGate, on the same socket path, and the server's
+    # OH_EGRESS_SOCKET.
+    fake =
+      if Object.get(config, "gate") == true,
+        do: FakeLLM.start_gate(fake, @gate_socket, Object.get(scenario, "gate_mint") || []),
+        else: fake
+
     restore_env = pin_env(root)
-    configure(root, Object.get(scenario, "config"))
+
+    case Object.get(config, "egress_socket") do
+      nil -> System.delete_env("OH_EGRESS_SOCKET")
+      path -> System.put_env("OH_EGRESS_SOCKET", path)
+    end
+
+    configure(root, config)
     {:ok, counters} = Agent.start_link(fn -> %{uuids: %{}, hexes: %{}} end)
     ctx = %{root: root, llm: fake.url, fake: fake, counters: counters, port: port, sockets: %{}}
 
@@ -205,6 +221,7 @@ defmodule ActorBox.AgentRunHTTPTest do
           )
     after
       FakeLLM.stop(fake)
+      System.delete_env("OH_EGRESS_SOCKET")
       restore_env.()
     end
   end

@@ -36,6 +36,8 @@ defmodule ActorBox.Agent.Tools do
   alias ActorBox.Settings.Store, as: SettingsStore
 
   @tools Data.get("tools")
+  @editor_second_line "\n* State is persistent across command calls and discussions with the user\n"
+  @editor_image_line "* If `path` is an image file (.png, .jpg, .jpeg, .gif, .webp, .bmp), `view` displays the image content\n"
   @specs Object.get(@tools, "specs")
   @builtins Object.get(@tools, "builtins")
   @unsupported Object.get(@tools, "unsupported")
@@ -95,9 +97,11 @@ defmodule ActorBox.Agent.Tools do
           from_mcp
         end
 
+      vision = vision_active?(Object.get(agent, "llm"))
+
       tools =
         (from_specs ++ from_defaults)
-        |> Enum.map(&localize(&1, working_dir))
+        |> Enum.map(&localize(&1, working_dir, vision))
         |> Kernel.++(from_mcp)
 
       names = Enum.map(tools, & &1.name)
@@ -326,9 +330,16 @@ defmodule ActorBox.Agent.Tools do
 
   defp reason(name), do: Object.get(@unsupported, name) || "not recorded"
 
-  defp localize(entry, working_dir) do
+  defp localize(entry, working_dir, vision) do
     marker = Data.working_dir_marker()
     entry = replace(entry, marker, working_dir)
+
+    # FileEditorTool.create: a model with vision is told that `view` shows
+    # an image (a line after the description's first two).
+    entry =
+      if vision and Object.get(entry, "name") == "file_editor",
+        do: replace(entry, @editor_second_line, @editor_second_line <> @editor_image_line),
+        else: entry
 
     entry =
       if Object.get(entry, "name") == "switch_llm",
@@ -342,6 +353,16 @@ defmodule ActorBox.Agent.Tools do
       prompt_guidance: Object.get(entry, "prompt_guidance")
     }
   end
+
+  # LLM.vision_is_active: not disable_vision and the model's supports_vision.
+  defp vision_active?(%Object{} = llm) do
+    features = ActorBox.LLM.Features.for_llm(llm)
+
+    Object.get(llm, "disable_vision") != true and features != nil and
+      Object.get(features, "supports_vision") == true
+  end
+
+  defp vision_active?(_llm), do: false
 
   defp replace(%Object{pairs: pairs}, from, to),
     do: %Object{pairs: Enum.map(pairs, fn {k, v} -> {k, replace(v, from, to)} end)}

@@ -30,6 +30,7 @@ defmodule ActorBox.SettingsHTTPTest do
 
     on_exit(fn ->
       ActorBox.Config.put(previous)
+      System.delete_env("OH_EGRESS_SOCKET")
 
       if previous_dir,
         do: System.put_env("OH_PERSISTENCE_DIR", previous_dir),
@@ -61,6 +62,13 @@ defmodule ActorBox.SettingsHTTPTest do
 
     config = Object.get(scenario, "config")
     secret = Object.get(config, "secret_key")
+
+    # A server opted in to the credential gate (only the variable is read).
+    case Object.get(config, "egress_socket") do
+      nil -> System.delete_env("OH_EGRESS_SOCKET")
+      socket -> System.put_env("OH_EGRESS_SOCKET", socket)
+    end
+
     signer = TokenSigner.new_key("qa-kid")
 
     env =

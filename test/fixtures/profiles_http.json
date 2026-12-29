@@ -6974,13 +6974,1058 @@
    ]
   },
   {
+   "name": "protected connections",
+   "config": {
+    "session_key": true,
+    "secret_key": "qa-f20-secret-key"
+   },
+   "files": {},
+   "steps": [
+    {
+     "name": "a protected connection",
+     "method": "POST",
+     "path": "/api/llm/provider-connections",
+     "body": "{\"display_name\": \"Gate\", \"provider\": \"openai\", \"api_key\": \"gate:v1:OPENAI_API_KEY:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"}",
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "ohgate1-<conn:1>",
+       "display_name": "Gate",
+       "provider": "openai",
+       "base_url": null,
+       "created_at": "<now>",
+       "updated_at": "<now>",
+       "api_key_set": true
+      }
+     }
+    },
+    {
+     "name": "protected with a base_url",
+     "method": "POST",
+     "path": "/api/llm/provider-connections",
+     "body": "{\"display_name\": \"Gate\", \"provider\": \"openai\", \"api_key\": \"gate:v1:OPENAI_API_KEY:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\", \"base_url\": \"https://gate.test/v1\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Create a dedicated OpenAI gate connection without a custom URL."
+      }
+     }
+    },
+    {
+     "name": "protected for another provider",
+     "method": "POST",
+     "path": "/api/llm/provider-connections",
+     "body": "{\"display_name\": \"Gate\", \"provider\": \"deepseek\", \"api_key\": \"gate:v1:OPENAI_API_KEY:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Create a dedicated OpenAI gate connection without a custom URL."
+      }
+     }
+    },
+    {
+     "name": "a reference to another slot",
+     "method": "POST",
+     "path": "/api/llm/provider-connections",
+     "body": "{\"display_name\": \"Gate\", \"provider\": \"openai\", \"api_key\": \"gate:v1:GITHUB_TOKEN:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "a short reference",
+     "method": "POST",
+     "path": "/api/llm/provider-connections",
+     "body": "{\"display_name\": \"Gate\", \"provider\": \"openai\", \"api_key\": \"gate:v1:OPENAI_API_KEY:x\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "an ordinary connection",
+     "method": "POST",
+     "path": "/api/llm/provider-connections",
+     "body": "{\"display_name\": \"Plain\", \"provider\": \"openai\", \"api_key\": \"sk-qa-f23-conn-key\"}",
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "<conn:2>",
+       "display_name": "Plain",
+       "provider": "openai",
+       "base_url": null,
+       "created_at": "<now>",
+       "updated_at": "<now>",
+       "api_key_set": true
+      }
+     }
+    },
+    {
+     "name": "listed",
+     "method": "GET",
+     "path": "/api/llm/provider-connections",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": [
+       {
+        "id": "ohgate1-<conn:1>",
+        "display_name": "Gate",
+        "provider": "openai",
+        "base_url": null,
+        "created_at": "<now>",
+        "updated_at": "<now>",
+        "api_key_set": true
+       },
+       {
+        "id": "<conn:2>",
+        "display_name": "Plain",
+        "provider": "openai",
+        "base_url": null,
+        "created_at": "<now>",
+        "updated_at": "<now>",
+        "api_key_set": true
+       }
+      ]
+     }
+    },
+    {
+     "name": "rotate the reference",
+     "method": "PATCH",
+     "path": "/api/llm/provider-connections/ohgate1-$CONN(1)",
+     "body": "{\"api_key\": \"gate:v1:OPENAI_API_KEY:QPONMLKJIHGFEDCBAzyxwvutsrqponmlkjihgfedcba\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "ohgate1-<conn:1>",
+       "display_name": "Gate",
+       "provider": "openai",
+       "base_url": null,
+       "created_at": "<now>",
+       "updated_at": "<now>",
+       "api_key_set": true
+      }
+     }
+    },
+    {
+     "name": "an ordinary key in the protected one",
+     "method": "PATCH",
+     "path": "/api/llm/provider-connections/ohgate1-$CONN(1)",
+     "body": "{\"api_key\": \"sk-qa-f23-conn-key\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "a base_url in the protected one",
+     "method": "PATCH",
+     "path": "/api/llm/provider-connections/ohgate1-$CONN(1)",
+     "body": "{\"base_url\": \"https://gate.test/v1\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Create a dedicated OpenAI gate connection without a custom URL."
+      }
+     }
+    },
+    {
+     "name": "another provider for the protected one",
+     "method": "PATCH",
+     "path": "/api/llm/provider-connections/ohgate1-$CONN(1)",
+     "body": "{\"provider\": \"deepseek\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Create a dedicated OpenAI gate connection without a custom URL."
+      }
+     }
+    },
+    {
+     "name": "a rename of the protected one",
+     "method": "PATCH",
+     "path": "/api/llm/provider-connections/ohgate1-$CONN(1)",
+     "body": "{\"display_name\": \"Gate 2\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "ohgate1-<conn:1>",
+       "display_name": "Gate 2",
+       "provider": "openai",
+       "base_url": null,
+       "created_at": "<now>",
+       "updated_at": "<now>",
+       "api_key_set": true
+      }
+     }
+    },
+    {
+     "name": "a reference in the ordinary one",
+     "method": "PATCH",
+     "path": "/api/llm/provider-connections/$CONN(2)",
+     "body": "{\"api_key\": \"gate:v1:OPENAI_API_KEY:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Create a dedicated OpenAI gate connection without a custom URL."
+      }
+     }
+    },
+    {
+     "name": "a profile on the protected one",
+     "method": "POST",
+     "path": "/api/profiles/qa-gate",
+     "body": "{\"llm\": {\"model\": \"openai/gpt-4o-mini\", \"provider_connection_id\": \"ohgate1-$CONN(1)\", \"api_mode\": \"chat\", \"stream\": false}}",
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "qa-gate",
+       "message": "Profile 'qa-gate' saved"
+      }
+     }
+    },
+    {
+     "name": "the profile",
+     "method": "GET",
+     "path": "/api/profiles/qa-gate",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "qa-gate",
+       "config": {
+        "model": "openai/gpt-4o-mini",
+        "api_key": null,
+        "provider_connection_id": "ohgate1-<conn:1>",
+        "auth_type": "api_key",
+        "subscription_vendor": null,
+        "base_url": null,
+        "api_version": null,
+        "aws_access_key_id": null,
+        "aws_secret_access_key": null,
+        "aws_session_token": null,
+        "aws_region_name": null,
+        "aws_profile_name": null,
+        "aws_role_name": null,
+        "aws_session_name": null,
+        "aws_bedrock_runtime_endpoint": null,
+        "openrouter_site_url": "https://docs.all-hands.dev/",
+        "openrouter_app_name": "OpenHands",
+        "num_retries": 5,
+        "retry_multiplier": 8.0,
+        "retry_min_wait": 8,
+        "retry_max_wait": 64,
+        "timeout": 300,
+        "stream_idle_timeout": 300.0,
+        "max_message_chars": 30000,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "model_canonical_name": null,
+        "api_mode": "chat",
+        "capability_overrides": {},
+        "extra_headers": null,
+        "input_cost_per_token": null,
+        "output_cost_per_token": null,
+        "ollama_base_url": null,
+        "stream": false,
+        "drop_params": true,
+        "disable_vision": null,
+        "disable_stop_word": false,
+        "caching_prompt": true,
+        "log_completions_to_file": false,
+        "log_completions": false,
+        "log_completions_folder": "logs/completions",
+        "custom_tokenizer": null,
+        "native_tool_calling": true,
+        "force_string_serializer": null,
+        "inline_image_urls": null,
+        "reasoning_effort": "high",
+        "reasoning_summary": null,
+        "enable_encrypted_reasoning": true,
+        "prompt_cache_retention": "24h",
+        "extended_thinking_budget": 200000,
+        "seed": null,
+        "usage_id": "default",
+        "litellm_extra_body": {},
+        "is_subscription": false
+       },
+       "api_key_set": true
+      }
+     }
+    },
+    {
+     "name": "activate it",
+     "method": "POST",
+     "path": "/api/profiles/qa-gate/activate",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "qa-gate",
+       "message": "Profile 'qa-gate' activated and applied to current settings",
+       "llm_applied": true
+      }
+     }
+    },
+    {
+     "name": "delete it while referenced",
+     "method": "DELETE",
+     "path": "/api/llm/provider-connections/ohgate1-$CONN(1)",
+     "status": 409,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Provider connection cannot be deleted while it is referenced by LLM profile(s): qa-gate and referenced by the active agent settings. Update those references before deleting it."
+      }
+     }
+    }
+   ],
+   "after": {
+    ".settings.lock": {
+     "mode": "0o600",
+     "text": ""
+    },
+    "profiles/.profiles.lock": {
+     "mode": "0o644",
+     "text": ""
+    },
+    "profiles/qa-gate.json": {
+     "mode": "0o600",
+     "json": {
+      "model": "openai/gpt-4o-mini",
+      "provider_connection_id": "ohgate1-<conn:1>",
+      "auth_type": "api_key",
+      "openrouter_site_url": "https://docs.all-hands.dev/",
+      "openrouter_app_name": "OpenHands",
+      "num_retries": 5,
+      "retry_multiplier": 8.0,
+      "retry_min_wait": 8,
+      "retry_max_wait": 64,
+      "timeout": 300,
+      "stream_idle_timeout": 300.0,
+      "max_message_chars": 30000,
+      "api_mode": "chat",
+      "capability_overrides": {},
+      "stream": false,
+      "drop_params": true,
+      "disable_stop_word": false,
+      "caching_prompt": true,
+      "log_completions_to_file": false,
+      "log_completions": false,
+      "log_completions_folder": "logs/completions",
+      "native_tool_calling": true,
+      "reasoning_effort": "high",
+      "enable_encrypted_reasoning": true,
+      "prompt_cache_retention": "24h",
+      "extended_thinking_budget": 200000,
+      "usage_id": "default",
+      "litellm_extra_body": {},
+      "is_subscription": false,
+      "schema_version": 1
+     }
+    },
+    "provider-connections/.provider-connections.lock": {
+     "mode": "0o644",
+     "text": ""
+    },
+    "provider-connections/provider_connections.json": {
+     "mode": "0o600",
+     "json": {
+      "schema_version": 1,
+      "connections": [
+       {
+        "id": "ohgate1-<conn:1>",
+        "display_name": "Gate 2",
+        "provider": "openai",
+        "api_key": "<fernet:gate:v1:OPENAI_API_KEY:QPONMLKJIHGFEDCBAzyxwvutsrqponmlkjihgfedcba>",
+        "base_url": null,
+        "created_at": "<now>",
+        "updated_at": "<now>"
+       },
+       {
+        "id": "<conn:2>",
+        "display_name": "Plain",
+        "provider": "openai",
+        "api_key": "<fernet:sk-qa-f23-conn-key>",
+        "base_url": null,
+        "created_at": "<now>",
+        "updated_at": "<now>"
+       }
+      ]
+     }
+    },
+    "settings.json": {
+     "mode": "0o600",
+     "json": {
+      "schema_version": 8,
+      "agent_settings": {
+       "schema_version": 11,
+       "agent_kind": "openhands",
+       "agent": "CodeActAgent",
+       "llm": {
+        "model": "openai/gpt-4o-mini",
+        "api_key": "<fernet:gate:v1:OPENAI_API_KEY:QPONMLKJIHGFEDCBAzyxwvutsrqponmlkjihgfedcba>",
+        "provider_connection_id": "ohgate1-<conn:1>",
+        "auth_type": "api_key",
+        "subscription_vendor": null,
+        "base_url": null,
+        "api_version": null,
+        "aws_access_key_id": null,
+        "aws_secret_access_key": null,
+        "aws_session_token": null,
+        "aws_region_name": null,
+        "aws_profile_name": null,
+        "aws_role_name": null,
+        "aws_session_name": null,
+        "aws_bedrock_runtime_endpoint": null,
+        "openrouter_site_url": "https://docs.all-hands.dev/",
+        "openrouter_app_name": "OpenHands",
+        "num_retries": 5,
+        "retry_multiplier": 8.0,
+        "retry_min_wait": 8,
+        "retry_max_wait": 64,
+        "timeout": 300,
+        "stream_idle_timeout": 300.0,
+        "max_message_chars": 30000,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "model_canonical_name": null,
+        "api_mode": "chat",
+        "capability_overrides": {},
+        "extra_headers": null,
+        "input_cost_per_token": null,
+        "output_cost_per_token": null,
+        "ollama_base_url": null,
+        "stream": false,
+        "drop_params": true,
+        "disable_vision": null,
+        "disable_stop_word": false,
+        "caching_prompt": true,
+        "log_completions_to_file": false,
+        "log_completions": false,
+        "log_completions_folder": "logs/completions",
+        "custom_tokenizer": null,
+        "native_tool_calling": true,
+        "force_string_serializer": null,
+        "inline_image_urls": null,
+        "reasoning_effort": "high",
+        "reasoning_summary": null,
+        "enable_encrypted_reasoning": true,
+        "prompt_cache_retention": "24h",
+        "extended_thinking_budget": 200000,
+        "seed": null,
+        "usage_id": "default",
+        "litellm_extra_body": {},
+        "is_subscription": false
+       },
+       "tools": null,
+       "enable_classify_and_switch_llm_tool": false,
+       "active_meta_profile": null,
+       "meta_profile": null,
+       "meta_profile_llms": {},
+       "tool_concurrency_limit": 1,
+       "mcp_config": {},
+       "persona": null,
+       "agent_context": {
+        "skills": [],
+        "system_message_suffix": null,
+        "user_message_suffix": null,
+        "load_user_skills": false,
+        "load_public_skills": false,
+        "marketplace_path": "marketplaces/default.json",
+        "registered_marketplaces": [],
+        "load_project_skills": false,
+        "load_memory": false,
+        "project_context": null,
+        "disabled_skills": [],
+        "secrets": null,
+        "current_datetime": "<now>"
+       },
+       "condenser": {
+        "condenser_kind": "llm_summarizing",
+        "enabled": true,
+        "max_size": 240,
+        "max_tokens": null,
+        "keep_first": 2,
+        "minimum_progress": 0.1,
+        "hard_context_reset_max_retries": 5,
+        "hard_context_reset_context_scaling": 0.8
+       },
+       "verification": {
+        "critic_enabled": false,
+        "critic_mode": "finish_and_message",
+        "enable_iterative_refinement": false,
+        "critic_threshold": 0.6,
+        "max_refinement_iterations": 3,
+        "critic_server_url": null,
+        "critic_model_name": null,
+        "critic_api_key": null
+       }
+      },
+      "conversation_settings": {
+       "schema_version": 1,
+       "max_iterations": 500,
+       "max_budget_per_run": null,
+       "confirmation_mode": false,
+       "security_analyzer": "llm",
+       "default_runtime": "local",
+       "worktree_base": "default_branch",
+       "worktree_base_ref": null,
+       "worktree_branch_prefix": "openhands/",
+       "container_memory": null,
+       "container_cpus": null,
+       "container_browser": true
+      },
+      "active_profile": "qa-gate",
+      "active_agent_profile_id": null,
+      "active_meta_profile": null,
+      "experimental_features": {},
+      "intelligent_ui": {
+       "helper_profile": null,
+       "daily_limit": 0.25
+      },
+      "misc_settings": {},
+      "marketplaces": []
+     }
+    }
+   },
+   "entries": [
+    ".settings.lock",
+    "profiles/",
+    "profiles/.profiles.lock",
+    "profiles/qa-gate.json",
+    "provider-connections/",
+    "provider-connections/.provider-connections.lock",
+    "provider-connections/provider_connections.json",
+    "settings.json"
+   ]
+  },
+  {
+   "name": "profiles on missing protected connections",
+   "config": {
+    "session_key": true,
+    "secret_key": "qa-f20-secret-key"
+   },
+   "files": {
+    "profiles/qa-gone-gate.json": "{\"model\": \"openai/gpt-4o-mini\", \"api_key\": \"sk-inline\", \"provider_connection_id\": \"ohgate1-00000000000000000000000000000000\", \"schema_version\": 1}",
+    "profiles/qa-gone-plain.json": "{\"model\": \"openai/gpt-4o-mini\", \"api_key\": \"sk-inline\", \"provider_connection_id\": \"00000000000000000000000000000000\", \"schema_version\": 1}"
+   },
+   "steps": [
+    {
+     "name": "activate a profile on a missing protected connection",
+     "method": "POST",
+     "path": "/api/profiles/qa-gone-gate/activate",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Profile 'qa-gone-gate' references provider connection 'ohgate1-00000000000000000000000000000000', which does not exist. Update the profile or recreate the connection."
+      }
+     }
+    },
+    {
+     "name": "settings unchanged",
+     "method": "GET",
+     "path": "/api/settings",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "agent_settings": {
+        "schema_version": 11,
+        "agent_kind": "openhands",
+        "agent": "CodeActAgent",
+        "llm": {
+         "model": "gpt-5.6",
+         "api_key": null,
+         "provider_connection_id": null,
+         "auth_type": "api_key",
+         "subscription_vendor": null,
+         "base_url": null,
+         "api_version": null,
+         "aws_access_key_id": null,
+         "aws_secret_access_key": null,
+         "aws_session_token": null,
+         "aws_region_name": null,
+         "aws_profile_name": null,
+         "aws_role_name": null,
+         "aws_session_name": null,
+         "aws_bedrock_runtime_endpoint": null,
+         "openrouter_site_url": "https://docs.all-hands.dev/",
+         "openrouter_app_name": "OpenHands",
+         "num_retries": 5,
+         "retry_multiplier": 8.0,
+         "retry_min_wait": 8,
+         "retry_max_wait": 64,
+         "timeout": 300,
+         "stream_idle_timeout": 300.0,
+         "max_message_chars": 30000,
+         "temperature": null,
+         "top_p": null,
+         "top_k": null,
+         "max_input_tokens": null,
+         "max_output_tokens": null,
+         "model_canonical_name": null,
+         "api_mode": "auto",
+         "capability_overrides": {},
+         "extra_headers": null,
+         "input_cost_per_token": null,
+         "output_cost_per_token": null,
+         "ollama_base_url": null,
+         "stream": false,
+         "drop_params": true,
+         "disable_vision": null,
+         "disable_stop_word": false,
+         "caching_prompt": true,
+         "log_completions_to_file": false,
+         "log_completions": false,
+         "log_completions_folder": "logs/completions",
+         "custom_tokenizer": null,
+         "native_tool_calling": true,
+         "force_string_serializer": null,
+         "inline_image_urls": null,
+         "reasoning_effort": "high",
+         "reasoning_summary": null,
+         "enable_encrypted_reasoning": true,
+         "prompt_cache_retention": "24h",
+         "extended_thinking_budget": 200000,
+         "seed": null,
+         "usage_id": "default",
+         "litellm_extra_body": {},
+         "is_subscription": false
+        },
+        "tools": null,
+        "enable_classify_and_switch_llm_tool": false,
+        "active_meta_profile": null,
+        "meta_profile": null,
+        "meta_profile_llms": {},
+        "tool_concurrency_limit": 1,
+        "mcp_config": {},
+        "persona": null,
+        "agent_context": {
+         "skills": [],
+         "system_message_suffix": null,
+         "user_message_suffix": null,
+         "load_user_skills": false,
+         "load_public_skills": false,
+         "marketplace_path": "marketplaces/default.json",
+         "registered_marketplaces": [],
+         "load_project_skills": false,
+         "load_memory": false,
+         "project_context": null,
+         "disabled_skills": [],
+         "secrets": null,
+         "current_datetime": "<now>"
+        },
+        "condenser": {
+         "condenser_kind": "llm_summarizing",
+         "enabled": true,
+         "max_size": 240,
+         "max_tokens": null,
+         "keep_first": 2,
+         "minimum_progress": 0.1,
+         "hard_context_reset_max_retries": 5,
+         "hard_context_reset_context_scaling": 0.8
+        },
+        "verification": {
+         "critic_enabled": false,
+         "critic_mode": "finish_and_message",
+         "enable_iterative_refinement": false,
+         "critic_threshold": 0.6,
+         "max_refinement_iterations": 3,
+         "critic_server_url": null,
+         "critic_model_name": null,
+         "critic_api_key": null
+        }
+       },
+       "conversation_settings": {
+        "schema_version": 1,
+        "max_iterations": 500,
+        "max_budget_per_run": null,
+        "confirmation_mode": false,
+        "security_analyzer": "llm",
+        "default_runtime": "local",
+        "worktree_base": "default_branch",
+        "worktree_base_ref": null,
+        "worktree_branch_prefix": "openhands/",
+        "container_memory": null,
+        "container_cpus": null,
+        "container_browser": true
+       },
+       "llm_api_key_is_set": false,
+       "active_profile": null,
+       "active_agent_profile_id": null,
+       "active_meta_profile": null,
+       "misc_settings": {}
+      }
+     }
+    },
+    {
+     "name": "activate a profile on a missing ordinary connection",
+     "method": "POST",
+     "path": "/api/profiles/qa-gone-plain/activate",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "qa-gone-plain",
+       "message": "Profile 'qa-gone-plain' activated and applied to current settings",
+       "llm_applied": true
+      }
+     }
+    },
+    {
+     "name": "settings take its own key",
+     "method": "GET",
+     "path": "/api/settings",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "agent_settings": {
+        "schema_version": 11,
+        "agent_kind": "openhands",
+        "agent": "CodeActAgent",
+        "llm": {
+         "model": "openai/gpt-4o-mini",
+         "api_key": "**********",
+         "provider_connection_id": "00000000000000000000000000000000",
+         "auth_type": "api_key",
+         "subscription_vendor": null,
+         "base_url": null,
+         "api_version": null,
+         "aws_access_key_id": null,
+         "aws_secret_access_key": null,
+         "aws_session_token": null,
+         "aws_region_name": null,
+         "aws_profile_name": null,
+         "aws_role_name": null,
+         "aws_session_name": null,
+         "aws_bedrock_runtime_endpoint": null,
+         "openrouter_site_url": "https://docs.all-hands.dev/",
+         "openrouter_app_name": "OpenHands",
+         "num_retries": 5,
+         "retry_multiplier": 8.0,
+         "retry_min_wait": 8,
+         "retry_max_wait": 64,
+         "timeout": 300,
+         "stream_idle_timeout": 300.0,
+         "max_message_chars": 30000,
+         "temperature": null,
+         "top_p": null,
+         "top_k": null,
+         "max_input_tokens": null,
+         "max_output_tokens": null,
+         "model_canonical_name": null,
+         "api_mode": "auto",
+         "capability_overrides": {},
+         "extra_headers": null,
+         "input_cost_per_token": null,
+         "output_cost_per_token": null,
+         "ollama_base_url": null,
+         "stream": false,
+         "drop_params": true,
+         "disable_vision": null,
+         "disable_stop_word": false,
+         "caching_prompt": true,
+         "log_completions_to_file": false,
+         "log_completions": false,
+         "log_completions_folder": "logs/completions",
+         "custom_tokenizer": null,
+         "native_tool_calling": true,
+         "force_string_serializer": null,
+         "inline_image_urls": null,
+         "reasoning_effort": "high",
+         "reasoning_summary": null,
+         "enable_encrypted_reasoning": true,
+         "prompt_cache_retention": "24h",
+         "extended_thinking_budget": 200000,
+         "seed": null,
+         "usage_id": "default",
+         "litellm_extra_body": {},
+         "is_subscription": false
+        },
+        "tools": null,
+        "enable_classify_and_switch_llm_tool": false,
+        "active_meta_profile": null,
+        "meta_profile": null,
+        "meta_profile_llms": {},
+        "tool_concurrency_limit": 1,
+        "mcp_config": {},
+        "persona": null,
+        "agent_context": {
+         "skills": [],
+         "system_message_suffix": null,
+         "user_message_suffix": null,
+         "load_user_skills": false,
+         "load_public_skills": false,
+         "marketplace_path": "marketplaces/default.json",
+         "registered_marketplaces": [],
+         "load_project_skills": false,
+         "load_memory": false,
+         "project_context": null,
+         "disabled_skills": [],
+         "secrets": null,
+         "current_datetime": "<now>"
+        },
+        "condenser": {
+         "condenser_kind": "llm_summarizing",
+         "enabled": true,
+         "max_size": 240,
+         "max_tokens": null,
+         "keep_first": 2,
+         "minimum_progress": 0.1,
+         "hard_context_reset_max_retries": 5,
+         "hard_context_reset_context_scaling": 0.8
+        },
+        "verification": {
+         "critic_enabled": false,
+         "critic_mode": "finish_and_message",
+         "enable_iterative_refinement": false,
+         "critic_threshold": 0.6,
+         "max_refinement_iterations": 3,
+         "critic_server_url": null,
+         "critic_model_name": null,
+         "critic_api_key": null
+        }
+       },
+       "conversation_settings": {
+        "schema_version": 1,
+        "max_iterations": 500,
+        "max_budget_per_run": null,
+        "confirmation_mode": false,
+        "security_analyzer": "llm",
+        "default_runtime": "local",
+        "worktree_base": "default_branch",
+        "worktree_base_ref": null,
+        "worktree_branch_prefix": "openhands/",
+        "container_memory": null,
+        "container_cpus": null,
+        "container_browser": true
+       },
+       "llm_api_key_is_set": true,
+       "active_profile": "qa-gone-plain",
+       "active_agent_profile_id": null,
+       "active_meta_profile": null,
+       "misc_settings": {}
+      }
+     }
+    }
+   ],
+   "after": {
+    ".settings.lock": {
+     "mode": "0o600",
+     "text": ""
+    },
+    "profiles/.profiles.lock": {
+     "mode": "0o644",
+     "text": ""
+    },
+    "profiles/qa-gone-gate.json": {
+     "mode": "0o600",
+     "json": {
+      "model": "openai/gpt-4o-mini",
+      "api_key": "sk-inline",
+      "provider_connection_id": "ohgate1-00000000000000000000000000000000",
+      "schema_version": 1
+     }
+    },
+    "profiles/qa-gone-plain.json": {
+     "mode": "0o600",
+     "json": {
+      "model": "openai/gpt-4o-mini",
+      "api_key": "sk-inline",
+      "provider_connection_id": "00000000000000000000000000000000",
+      "schema_version": 1
+     }
+    },
+    "provider-connections/.provider-connections.lock": {
+     "mode": "0o644",
+     "text": ""
+    },
+    "settings.json": {
+     "mode": "0o600",
+     "json": {
+      "schema_version": 8,
+      "agent_settings": {
+       "schema_version": 11,
+       "agent_kind": "openhands",
+       "agent": "CodeActAgent",
+       "llm": {
+        "model": "openai/gpt-4o-mini",
+        "api_key": "<fernet:sk-inline>",
+        "provider_connection_id": "00000000000000000000000000000000",
+        "auth_type": "api_key",
+        "subscription_vendor": null,
+        "base_url": null,
+        "api_version": null,
+        "aws_access_key_id": null,
+        "aws_secret_access_key": null,
+        "aws_session_token": null,
+        "aws_region_name": null,
+        "aws_profile_name": null,
+        "aws_role_name": null,
+        "aws_session_name": null,
+        "aws_bedrock_runtime_endpoint": null,
+        "openrouter_site_url": "https://docs.all-hands.dev/",
+        "openrouter_app_name": "OpenHands",
+        "num_retries": 5,
+        "retry_multiplier": 8.0,
+        "retry_min_wait": 8,
+        "retry_max_wait": 64,
+        "timeout": 300,
+        "stream_idle_timeout": 300.0,
+        "max_message_chars": 30000,
+        "temperature": null,
+        "top_p": null,
+        "top_k": null,
+        "max_input_tokens": null,
+        "max_output_tokens": null,
+        "model_canonical_name": null,
+        "api_mode": "auto",
+        "capability_overrides": {},
+        "extra_headers": null,
+        "input_cost_per_token": null,
+        "output_cost_per_token": null,
+        "ollama_base_url": null,
+        "stream": false,
+        "drop_params": true,
+        "disable_vision": null,
+        "disable_stop_word": false,
+        "caching_prompt": true,
+        "log_completions_to_file": false,
+        "log_completions": false,
+        "log_completions_folder": "logs/completions",
+        "custom_tokenizer": null,
+        "native_tool_calling": true,
+        "force_string_serializer": null,
+        "inline_image_urls": null,
+        "reasoning_effort": "high",
+        "reasoning_summary": null,
+        "enable_encrypted_reasoning": true,
+        "prompt_cache_retention": "24h",
+        "extended_thinking_budget": 200000,
+        "seed": null,
+        "usage_id": "default",
+        "litellm_extra_body": {},
+        "is_subscription": false
+       },
+       "tools": null,
+       "enable_classify_and_switch_llm_tool": false,
+       "active_meta_profile": null,
+       "meta_profile": null,
+       "meta_profile_llms": {},
+       "tool_concurrency_limit": 1,
+       "mcp_config": {},
+       "persona": null,
+       "agent_context": {
+        "skills": [],
+        "system_message_suffix": null,
+        "user_message_suffix": null,
+        "load_user_skills": false,
+        "load_public_skills": false,
+        "marketplace_path": "marketplaces/default.json",
+        "registered_marketplaces": [],
+        "load_project_skills": false,
+        "load_memory": false,
+        "project_context": null,
+        "disabled_skills": [],
+        "secrets": null,
+        "current_datetime": "<now>"
+       },
+       "condenser": {
+        "condenser_kind": "llm_summarizing",
+        "enabled": true,
+        "max_size": 240,
+        "max_tokens": null,
+        "keep_first": 2,
+        "minimum_progress": 0.1,
+        "hard_context_reset_max_retries": 5,
+        "hard_context_reset_context_scaling": 0.8
+       },
+       "verification": {
+        "critic_enabled": false,
+        "critic_mode": "finish_and_message",
+        "enable_iterative_refinement": false,
+        "critic_threshold": 0.6,
+        "max_refinement_iterations": 3,
+        "critic_server_url": null,
+        "critic_model_name": null,
+        "critic_api_key": null
+       }
+      },
+      "conversation_settings": {
+       "schema_version": 1,
+       "max_iterations": 500,
+       "max_budget_per_run": null,
+       "confirmation_mode": false,
+       "security_analyzer": "llm",
+       "default_runtime": "local",
+       "worktree_base": "default_branch",
+       "worktree_base_ref": null,
+       "worktree_branch_prefix": "openhands/",
+       "container_memory": null,
+       "container_cpus": null,
+       "container_browser": true
+      },
+      "active_profile": "qa-gone-plain",
+      "active_agent_profile_id": null,
+      "active_meta_profile": null,
+      "experimental_features": {},
+      "intelligent_ui": {
+       "helper_profile": null,
+       "daily_limit": 0.25
+      },
+      "misc_settings": {},
+      "marketplaces": []
+     }
+    }
+   },
+   "entries": [
+    ".settings.lock",
+    "profiles/",
+    "profiles/.profiles.lock",
+    "profiles/qa-gone-gate.json",
+    "profiles/qa-gone-plain.json",
+    "provider-connections/",
+    "provider-connections/.provider-connections.lock",
+    "settings.json"
+   ]
+  },
+  {
    "name": "connections under a lost key",
    "config": {
     "session_key": true,
     "secret_key": "qa-f20-secret-key"
    },
    "files": {
-    "provider-connections/provider_connections.json": "{\n  \"schema_version\": 1,\n  \"connections\": [\n    {\n      \"id\": \"qa-conn-a\",\n      \"display_name\": \"A\",\n      \"provider\": \"custom\",\n      \"api_key\": \"gAAAAABrK_KSDktkVFKp0isS7vQ5vbNzLDR3hTxlp8TX1WSfJJHKOvV_lCPQslv9kj384-gTnetoXzgyCdATrxfr9TCGBe7vgg==\",\n      \"base_url\": null,\n      \"created_at\": 1700000000,\n      \"updated_at\": 1700000001\n    },\n    {\n      \"id\": \"qa-conn-b\",\n      \"display_name\": \"B\",\n      \"provider\": \"custom\",\n      \"api_key\": \"gAAAAABrK_KS0wU_Owde8Mtqn7mN9bVEg3VHS7BTtRxYD7ajrl0ChiObj85_DEtR1PecztFlAYbmtc3YKb73ijmZWrFoaV3fvQ==\",\n      \"base_url\": \"https://b.test\",\n      \"created_at\": 1700000000,\n      \"updated_at\": 1700000000\n    }\n  ]\n}",
+    "provider-connections/provider_connections.json": "{\n  \"schema_version\": 1,\n  \"connections\": [\n    {\n      \"id\": \"qa-conn-a\",\n      \"display_name\": \"A\",\n      \"provider\": \"custom\",\n      \"api_key\": \"gAAAAABrM0CriD5Iw9iuiUfzf__wTtVnX2Mp8591Ad6F0Hgi-hhuaVX6Rb5kS9dblLErAG70RErhEhGUTDO9vB64CCVesgkL5A==\",\n      \"base_url\": null,\n      \"created_at\": 1700000000,\n      \"updated_at\": 1700000001\n    },\n    {\n      \"id\": \"qa-conn-b\",\n      \"display_name\": \"B\",\n      \"provider\": \"custom\",\n      \"api_key\": \"gAAAAABrM0CrJluHcrwWqnt_rUz6nuSiZIosoxBu_9uEZ5QwNYqVJLGGYfLRMDXadFlGlAIppiUVys9encwPhkBosRciUkkEtw==\",\n      \"base_url\": \"https://b.test\",\n      \"created_at\": 1700000000,\n      \"updated_at\": 1700000000\n    }\n  ]\n}",
     "profiles/qa-linked.json": "{\n  \"model\": \"openai/qa\",\n  \"provider_connection_id\": \"qa-conn-a\",\n  \"schema_version\": 1\n}"
    },
    "steps": [
@@ -7159,7 +8204,7 @@
     ]
    },
    "files": {
-    "provider-connections/provider_connections.json": "{\n  \"schema_version\": 1,\n  \"connections\": [\n    {\n      \"id\": \"qa-conn-a\",\n      \"display_name\": \"A\",\n      \"provider\": \"custom\",\n      \"api_key\": \"gAAAAABrK_KSDktkVFKp0isS7vQ5vbNzLDR3hTxlp8TX1WSfJJHKOvV_lCPQslv9kj384-gTnetoXzgyCdATrxfr9TCGBe7vgg==\",\n      \"base_url\": null,\n      \"created_at\": 1700000000,\n      \"updated_at\": 1700000001\n    },\n    {\n      \"id\": \"qa-conn-b\",\n      \"display_name\": \"B\",\n      \"provider\": \"custom\",\n      \"api_key\": \"gAAAAABrK_KS0wU_Owde8Mtqn7mN9bVEg3VHS7BTtRxYD7ajrl0ChiObj85_DEtR1PecztFlAYbmtc3YKb73ijmZWrFoaV3fvQ==\",\n      \"base_url\": \"https://b.test\",\n      \"created_at\": 1700000000,\n      \"updated_at\": 1700000000\n    }\n  ]\n}",
+    "provider-connections/provider_connections.json": "{\n  \"schema_version\": 1,\n  \"connections\": [\n    {\n      \"id\": \"qa-conn-a\",\n      \"display_name\": \"A\",\n      \"provider\": \"custom\",\n      \"api_key\": \"gAAAAABrM0CriD5Iw9iuiUfzf__wTtVnX2Mp8591Ad6F0Hgi-hhuaVX6Rb5kS9dblLErAG70RErhEhGUTDO9vB64CCVesgkL5A==\",\n      \"base_url\": null,\n      \"created_at\": 1700000000,\n      \"updated_at\": 1700000001\n    },\n    {\n      \"id\": \"qa-conn-b\",\n      \"display_name\": \"B\",\n      \"provider\": \"custom\",\n      \"api_key\": \"gAAAAABrM0CrJluHcrwWqnt_rUz6nuSiZIosoxBu_9uEZ5QwNYqVJLGGYfLRMDXadFlGlAIppiUVys9encwPhkBosRciUkkEtw==\",\n      \"base_url\": \"https://b.test\",\n      \"created_at\": 1700000000,\n      \"updated_at\": 1700000000\n    }\n  ]\n}",
     "profiles/qa-linked.json": "{\n  \"model\": \"openai/qa\",\n  \"provider_connection_id\": \"qa-conn-a\",\n  \"schema_version\": 1\n}"
    },
    "steps": [
@@ -17680,9 +18725,9 @@
     "secret_key": "qa-f20-secret-key"
    },
    "files": {
-    "profiles/qa-lost.json": "{\n  \"model\": \"openai/qa-lost\",\n  \"api_key\": \"gAAAAABrK_KSKTi9Rpm8ZWREsJg68kFiHIY8A7QyjrhF1DDxrZLT20bvQ0rCyVM7SkCFpTvQzDpWpdzGVbWpD0toG1Nk2gFJcA==\",\n  \"temperature\": 0.3,\n  \"schema_version\": 1\n}",
+    "profiles/qa-lost.json": "{\n  \"model\": \"openai/qa-lost\",\n  \"api_key\": \"gAAAAABrM0CrKXOAhSoVFu6qjndxPqx9GfHjHiTgby-oTdeklP9oIPLNZsIFv_pFNGieIea8kk3xCRwg8xykftN8XHKygpaLEQ==\",\n  \"temperature\": 0.3,\n  \"schema_version\": 1\n}",
     "profiles/qa-plain.json": "{\n  \"model\": \"openai/qa-plain\",\n  \"api_key\": \"plain-key\",\n  \"schema_version\": 1\n}",
-    "profiles/qa-nonsecret-token.json": "{\n  \"model\": \"openai/qa\",\n  \"base_url\": \"gAAAAABrK_KSzr1zuocikhp2Fqr95krKxnlPu6SOyJLxclxn3aGPfNtjwnis6BqOQFF2zrvPNeij5EooqLzAHJTARMEH7PzClg==\",\n  \"schema_version\": 1\n}"
+    "profiles/qa-nonsecret-token.json": "{\n  \"model\": \"openai/qa\",\n  \"base_url\": \"gAAAAABrM0CrFFEUYjDL-DGx7iLphpXeWcnEhaFcUaIjIWPPBn-IXpyxxYa5-SsVQ4jF_xrV_-g2MZoLapT9ql93z63NdXGoeQ==\",\n  \"schema_version\": 1\n}"
    },
    "steps": [
     {
@@ -18480,9 +19525,9 @@
     ]
    },
    "files": {
-    "profiles/qa-lost.json": "{\n  \"model\": \"openai/qa-lost\",\n  \"api_key\": \"gAAAAABrK_KSKTi9Rpm8ZWREsJg68kFiHIY8A7QyjrhF1DDxrZLT20bvQ0rCyVM7SkCFpTvQzDpWpdzGVbWpD0toG1Nk2gFJcA==\",\n  \"temperature\": 0.3,\n  \"schema_version\": 1\n}",
+    "profiles/qa-lost.json": "{\n  \"model\": \"openai/qa-lost\",\n  \"api_key\": \"gAAAAABrM0CrKXOAhSoVFu6qjndxPqx9GfHjHiTgby-oTdeklP9oIPLNZsIFv_pFNGieIea8kk3xCRwg8xykftN8XHKygpaLEQ==\",\n  \"temperature\": 0.3,\n  \"schema_version\": 1\n}",
     "profiles/qa-plain.json": "{\n  \"model\": \"openai/qa-plain\",\n  \"api_key\": \"plain-key\",\n  \"schema_version\": 1\n}",
-    "profiles/qa-nonsecret-token.json": "{\n  \"model\": \"openai/qa\",\n  \"base_url\": \"gAAAAABrK_KSzr1zuocikhp2Fqr95krKxnlPu6SOyJLxclxn3aGPfNtjwnis6BqOQFF2zrvPNeij5EooqLzAHJTARMEH7PzClg==\",\n  \"schema_version\": 1\n}"
+    "profiles/qa-nonsecret-token.json": "{\n  \"model\": \"openai/qa\",\n  \"base_url\": \"gAAAAABrM0CrFFEUYjDL-DGx7iLphpXeWcnEhaFcUaIjIWPPBn-IXpyxxYa5-SsVQ4jF_xrV_-g2MZoLapT9ql93z63NdXGoeQ==\",\n  \"schema_version\": 1\n}"
    },
    "steps": [
     {

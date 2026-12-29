@@ -111,6 +111,7 @@ import fcntl
 import shutil
 import threading
 import time
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.metadata import version
 from pathlib import Path
@@ -175,6 +176,17 @@ NAMES = [
     "termwait",
     "termsecret",
     "termfn",
+    "gateok",
+    "gatetools",
+    "gatemint",
+    "gatechat",
+    "gatelease",
+    "gatedown",
+    "gatestream",
+    "gatemodel",
+    "gatenosock",
+    "gaterelative",
+    "gateauto",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -328,8 +340,12 @@ class FakeLLM:
         self.gate = threading.Event()
 
     @staticmethod
-    def answer(handler, reply):
-        if "sse" in reply:
+    def answer(handler, reply, gate=False):
+        if "text" in reply:
+            data = reply["text"].encode()
+            handler.send_response(reply.get("status", 200))
+            handler.send_header("content-type", "text/plain")
+        elif "sse" in reply:
             payload = "".join(f"data: {json.dumps(c)}\n\n" for c in reply["sse"]) + "data: [DONE]\n\n"
             data = payload.encode()
             handler.send_response(reply.get("status", 200))
@@ -338,12 +354,72 @@ class FakeLLM:
             data = json.dumps(reply["json"]).encode()
             handler.send_response(reply.get("status", 200))
             handler.send_header("content-type", "application/json")
+        if gate:
+            handler.send_header("x-openhands-gate", "1")
         handler.send_header("content-length", str(len(data)))
         handler.end_headers()
         try:
             handler.wfile.write(data)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+
+# The front's credential gate (egress.py's peer), on a Unix socket outside
+# `ROOT` (so not in the file snapshots): `POST /mint` answers a lease for
+# the bearer reference, `POST /openai/v1/chat/completions` the next reply
+# of the fake model's script. Both are recorded with the model's requests,
+# their paths marked `gate:`. Every answer carries `X-OpenHands-Gate: 1`
+# unless the reply says `"no_gate_header": true`; a scenario's
+# `gate_mint` lists the mint replies (`{"text": ...}` by default the lease,
+# with an optional `status`).
+GATE_SOCKET = Path("/tmp/actor-box-qa-gate.sock")
+LEASE = "ohs1_" + "LeaseLeaseLeaseLeaseLeaseLeaseLeaseLeaseLea"
+
+
+class FakeGate:
+    def __init__(self, fake, mint):
+        self.mint = [dict(r) for r in mint]
+        gate = self
+
+        class Handler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def address_string(self):
+                return "gate"
+
+            def do_POST(self):
+                n = int(self.headers.get("content-length", 0))
+                body = self.rfile.read(n).decode()
+                headers = {k.lower(): v for k, v in self.headers.items()}
+                with fake.lock:
+                    fake.requests.append(
+                        {
+                            "method": "POST",
+                            "path": "gate:" + self.path,
+                            "headers": {h: headers[h] for h in HEADERS if h in headers},
+                            "body": body,
+                        }
+                    )
+                    if self.path == "/mint":
+                        reply = gate.mint.pop(0) if gate.mint else {"text": LEASE}
+                    else:
+                        reply = fake.script.pop(0) if fake.script else {"status": 500, "json": {"error": "script exhausted"}}
+                FakeLLM.answer(self, reply, gate=not reply.get("no_gate_header"))
+
+            def log_message(self, *args):
+                pass
+
+        class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+            daemon_threads = True
+
+        GATE_SOCKET.unlink(missing_ok=True)
+        self.server = Server(str(GATE_SOCKET), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def stop(self):
+        self.server.shutdown()
+        self.server.server_close()
+        GATE_SOCKET.unlink(missing_ok=True)
 
 
 def completion(text, n=1, prompt=1000, completion_tokens=20, finish="stop", reasoning=None, choices=True, thinking_blocks=None):
@@ -716,9 +792,16 @@ def run(fake, scenario):
     config = scenario.get("config", {})
     restore = without_terminal_executor() if config.get("terminal_without_executor") else None
     restore_env = pinned_env(root)
+    gate = FakeGate(fake, scenario.get("gate_mint", [])) if config.get("gate") else None
+    if "egress_socket" in config:
+        os.environ["OH_EGRESS_SOCKET"] = config["egress_socket"]
+    else:
+        os.environ.pop("OH_EGRESS_SOCKET", None)
     try:
         result = _run_steps(scenario, root, fake, norm, steps, sockets, headers, config)
     finally:
+        if gate:
+            gate.stop()
         restore_env()
         if restore:
             restore()
@@ -852,6 +935,8 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
         ]
     if "files" in scenario:
         out["files"] = scenario["files"]
+    if "gate_mint" in scenario:
+        out["gate_mint"] = scenario["gate_mint"]
     return out
 
 
@@ -2161,6 +2246,161 @@ RESEND_SCENARIOS = [
 ]
 
 
+# The opt-in credential gate (egress.py): a conversation's LLM on a
+# reserved `ohgate1-` connection with a `gate:v1:OPENAI_API_KEY:` reference
+# calls the front's gate over its Unix socket (a lease minted for the
+# reference, then the chat call with the lease), never the provider; and
+# every way the call cannot go through the gate fails the run with a
+# GateError, with no retry and no fallback.
+GATE_REF = "gate:v1:OPENAI_API_KEY:" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+GATE_ON = {"gate": True, "egress_socket": str(GATE_SOCKET)}
+
+
+def gate_llm(**extra):
+    return {
+        "model": "openai/gpt-4o-mini",
+        "api_key": GATE_REF,
+        "provider_connection_id": "ohgate1-" + "a" * 32,
+        "api_mode": "chat",
+        "stream": False,
+        **extra,
+    }
+
+
+def gate_create(name, conv, text, llm_extra=None, tools=None):
+    body = {
+        "conversation_id": "{dashed:" + conv + "}",
+        "workspace": {"working_dir": "{root}/ws/" + conv},
+        "agent_settings": {"llm": gate_llm(**(llm_extra or {}))},
+        "autotitle": False,
+        "initial_message": {"role": "user", "content": [{"type": "text", "text": text}]},
+    }
+    if tools is not None:
+        body["agent_settings"]["tools"] = [{"name": t} for t in tools]
+    return http(name, A, "POST", body, async_=True)
+
+
+GATE_SCENARIOS = [
+    {
+        "name": "the gate: a reply through the socket",
+        "config": GATE_ON,
+        "llm": [completion("Hello through the gate.", 1)],
+        "steps": [
+            gate_create("create on a gate connection", "gateok", "Say hello.", {"temperature": 0.3, "max_output_tokens": 500}),
+            wait("gateok"),
+            http("get it", A + "/{gateok}"),
+            http("its events", A + "/{gateok}/events/search"),
+        ],
+    },
+    {
+        "name": "the gate: tool calls through the socket",
+        "config": GATE_ON,
+        "llm": [
+            tool_reply([call("call_g1", "think", {"thought": "Gate first."})], 1),
+            completion("Done through the gate.", 2),
+        ],
+        "steps": [
+            gate_create("create with tools", "gatetools", "Think, then answer.", tools=["think"]),
+            wait("gatetools"),
+            http("its events", A + "/{gatetools}/events/search"),
+        ],
+    },
+    {
+        "name": "the gate refuses the mint",
+        "config": GATE_ON,
+        "gate_mint": [{"status": 403, "text": "nope"}],
+        "llm": [],
+        "steps": [
+            gate_create("create", "gatemint", "Say hello."),
+            wait("gatemint"),
+            http("its events", A + "/{gatemint}/events/search"),
+        ],
+    },
+    {
+        "name": "the gate refuses the chat call",
+        "config": GATE_ON,
+        "llm": [{"status": 429, "json": {"error": {"message": "slow down"}}}],
+        "steps": [
+            gate_create("create", "gatechat", "Say hello.", {"num_retries": 3, "retry_min_wait": 1, "retry_max_wait": 1}),
+            wait("gatechat"),
+            http("its events", A + "/{gatechat}/events/search"),
+        ],
+    },
+    {
+        "name": "the gate answers no lease",
+        "config": GATE_ON,
+        "gate_mint": [{"text": "sk-real-key"}],
+        "llm": [],
+        "steps": [
+            gate_create("create", "gatelease", "Say hello."),
+            wait("gatelease"),
+            http("its events", A + "/{gatelease}/events/search"),
+        ],
+    },
+    {
+        "name": "the gate socket is not there",
+        "config": {"egress_socket": "/tmp/actor-box-qa-no-gate.sock"},
+        "llm": [],
+        "steps": [
+            gate_create("create", "gatedown", "Say hello."),
+            wait("gatedown"),
+            http("its events", A + "/{gatedown}/events/search"),
+        ],
+    },
+    {
+        "name": "the gate does not stream",
+        "config": GATE_ON,
+        "llm": [],
+        "steps": [
+            gate_create("create", "gatestream", "Say hello.", {"stream": True}),
+            wait("gatestream"),
+            http("its events", A + "/{gatestream}/events/search"),
+        ],
+    },
+    {
+        "name": "the gate takes gpt-4o-mini only",
+        "config": GATE_ON,
+        "llm": [],
+        "steps": [
+            # disable_vision: actor-box records no features for gpt-4o.
+            gate_create("create", "gatemodel", "Say hello.", {"model": "openai/gpt-4o", "disable_vision": True}),
+            wait("gatemodel"),
+            http("its events", A + "/{gatemodel}/events/search"),
+        ],
+    },
+    {
+        "name": "the gate takes chat mode only",
+        "config": GATE_ON,
+        "llm": [],
+        "steps": [
+            gate_create("create", "gateauto", "Say hello.", {"api_mode": "auto"}),
+            wait("gateauto"),
+            http("its events", A + "/{gateauto}/events/search"),
+        ],
+    },
+    {
+        "name": "a gate reference without the gate",
+        "config": {},
+        "llm": [],
+        "steps": [
+            gate_create("create", "gatenosock", "Say hello."),
+            wait("gatenosock"),
+            http("its events", A + "/{gatenosock}/events/search"),
+        ],
+    },
+    {
+        "name": "a relative gate socket",
+        "config": {"egress_socket": "gate.sock"},
+        "llm": [],
+        "steps": [
+            gate_create("create", "gaterelative", "Say hello."),
+            wait("gaterelative"),
+            http("its events", A + "/{gaterelative}/events/search"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -2177,7 +2417,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + GATE_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

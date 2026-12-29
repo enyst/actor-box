@@ -12,6 +12,7 @@ defmodule ActorBox.LLM.ConnectionsAPI do
   alias ActorBox.{Cipher, Config, PyJSON, Requests}
   alias ActorBox.LLM.ProviderConnections
   alias ActorBox.Profiles.LLMStore
+  alias ActorBox.Secrets.Egress
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.{Model, Store}
 
@@ -35,7 +36,7 @@ defmodule ActorBox.LLM.ConnectionsAPI do
 
         connection =
           ProviderConnections.new(
-            id: ActorBox.Wire.uuid_hex(),
+            id: id_prefix(Model.get(request, "api_key")) <> ActorBox.Wire.uuid_hex(),
             display_name: Model.get(request, "display_name"),
             provider: Model.get(request, "provider"),
             api_key: Model.get(request, "api_key"),
@@ -69,6 +70,10 @@ defmodule ActorBox.LLM.ConnectionsAPI do
         response
     end
   end
+
+  # A connection created with a gate reference gets the reserved id prefix.
+  defp id_prefix(api_key),
+    do: if(Egress.protected?(api_key), do: Egress.connection_prefix(), else: "")
 
   @doc "`update_provider_connection`: only the fields sent."
   def update(id, body) do
@@ -204,6 +209,7 @@ defmodule ActorBox.LLM.ConnectionsAPI do
   def domain({:ok, _} = ok), do: ok
   def domain(:ok), do: :ok
   def domain({:error, {:invalid, message}}), do: {:error, {:json, 400, %{detail: message}}}
+  def domain({:error, {:gate, message}}), do: {:error, Egress.response(message)}
 
   def domain({:error, {:os, message}}),
     do: {:error, {:unhandled, if(is_binary(message), do: message, else: inspect(message))}}

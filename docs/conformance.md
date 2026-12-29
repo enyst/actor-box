@@ -1488,6 +1488,57 @@ Python behaviours worth knowing, all reproduced:
   a `prompt_template` is a 422 at `["body"]`.
 - `DELETE /api/agent-profiles/{unknown}` is 200.
 
+## The credential gate, how it was run
+
+The opt-in credential gate of the UI's front (`openhands.sdk.secret.egress`
+at `99d282b`, `ActorBox.Secrets.Egress`): a protected credential is stored
+as a reference, `gate:v1:NAME:<43 base64url characters>`, which only the
+front's gate turns into a short-lived lease, over the Unix socket named by
+`OH_EGRESS_SOCKET`. Recorded in process from the Python server:
+
+- Secrets (`settings_http.json`, five scenarios from `gen_settings_http.py`):
+  a reference to a supported slot (`GITHUB_TOKEN`, `OPENAI_API_KEY`,
+  `OH_HOST_*`) is stored and listed with `scope: "gate:v1"`; its value is
+  never read back (422); the description-only PUT `gate:v1:keep` keeps it
+  ("Missing gate registration." with nothing to keep); a reference never
+  replaces an ordinary value nor the other way round, nor names another
+  slot ("Invalid gate reference for this credential."). A secrets file that
+  cannot be read or decrypted refuses a slot's read with "Cannot read
+  credential gate state." (an ordinary name stays 404), and refuses the
+  listing too when the server opted in.
+- Provider connections and profiles (`profiles_http.json`, two scenarios
+  from `gen_profiles_http.py`): a connection created with a reference gets
+  an `ohgate1-` id and must stay a plain OpenAI connection without a custom
+  URL; an ordinary connection cannot take a reference; a profile on a
+  missing `ohgate1-` connection never falls back to its own inline key.
+- The model calls (`agent_run_http.json`, eleven scenarios from
+  `gen_agent_run_http.py`, whose `FakeGate` serves the socket at
+  `/tmp/actor-box-qa-gate.sock`, as `ActorBox.Test.FakeLLM.start_gate/3`
+  does on the replay): an LLM on an `ohgate1-` connection, or holding a
+  reference, calls the gate only, never the provider: `POST /mint` with the
+  reference, then `POST /openai/v1/chat/completions` with the lease and the
+  request's messages and allowed options (`max_tokens` as
+  `max_completion_tokens`) for `gpt-4o-mini`. Any other model, a base URL,
+  another auth type or API mode (Python's default `auto` included),
+  streaming or a fallback; a relative or missing socket path; a refused
+  mint or chat call (any status but 200, or no `X-OpenHands-Gate: 1`); a
+  mint that is no lease: each fails the run with a `GateError`
+  `ConversationErrorEvent`, with no retry. An Agent Profile launch on an
+  `ohgate1-` connection turns streaming off (`_launch_stream`).
+- `gpt-4o-mini` is the one model whose features and LiteLLM prices
+  actor-box records beyond the catalog (`gen_agent_data.py`), so a gate
+  call is metered as Python meters it. It has vision, so the file editor's
+  description gains the image line (`FileEditorTool.create`), as for any
+  model whose recorded features say `supports_vision`; images in messages
+  are still dropped (see F05).
+- The gate client speaks HTTP/1.1 on a fresh connection per request
+  (`:gen_tcp` on a `{:local, path}` address, no new dependency); a chunked
+  answer, an unmarked answer and a cut connection are covered by
+  `test/actor_box/secrets/egress_test.exs`.
+
+Not ported: a terminal command's lease for an exported `LookupSecret`
+(actor-box does not resolve lookup secrets at run time).
+
 ## Store locks (F20-F23)
 
 The SDK's LLM, agent and provider-connection profile stores guard every
@@ -1640,7 +1691,7 @@ and `reader_routes.txt` are the same. Every recorded fixture regenerates
 the same at `99d282b` apart from its random values (ids, Fernet tokens,
 times, temporary paths), and `agent_run_http.json` gains the two
 `message_id` scenarios. The rest of that range is the opt-in credential
-gate (`gate:v1` references), not ported yet. From `637b267`
+gate (`gate:v1` references): see "The credential gate, how it was run". From `637b267`
 to `325dc3d` only verify-skill documents changed. From
 `d4ad53b` to `637b267` the server message queue went away (the two `queued_messages` routes and the `QueuedMessage` schema),
 project artifacts gained versions, comments and a channel, `/api/channels`

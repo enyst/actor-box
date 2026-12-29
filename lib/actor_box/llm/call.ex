@@ -13,7 +13,7 @@ defmodule ActorBox.LLM.Call do
     conversation id, as `LLMCallContext.for_conversation` makes them).
   """
 
-  defstruct [:llm, :features, messages: [], tools: [], context: %{}, sync: false]
+  defstruct [:llm, :features, :gate, messages: [], tools: [], context: %{}, sync: false]
 
   @type t :: %__MODULE__{}
 end
@@ -92,6 +92,8 @@ defmodule ActorBox.LLM.Error do
       :bad_gateway -> "BadGatewayError"
       :not_found -> "NotFoundError"
       :api_error -> "APIError"
+      # egress.GateError: terminal, never retried.
+      :gate -> "GateError"
     end
   end
 end

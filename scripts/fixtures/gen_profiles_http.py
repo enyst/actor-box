@@ -756,12 +756,53 @@ readers = [
     step("read token cannot delete a connection", "DELETE", f"{C}/$CONN(1)", auth="read"),
 ]
 
+# The opt-in credential gate (99d282b): a connection created with a
+# reference to the OPENAI_API_KEY slot gets the `ohgate1-` id prefix, and
+# such a connection stays a plain OpenAI one with a reference; a profile
+# linked to a missing protected connection never falls back to its own key.
+GATE_REF = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
+OAI = "gate:v1:OPENAI_API_KEY:" + GATE_REF
+OAI2 = "gate:v1:OPENAI_API_KEY:" + GATE_REF[::-1]
+G = "ohgate1-$CONN(1)"
+gate = [
+    post("a protected connection", C, {"display_name": "Gate", "provider": "openai", "api_key": OAI}),
+    post("protected with a base_url", C, {"display_name": "Gate", "provider": "openai", "api_key": OAI, "base_url": "https://gate.test/v1"}),
+    post("protected for another provider", C, {"display_name": "Gate", "provider": "deepseek", "api_key": OAI}),
+    post("a reference to another slot", C, {"display_name": "Gate", "provider": "openai", "api_key": "gate:v1:GITHUB_TOKEN:" + GATE_REF}),
+    post("a short reference", C, {"display_name": "Gate", "provider": "openai", "api_key": "gate:v1:OPENAI_API_KEY:x"}),
+    post("an ordinary connection", C, {"display_name": "Plain", "provider": "openai", "api_key": CONN_KEY}),
+    get("listed", C),
+    step("rotate the reference", "PATCH", f"{C}/{G}", {"api_key": OAI2}),
+    step("an ordinary key in the protected one", "PATCH", f"{C}/{G}", {"api_key": CONN_KEY}),
+    step("a base_url in the protected one", "PATCH", f"{C}/{G}", {"base_url": "https://gate.test/v1"}),
+    step("another provider for the protected one", "PATCH", f"{C}/{G}", {"provider": "deepseek"}),
+    step("a rename of the protected one", "PATCH", f"{C}/{G}", {"display_name": "Gate 2"}),
+    step("a reference in the ordinary one", "PATCH", f"{C}/$CONN(2)", {"api_key": OAI}),
+    post("a profile on the protected one", f"{P}/qa-gate", {"llm": {"model": "openai/gpt-4o-mini", "provider_connection_id": G, "api_mode": "chat", "stream": False}}),
+    get("the profile", f"{P}/qa-gate"),
+    post("activate it", f"{P}/qa-gate/activate"),
+    step("delete it while referenced", "DELETE", f"{C}/{G}"),
+]
+MISSING_GATE = "ohgate1-" + "0" * 32
+gate_missing_files = {
+    "profiles/qa-gone-gate.json": json.dumps({"model": "openai/gpt-4o-mini", "api_key": "sk-inline", "provider_connection_id": MISSING_GATE, "schema_version": 1}),
+    "profiles/qa-gone-plain.json": json.dumps({"model": "openai/gpt-4o-mini", "api_key": "sk-inline", "provider_connection_id": "0" * 32, "schema_version": 1}),
+}
+gate_missing = [
+    post("activate a profile on a missing protected connection", f"{P}/qa-gone-gate/activate"),
+    step("settings unchanged", "GET", S),
+    post("activate a profile on a missing ordinary connection", f"{P}/qa-gone-plain/activate"),
+    step("settings take its own key", "GET", S),
+]
+
 KEYED = {"session_key": True, "secret_key": SECRET_KEY}
 scenarios = [
     {"name": "catalog", "config": KEYED, "steps": catalog},
     {"name": "subscription login", "config": KEYED, "files": subscription_files, "steps": subscription},
     {"name": "corrupt subscription login", "config": KEYED, "files": {"auth/openai_oauth.json": "{not json"}, "steps": corrupt_subscription},
     {"name": "provider connections", "config": KEYED, "steps": conn},
+    {"name": "protected connections", "config": KEYED, "steps": gate},
+    {"name": "profiles on missing protected connections", "config": KEYED, "files": gate_missing_files, "steps": gate_missing},
     {
         "name": "connections under a lost key",
         "config": KEYED,

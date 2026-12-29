@@ -234,7 +234,8 @@ defmodule ActorBox.Profiles.LLMStore do
   @doc """
   `resolve_provider_connection`: a linked connection's `api_key` and
   `base_url` applied to `llm` (`base_url` as it is, `nil` included). A
-  missing connection is an error unless the LLM carries its own key.
+  missing connection is an error unless the LLM carries its own key (never
+  for a protected `ohgate1-` connection).
   `owner` is `{:profile, name}` or `:config`, for the message.
   """
   def resolve(store, llm, cipher, owner \\ :config) do
@@ -243,9 +244,12 @@ defmodule ActorBox.Profiles.LLMStore do
     if Validators.truthy?(id) do
       case ProviderConnections.get(store.connections, id, cipher) do
         {:ok, nil} ->
-          if api_key_present?(llm),
-            do: {:ok, llm},
-            else: {:error, {:provider_missing, missing_message(owner, id)}}
+          # A protected connection's profile never falls back to a key of
+          # its own.
+          if api_key_present?(llm) and
+               not String.starts_with?(id, ActorBox.Secrets.Egress.connection_prefix()),
+             do: {:ok, llm},
+             else: {:error, {:provider_missing, missing_message(owner, id)}}
 
         {:ok, connection} ->
           llm = Model.put(llm, "base_url", Model.get(connection, "base_url"))

@@ -8725,8 +8725,8 @@
     "secret_key": "qa-f18-secret-key"
    },
    "files": {
-    "settings.json": "{\"schema_version\": 8, \"agent_settings\": {\"schema_version\": 11, \"agent_kind\": \"openhands\", \"llm\": {\"model\": \"openai/qa\", \"api_key\": \"gAAAAABrK_Zo3eXVAwWchxmKZvlzPOQXN_3Nyoq2cr4zDfwLLK4OgcSahaTd7TZ4t_kDEYyg3k0DGx6NqDEIHQ_6Cz6NdW6a-g==\"}}, \"misc_settings\": {\"kept\": true}}",
-    "secrets.json": "{\"custom_secrets\": {\"QA_F18_TOKEN\": {\"name\": \"QA_F18_TOKEN\", \"secret\": \"gAAAAABrK_ZoNAKno06dfuxSfVhU87xWTSgBcFq1wE7Yj2enYvz7FJmC14xrikWT5wK3IHCz6mk6EqeSp_UY3_rwvJZDEu5wig==\", \"description\": \"d\"}, \"QA_F18_PLAIN\": {\"name\": \"QA_F18_PLAIN\", \"secret\": \"plain-value\", \"description\": null}, \"QA_F18_STR\": \"bare-string\"}}"
+    "settings.json": "{\"schema_version\": 8, \"agent_settings\": {\"schema_version\": 11, \"agent_kind\": \"openhands\", \"llm\": {\"model\": \"openai/qa\", \"api_key\": \"gAAAAABrM0BOh2jfjUDVzgbjNxI3IKef1Vc_1mMyBBIUIwr7rHlcyJDd1h_bL9CBpy-Xf6KuqZs3CShjS7KRFTVsG8WX_xvafg==\"}}, \"misc_settings\": {\"kept\": true}}",
+    "secrets.json": "{\"custom_secrets\": {\"QA_F18_TOKEN\": {\"name\": \"QA_F18_TOKEN\", \"secret\": \"gAAAAABrM0BOuNNNzhJAqyMkhqiD4rqNywnLIeLGCdbO2nyZyX3d7N1OHkMqKVK-bTf4W8Dl9y1fIeSc3AYJ66iXYUzLhfR_cA==\", \"description\": \"d\"}, \"QA_F18_PLAIN\": {\"name\": \"QA_F18_PLAIN\", \"secret\": \"plain-value\", \"description\": null}, \"QA_F18_STR\": \"bare-string\"}}"
    },
    "steps": [
     {
@@ -10332,6 +10332,643 @@
    ]
   },
   {
+   "name": "protected references",
+   "config": {
+    "session_key": true,
+    "secret_key": "qa-f18-secret-key"
+   },
+   "files": {},
+   "steps": [
+    {
+     "name": "a GitHub reference",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"GITHUB_TOKEN\", \"value\": \"gate:v1:GITHUB_TOKEN:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\", \"description\": \"gate\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "GITHUB_TOKEN",
+       "description": "gate",
+       "scope": "gate:v1",
+       "scope_description": null
+      }
+     }
+    },
+    {
+     "name": "an ordinary secret",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"QA_PLAIN\", \"value\": \"plain\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "QA_PLAIN",
+       "description": null,
+       "scope": null,
+       "scope_description": null
+      }
+     }
+    },
+    {
+     "name": "a host grant reference",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"OH_HOST_REPORTS\", \"value\": \"gate:v1:OH_HOST_REPORTS:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "OH_HOST_REPORTS",
+       "description": null,
+       "scope": "gate:v1",
+       "scope_description": null
+      }
+     }
+    },
+    {
+     "name": "listed with its scope",
+     "method": "GET",
+     "path": "/api/settings/secrets",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "secrets": [
+        {
+         "name": "GITHUB_TOKEN",
+         "description": "gate",
+         "scope": "gate:v1",
+         "scope_description": null
+        },
+        {
+         "name": "QA_PLAIN",
+         "description": null,
+         "scope": null,
+         "scope_description": null
+        },
+        {
+         "name": "OH_HOST_REPORTS",
+         "description": null,
+         "scope": "gate:v1",
+         "scope_description": null
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "its value is refused",
+     "method": "GET",
+     "path": "/api/settings/secrets/GITHUB_TOKEN",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Protected credentials require a supported gate route."
+      }
+     }
+    },
+    {
+     "name": "the ordinary value is read",
+     "method": "GET",
+     "path": "/api/settings/secrets/QA_PLAIN",
+     "status": 200,
+     "content_type": "text/plain; charset=utf-8",
+     "response": {
+      "text": "plain"
+     }
+    },
+    {
+     "name": "keep: a new description",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"GITHUB_TOKEN\", \"value\": \"gate:v1:keep\", \"description\": \"renamed\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "GITHUB_TOKEN",
+       "description": "renamed",
+       "scope": "gate:v1",
+       "scope_description": null
+      }
+     }
+    },
+    {
+     "name": "keep: a missing entry",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"OPENAI_API_KEY\", \"value\": \"gate:v1:keep\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Missing gate registration."
+      }
+     }
+    },
+    {
+     "name": "keep: an ordinary entry",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"QA_PLAIN\", \"value\": \"gate:v1:keep\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "a reference to another slot",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"GITHUB_TOKEN\", \"value\": \"gate:v1:OPENAI_API_KEY:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "a reference under an ordinary name",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"QA_OTHER\", \"value\": \"gate:v1:QA_OTHER:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "a short reference",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"OPENAI_API_KEY\", \"value\": \"gate:v1:OPENAI_API_KEY:short\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "a reference over an ordinary value",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"QA_PLAIN\", \"value\": \"gate:v1:QA_PLAIN:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "an ordinary value over a reference",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"GITHUB_TOKEN\", \"value\": \"plain-token\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid gate reference for this credential."
+      }
+     }
+    },
+    {
+     "name": "an ordinary value in a slot",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"OPENAI_API_KEY\", \"value\": \"sk-plain\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "OPENAI_API_KEY",
+       "description": null,
+       "scope": null,
+       "scope_description": null
+      }
+     }
+    },
+    {
+     "name": "a slot's ordinary value is read",
+     "method": "GET",
+     "path": "/api/settings/secrets/OPENAI_API_KEY",
+     "status": 200,
+     "content_type": "text/plain; charset=utf-8",
+     "response": {
+      "text": "sk-plain"
+     }
+    },
+    {
+     "name": "a rotated reference",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"GITHUB_TOKEN\", \"value\": \"gate:v1:GITHUB_TOKEN:QPONMLKJIHGFEDCBAzyxwvutsrqponmlkjihgfedcba\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "GITHUB_TOKEN",
+       "description": null,
+       "scope": "gate:v1",
+       "scope_description": null
+      }
+     }
+    },
+    {
+     "name": "listed again",
+     "method": "GET",
+     "path": "/api/settings/secrets",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "secrets": [
+        {
+         "name": "GITHUB_TOKEN",
+         "description": null,
+         "scope": "gate:v1",
+         "scope_description": null
+        },
+        {
+         "name": "QA_PLAIN",
+         "description": null,
+         "scope": null,
+         "scope_description": null
+        },
+        {
+         "name": "OH_HOST_REPORTS",
+         "description": null,
+         "scope": "gate:v1",
+         "scope_description": null
+        },
+        {
+         "name": "OPENAI_API_KEY",
+         "description": null,
+         "scope": null,
+         "scope_description": null
+        }
+       ]
+      }
+     }
+    },
+    {
+     "name": "deleted",
+     "method": "DELETE",
+     "path": "/api/settings/secrets/GITHUB_TOKEN",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "deleted": true
+      }
+     }
+    },
+    {
+     "name": "gone",
+     "method": "GET",
+     "path": "/api/settings/secrets/GITHUB_TOKEN",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Secret not found"
+      }
+     }
+    },
+    {
+     "name": "keep after the delete",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"GITHUB_TOKEN\", \"value\": \"gate:v1:keep\"}",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Missing gate registration."
+      }
+     }
+    }
+   ],
+   "after": {
+    "settings.json": null,
+    "secrets.json": {
+     "mode": "0o600",
+     "json": {
+      "custom_secrets": {
+       "QA_PLAIN": {
+        "name": "QA_PLAIN",
+        "secret": "<fernet:plain>",
+        "description": null
+       },
+       "OH_HOST_REPORTS": {
+        "name": "OH_HOST_REPORTS",
+        "secret": "<fernet:gate:v1:OH_HOST_REPORTS:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ>",
+        "description": null
+       },
+       "OPENAI_API_KEY": {
+        "name": "OPENAI_API_KEY",
+        "secret": "<fernet:sk-plain>",
+        "description": null
+       }
+      }
+     }
+    }
+   },
+   "entries": [
+    ".secrets.lock",
+    "agent-profiles/",
+    "secrets.json"
+   ]
+  },
+  {
+   "name": "protected references, unreadable file",
+   "config": {
+    "session_key": true,
+    "secret_key": "qa-f18-secret-key"
+   },
+   "files": {
+    "secrets.json": "{not json"
+   },
+   "steps": [
+    {
+     "name": "a slot in an unreadable file",
+     "method": "GET",
+     "path": "/api/settings/secrets/GITHUB_TOKEN",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Cannot read credential gate state."
+      }
+     }
+    },
+    {
+     "name": "an ordinary name in an unreadable file",
+     "method": "GET",
+     "path": "/api/settings/secrets/QA_PLAIN",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Secret not found"
+      }
+     }
+    },
+    {
+     "name": "the listing",
+     "method": "GET",
+     "path": "/api/settings/secrets",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "secrets": []
+      }
+     }
+    }
+   ],
+   "after": {
+    "settings.json": null,
+    "secrets.json": {
+     "mode": "0o600",
+     "text": "{not json"
+    }
+   },
+   "entries": [
+    ".secrets.lock",
+    "agent-profiles/",
+    "secrets.json"
+   ]
+  },
+  {
+   "name": "protected references, unreadable file, opted in",
+   "config": {
+    "session_key": true,
+    "secret_key": "qa-f18-secret-key",
+    "egress_socket": "/run/oh-egress/gate.sock"
+   },
+   "files": {
+    "secrets.json": "{not json"
+   },
+   "steps": [
+    {
+     "name": "a slot in an unreadable file",
+     "method": "GET",
+     "path": "/api/settings/secrets/GITHUB_TOKEN",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Cannot read credential gate state."
+      }
+     }
+    },
+    {
+     "name": "an ordinary name in an unreadable file",
+     "method": "GET",
+     "path": "/api/settings/secrets/QA_PLAIN",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Secret not found"
+      }
+     }
+    },
+    {
+     "name": "the listing",
+     "method": "GET",
+     "path": "/api/settings/secrets",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Cannot read credential gate state."
+      }
+     }
+    }
+   ],
+   "after": {
+    "settings.json": null,
+    "secrets.json": {
+     "mode": "0o600",
+     "text": "{not json"
+    }
+   },
+   "entries": [
+    ".secrets.lock",
+    "agent-profiles/",
+    "secrets.json"
+   ]
+  },
+  {
+   "name": "protected references, opted in",
+   "config": {
+    "session_key": true,
+    "secret_key": "qa-f18-secret-key",
+    "egress_socket": "/run/oh-egress/gate.sock"
+   },
+   "files": {},
+   "steps": [
+    {
+     "name": "a GitHub reference",
+     "method": "PUT",
+     "path": "/api/settings/secrets",
+     "body": "{\"name\": \"GITHUB_TOKEN\", \"value\": \"gate:v1:GITHUB_TOKEN:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ\", \"description\": \"gate\"}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "GITHUB_TOKEN",
+       "description": "gate",
+       "scope": "gate:v1",
+       "scope_description": null
+      }
+     }
+    },
+    {
+     "name": "listed",
+     "method": "GET",
+     "path": "/api/settings/secrets",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "secrets": [
+        {
+         "name": "GITHUB_TOKEN",
+         "description": "gate",
+         "scope": "gate:v1",
+         "scope_description": null
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "after": {
+    "settings.json": null,
+    "secrets.json": {
+     "mode": "0o600",
+     "json": {
+      "custom_secrets": {
+       "GITHUB_TOKEN": {
+        "name": "GITHUB_TOKEN",
+        "secret": "<fernet:gate:v1:GITHUB_TOKEN:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ>",
+        "description": "gate"
+       }
+      }
+     }
+    }
+   },
+   "entries": [
+    ".secrets.lock",
+    "agent-profiles/",
+    "secrets.json"
+   ]
+  },
+  {
+   "name": "protected references under a lost key",
+   "config": {
+    "session_key": true,
+    "secret_key": "qa-f18-secret-key"
+   },
+   "files": {
+    "secrets.json": "{\"custom_secrets\": {\"GITHUB_TOKEN\": {\"name\": \"GITHUB_TOKEN\", \"secret\": \"gAAAAABrM0BOiu8GOZ3lJ3YKyDX-IVjiUOVwUrs6nOVkEPUcE4LCldIUzqjRT68ucDQQjkLIPJZOSXsvhVy1_gnn1rEnd-jA849Y7Ad8F65cDFSV8WBJcLuBRLvA7-XEiM0FfZaJTuEjzmTXydD9QYOrsLe6z-ZMIgG9KrPfcUlRSo0hh1QUR-E=\", \"description\": null}, \"QA_LOST\": {\"name\": \"QA_LOST\", \"secret\": \"gAAAAABrM0BOlfYTamLtnYo66WDTzS1qTcbE4_oZzRqpPW93x7uwKKCr9rovY8JkkvdfESrvNMOOQcey1xPUHJxsOtmV6OumdA==\", \"description\": null}}}"
+   },
+   "steps": [
+    {
+     "name": "a slot under a lost key",
+     "method": "GET",
+     "path": "/api/settings/secrets/GITHUB_TOKEN",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Cannot read credential gate state."
+      }
+     }
+    },
+    {
+     "name": "an ordinary name under a lost key",
+     "method": "GET",
+     "path": "/api/settings/secrets/QA_LOST",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Secret not found"
+      }
+     }
+    },
+    {
+     "name": "the listing",
+     "method": "GET",
+     "path": "/api/settings/secrets",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "secrets": [
+        {
+         "name": "GITHUB_TOKEN",
+         "description": null,
+         "scope": null,
+         "scope_description": null
+        },
+        {
+         "name": "QA_LOST",
+         "description": null,
+         "scope": null,
+         "scope_description": null
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "after": {
+    "settings.json": null,
+    "secrets.json": {
+     "mode": "0o600",
+     "json": {
+      "custom_secrets": {
+       "GITHUB_TOKEN": {
+        "name": "GITHUB_TOKEN",
+        "secret": "<fernet:undecryptable>",
+        "description": null
+       },
+       "QA_LOST": {
+        "name": "QA_LOST",
+        "secret": "<fernet:undecryptable>",
+        "description": null
+       }
+      }
+     }
+    }
+   },
+   "entries": [
+    ".secrets.lock",
+    "agent-profiles/",
+    "secrets.json"
+   ]
+  },
+  {
    "name": "stored LLM profiles",
    "config": {
     "session_key": true,
@@ -10339,7 +10976,7 @@
    },
    "files": {
     "profiles/qa-stored.json": "{\"model\": \"openai/qa-stored\", \"api_key\": \"qa-stored-key\", \"temperature\": 0.3, \"schema_version\": 1}",
-    "profiles/qa-lost.json": "{\"model\": \"openai/qa-lost\", \"api_key\": \"gAAAAABrK_ZojtWyRiKhjjloARSh9zkdKDTwuFi1xXWGeDCBOEEWbQlOe1WHe2uOjeaTdXXf2A_1Yz7r4z2QvB4bYL_g7dTiag==\", \"schema_version\": 1}"
+    "profiles/qa-lost.json": "{\"model\": \"openai/qa-lost\", \"api_key\": \"gAAAAABrM0BO6Gku0Oq6ngDOCQ0_rjGBOe2HhN7Ofds1QASjUMe9QzoQm6SIbLkr9utH-VD4oMcT5RFkc8nsB_5bC4UgNPgBrQ==\", \"schema_version\": 1}"
    },
    "steps": [
     {

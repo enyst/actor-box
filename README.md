@@ -39,6 +39,11 @@ Phase 0 (bootstrap) is under way. What runs today:
   `X-Expose-Secrets` mode and sparse diffs, the two form schemas, the MCP
   server routes, the secrets store and its routes, and the experimental
   switches, matching the Python server's answers and files.
+- The front's opt-in credential gate (`OH_EGRESS_SOCKET`): `gate:v1`
+  references in the secrets store and on `ohgate1-` provider connections,
+  never read back, and model calls for them sent only through the gate's
+  Unix socket (a minted lease, then the chat call), as the Python SDK's
+  `egress` client does.
 - The workspace registry (`GET`/`POST`/`DELETE /api/workspaces`,
   `POST`/`DELETE /api/workspaces/parents`), with `workspaces.json` kept as
   the Python server keeps it.
