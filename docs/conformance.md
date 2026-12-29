@@ -814,15 +814,17 @@ Not matched:
   message.
 - `:httpc` does not read `HTTPS_PROXY`; a model behind a proxy is not
   reached.
-- MCP (stdio servers only): a conversation's servers start when its agent
-  first gets ready, side by side, each given 30 seconds, and stop when it
-  is archived or deleted. Not ported: the one-second startup budget
-  (Python's slow server joins after the `SystemPromptEvent`; actor-box
-  waits for it), FastMCP's `server/discover` probe (actor-box goes
-  straight to `initialize` with protocol 2025-11-25), `tools/list_changed`,
-  servers added at run time, secrets expanded into a call's arguments
-  (they are masked in its output, as with every tool), OAuth, and the
-  `/api/mcp` routes.
+- MCP (stdio, Streamable HTTP and SSE servers): a conversation's servers
+  start when its agent first gets ready, side by side, each given 30
+  seconds, and stop when it is archived or deleted. Each connection
+  probes `server/discover` first (not on SSE) and falls back to
+  `initialize` with protocol 2025-11-25. Not ported: the one-second
+  startup budget (Python's slow server joins after the
+  `SystemPromptEvent`; actor-box waits for it), the 2026-07-28 protocol
+  itself, `tools/list_changed`, servers added at run time, secrets
+  expanded into a call's arguments (they are masked in its output, as with
+  every tool), OAuth, and the `/api/mcp` routes (`POST /api/mcp/test`,
+  which the UI's "Add custom server" dialog runs, answers 501).
 
 ### F05, the terminal
 
