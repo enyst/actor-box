@@ -123,6 +123,39 @@ defmodule ActorBox.Settings.Validators do
       else: {:ok, data}
   end
 
+  # MCPTestRequest._normalize_native_server_transport: a server without a
+  # `type` takes it from `transport`, else stdio when it has a command and
+  # http otherwise. OAuth metadata at the top of the server is refused.
+  def before_model("MCPTestRequest", %Object{} = data, loc, _ctx) do
+    case Object.get(data, "server") do
+      %Object{} = server ->
+        cond do
+          Object.has_key?(server, "authentication") ->
+            Model.value_error(
+              loc,
+              "OAuth authentication metadata belongs under auth.authentication.",
+              data
+            )
+
+          Object.has_key?(server, "type") ->
+            {:ok, data}
+
+          true ->
+            transport =
+              case Object.get(server, "transport") do
+                nil -> if Object.has_key?(server, "command"), do: "stdio", else: "http"
+                transport -> transport
+              end
+
+            server = server |> Object.delete("transport") |> Object.put("type", transport)
+            {:ok, Object.put(data, "server", server)}
+        end
+
+      _ ->
+        {:ok, data}
+    end
+  end
+
   # StartConversationRequest._normalize_agent_source.
   def before_model("StartConversationRequest", %Object{} = data, loc, ctx) do
     payload = %Object{
@@ -382,6 +415,28 @@ defmodule ActorBox.Settings.Validators do
       true ->
         ok(model)
     end
+  end
+
+  # _RemoteMCPServerSpec._reject_ambiguous_auth.
+  def after_model("_RemoteMCPServerSpec", model, data, loc, _ctx) do
+    if Model.get(model, "auth") != nil and
+         Enum.any?(
+           Object.keys(Model.get(model, "headers")),
+           &(String.downcase(&1) == "authorization")
+         ),
+       do:
+         Model.value_error(
+           loc,
+           "'auth' cannot be combined with an explicit top-level 'Authorization' header; use auth.strategy='header' instead.",
+           data
+         ),
+       else: ok(model)
+  end
+
+  # MCPTestRequest._strip_name: a blank name is the default one.
+  def after_model("MCPTestRequest", model, _data, _loc, _ctx) do
+    name = model |> Model.get("name") |> py_strip()
+    ok(Model.put(model, "name", if(name == "", do: "test-server", else: name)))
   end
 
   # MetaProfile.validate_routing_mode.

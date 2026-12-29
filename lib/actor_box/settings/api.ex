@@ -632,6 +632,33 @@ defmodule ActorBox.Settings.API do
         throw({:update, {:domain, {:json, 404, %{detail: "MCP server '#{key}' was not found"}}}})
   end
 
+  ## MCP probe
+
+  @doc """
+  `test_mcp_server` (`POST /api/mcp/test`): the request validated, then
+  probed with the saved secrets (`ActorBox.MCP.Probe`). A gate reference
+  among the secrets it reads is the store's `GateError`.
+  """
+  def test_mcp_server(body) do
+    with {:ok, request} <- validate_model("MCPTestRequest", body) do
+      store = secrets_store()
+
+      get_secret = fn name ->
+        case SecretsStore.get_secret(store, name) do
+          {:ok, value} -> value
+          {:error, {:gate, message}} -> throw({:gate, Egress.response(message)})
+          {:error, reason} -> {:error, os_error(reason, SecretsStore.path(store))}
+        end
+      end
+
+      try do
+        ActorBox.MCP.Probe.run(request, cipher(), get_secret)
+      catch
+        {:gate, response} -> response
+      end
+    end
+  end
+
   ## Secrets
 
   @doc "`list_secrets`, optionally scoped by an agent profile."

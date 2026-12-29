@@ -46,7 +46,13 @@ defmodule ActorBox.MCP.Client do
   """
   def start(spec), do: GenServer.start(__MODULE__, spec)
 
-  @doc "Handshake and list the tools: `{:ok, [mcp_tool]}` (`Object`s) or `{:error, message}`."
+  @doc """
+  Handshake and list the tools: `{:ok, [mcp_tool]}` (`Object`s) or
+  `{:error, reason}`. The reason is a message (a JSON-RPC error, the MCP
+  SDK's `MCPError`), `{:connection, message}` when the server gave no
+  answer (fastmcp's "Client failed to connect"), or `{:exception, type,
+  message}` for another exception (an `HTTPStatusError`, a `ValueError`).
+  """
   def connect(pid, timeout) do
     GenServer.call(pid, {:connect, timeout}, :infinity)
   catch
@@ -55,13 +61,18 @@ defmodule ActorBox.MCP.Client do
 
   @doc """
   `tools/call`: `{:ok, result}` (the `CallToolResult` object), `{:error,
-  message}` (a JSON-RPC error or a closed server) or `:timeout`.
+  reason}` (as `connect/2` gives it) or `:timeout`.
   """
   def call_tool(pid, name, arguments, timeout) do
     GenServer.call(pid, {:call_tool, name, arguments, timeout}, :infinity)
   catch
     :exit, _ -> {:error, "Connection closed"}
   end
+
+  @doc "A failure reason as `str(exception)` reads."
+  def reason_text(text) when is_binary(text), do: text
+  def reason_text({:connection, text}), do: "Client failed to connect: " <> text
+  def reason_text({:exception, _type, text}), do: text
 
   @doc "Stop the server."
   def close(pid) do
@@ -381,35 +392,64 @@ defmodule ActorBox.MCP.Client do
 
   defp http_event(:get, _failed, state), do: state
 
+  # The SSE stream: its end closes the connection, a rejection is httpx's
+  # HTTPStatusError (`raise_for_status`).
   defp http_event(:sse, event, state) do
     case event do
-      :done -> sse_closed(state, "Connection closed")
-      {:status, status} -> sse_closed(state, "HTTP #{status}")
-      {:failed, reason} -> sse_closed(state, "Connection error: #{inspect(reason)}")
-      _ -> state
+      :done ->
+        sse_closed(state, "Connection closed")
+
+      {:http_status, status, reason} ->
+        sse_closed(state, http_status_error(status, reason, state.url))
+
+      {:failed, reason} ->
+        sse_closed(state, {:connection, failure(reason)})
+
+      {:status, _} ->
+        state
+
+      _ ->
+        state
     end
   end
 
-  # A request whose answer failed: answered as an error, which the probe
-  # falls back on (the MCP SDK maps an HTTP rejection to an MCPError).
-  defp http_event(id, {kind, detail}, state) when kind in [:status, :failed] do
+  # An SSE session's POSTs are answered 202, their answers come on the
+  # stream.
+  defp http_event(_id, {:status, 202}, %{kind: :sse} = state), do: state
+
+  # A request whose POST was rejected: the MCP SDK's stand-in error
+  # (`_handle_post_request`), which the probe falls back on.
+  defp http_event(id, {:status, status}, state) do
     case Map.pop(state.pending, id) do
       {nil, _} ->
         state
 
       {waiting, pending} ->
-        text =
-          if kind == :status, do: "HTTP #{detail}", else: "Connection error: #{inspect(detail)}"
+        {code, text} =
+          cond do
+            status == 202 -> {-32600, "server answered a request with 202 Accepted"}
+            status == 404 and state.session == nil -> {-32601, "Not Found"}
+            status == 404 -> {-32600, "Session terminated"}
+            true -> {-32603, "Server returned an error response"}
+          end
 
         response(
           waiting,
-          PyJSON.object(
-            jsonrpc: "2.0",
-            id: id,
-            error: PyJSON.object(code: -32600, message: text)
-          ),
+          PyJSON.object(jsonrpc: "2.0", id: id, error: PyJSON.object(code: code, message: text)),
           %{state | pending: pending}
         )
+    end
+  end
+
+  # No answer at all: the session is dead (fastmcp's `_connection_failure`).
+  defp http_event(id, {:failed, reason}, state) do
+    case Map.pop(state.pending, id) do
+      {nil, _} ->
+        state
+
+      {waiting, pending} ->
+        reply_error(waiting, {:connection, failure(reason)})
+        %{state | pending: pending}
     end
   end
 
@@ -424,6 +464,28 @@ defmodule ActorBox.MCP.Client do
 
     Enum.each(state.pending, fn {_id, waiting} -> reply_error(waiting, "Connection closed") end)
     %{state | connecting: nil, pending: %{}, closed: true}
+  end
+
+  # httpx's text for a request that got no answer.
+  defp failure(:econnrefused), do: "All connection attempts failed"
+  defp failure(:nxdomain), do: "[Errno -2] Name or service not known"
+  defp failure(:closed), do: "Server disconnected without sending a response."
+  defp failure(:timeout), do: "timed out"
+  defp failure(reason), do: inspect(reason)
+
+  # httpx's HTTPStatusError, as `raise_for_status` words it.
+  defp http_status_error(status, reason, url) do
+    kind =
+      case div(status, 100) do
+        1 -> "Informational response"
+        3 -> "Redirect response"
+        4 -> "Client error"
+        5 -> "Server error"
+        _ -> "Invalid status code"
+      end
+
+    {:exception, "HTTPStatusError",
+     "#{kind} '#{status} #{reason}' for url '#{url}'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/#{status}"}
   end
 
   defp origin(url) do
@@ -459,7 +521,7 @@ defmodule ActorBox.MCP.Client do
                 error: PyJSON.object(code: -32601, message: "Method not found")
               )
 
-        send_message(state, answer)
+        send_message(state, answer, [], :answer)
         state
 
       Object.has_key?(msg, "method") ->

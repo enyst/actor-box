@@ -2,7 +2,9 @@
 # differential tests: Python's SDK and actor-box both spawn it. It logs
 # every message it receives to $MCP_LOG (one JSON line each) when set.
 # Tools: echo (text), add (structured), picture (an image), fail (an
-# error result), slow (sleeps `seconds`).
+# error result), fruit (a parameter named `_count`). With $MCP_EXTRA_TOOLS
+# set, also getenv (the value of the environment variable `name`) and
+# sleep (answers after `ms` milliseconds).
 #
 # `--http PORT` serves the same over HTTP instead: Streamable HTTP at
 # `/mcp` (initialize answered as JSON with a session id, a tool call as an
@@ -52,6 +54,25 @@ defmodule MCPTestServer do
       }
     }
   ]
+
+  @extra_tools [
+    %{
+      "name" => "getenv",
+      "description" => "An environment variable's value.",
+      "inputSchema" => %{
+        "type" => "object",
+        "properties" => %{"name" => %{"type" => "string"}},
+        "required" => ["name"]
+      }
+    },
+    %{
+      "name" => "sleep",
+      "description" => "Answers after a while.",
+      "inputSchema" => %{"type" => "object", "properties" => %{"ms" => %{"type" => "integer"}}}
+    }
+  ]
+
+  defp tools, do: if(System.get_env("MCP_EXTRA_TOOLS"), do: @tools ++ @extra_tools, else: @tools)
 
   def main do
     case System.argv() do
@@ -110,7 +131,7 @@ defmodule MCPTestServer do
   end
 
   defp result("ping", _), do: {:ok, %{}}
-  defp result("tools/list", _), do: {:ok, %{"tools" => @tools}}
+  defp result("tools/list", _), do: {:ok, %{"tools" => tools()}}
 
   defp result("tools/call", %{"name" => "echo", "arguments" => args}),
     do: {:ok, %{"content" => [%{"type" => "text", "text" => args["text"]}], "isError" => false}}
@@ -157,6 +178,19 @@ defmodule MCPTestServer do
          ],
          "isError" => false
        }}
+
+  defp result("tools/call", %{"name" => "getenv", "arguments" => %{"name" => name}}),
+    do:
+      {:ok,
+       %{
+         "content" => [%{"type" => "text", "text" => System.get_env(name, "")}],
+         "isError" => false
+       }}
+
+  defp result("tools/call", %{"name" => "sleep"} = params) do
+    Process.sleep((params["arguments"] || %{})["ms"] || 0)
+    {:ok, %{"content" => [%{"type" => "text", "text" => "slept"}], "isError" => false}}
+  end
 
   defp result("tools/call", %{"name" => name}), do: {:error, -32602, "Unknown tool: " <> name}
   defp result(method, _), do: {:error, -32601, "Method not found: " <> method}

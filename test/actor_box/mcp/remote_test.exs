@@ -17,7 +17,9 @@ defmodule ActorBox.MCP.RemoteTest do
     assert {:ok, %{kind: :http}} =
              Remote.transport(PyJSON.object(url: "http://h/sse", transport: "http"))
 
-    assert {:error, "Invalid URL: ftp://h"} = Remote.transport(PyJSON.object(url: "ftp://h"))
+    assert {:error,
+            {:exception, "ValueError", "Invalid HTTP/S URL provided for Streamable HTTP."}} =
+             Remote.transport(PyJSON.object(url: "ftp://h"))
 
     headers = fn auth ->
       {:ok, %{headers: h}} =
