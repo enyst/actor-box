@@ -261,25 +261,7 @@ defmodule ActorBox.Conversations.Lifecycle do
         result =
           Lease.with_lease(conv_dir, fn ->
             with :ok <- EventLog.hold(conv_dir) do
-              write_state(conv_dir, initial, cipher)
-
-              if Model.dump(state, :redact) |> policies() !=
-                   Model.dump(initial, :redact) |> policies(),
-                 do: write_state(conv_dir, state, cipher)
-
-              prepare_workspace(stored)
-              write_meta(conv_dir, stored, cipher)
-
-              entry = %{
-                stored: stored,
-                state: state,
-                signature: signature(conv_dir),
-                launched: true
-              }
-
-              Loaded.put(dir, hex, entry)
-              Catalog.put(dir, record(hex, stored))
-              :created
+              register_new(dir, hex, cipher, initial, state, stored)
             end
           end)
 
@@ -289,6 +271,39 @@ defmodule ActorBox.Conversations.Lifecycle do
         end
       end
     end)
+  end
+
+  # The new conversation written and registered under its hold; a write
+  # that raises gives the hold back (as Python's failed start releases its
+  # lease), so no lease outlives a conversation that never loaded.
+  defp register_new(dir, hex, cipher, initial, state, stored) do
+    conv_dir = Path.join(dir, hex)
+
+    try do
+      write_state(conv_dir, initial, cipher)
+
+      if Model.dump(state, :redact) |> policies() !=
+           Model.dump(initial, :redact) |> policies(),
+         do: write_state(conv_dir, state, cipher)
+
+      prepare_workspace(stored)
+      write_meta(conv_dir, stored, cipher)
+
+      entry = %{
+        stored: stored,
+        state: state,
+        signature: signature(conv_dir),
+        launched: true
+      }
+
+      Loaded.put(dir, hex, entry)
+      Catalog.put(dir, record(hex, stored))
+      :created
+    rescue
+      error ->
+        Loaded.drop(dir, hex)
+        reraise error, __STACKTRACE__
+    end
   end
 
   # The first message, checked for what is ported.

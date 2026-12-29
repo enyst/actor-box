@@ -576,6 +576,23 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert statuses == [200, 200, 200, 201]
   end
 
+  test "a create whose writes fail gives its lease back" do
+    root = start(PyJSON.object(session_key: true))
+    hex = String.replace(@ids["plain"], "-", "")
+    dir = Path.join([root, "conversations", hex])
+    # meta.json cannot be written: a folder is in its place.
+    File.mkdir_p!(Path.join(dir, "meta.json/x"))
+
+    # Raised as Python's OSError would be (a 500 from the server).
+    assert_raise MatchError, fn ->
+      send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    end
+
+    refute File.exists?(Path.join(dir, "owner_lease.json"))
+    refute ActorBox.Conversations.Lease.held?(dir)
+    assert ActorBox.Conversations.EventLog.held() == []
+  end
+
   test "closing does not recreate a conversation another server deleted" do
     root = start(PyJSON.object(session_key: true))
     assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
