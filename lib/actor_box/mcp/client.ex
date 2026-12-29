@@ -271,20 +271,20 @@ defmodule ActorBox.MCP.Client do
   defp notify(state, method),
     do: send_message(state, PyJSON.object(jsonrpc: "2.0", method: method))
 
-  defp send_message(state, message, extra \\ [])
-  defp send_message(%{closed: true}, _message, _extra), do: :ok
+  defp send_message(state, message, extra \\ [], tag \\ nil)
+  defp send_message(%{closed: true}, _message, _extra, _tag), do: :ok
 
-  defp send_message(%{kind: :http} = state, message, extra) do
+  defp send_message(%{kind: :http} = state, message, extra, tag) do
     ActorBox.MCP.Remote.post(
       self(),
       state.url,
       http_headers(state, extra),
       PyJSON.encode!(message),
-      Object.get(message, "id")
+      tag || Object.get(message, "id")
     )
   end
 
-  defp send_message(%{kind: :sse} = state, message, _extra) do
+  defp send_message(%{kind: :sse} = state, message, _extra, tag) do
     headers =
       state.headers
       |> ActorBox.MCP.Remote.put("accept", "*/*")
@@ -295,11 +295,11 @@ defmodule ActorBox.MCP.Client do
       state.endpoint,
       headers,
       PyJSON.encode!(message),
-      Object.get(message, "id")
+      tag || Object.get(message, "id")
     )
   end
 
-  defp send_message(state, message, _extra) do
+  defp send_message(state, message, _extra, _tag) do
     Port.command(state.port, PyJSON.encode!(message) <> "\n")
   rescue
     ArgumentError -> :ok
@@ -341,6 +341,14 @@ defmodule ActorBox.MCP.Client do
   end
 
   defp http_event(_tag, {:message, msg}, state), do: dispatch(msg, state)
+
+  # The handshake's notification is through: the GET stream (only for a
+  # session, as `handle_get_stream` returns without one), then the tools.
+  defp http_event(:initialized, :done, %{connecting: {:initialized, from, deadline}} = state) do
+    state = %{state | connecting: nil}
+    state = if state.kind == :http and state.session, do: get_stream(state), else: state
+    request(state, "tools/list", nil, {:list, from, deadline, []})
+  end
 
   defp http_event(:sse, {:event, "endpoint", data}, %{connecting: {from, deadline}} = state) do
     endpoint = URI.merge(state.url, data) |> to_string()
@@ -410,6 +418,7 @@ defmodule ActorBox.MCP.Client do
   defp sse_closed(state, text) do
     case state.connecting do
       {from, _} -> GenServer.reply(from, {:error, text})
+      {:initialized, from, _} -> GenServer.reply(from, {:error, text})
       nil -> :ok
     end
 
@@ -514,9 +523,22 @@ defmodule ActorBox.MCP.Client do
                else: (_ -> @protocol)
 
         state = if state.kind == :http, do: %{state | version: version}, else: state
-        notify(state, "notifications/initialized")
-        state = if state.kind == :http, do: get_stream(state), else: state
-        request(state, "tools/list", nil, {:list, from, deadline, []})
+
+        if state.kind == :stdio do
+          notify(state, "notifications/initialized")
+          request(state, "tools/list", nil, {:list, from, deadline, []})
+        else
+          # Over HTTP the tools are listed once the notification's POST is
+          # answered, as the session's writes are sent in order.
+          send_message(
+            state,
+            PyJSON.object(jsonrpc: "2.0", method: "notifications/initialized"),
+            [],
+            :initialized
+          )
+
+          %{state | connecting: {:initialized, from, deadline}}
+        end
 
       error ->
         GenServer.reply(from, {:error, error_text(error)})

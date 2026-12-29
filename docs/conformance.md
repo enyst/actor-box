@@ -991,6 +991,16 @@ the per-server `timeout` and `sse_read_timeout`, stream resumption, and
 redirects. A redirect is not followed. Python follows one on the same
 origin and drops the configured headers off it.
 
+Not ported yet: `POST /api/mcp/test`, the probe the UI's "Add custom
+server" dialog runs before it saves a server (501). A server added to
+the settings by other means runs in conversations as described above.
+
+The client also has ExUnit checks against the same server in its other
+modes. Its writes go in order: the tools are listed only once the
+`initialized` notification's POST is answered. A tool call's streamed
+response counts when it arrives, not when the server ends the stream. A
+server that gives no session id gets no GET stream and no DELETE.
+
 ### F05, skills
 
 The skill loading layer (`ActorBox.Skills`) ports the SDK's

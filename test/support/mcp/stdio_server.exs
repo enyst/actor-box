@@ -207,6 +207,10 @@ defmodule MCPTestServer.HTTP do
   defp connection(socket) do
     case read_request(socket) do
       {:ok, method, path, headers, body} ->
+        # A late notification is late to arrive, too.
+        if String.contains?(body, "notifications/"),
+          do: Process.sleep(String.to_integer(System.get_env("MCP_NOTIFY_DELAY", "0")))
+
         log(method, path, headers, body)
 
         case route(method, path, headers, body, socket) do
@@ -291,33 +295,48 @@ defmodule MCPTestServer.HTTP do
     end
   end
 
+  # $MCP_NOTIFY_DELAY (ms) holds a notification back (before it is logged); $MCP_STATELESS
+  # gives no session id; $MCP_LINGER (ms) keeps a tool call's event stream
+  # open that long after its response (chunked), as a server may.
   defp streamable("POST", _headers, body, socket) do
     msg = JSON.decode!(body)
+    session = if System.get_env("MCP_STATELESS"), do: [], else: [{"mcp-session-id", @session}]
 
     case MCPTestServer.answer(msg) do
       nil ->
         reply(socket, 202, [], "")
 
       answer ->
-        if msg["method"] == "tools/call" do
-          # An event stream: a priming event, then the response.
-          data =
-            "id: p1\nevent: message\ndata: \n\n" <>
-              "id: e1\nevent: message\ndata: #{JSON.encode!(answer)}\n\n"
+        linger = String.to_integer(System.get_env("MCP_LINGER", "0"))
 
-          reply(
-            socket,
-            200,
-            [{"content-type", "text/event-stream"}, {"mcp-session-id", @session}],
-            data
-          )
-        else
-          reply(
-            socket,
-            200,
-            [{"content-type", "application/json"}, {"mcp-session-id", @session}],
-            JSON.encode!(answer)
-          )
+        cond do
+          msg["method"] == "tools/call" and linger > 0 ->
+            :gen_tcp.send(
+              socket,
+              "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n" <>
+                Enum.map_join(session, fn {k, v} -> "#{k}: #{v}\r\n" end) <> "\r\n"
+            )
+
+            chunk(socket, "id: e1\nevent: message\ndata: #{JSON.encode!(answer)}\n\n")
+            Process.sleep(linger)
+            :gen_tcp.send(socket, "0\r\n\r\n")
+            :keep
+
+          msg["method"] == "tools/call" ->
+            # An event stream: a priming event, then the response.
+            data =
+              "id: p1\nevent: message\ndata: \n\n" <>
+                "id: e1\nevent: message\ndata: #{JSON.encode!(answer)}\n\n"
+
+            reply(socket, 200, [{"content-type", "text/event-stream"} | session], data)
+
+          true ->
+            reply(
+              socket,
+              200,
+              [{"content-type", "application/json"} | session],
+              JSON.encode!(answer)
+            )
         end
     end
   end

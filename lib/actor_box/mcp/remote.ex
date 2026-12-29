@@ -150,12 +150,94 @@ defmodule ActorBox.MCP.Remote do
   def post(client, url, headers, body, tag) do
     spawn(fn ->
       ref = Process.monitor(client)
-      result = request(:post, url, headers, body)
-      deliver(result, client, tag, ref)
+
+      case open(:post, url, headers, body) do
+        {:ok, conn, status, head, rest} -> answer(conn, client, tag, ref, status, head, rest)
+        {:error, reason} -> send(client, {:mcp_http, tag, {:failed, reason}})
+      end
+
       send(client, {:mcp_http, tag, :done})
     end)
 
     :ok
+  end
+
+  # The answer to a POST, read as it arrives: an event stream's messages
+  # are passed on one by one and the stream is left once it carries a
+  # response (`_handle_sse_event`); a JSON body is read whole.
+  defp answer(conn, client, tag, ref, status, head, rest) do
+    case get(head, "mcp-session-id") do
+      nil -> :ok
+      id -> send(client, {:mcp_http, tag, {:session, id}})
+    end
+
+    chunked = chunked?(head)
+    type = String.downcase(get(head, "content-type") || "")
+
+    cond do
+      status not in 200..299 ->
+        close(conn)
+        send(client, {:mcp_http, tag, {:status, status}})
+
+      status == 202 ->
+        close(conn)
+
+      String.starts_with?(type, "text/event-stream") ->
+        stream_loop(conn, client, tag, ref, chunked, rest, "", :response)
+
+      true ->
+        case read_body(conn, head, chunked, rest) do
+          {:ok, ""} -> :ok
+          {:ok, text} -> message(client, tag, text)
+          {:error, reason} -> send(client, {:mcp_http, tag, {:failed, reason}})
+        end
+
+        close(conn)
+    end
+  end
+
+  defp read_body(conn, head, chunked, rest) do
+    case {chunked, get(head, "content-length")} do
+      {true, _} ->
+        read_chunked(conn, rest, "")
+
+      {false, nil} ->
+        read_all(conn, rest)
+
+      {false, length} ->
+        read_exact(conn, rest, String.to_integer(length))
+    end
+  end
+
+  defp read_exact(_conn, acc, length) when byte_size(acc) >= length,
+    do: {:ok, binary_part(acc, 0, length)}
+
+  defp read_exact(conn, acc, length) do
+    case conn_recv(conn, 300_000) do
+      {:ok, data} -> read_exact(conn, acc <> data, length)
+      error -> error
+    end
+  end
+
+  defp read_all(conn, acc) do
+    case conn_recv(conn, 300_000) do
+      {:ok, data} -> read_all(conn, acc <> data)
+      {:error, :closed} -> {:ok, acc}
+      error -> error
+    end
+  end
+
+  defp read_chunked(conn, raw, acc) do
+    case dechunk(raw, "") do
+      {data, _rest, true} ->
+        {:ok, acc <> data}
+
+      {data, rest, false} ->
+        case conn_recv(conn, 300_000) do
+          {:ok, more} -> read_chunked(conn, rest <> more, acc <> data)
+          error -> error
+        end
+    end
   end
 
   @doc """
@@ -168,11 +250,11 @@ defmodule ActorBox.MCP.Remote do
     spawn(fn ->
       ref = Process.monitor(client)
 
-      case open_stream(url, headers) do
-        {:ok, conn, 200, rest, chunked} ->
-          stream_loop(conn, client, tag, ref, chunked, rest, "")
+      case open(:get, url, headers, nil) do
+        {:ok, conn, 200, head, rest} ->
+          stream_loop(conn, client, tag, ref, chunked?(head), rest, "", :events)
 
-        {:ok, conn, status, _rest, _chunked} ->
+        {:ok, conn, status, _head, _rest} ->
           close(conn)
           send(client, {:mcp_http, tag, {:status, status}})
 
@@ -201,81 +283,6 @@ defmodule ActorBox.MCP.Remote do
     _, _ -> :ok
   end
 
-  defp request(method, url, headers, body) do
-    case start(method, url, headers, body) do
-      {:ok, http} -> collect(http, nil, [])
-      error -> error
-    end
-  end
-
-  defp start(method, url, headers, body) do
-    request =
-      case method do
-        :post -> {String.to_charlist(url), charlist_headers(headers), ~c"application/json", body}
-        :get -> {String.to_charlist(url), charlist_headers(headers)}
-      end
-
-    case :httpc.request(
-           method,
-           request,
-           [connect_timeout: 30_000, autoredirect: false] ++ ssl(url),
-           [sync: false, stream: :self, body_format: :binary],
-           profile()
-         ) do
-      {:ok, ref} -> {:ok, ref}
-      {:error, reason} -> {:error, reason}
-    end
-  end
-
-  # A whole answer: {:ok, status, headers, body} or {:error, reason}.
-  defp collect(ref, headers, acc) do
-    receive do
-      {:http, {^ref, :stream_start, headers}} ->
-        collect(ref, lower(headers), acc)
-
-      {:http, {^ref, :stream, chunk}} ->
-        collect(ref, headers, [acc, chunk])
-
-      {:http, {^ref, :stream_end, _}} ->
-        {:ok, 200, headers, IO.iodata_to_binary(acc)}
-
-      {:http, {^ref, {{_, status, _}, headers, body}}} ->
-        {:ok, status, lower(headers), body}
-
-      {:http, {^ref, {:error, reason}}} ->
-        {:error, reason}
-    end
-  end
-
-  defp deliver({:ok, status, headers, body}, client, tag, _ref) do
-    case get(headers, "mcp-session-id") do
-      nil -> :ok
-      id -> send(client, {:mcp_http, tag, {:session, id}})
-    end
-
-    cond do
-      status not in 200..299 ->
-        send(client, {:mcp_http, tag, {:status, status}})
-
-      status == 202 or body == "" ->
-        :ok
-
-      String.starts_with?(
-        String.downcase(get(headers, "content-type") || ""),
-        "text/event-stream"
-      ) ->
-        {events, _} = events(body <> "\n\n")
-
-        for {"message", data} <- events, data != "", do: message(client, tag, data)
-
-      true ->
-        message(client, tag, body)
-    end
-  end
-
-  defp deliver({:error, reason}, client, tag, _ref),
-    do: send(client, {:mcp_http, tag, {:failed, reason}})
-
   defp message(client, tag, text) do
     case ActorBox.PyJSON.decode(text) do
       {:ok, %Object{} = msg} ->
@@ -289,30 +296,39 @@ defmodule ActorBox.MCP.Remote do
     end
   end
 
-  # A long-lived GET read as it arrives, on a socket of its own (`:httpc`
-  # may hold a streamed body back): the status line and headers, then the
-  # body, chunked or until the server closes it.
-  defp open_stream(url, headers) do
+  # A request on a socket of its own, its answer read as it arrives
+  # (`:httpc` may hold a streamed body back): `{:ok, conn, status,
+  # headers, rest}` once the status line and headers are in, `rest` the
+  # body's first bytes. One request per connection.
+  defp open(method, url, headers, body) do
     uri = URI.parse(url)
     target = (uri.path || "/") <> if(uri.query, do: "?" <> uri.query, else: "")
     host = uri.host
     port = uri.port || if(uri.scheme == "https", do: 443, else: 80)
 
+    extra =
+      case method do
+        :get -> ["cache-control: no-store"]
+        _ -> ["content-length: #{byte_size(body)}"]
+      end
+
     lines =
       [
-        "GET #{target} HTTP/1.1",
+        "#{method |> to_string() |> String.upcase()} #{target} HTTP/1.1",
         "host: #{host}#{if uri.port, do: ":#{uri.port}", else: ""}",
-        "cache-control: no-store"
+        "connection: close"
       ] ++
-        for({k, v} <- headers, do: "#{k}: #{v}") ++ ["", ""]
+        extra ++ for({k, v} <- headers, do: "#{k}: #{v}") ++ ["", ""]
 
     with {:ok, conn} <- connect(uri.scheme, host, port),
-         :ok <- conn_send(conn, Enum.join(lines, "\r\n")),
+         :ok <- conn_send(conn, Enum.join(lines, "\r\n") <> (body || "")),
          {:ok, status, head, rest} <- read_head(conn, "") do
-      chunked = String.contains?(String.downcase(get(head, "transfer-encoding") || ""), "chunked")
-      {:ok, conn, status, rest, chunked}
+      {:ok, conn, status, head, rest}
     end
   end
+
+  defp chunked?(head),
+    do: String.contains?(String.downcase(get(head, "transfer-encoding") || ""), "chunked")
 
   defp connect("https", host, port) do
     case :ssl.connect(
@@ -368,13 +384,15 @@ defmodule ActorBox.MCP.Remote do
     end
   end
 
-  # Polls the socket so that the client's end is noticed.
-  defp stream_loop(conn, client, tag, ref, chunked, raw, buffer) do
+  # Polls the socket so that the client's end is noticed. `:events`
+  # passes every event on (a GET stream); `:response` passes the messages
+  # on and stops after a response (a POST's answer).
+  defp stream_loop(conn, client, tag, ref, chunked, raw, buffer, mode) do
     {data, raw, ended} = if chunked, do: dechunk(raw, ""), else: {raw, "", false}
     {events, buffer} = events(buffer <> data)
-    for {name, d} <- events, do: send(client, {:mcp_http, tag, {:event, name, d}})
+    answered = deliver_events(events, client, tag, mode)
 
-    if ended do
+    if ended or answered do
       close(conn)
     else
       receive do
@@ -382,12 +400,39 @@ defmodule ActorBox.MCP.Remote do
       after
         0 ->
           case conn_recv(conn, 200) do
-            {:ok, more} -> stream_loop(conn, client, tag, ref, chunked, raw <> more, buffer)
-            {:error, :timeout} -> stream_loop(conn, client, tag, ref, chunked, raw, buffer)
-            {:error, _closed} -> close(conn)
+            {:ok, more} ->
+              stream_loop(conn, client, tag, ref, chunked, raw <> more, buffer, mode)
+
+            {:error, :timeout} ->
+              stream_loop(conn, client, tag, ref, chunked, raw, buffer, mode)
+
+            {:error, _closed} ->
+              close(conn)
           end
       end
     end
+  end
+
+  defp deliver_events(events, client, tag, :events) do
+    for {name, d} <- events, do: send(client, {:mcp_http, tag, {:event, name, d}})
+    false
+  end
+
+  defp deliver_events(events, client, tag, :response) do
+    Enum.reduce(events, false, fn
+      {"message", data}, answered when data != "" ->
+        case ActorBox.PyJSON.decode(data) do
+          {:ok, %Object{} = msg} ->
+            send(client, {:mcp_http, tag, {:message, msg}})
+            answered or Object.has_key?(msg, "result") or Object.has_key?(msg, "error")
+
+          _ ->
+            answered
+        end
+
+      _, answered ->
+        answered
+    end)
   end
 
   # The data of the complete chunks at the start of `raw`, what is left,
@@ -456,9 +501,6 @@ defmodule ActorBox.MCP.Remote do
 
   defp charlist_headers(headers),
     do: for({k, v} <- headers, do: {String.to_charlist(k), String.to_charlist(v)})
-
-  defp lower(headers),
-    do: Enum.map(headers, fn {k, v} -> {String.downcase(to_string(k)), to_string(v)} end)
 
   defp ssl(url), do: [ssl: ActorBox.LLM.HTTP.ssl_opts(url)]
 end

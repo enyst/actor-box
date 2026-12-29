@@ -57,9 +57,8 @@ defmodule ActorBox.MCP.RemoteTest do
              {[{"endpoint", "/m"}, {"message", "a\nb"}], "data: c"}
   end
 
-  # The GET stream is tried twice, a second apart, and the session ends
-  # with DELETE when the client closes.
-  test "Streamable HTTP opens the GET stream twice and deletes the session on close" do
+  # The test server serving HTTP on @port with `env`; its request log.
+  defp serve(env) do
     dir = Path.join(System.tmp_dir!(), "actor-box-mcp-http-#{System.unique_integer([:positive])}")
     File.mkdir_p!(dir)
     log = Path.join(dir, "http.log")
@@ -69,7 +68,9 @@ defmodule ActorBox.MCP.RemoteTest do
         :binary,
         {:line, 1024},
         args: [Path.expand("test/support/mcp/stdio_server.exs"), "--http", to_string(@port)],
-        env: [{~c"MCP_LOG", String.to_charlist(log)}, {~c"MCP_TOKEN", false}]
+        env:
+          [{~c"MCP_LOG", String.to_charlist(log)}, {~c"MCP_TOKEN", false}] ++
+            for({k, v} <- env, do: {String.to_charlist(k), String.to_charlist(v)})
       ])
 
     {:os_pid, os_pid} = Port.info(port, :os_pid)
@@ -80,26 +81,77 @@ defmodule ActorBox.MCP.RemoteTest do
     end)
 
     receive do
-      {^port, {:data, {:eol, "listening"}}} -> :ok
+      {^port, {:data, {:eol, "listening"}}} -> log
     after
       30_000 -> flunk("the MCP test server did not start")
     end
+  end
 
+  defp requests(log) do
+    for line <- String.split(File.read!(log), "\n", trim: true) do
+      {:ok, entry} = PyJSON.decode(line)
+      body = PyJSON.Object.get(entry, "body")
+
+      {PyJSON.Object.get(entry, "method"), PyJSON.Object.get(entry, "headers"),
+       body && PyJSON.Object.get(body, "method")}
+    end
+  end
+
+  defp client do
     {:ok, pid} = Client.start(PyJSON.object(url: "http://127.0.0.1:#{@port}/mcp"))
     assert {:ok, [_ | _]} = Client.connect(pid, 30.0)
+    pid
+  end
+
+  # The GET stream is tried twice, a second apart, and the session ends
+  # with DELETE when the client closes.
+  test "Streamable HTTP opens the GET stream twice and deletes the session on close" do
+    log = serve([])
+    pid = client()
     Process.sleep(1500)
     Client.close(pid)
 
-    requests =
-      for line <- String.split(File.read!(log), "\n", trim: true) do
-        {:ok, entry} = PyJSON.decode(line)
-        {PyJSON.Object.get(entry, "method"), PyJSON.Object.get(entry, "headers")}
-      end
-
-    gets = for {"GET", headers} <- requests, do: headers
+    requests = requests(log)
+    gets = for {"GET", headers, _} <- requests, do: headers
     assert length(gets) == 2
     assert Enum.all?(gets, &(PyJSON.Object.get(&1, "mcp-session-id") == "test-session-1"))
-    assert {"DELETE", deleted} = List.last(requests)
+    assert {"DELETE", deleted, _} = List.last(requests)
     assert PyJSON.Object.get(deleted, "mcp-session-id") == "test-session-1"
+  end
+
+  # The session's writes go in order: the tools are listed once the
+  # notification's POST is answered, however late.
+  test "the tools are listed after the initialized notification is answered" do
+    log = serve([{"MCP_NOTIFY_DELAY", "500"}])
+    Client.close(client())
+
+    methods = for {"POST", _, method} <- requests(log), do: method
+
+    assert methods ==
+             ["server/discover", "initialize", "notifications/initialized", "tools/list"]
+  end
+
+  # A response in an event stream counts when it arrives, not when the
+  # server ends the stream.
+  test "a tool call's streamed response is taken as soon as it comes" do
+    serve([{"MCP_LINGER", "3000"}])
+    pid = client()
+
+    {micros, result} =
+      :timer.tc(fn -> Client.call_tool(pid, "echo", PyJSON.object(text: "hi"), 30) end)
+
+    assert {:ok, _} = result
+    assert micros < 1_500_000
+    Client.close(pid)
+  end
+
+  # No session, no GET stream (handle_get_stream returns at once).
+  test "a stateless server gets no GET stream" do
+    log = serve([{"MCP_STATELESS", "1"}])
+    pid = client()
+    Process.sleep(1500)
+    Client.close(pid)
+    assert for({"GET", _, _} <- requests(log), do: :get) == []
+    assert for({"DELETE", _, _} <- requests(log), do: :delete) == []
   end
 end
