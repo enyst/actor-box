@@ -1511,7 +1511,9 @@ file routes would serve. Every git read that gets past the parameter and
 reader checks counts as activity for `/server_info`'s `idle_time`, as do
 Python's other marks: a file upload, download or new directory, a bash
 command started, executed or stopped, every conversation event but a state
-update, and a 30 second pulse while a run is in flight, and a
+update, a 30 second pulse while a run is in flight, and streamed model
+text or reasoning as it arrives (at most every 30 seconds per loaded
+conversation, as `_signal_stream_activity` throttles it), and a
 change's `path` turns any backslash into `/`, as the SDK's `GitChange`
 serializer does, even in a POSIX file name.
 

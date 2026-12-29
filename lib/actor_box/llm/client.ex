@@ -63,6 +63,7 @@ defmodule ActorBox.LLM.Client do
   """
   def generate(%Call{llm: llm} = call, opts \\ []) do
     on_answer = Keyword.get(opts, :on_answer, fn _response, _info -> :ok end)
+    call = %{call | on_event: Keyword.get(opts, :on_event)}
 
     # LLM._gate_chat_key, checked before anything else: an LLM on the
     # credential gate calls it over its Unix socket, or fails with a
@@ -356,7 +357,7 @@ defmodule ActorBox.LLM.Client do
     end
   end
 
-  defp transport(call, req), do: HTTP.request(req, timeout_ms(call.llm))
+  defp transport(call, req), do: HTTP.request(req, timeout_ms(call.llm), call.on_event)
 
   defp timeout_ms(llm) do
     case Object.get(llm, "timeout") do

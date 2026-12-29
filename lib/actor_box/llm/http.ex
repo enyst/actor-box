@@ -11,8 +11,13 @@ defmodule ActorBox.LLM.HTTP do
   the connection when its receiver is gone.
   """
 
-  @doc "Send `req` (`ActorBox.LLM.Adapter.http_request`); `timeout` in ms."
-  def request(req, timeout) do
+  @doc """
+  Send `req` (`ActorBox.LLM.Adapter.http_request`); `timeout` in ms.
+  `on_event`, when given, is called with each `data:` payload of a 2xx
+  event stream as soon as its event is complete (the answer is still
+  parsed from the whole body).
+  """
+  def request(req, timeout, on_event \\ nil) do
     url = String.to_charlist(req.url)
 
     {content_type, headers} =
@@ -30,15 +35,16 @@ defmodule ActorBox.LLM.HTTP do
            stream: :self,
            body_format: :binary
          ) do
-      {:ok, ref} -> receive_response(ref, req.stream, timeout)
+      {:ok, ref} -> receive_response(ref, req.stream, timeout, on_event)
       {:error, reason} -> {:error, reason}
     end
   end
 
-  defp receive_response(ref, stream?, timeout) do
+  defp receive_response(ref, stream?, timeout, on_event) do
     receive do
       {:http, {^ref, :stream_start, headers}} ->
-        collect(ref, lower(headers), stream?, timeout, [])
+        watch = if stream? and on_event, do: {on_event, ""}
+        collect(ref, lower(headers), stream?, timeout, [], watch)
 
       {:http, {^ref, {{_version, status, _reason}, headers, body}}} ->
         {:ok, status, lower(headers), body}
@@ -52,10 +58,10 @@ defmodule ActorBox.LLM.HTTP do
     end
   end
 
-  defp collect(ref, headers, stream?, timeout, acc) do
+  defp collect(ref, headers, stream?, timeout, acc, watch) do
     receive do
       {:http, {^ref, :stream, chunk}} ->
-        collect(ref, headers, stream?, timeout, [acc, chunk])
+        collect(ref, headers, stream?, timeout, [acc, chunk], watched(watch, chunk))
 
       {:http, {^ref, :stream_end, _}} ->
         body = IO.iodata_to_binary(acc)
@@ -70,6 +76,23 @@ defmodule ActorBox.LLM.HTTP do
       timeout ->
         :httpc.cancel_request(ref)
         {:error, :timeout}
+    end
+  end
+
+  # The complete events so far go to `on_event`; the rest waits for more.
+  defp watched(nil, _chunk), do: nil
+
+  defp watched({on_event, pending}, chunk) do
+    text = String.replace(pending <> chunk, "\r\n", "\n")
+
+    case String.split(text, "\n\n") do
+      [rest] ->
+        {on_event, rest}
+
+      parts ->
+        {complete, [rest]} = Enum.split(parts, -1)
+        Enum.each(sse_data(Enum.join(complete, "\n\n")), on_event)
+        {on_event, rest}
     end
   end
 

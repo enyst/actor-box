@@ -715,6 +715,26 @@ defmodule ActorBox.Conversations.Run do
     if :ets.take(@table, {:hold, Path.expand(conv_dir)}) != [], do: Lease.unhold(conv_dir)
   end
 
+  # `_token_streaming_callback`: a streamed chunk whose choices carry text
+  # or reasoning (an empty string counts, None does not) is activity.
+  defp text_delta?(data) do
+    case ActorBox.PyJSON.decode(data) do
+      {:ok, %ActorBox.PyJSON.Object{} = chunk} ->
+        Enum.any?(List.wrap(ActorBox.PyJSON.Object.get(chunk, "choices")), fn choice ->
+          delta =
+            is_struct(choice, ActorBox.PyJSON.Object) &&
+              ActorBox.PyJSON.Object.get(choice, "delta")
+
+          is_struct(delta, ActorBox.PyJSON.Object) and
+            (is_binary(ActorBox.PyJSON.Object.get(delta, "content")) or
+               is_binary(ActorBox.PyJSON.Object.get(delta, "reasoning_content")))
+        end)
+
+      _ ->
+        false
+    end
+  end
+
   # `_pulse_execution_activity`: a run in flight is activity for
   # `/server_info`'s idle clock, every ACTIVITY_SIGNAL_INTERVAL (30 s), even
   # while a tool or the model is silent.
@@ -789,7 +809,9 @@ defmodule ActorBox.Conversations.Run do
           :ok
         end
 
-        result = Client.generate(call, on_answer: on_answer)
+        conv_dir = Path.join(Store.dir(), hex)
+        on_event = fn data -> if text_delta?(data), do: EventLog.stream_activity(conv_dir) end
+        result = Client.generate(call, on_answer: on_answer, on_event: on_event)
 
         outcome =
           section(hex, fn dir, cipher, entry ->
