@@ -38,6 +38,7 @@ defmodule ActorBox.LLM.Client do
   }
 
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Secrets.Egress
 
   @doc "The adapter module for an LLM's call."
   def adapter(%Call{llm: llm, features: features}) do
@@ -63,6 +64,16 @@ defmodule ActorBox.LLM.Client do
   def generate(%Call{llm: llm} = call, opts \\ []) do
     on_answer = Keyword.get(opts, :on_answer, fn _response, _info -> :ok end)
 
+    # LLM._gate_chat_key, checked before anything else: an LLM on the
+    # credential gate calls it over its Unix socket, or fails with a
+    # GateError (no retry, no other route).
+    case Egress.chat_key(llm) do
+      {:error, {:gate, message}} -> {:error, %Error{kind: :gate, message: message}}
+      gate -> generate(%{call | gate: gate}, llm, on_answer)
+    end
+  end
+
+  defp generate(call, llm, on_answer) do
     case Features.for_llm(llm) do
       nil ->
         {:error,
@@ -89,7 +100,7 @@ defmodule ActorBox.LLM.Client do
     started = System.monotonic_time(:microsecond)
 
     result =
-      case HTTP.request(req, timeout_ms(call.llm)) do
+      case transport(call, req) do
         {:ok, status, _headers, {:events, events}} when status in 200..299 ->
           adapter.parse_stream(call, events)
 
@@ -98,6 +109,9 @@ defmodule ActorBox.LLM.Client do
 
         {:ok, status, _headers, body} ->
           {:error, status_error(status, body, call.llm)}
+
+        {:gate, message} ->
+          {:error, %Error{kind: :gate, message: message}}
 
         {:error, :timeout} ->
           {:error, %Error{kind: :timeout, message: "Request timed out"}}
@@ -326,6 +340,23 @@ defmodule ActorBox.LLM.Client do
       <<first::utf8, rest::binary>> -> String.upcase(<<first::utf8>>) <> rest <> "Exception"
     end
   end
+
+  defp transport(%Call{gate: {:ok, reference}, llm: llm}, req) do
+    {:ok, body} = ActorBox.PyJSON.decode(IO.iodata_to_binary(req.body))
+
+    timeout =
+      case Object.get(llm, "timeout") do
+        n when is_number(n) and n > 0 -> round(n * 1000)
+        _ -> 90_000
+      end
+
+    case Egress.chat(reference, body, timeout) do
+      {:ok, answer} -> {:ok, 200, [], answer}
+      {:error, {:gate, message}} -> {:gate, message}
+    end
+  end
+
+  defp transport(call, req), do: HTTP.request(req, timeout_ms(call.llm))
 
   defp timeout_ms(llm) do
     case Object.get(llm, "timeout") do

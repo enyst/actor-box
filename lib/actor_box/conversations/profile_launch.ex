@@ -28,6 +28,7 @@ defmodule ActorBox.Conversations.ProfileLaunch do
   alias ActorBox.{FileLock, PyErrors, PyJSON}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Profiles.{AgentStore, LLMStore, MetaStore}
+  alias ActorBox.Secrets.Egress
   alias ActorBox.Settings.{Migrations, Model, Validators}
   alias ActorBox.Settings.Store, as: SettingsStore
   alias ActorBox.Skills.Loader, as: SkillLoader
@@ -257,13 +258,22 @@ defmodule ActorBox.Conversations.ProfileLaunch do
   end
 
   defp single_route([{_ref, llm}], effort) do
-    llm = Model.put(llm, "stream", true)
+    llm = Model.put(llm, "stream", launch_stream?(llm))
     llm = if effort != nil, do: Model.put(llm, "reasoning_effort", effort), else: llm
     {:ok, llm}
   end
 
   defp single_route(_loaded, _effort),
     do: not_ported("an agent profile with several LLM routes (a RouterLLM)")
+
+  # _launch_stream: ordinary routes stream; the credential gate answers
+  # complete, non-streaming chat responses only.
+  defp launch_stream?(llm),
+    do:
+      not String.starts_with?(
+        Model.get(llm, "provider_connection_id") || "",
+        Egress.connection_prefix()
+      )
 
   # _load_meta_profile.
   defp load_meta(profile, profile_dir, llm_store, cipher) do

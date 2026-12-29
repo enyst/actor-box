@@ -48,8 +48,39 @@ defmodule ActorBox.Test.FakeLLM do
     %{url: "http://127.0.0.1:#{port}", agent: agent, pid: pid}
   end
 
+  @doc """
+  Also serve the recorder's fake credential gate on the Unix socket `path`
+  (`FakeGate`): `POST /mint` answers the next of the `mint` replies (by
+  default the lease `lease/0`), `POST /openai/v1/chat/completions` the next
+  reply of the model's script; both are recorded with the model's requests,
+  their paths marked `gate:`, and answered with `X-OpenHands-Gate: 1`
+  unless the reply says `"no_gate_header": true`.
+  """
+  def start_gate(%{agent: agent} = fake, path, mint) do
+    File.rm(path)
+    Agent.update(agent, &Map.put(&1, :mint, mint))
+
+    {:ok, pid} =
+      Bandit.start_link(
+        plug: {__MODULE__.Plug, {:gate, agent}},
+        ip: {:local, path},
+        port: 0,
+        startup_log: false
+      )
+
+    Map.put(fake, :gate, {pid, path})
+  end
+
+  @doc "The lease the fake gate mints."
+  def lease, do: "ohs1_LeaseLeaseLeaseLeaseLeaseLeaseLeaseLeaseLea"
+
   @doc "Stop the server."
-  def stop(%{agent: agent, pid: pid}) do
+  def stop(%{agent: agent, pid: pid} = fake) do
+    with {gate, path} <- Map.get(fake, :gate) do
+      Supervisor.stop(gate)
+      File.rm(path)
+    end
+
     Supervisor.stop(pid)
     Agent.stop(agent)
   end
@@ -79,6 +110,50 @@ defmodule ActorBox.Test.FakeLLM do
     def init(agent), do: agent
 
     @impl true
+    def call(conn, {:gate, agent}) do
+      {:ok, body, conn} = Elixir.Plug.Conn.read_body(conn, length: 100_000_000)
+
+      headers =
+        for name <- FakeLLM.headers(),
+            value <- Elixir.Plug.Conn.get_req_header(conn, name),
+            do: {name, value}
+
+      request = %{
+        method: conn.method,
+        path: "gate:" <> conn.request_path,
+        headers: headers,
+        body: body
+      }
+
+      mint? = conn.request_path == "/mint"
+
+      reply =
+        Agent.get_and_update(agent, fn state ->
+          key = if mint?, do: :mint, else: :script
+
+          {reply, rest} =
+            case Map.get(state, key) || [] do
+              [reply | rest] ->
+                {reply, rest}
+
+              [] when mint? ->
+                {PyJSON.object(text: FakeLLM.lease()), []}
+
+              [] ->
+                {PyJSON.object(status: 500, json: PyJSON.object(error: "script exhausted")), []}
+            end
+
+          {reply, state |> Map.put(key, rest) |> Map.update!(:requests, &[request | &1])}
+        end)
+
+      conn =
+        if Object.get(reply, "no_gate_header"),
+          do: conn,
+          else: Elixir.Plug.Conn.put_resp_header(conn, "x-openhands-gate", "1")
+
+      answer(conn, reply)
+    end
+
     def call(conn, agent) do
       {:ok, body, conn} = Elixir.Plug.Conn.read_body(conn, length: 100_000_000)
 
@@ -137,22 +212,28 @@ defmodule ActorBox.Test.FakeLLM do
       status = Object.get(reply, "status") || 200
 
       {type, data} =
-        case {Object.get(reply, "sse"), Object.get(reply, "raw")} do
-          {nil, raw} when is_binary(raw) ->
-            {"application/json", raw}
-
-          {nil, nil} ->
-            {"application/json", PyJSON.encode_spaced!(Object.get(reply, "json"))}
-
-          {chunks, _} ->
-            {"text/event-stream",
-             Enum.map_join(chunks, "", &"data: #{PyJSON.encode_spaced!(&1)}\n\n") <>
-               "data: [DONE]\n\n"}
-        end
+        if is_binary(Object.get(reply, "text")),
+          do: {"text/plain", Object.get(reply, "text")},
+          else: body(reply)
 
       conn
       |> Elixir.Plug.Conn.put_resp_header("content-type", type)
       |> Elixir.Plug.Conn.send_resp(status, data)
+    end
+
+    defp body(reply) do
+      case {Object.get(reply, "sse"), Object.get(reply, "raw")} do
+        {nil, raw} when is_binary(raw) ->
+          {"application/json", raw}
+
+        {nil, nil} ->
+          {"application/json", PyJSON.encode_spaced!(Object.get(reply, "json"))}
+
+        {chunks, _} ->
+          {"text/event-stream",
+           Enum.map_join(chunks, "", &"data: #{PyJSON.encode_spaced!(&1)}\n\n") <>
+             "data: [DONE]\n\n"}
+      end
     end
   end
 end

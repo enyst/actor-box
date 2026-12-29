@@ -32,6 +32,7 @@ defmodule ActorBox.Settings.API do
 
   alias ActorBox.{Body, Cipher, Config, PyJSON, Redact}
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Secrets.Egress
   alias ActorBox.Secrets.Store, as: SecretsStore
   alias ActorBox.Profiles.{AgentStore, LLMStore, MetaStore}
   alias ActorBox.Settings.{Migrations, Model, Store, Validators}
@@ -646,18 +647,21 @@ defmodule ActorBox.Settings.API do
       )
 
       items =
-        for {name, %{description: description}} <- secrets || [],
+        for {name, %{secret: value, description: description}} <- secrets || [],
             allowed == nil or name in allowed,
-            do: secret_item(name, description)
+            do: secret_item(name, description, value)
 
       {:json, 200, PyJSON.object(secrets: items)}
     end
   end
 
   defp load_secrets do
-    case SecretsStore.load(secrets_store()) do
+    case SecretsStore.load_for_listing(secrets_store()) do
       {:ok, secrets} ->
         {:ok, secrets}
+
+      {:error, {:gate, message}} ->
+        {:error, Egress.response(message)}
 
       {:error, reason} ->
         {:error, {:unhandled, os_error(reason, SecretsStore.path(secrets_store()))}}
@@ -680,8 +684,15 @@ defmodule ActorBox.Settings.API do
     end
   end
 
-  defp secret_item(name, description),
-    do: PyJSON.object(name: name, description: description, scope: nil, scope_description: nil)
+  # A protected value (a gate reference) is listed with the gate's scope.
+  defp secret_item(name, description, value),
+    do:
+      PyJSON.object(
+        name: name,
+        description: description,
+        scope: if(Egress.protected?(value), do: Egress.scope()),
+        scope_description: nil
+      )
 
   @doc "`get_secret_value`: the raw value as text."
   def get_secret_value(name, client) do
@@ -699,6 +710,9 @@ defmodule ActorBox.Settings.API do
           Logger.info("Secret accessed", secret_name: name, client_host: client)
           {:text, 200, value}
 
+        {:error, {:gate, message}} ->
+          Egress.response(message)
+
         {:error, reason} ->
           {:unhandled, os_error(reason, SecretsStore.path(secrets_store()))}
       end
@@ -711,16 +725,15 @@ defmodule ActorBox.Settings.API do
          name = Model.get(request, "name"),
          :ok <- check_secret_name(name) do
       description = Model.get(request, "description")
+      value = Model.get(request, "value")
 
-      case SecretsStore.set_secret(
-             secrets_store(),
-             name,
-             Model.get(request, "value"),
-             description
-           ) do
+      case SecretsStore.set_secret(secrets_store(), name, value, description) do
         :ok ->
           Logger.info("Secret created/updated", secret_name: name, client_host: client)
-          {:json, 200, secret_item(name, description)}
+          {:json, 200, secret_item(name, description, value)}
+
+        {:error, {:gate, message}} ->
+          Egress.response(message)
 
         {:error, :refused} ->
           Logger.error("Secret create blocked: the secrets file cannot be loaded")

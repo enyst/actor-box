@@ -295,7 +295,10 @@ def features(model):
 
 def model_features(catalog_path):
     catalog = json.loads(Path(catalog_path).read_text())
-    models = ["openai/fake-model"]
+    # The credential gate's only model (egress.py) is called without a
+    # catalog entry; it is priced from LiteLLM's table (`prices`), which
+    # actor-box does not carry for other models.
+    models = ["openai/fake-model", "openai/gpt-4o-mini"]
     for provider, names in (catalog.get("verified") or {}).items():
         for name in names:
             models.append(name if "/" in name else f"{provider}/{name}")
@@ -303,6 +306,13 @@ def model_features(catalog_path):
     for model in models:
         try:
             out[model] = features(model)
+            if model == "openai/gpt-4o-mini":
+                import litellm
+
+                cost = litellm.model_cost["gpt-4o-mini"]
+                out[model]["prices"] = {
+                    k: cost[k] for k in ("input_cost_per_token", "output_cost_per_token", "cache_read_input_token_cost")
+                }
         except Exception as exc:
             print(f"skipped {model}: {exc}", file=sys.stderr)
     return out

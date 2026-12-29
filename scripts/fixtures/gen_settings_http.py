@@ -121,6 +121,10 @@ def run(scenario):
             }
         ]
     cipher = Cipher(config["secret_key"]) if config.get("secret_key") else None
+    if config.get("egress_socket"):
+        os.environ["OH_EGRESS_SOCKET"] = config["egress_socket"]
+    else:
+        os.environ.pop("OH_EGRESS_SOCKET", None)
 
     steps = []
     with TestClient(create_app(Config(**kwargs)), raise_server_exceptions=False) as client:
@@ -461,6 +465,55 @@ stored_llm_profile_steps = [
     get("acp keeps no llm", **expose("plaintext")),
 ]
 
+# The opt-in credential gate (99d282b): references to a gate slot, never
+# handed to a direct reader, never mixed with ordinary values.
+REF = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"  # 43 base64url characters
+GH = "gate:v1:GITHUB_TOKEN:" + REF
+GH2 = "gate:v1:GITHUB_TOKEN:" + REF[::-1]
+protected_steps = [
+    step("a GitHub reference", "PUT", SECRETS, {"name": "GITHUB_TOKEN", "value": GH, "description": "gate"}),
+    step("an ordinary secret", "PUT", SECRETS, {"name": "QA_PLAIN", "value": "plain"}),
+    step("a host grant reference", "PUT", SECRETS, {"name": "OH_HOST_REPORTS", "value": "gate:v1:OH_HOST_REPORTS:" + REF}),
+    step("listed with its scope", "GET", SECRETS),
+    step("its value is refused", "GET", f"{SECRETS}/GITHUB_TOKEN"),
+    step("the ordinary value is read", "GET", f"{SECRETS}/QA_PLAIN"),
+    step("keep: a new description", "PUT", SECRETS, {"name": "GITHUB_TOKEN", "value": "gate:v1:keep", "description": "renamed"}),
+    step("keep: a missing entry", "PUT", SECRETS, {"name": "OPENAI_API_KEY", "value": "gate:v1:keep"}),
+    step("keep: an ordinary entry", "PUT", SECRETS, {"name": "QA_PLAIN", "value": "gate:v1:keep"}),
+    step("a reference to another slot", "PUT", SECRETS, {"name": "GITHUB_TOKEN", "value": "gate:v1:OPENAI_API_KEY:" + REF}),
+    step("a reference under an ordinary name", "PUT", SECRETS, {"name": "QA_OTHER", "value": "gate:v1:QA_OTHER:" + REF}),
+    step("a short reference", "PUT", SECRETS, {"name": "OPENAI_API_KEY", "value": "gate:v1:OPENAI_API_KEY:short"}),
+    step("a reference over an ordinary value", "PUT", SECRETS, {"name": "QA_PLAIN", "value": "gate:v1:QA_PLAIN:" + REF}),
+    step("an ordinary value over a reference", "PUT", SECRETS, {"name": "GITHUB_TOKEN", "value": "plain-token"}),
+    step("an ordinary value in a slot", "PUT", SECRETS, {"name": "OPENAI_API_KEY", "value": "sk-plain"}),
+    step("a slot's ordinary value is read", "GET", f"{SECRETS}/OPENAI_API_KEY"),
+    step("a rotated reference", "PUT", SECRETS, {"name": "GITHUB_TOKEN", "value": GH2}),
+    step("listed again", "GET", SECRETS),
+    step("deleted", "DELETE", f"{SECRETS}/GITHUB_TOKEN"),
+    step("gone", "GET", f"{SECRETS}/GITHUB_TOKEN"),
+    step("keep after the delete", "PUT", SECRETS, {"name": "GITHUB_TOKEN", "value": "gate:v1:keep"}),
+]
+# Unreadable gate state: a slot is refused, not missing; the listing is
+# refused only on an opted-in server (OH_EGRESS_SOCKET).
+unreadable_gate_steps = [
+    step("a slot in an unreadable file", "GET", f"{SECRETS}/GITHUB_TOKEN"),
+    step("an ordinary name in an unreadable file", "GET", f"{SECRETS}/QA_PLAIN"),
+    step("the listing", "GET", SECRETS),
+]
+lost_slot_secrets = json.dumps(
+    {
+        "custom_secrets": {
+            "GITHUB_TOKEN": {"name": "GITHUB_TOKEN", "secret": other_key.encrypt(SecretStr(GH)), "description": None},
+            "QA_LOST": {"name": "QA_LOST", "secret": other_key.encrypt(SecretStr("old")), "description": None},
+        }
+    }
+)
+lost_slot_steps = [
+    step("a slot under a lost key", "GET", f"{SECRETS}/GITHUB_TOKEN"),
+    step("an ordinary name under a lost key", "GET", f"{SECRETS}/QA_LOST"),
+    step("the listing", "GET", SECRETS),
+]
+
 scenarios = [
     {"name": "with cipher", "config": {"session_key": True, "secret_key": SECRET_KEY}, "steps": with_cipher},
     {"name": "no cipher, open", "config": {"session_key": False, "secret_key": None}, "steps": no_cipher},
@@ -500,6 +553,30 @@ scenarios = [
         "config": {"session_key": True, "secret_key": SECRET_KEY},
         "files": stored_profiles,
         "steps": stored_profile_steps,
+    },
+    {"name": "protected references", "config": {"session_key": True, "secret_key": SECRET_KEY}, "steps": protected_steps},
+    {
+        "name": "protected references, unreadable file",
+        "config": {"session_key": True, "secret_key": SECRET_KEY},
+        "files": {"secrets.json": "{not json"},
+        "steps": unreadable_gate_steps,
+    },
+    {
+        "name": "protected references, unreadable file, opted in",
+        "config": {"session_key": True, "secret_key": SECRET_KEY, "egress_socket": "/run/oh-egress/gate.sock"},
+        "files": {"secrets.json": "{not json"},
+        "steps": unreadable_gate_steps,
+    },
+    {
+        "name": "protected references, opted in",
+        "config": {"session_key": True, "secret_key": SECRET_KEY, "egress_socket": "/run/oh-egress/gate.sock"},
+        "steps": [protected_steps[0], step("listed", "GET", SECRETS)],
+    },
+    {
+        "name": "protected references under a lost key",
+        "config": {"session_key": True, "secret_key": SECRET_KEY},
+        "files": {"secrets.json": lost_slot_secrets},
+        "steps": lost_slot_steps,
     },
     {
         "name": "stored LLM profiles",

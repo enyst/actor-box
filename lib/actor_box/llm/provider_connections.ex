@@ -18,6 +18,7 @@ defmodule ActorBox.LLM.ProviderConnections do
 
   alias ActorBox.{FileLock, PyErrors, PyJSON}
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Secrets.Egress
   alias ActorBox.Settings.Model
 
   @filename "provider_connections.json"
@@ -74,7 +75,13 @@ defmodule ActorBox.LLM.ProviderConnections do
               {:error, :limit}
 
             true ->
-              write(dir, Model.put(persisted, "connections", connections ++ [connection]), cipher)
+              with :ok <- check_gate(connection),
+                   do:
+                     write(
+                       dir,
+                       Model.put(persisted, "connections", connections ++ [connection]),
+                       cipher
+                     )
           end
         end
       end)
@@ -95,7 +102,8 @@ defmodule ActorBox.LLM.ProviderConnections do
           updated =
             Enum.map(connections, &if(Model.get(&1, "id") == id, do: connection, else: &1))
 
-          write(dir, Model.put(persisted, "connections", updated), cipher)
+          with :ok <- check_gate(connection),
+               do: write(dir, Model.put(persisted, "connections", updated), cipher)
         else
           {:error, :not_found}
         end
@@ -115,6 +123,25 @@ defmodule ActorBox.LLM.ProviderConnections do
           else: write(dir, Model.put(persisted, "connections", remaining), cipher)
       end
     end)
+  end
+
+  # _check_gate: a protected key (a gate reference) only in a connection
+  # with the reserved id prefix, and such a connection only for OpenAI's
+  # own endpoint with a reference to the OPENAI_API_KEY slot.
+  defp check_gate(connection) do
+    key = api_key_value(connection)
+    reserved = String.starts_with?(Model.get(connection, "id"), Egress.connection_prefix())
+
+    if reserved or Egress.protected?(key) do
+      with :ok <- Egress.check_reference(key, "OPENAI_API_KEY") do
+        if not reserved or Model.get(connection, "provider") != "openai" or
+             Model.get(connection, "base_url") not in [nil, ""],
+           do: Egress.error("Create a dedicated OpenAI gate connection without a custom URL."),
+           else: :ok
+      end
+    else
+      :ok
+    end
   end
 
   @doc "`ProviderConnection.api_key_value()`: the key, or nil when unset or blank."

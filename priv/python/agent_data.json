@@ -4247,6 +4247,42 @@
    "vision_active": false,
    "native_tool_calling": true
   },
+  "openai/gpt-4o-mini": {
+   "supports_reasoning_effort": false,
+   "thinking_mode": "none",
+   "supports_sampling_params": null,
+   "supports_prompt_cache": false,
+   "supports_prompt_cache_key": true,
+   "supports_stop_words": true,
+   "supports_responses_api": false,
+   "force_string_serializer": false,
+   "send_reasoning_content": false,
+   "supports_prompt_cache_retention": false,
+   "supports_vision": true,
+   "sources": {
+    "supports_reasoning_effort": "discovery",
+    "thinking_mode": "discovery",
+    "supports_prompt_cache": "discovery",
+    "supports_prompt_cache_key": "discovery",
+    "supports_stop_words": "discovery",
+    "supports_responses_api": "discovery",
+    "force_string_serializer": "discovery",
+    "send_reasoning_content": "discovery",
+    "supports_prompt_cache_retention": "sdk",
+    "requires_inline_image_data": "discovery",
+    "supports_vision": "litellm"
+   },
+   "max_output_tokens": 16384,
+   "max_input_tokens": 128000,
+   "uses_responses_api": false,
+   "vision_active": true,
+   "native_tool_calling": true,
+   "prices": {
+    "input_cost_per_token": 1.5e-07,
+    "output_cost_per_token": 6e-07,
+    "cache_read_input_token_cost": 7.5e-08
+   }
+  },
   "openhands/claude-opus-5-5": {
    "supports_reasoning_effort": true,
    "thinking_mode": "adaptive",
