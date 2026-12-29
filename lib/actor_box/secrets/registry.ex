@@ -209,12 +209,104 @@ defmodule ActorBox.Secrets.Registry do
     http_options = [timeout: 30_000, connect_timeout: 30_000, autoredirect: false]
 
     case :httpc.request(:get, request, http_options, body_format: :binary) do
-      {:ok, {{_, status, _}, _headers, body}} when status in 200..299 -> {:ok, body}
-      {:ok, {{_, status, _}, _, _}} -> {:error, {:status, status}}
-      {:error, reason} -> {:error, reason}
+      {:ok, {{_, status, _}, headers, body}} when status in 200..299 ->
+        content_type = for({k, v} <- headers, to_string(k) == "content-type", do: to_string(v))
+        {:ok, text(body, List.first(content_type))}
+
+      {:ok, {{_, status, _}, _, _}} ->
+        {:error, {:status, status}}
+
+      {:error, reason} ->
+        {:error, reason}
     end
   rescue
     error -> {:error, error}
+  end
+
+  @doc """
+  httpx's `response.text`: the body decoded with the Content-Type's
+  charset when it is one Python knows, else UTF-8, undecodable bytes
+  replaced (`errors="replace"`). Charsets decoded here: UTF-8, ASCII,
+  Latin-1, cp1252, UTF-16 and UTF-32; any other falls back to UTF-8.
+  """
+  def text("", _content_type), do: ""
+
+  def text(body, content_type) do
+    case charset(content_type) do
+      c when c in ~w(ascii us-ascii 646) ->
+        for <<b <- body>>, into: "", do: if(b < 128, do: <<b>>, else: "\uFFFD")
+
+      c when c in ~w(iso-8859-1 iso8859-1 latin-1 latin1 l1 cp819 8859 iso-ir-100 iso_8859-1) ->
+        :unicode.characters_to_binary(body, :latin1)
+
+      c when c in ~w(cp1252 windows-1252) ->
+        for <<b <- body>>, into: "" do
+          case ActorBox.Tools.FileEditor.cp1252(b) do
+            nil -> "\uFFFD"
+            cp -> <<cp::utf8>>
+          end
+        end
+
+      c when c in ~w(utf-16 utf16) ->
+        case body do
+          <<0xFF, 0xFE, rest::binary>> -> wide(rest, {:utf16, :little})
+          <<0xFE, 0xFF, rest::binary>> -> wide(rest, {:utf16, :big})
+          _ -> wide(body, {:utf16, :little})
+        end
+
+      c when c in ~w(utf-16le utf-16-le) ->
+        wide(body, {:utf16, :little})
+
+      c when c in ~w(utf-16be utf-16-be) ->
+        wide(body, {:utf16, :big})
+
+      c when c in ~w(utf-32 utf32) ->
+        case body do
+          <<0xFF, 0xFE, 0, 0, rest::binary>> -> wide(rest, {:utf32, :little})
+          <<0, 0, 0xFE, 0xFF, rest::binary>> -> wide(rest, {:utf32, :big})
+          _ -> wide(body, {:utf32, :little})
+        end
+
+      c when c in ~w(utf-32le utf-32-le) ->
+        wide(body, {:utf32, :little})
+
+      c when c in ~w(utf-32be utf-32-be) ->
+        wide(body, {:utf32, :big})
+
+      "utf-8-sig" ->
+        body |> String.replace_prefix(<<0xEF, 0xBB, 0xBF>>, "") |> String.replace_invalid()
+
+      _ ->
+        String.replace_invalid(body)
+    end
+  end
+
+  # email.message's get_content_charset: the charset parameter, unquoted
+  # and lower-cased.
+  defp charset(nil), do: nil
+
+  defp charset(content_type) do
+    content_type
+    |> String.split(";")
+    |> Enum.drop(1)
+    |> Enum.find_value(fn param ->
+      case String.split(param, "=", parts: 2) do
+        [key, value] ->
+          if String.downcase(String.trim(key)) == "charset",
+            do: value |> String.trim() |> String.trim("\"") |> String.downcase()
+
+        _ ->
+          nil
+      end
+    end)
+  end
+
+  # A UTF-16 or UTF-32 body; what does not decode is replaced as a whole.
+  defp wide(body, encoding) do
+    case :unicode.characters_to_binary(body, encoding) do
+      text when is_binary(text) -> text
+      {_, text, _rest} -> text <> "\uFFFD"
+    end
   end
 
   defp state(key) do

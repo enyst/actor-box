@@ -292,8 +292,14 @@ class Norm:
 TITLE_MARK = "generates concise, descriptive titles"
 
 
-# What the fake model's server answers to a GET (a LookupSecret's URL).
-LOOKUPS = {"/secret/remote": "tok-remote-888"}
+# What the fake model's server answers to a GET (a LookupSecret's URL):
+# text, or (content type, bytes) for an answer in another charset.
+LOOKUPS = {
+    "/secret/remote": "tok-remote-888",
+    "/secret/latin": ("text/plain; charset=iso-8859-1", b"caf\xe9-latin"),
+    "/secret/euro": ("text/plain; charset=windows-1252", b"\x80-euro-\x93q\x94"),
+    "/secret/bad": ("text/plain", b"bad-\xff-utf8-\xe2\x82"),
+}
 
 
 class FakeLLM:
@@ -345,8 +351,16 @@ class FakeLLM:
                             "body": "",
                         }
                     )
-                if self.path in LOOKUPS:
-                    fake.answer(self, {"text": LOOKUPS[self.path]})
+                found = LOOKUPS.get(self.path)
+                if isinstance(found, tuple):
+                    content_type, data = found
+                    self.send_response(200)
+                    self.send_header("content-type", content_type)
+                    self.send_header("content-length", str(len(data)))
+                    self.end_headers()
+                    self.wfile.write(data)
+                elif found is not None:
+                    fake.answer(self, {"text": found})
                 else:
                     fake.answer(self, {"status": 404, "text": "no such secret"})
 
@@ -2341,6 +2355,11 @@ GATE_SCENARIOS = [
                 [
                     terminal("call_lk_1", "echo $QA_LOCAL | rev; echo ${#QA_REMOTE} $QA_REMOTE"),
                     terminal("call_lk_2", "echo tok-remote-888 and [$QA_GONE]"),
+                    # One remote lookup per command: Python resolves a
+                    # command's names in set order (hash-seeded).
+                    terminal("call_lk_3", "printf %s \"$QA_LATIN\" | od -An -tx1"),
+                    terminal("call_lk_4", "printf %s \"$QA_EURO\" | od -An -tx1"),
+                    terminal("call_lk_5", "printf %s \"$QA_BAD\" | od -An -tx1"),
                 ],
                 1,
             ),
@@ -2356,6 +2375,11 @@ GATE_SCENARIOS = [
                     "QA_LOCAL": lookup("/api/settings/secrets/QA_LOCAL"),
                     "QA_REMOTE": lookup("{llm}/secret/remote", headers={"X-Api-Key": "hdr-1"}),
                     "QA_GONE": lookup("{llm}/secret/gone"),
+                    # httpx's response.text: the declared charset, else
+                    # UTF-8, undecodable bytes replaced.
+                    "QA_LATIN": lookup("{llm}/secret/latin"),
+                    "QA_EURO": lookup("{llm}/secret/euro"),
+                    "QA_BAD": lookup("{llm}/secret/bad"),
                 },
             ),
             wait("termlookup"),

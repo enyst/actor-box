@@ -787,8 +787,10 @@ defmodule ActorBox.Tools.FileEditor do
   }
   @cp1252_back Map.new(@cp1252, fn {k, v} -> {v, k} end)
 
-  defp cp1252(byte) when byte < 0x80 or byte >= 0xA0, do: byte
-  defp cp1252(byte), do: Map.get(@cp1252, byte)
+  @doc false
+  # The code point of a cp1252 byte, nil for the five it leaves undefined.
+  def cp1252(byte) when byte < 0x80 or byte >= 0xA0, do: byte
+  def cp1252(byte), do: Map.get(@cp1252, byte)
 
   defp encode(text, :utf8), do: {:ok, text}
   defp encode(text, :utf8_sig), do: {:ok, <<0xEF, 0xBB, 0xBF>> <> text}

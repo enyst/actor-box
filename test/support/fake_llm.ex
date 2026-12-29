@@ -106,7 +106,12 @@ defmodule ActorBox.Test.FakeLLM do
 
     alias ActorBox.Test.FakeLLM
 
-    @lookups %{"/secret/remote" => "tok-remote-888"}
+    @lookups %{
+      "/secret/remote" => "tok-remote-888",
+      "/secret/latin" => {"text/plain; charset=iso-8859-1", <<"caf", 0xE9, "-latin">>},
+      "/secret/euro" => {"text/plain; charset=windows-1252", <<0x80, "-euro-", 0x93, "q", 0x94>>},
+      "/secret/bad" => {"text/plain", <<"bad-", 0xFF, "-utf8-", 0xE2, 0x82>>}
+    }
 
     @impl true
     def init(agent), do: agent
@@ -167,8 +172,16 @@ defmodule ActorBox.Test.FakeLLM do
       Agent.update(agent, &Map.update!(&1, :requests, fn rs -> [request | rs] end))
 
       case Map.fetch(@lookups, conn.request_path) do
-        {:ok, text} -> answer(conn, PyJSON.object(text: text))
-        :error -> answer(conn, PyJSON.object(status: 404, text: "no such secret"))
+        {:ok, {type, data}} ->
+          conn
+          |> Elixir.Plug.Conn.put_resp_header("content-type", type)
+          |> Elixir.Plug.Conn.send_resp(200, data)
+
+        {:ok, text} ->
+          answer(conn, PyJSON.object(text: text))
+
+        :error ->
+          answer(conn, PyJSON.object(status: 404, text: "no such secret"))
       end
     end
 

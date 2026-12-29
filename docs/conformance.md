@@ -1557,7 +1557,11 @@ scenarios from `gen_agent_run_http.py`; the fake model's server answers
   (`local_secret_resolver`); a stored gate reference becomes a lease minted
   by the gate; a gate slot with nothing stored on an opted-in server is
   "Missing credential gate registration.". Any other URL is fetched with
-  the source's headers (`GET`, 30 s, any non-2xx answer a failure); a
+  the source's headers (`GET`, 30 s, any non-2xx answer a failure; the
+  answer decoded as httpx's `response.text` does: the declared charset,
+  else UTF-8, undecodable bytes replaced, with UTF-8, ASCII, Latin-1,
+  cp1252, UTF-16 and UTF-32 decoded here and any other charset read as
+  UTF-8); a
   `gate:v1`-scoped source that does not resolve to a lease is "Protected
   secret requires a local gate lease.".
 - Before a tool batch, and before masking a reply that calls no tool,
