@@ -1,0 +1,117 @@
+{
+ "generated_from": {
+  "httpx": "0.29.0"
+ },
+ "cases": [
+  {
+   "content_type": "text/plain; charset=IBM819",
+   "body": "Y2Fm6Q==",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=iso-8859-1",
+   "body": "Y2Fm6Q==",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=ISO_8859-1:1987",
+   "body": "Y2Fm6Q==",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=\"Latin-1\"",
+   "body": "Y2Fm6Q==",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=l1",
+   "body": "Y2Fm6Q==",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=csISOLatin1",
+   "body": "Y2Fm6Q==",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=cp819",
+   "body": "Y2Fm6Q==",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=windows-1252",
+   "body": "gIGTcZQ=",
+   "text": "€�“q”"
+  },
+  {
+   "content_type": "text/plain; charset=CP1252",
+   "body": "gA==",
+   "text": "€"
+  },
+  {
+   "content_type": "text/plain; charset=US-ASCII",
+   "body": "Y2Fm6Q==",
+   "text": "caf�"
+  },
+  {
+   "content_type": "text/plain; charset=ANSI_X3.4-1968",
+   "body": "Y2Fm6Q==",
+   "text": "caf�"
+  },
+  {
+   "content_type": "text/plain; charset=utf8",
+   "body": "Y2Fmw6k=",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=UTF-8",
+   "body": "YmFkLf8t4oI=",
+   "text": "bad-�-�"
+  },
+  {
+   "content_type": "text/plain; charset=utf-8-sig",
+   "body": "77u/Y2Fmw6k=",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain; charset=utf-16",
+   "body": "//5jAGEA",
+   "text": "ca"
+  },
+  {
+   "content_type": "text/plain; charset=UTF-16BE",
+   "body": "AGMAYQ==",
+   "text": "ca"
+  },
+  {
+   "content_type": "text/plain; charset=utf-16le",
+   "body": "YwBhAA==",
+   "text": "ca"
+  },
+  {
+   "content_type": "text/plain; charset=utf-32",
+   "body": "//4AAGMAAAA=",
+   "text": "c"
+  },
+  {
+   "content_type": "text/plain; charset=utf-32-be",
+   "body": "AAAAYw==",
+   "text": "c"
+  },
+  {
+   "content_type": "text/plain; charset=no-such-codec",
+   "body": "Y2Fmw6k=",
+   "text": "café"
+  },
+  {
+   "content_type": "text/plain",
+   "body": "cGxhaW4t/w==",
+   "text": "plain-�"
+  },
+  {
+   "content_type": "application/octet-stream",
+   "body": "Y2Fmw6k=",
+   "text": "café"
+  }
+ ]
+}

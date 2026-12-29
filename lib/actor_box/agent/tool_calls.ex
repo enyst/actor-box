@@ -719,7 +719,6 @@ defmodule ActorBox.Agent.ToolCalls do
   def execute(action_event, context) do
     name = Object.get(action_event, "tool_name")
     action = Object.get(action_event, "action")
-    secrets = Map.get(context, :secrets, [])
 
     client? = String.starts_with?(Object.get(action || %Object{}, "kind") || "", "ClientAction_")
     mcp? = Object.get(action || %Object{}, "kind") == "MCPToolAction"
@@ -739,7 +738,7 @@ defmodule ActorBox.Agent.ToolCalls do
 
         "terminal" ->
           if support("terminal") == :ported do
-            case Terminal.run(action, Map.put(context, :secrets, secrets)) do
+            case Terminal.run(action, context) do
               {:ok, observation} -> Terminal.dump(observation)
               {:error, message} -> {:value_error, message}
             end
@@ -789,7 +788,7 @@ defmodule ActorBox.Agent.ToolCalls do
         no_executor(action_event, name)
 
       observation ->
-        observed(action_event, name, mask_model(observation, secrets))
+        observed(action_event, name, mask_model(observation, Terminal.mask_values(context)))
     end
   end
 
