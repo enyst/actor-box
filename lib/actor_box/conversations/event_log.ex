@@ -290,13 +290,20 @@ defmodule ActorBox.Conversations.EventLog do
     :ok
   end
 
+  # The catalog's record shares the loaded metadata in Python (detail,
+  # batch and search read the live `updated_at`), so it moves too.
   defp remember_activity(conv_dir, event) do
-    if Object.get(event, "kind") != "ConversationStateUpdateEvent",
-      do:
-        :ets.insert(
-          @none_values,
-          {{:activity, Path.expand(conv_dir)}, System.os_time(:nanosecond)}
-        )
+    if Object.get(event, "kind") != "ConversationStateUpdateEvent" do
+      :ets.insert(@none_values, {{:activity, Path.expand(conv_dir)}, System.os_time(:nanosecond)})
+
+      ActorBox.Conversations.Catalog.update(
+        Path.dirname(conv_dir),
+        Path.basename(conv_dir),
+        fn r ->
+          %{r | stored: with_activity(conv_dir, r.stored), cache: nil}
+        end
+      )
+    end
   end
 
   defp remember_none(conv_dir, event) do

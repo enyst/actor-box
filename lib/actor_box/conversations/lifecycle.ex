@@ -939,8 +939,21 @@ defmodule ActorBox.Conversations.Lifecycle do
   # StoredConversation's `id` and `forked_from_conversation_id` are
   # `OpenHandsUUID`s, written in JSON as 32 hex digits; the generated schema
   # only says "uuid", which the model engine writes dashed.
-  @doc "`EventService.save_meta` with the server's cipher (a conversation closing)."
-  def save_meta(conv_dir, stored), do: write_meta(conv_dir, stored, Store.cipher())
+  @doc """
+  A closing conversation's unsaved activity time: `meta.json` as it is on
+  disk, with `updated_at` moved on to it if that is later.
+  """
+  def save_activity(dir, hex) do
+    cipher = Store.cipher()
+    conv_dir = Path.join(dir, hex)
+
+    with {:ok, disk} <- Store.read_stored(dir, hex, cipher),
+         newer when newer != disk <- EventLog.with_activity(conv_dir, disk) do
+      write_meta(conv_dir, newer, cipher)
+    end
+
+    :ok
+  end
 
   defp write_meta(conv_dir, stored, cipher) do
     data = Model.dump(stored, mode(cipher))

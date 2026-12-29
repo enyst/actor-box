@@ -245,6 +245,8 @@ NAMES = [
     "capnone",
     "caprerun",
     "analyzer",
+    "actfirst",
+    "actsecond",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -2938,6 +2940,24 @@ GATE_SCENARIOS = [
             http("its events", A + "/{analyzer}/events/search"),
             {"op": "restart", "name": "a restart"},
             http("its events, read from disk", A + "/{analyzer}/events/search"),
+        ],
+    },
+    {
+        # _EventSubscriber: an event (not a state update) moves the loaded
+        # conversation's updated_at in memory, which detail, batch and
+        # search read; meta.json gets it when the conversation closes.
+        "name": "updated_at follows a conversation's events",
+        "llm": [],
+        "steps": [
+            create("create the first", "actfirst", None),
+            {"op": "sleep", "name": "a moment", "seconds": 0.2},
+            create("create the second", "actsecond", None),
+            {"op": "sleep", "name": "a moment", "seconds": 0.2},
+            http("a message to the first, no run", A + "/{actfirst}/events", "POST", message("Just a note.", run=False)),
+            http("newest first: the first", A + "/search?sort_order=UPDATED_AT_DESC"),
+            http("oldest first", A + "/search?sort_order=UPDATED_AT"),
+            {"op": "restart", "name": "a restart"},
+            http("after a restart: still the first", A + "/search?sort_order=UPDATED_AT_DESC"),
         ],
     },
     {

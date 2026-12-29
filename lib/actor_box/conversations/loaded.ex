@@ -37,15 +37,28 @@ defmodule ActorBox.Conversations.Loaded do
         nil
 
       entry ->
-        fresh =
-          (Subscribers.any?(Path.join(dir, id)) or
-             ActorBox.Conversations.Run.running?(Path.join(dir, id)) or
-             not idle?(entry, idle_ttl(), now())) and
-            Store.state_signature(Path.join([dir, id, "base_state.json"])) == entry.signature
+        conv_dir = Path.join(dir, id)
 
-        if fresh,
-          do: %{entry | stored: EventLog.with_activity(Path.join(dir, id), entry.stored)},
-          else: drop(dir, id)
+        live =
+          Subscribers.any?(conv_dir) or ActorBox.Conversations.Run.running?(conv_dir) or
+            not idle?(entry, idle_ttl(), now())
+
+        ours = Store.state_signature(Path.join(conv_dir, "base_state.json")) == entry.signature
+
+        cond do
+          live and ours ->
+            %{entry | stored: EventLog.with_activity(conv_dir, entry.stored)}
+
+          # Idle past the TTL, met before the sweep: closed as the sweep
+          # closes it (its activity saved).
+          ours ->
+            GenServer.call(__MODULE__, {:close, {dir, id}})
+            nil
+
+          # Another server took the conversation over: nothing of ours to save.
+          true ->
+            drop(dir, id)
+        end
     end
   end
 
@@ -105,6 +118,11 @@ defmodule ActorBox.Conversations.Loaded do
     end
   end
 
+  def handle_call({:close, key}, _from, state) do
+    close_all(Map.take(state, [key]))
+    {:reply, :ok, Map.delete(state, key)}
+  end
+
   def handle_call(:shutdown, _from, state) do
     close_all(state)
     EventLog.forget(:all)
@@ -144,18 +162,17 @@ defmodule ActorBox.Conversations.Loaded do
   @impl true
   def terminate(_reason, state), do: close_all(state)
 
-  # EventService.__aexit__: meta.json saved with the in-memory metadata
-  # (its activity `updated_at`), then the service is gone.
+  # EventService.__aexit__: the activity `updated_at` still in memory
+  # saved to meta.json, then the service is gone. Only that time, and only
+  # if it is the later one: meta.json as it is now (another server may have
+  # renamed or retagged it since) is kept otherwise, as Python's write
+  # guard refuses a save once the conversation is no longer its own.
   defp close_all(entries) do
-    for {{dir, id}, entry} <- entries do
+    for {{dir, id}, _entry} <- entries do
       conv_dir = Path.join(dir, id)
 
-      if EventLog.unsaved_activity?(conv_dir) and File.exists?(Path.join(conv_dir, "meta.json")),
-        do:
-          ActorBox.Conversations.Lifecycle.save_meta(
-            conv_dir,
-            EventLog.with_activity(conv_dir, entry.stored)
-          )
+      if EventLog.unsaved_activity?(conv_dir),
+        do: ActorBox.Conversations.Lifecycle.save_activity(dir, id)
 
       EventLog.forget(conv_dir)
     end

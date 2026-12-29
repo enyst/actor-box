@@ -410,6 +410,70 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
   end
 
+  # _EventSubscriber's in-memory updated_at, saved when the conversation
+  # closes: only that time, over meta.json as it is now.
+  test "closing saves the activity time and keeps another server's rename" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    hex = String.replace(@ids["plain"], "-", "")
+    meta = Path.join([root, "conversations", hex, "meta.json"])
+    {:ok, created} = PyJSON.decode(File.read!(meta))
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+    active = Object.get(info, "updated_at")
+    assert active > Object.get(created, "updated_at")
+    # Not saved yet, as in Python.
+    {:ok, on_disk} = PyJSON.decode(File.read!(meta))
+    assert Object.get(on_disk, "updated_at") == Object.get(created, "updated_at")
+
+    # Another server renames it meanwhile (an earlier time than ours).
+    File.write!(meta, PyJSON.encode!(Object.put(on_disk, "title", "Renamed elsewhere")))
+    ActorBox.Conversations.Loaded.shutdown()
+
+    {:ok, closed} = PyJSON.decode(File.read!(meta))
+    assert Object.get(closed, "title") == "Renamed elsewhere"
+    assert Object.get(closed, "updated_at") == active
+  end
+
+  test "a conversation met idle before the sweep is closed as the sweep closes it" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    meta = Path.join([dir, hex, "meta.json"])
+
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+
+    :sys.replace_state(ActorBox.Conversations.Loaded, fn st ->
+      Map.new(st, fn {k, e} -> {k, %{e | touched: e.touched - 1_300_000}} end)
+    end)
+
+    assert ActorBox.Conversations.Loaded.get(dir, hex) == nil
+    {:ok, closed} = PyJSON.decode(File.read!(meta))
+    assert Object.get(closed, "updated_at") == Object.get(info, "updated_at")
+  end
+
   # Python and actor-box act on one directory in turn, each reading what
   # the other wrote: actor-box creates and patches, Python patches, archives
   # and answers; actor-box reads Python's events and deletes. Runs when
@@ -714,13 +778,24 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     {conn.status, answer}
   end
 
-  defp create_body(root, name, extra) do
+  # `runnable`: an OpenAI-compatible endpoint, so a message is taken (no
+  # call is made without `run`).
+  defp create_body(root, name, extra, runnable \\ false) do
+    llm =
+      if runnable,
+        do:
+          PyJSON.object(
+            model: "openai/fake-model",
+            api_key: "sk-qa-key",
+            base_url: "http://127.0.0.1:9/v1"
+          ),
+        else: PyJSON.object(model: "placeholder/model", api_key: "sk-qa-key")
+
     base =
       PyJSON.object(
         conversation_id: @ids[name],
         workspace: PyJSON.object(working_dir: Path.join(root, "ws/#{name}")),
-        agent_settings:
-          PyJSON.object(llm: PyJSON.object(model: "placeholder/model", api_key: "sk-qa-key"))
+        agent_settings: PyJSON.object(llm: llm)
       )
 
     Enum.reduce(extra, base, fn {k, v}, acc -> Object.put(acc, to_string(k), v) end)
