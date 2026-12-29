@@ -76,6 +76,7 @@ defmodule ActorBox.Router do
     {"POST", "/api/conversations/{conversation_id}/events/respond_to_confirmation"} =>
       :respond_to_confirmation,
     {"POST", "/api/conversations/{conversation_id}/confirmation_policy"} => :confirmation_policy,
+    {"POST", "/api/conversations/{conversation_id}/security_analyzer"} => :security_analyzer,
     {"POST", "/api/conversations/{conversation_id}/pause"} => :conversation_pause,
     {"POST", "/api/conversations/{conversation_id}/interrupt"} => :conversation_interrupt,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
@@ -547,6 +548,13 @@ defmodule ActorBox.Router do
       render(
         conn,
         ActorBox.Conversations.RunRoutes.respond_to_confirmation(id, conn.private[:body])
+      )
+
+  defp apply_handler(:security_analyzer, conn, %{"conversation_id" => id}),
+    do:
+      render(
+        conn,
+        ActorBox.Conversations.RunRoutes.set_security_analyzer(id, conn.private[:body])
       )
 
   defp apply_handler(:confirmation_policy, conn, %{"conversation_id" => id}),

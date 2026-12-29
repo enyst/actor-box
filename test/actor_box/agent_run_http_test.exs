@@ -300,7 +300,7 @@ defmodule ActorBox.AgentRunHTTPTest do
 
       "restart" ->
         ActorBox.Conversations.ClientTools.reset()
-        ActorBox.Conversations.Loaded.reset()
+        ActorBox.Conversations.Loaded.shutdown()
         ctx
 
       "event_gets" ->

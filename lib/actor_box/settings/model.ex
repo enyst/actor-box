@@ -394,8 +394,10 @@ defmodule ActorBox.Settings.Model do
             )
         end
 
+      # Not a mapping: model_type, or under from_attributes (a FastAPI
+      # body) model_attributes_type, as for any model.
       _ ->
-        model_type_error(base, input, loc)
+        model_fields(base, input, loc, ctx)
     end
   end
 

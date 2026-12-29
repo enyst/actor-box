@@ -1852,13 +1852,20 @@ defmodule ActorBox.Conversations.Run do
     end)
   end
 
-  @doc "`LocalConversation.set_confirmation_policy`: the policy (a dump) saved, as a state update."
-  def set_confirmation_policy(dir, hex, cipher, policy) do
+  @doc "`LocalConversation.set_confirmation_policy`: the policy saved, as a state update."
+  def set_confirmation_policy(dir, hex, cipher, policy),
+    do: set_state_field(dir, hex, cipher, "confirmation_policy", policy)
+
+  @doc "`LocalConversation.set_security_analyzer`: the analyzer (or nil) saved, as a state update."
+  def set_security_analyzer(dir, hex, cipher, analyzer),
+    do: set_state_field(dir, hex, cipher, "security_analyzer", analyzer)
+
+  defp set_state_field(dir, hex, cipher, field, value) do
     conv_dir = Path.join(dir, hex)
 
     locked(conv_dir, fn ->
       entry = Loaded.get(dir, hex)
-      entry = Lifecycle.set_field(conv_dir, entry, "confirmation_policy", policy, cipher)
+      entry = Lifecycle.set_field(conv_dir, entry, field, value, cipher)
       Loaded.put(dir, hex, entry)
       :ok
     end)

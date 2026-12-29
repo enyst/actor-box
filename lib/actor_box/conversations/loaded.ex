@@ -24,7 +24,7 @@ defmodule ActorBox.Conversations.Loaded do
   use GenServer
 
   alias ActorBox.Config
-  alias ActorBox.Conversations.{Store, Subscribers}
+  alias ActorBox.Conversations.{EventLog, Store, Subscribers}
 
   @default_idle_ttl 1200
 
@@ -43,7 +43,9 @@ defmodule ActorBox.Conversations.Loaded do
              not idle?(entry, idle_ttl(), now())) and
             Store.state_signature(Path.join([dir, id, "base_state.json"])) == entry.signature
 
-        if fresh, do: entry, else: drop(dir, id)
+        if fresh,
+          do: %{entry | stored: EventLog.with_activity(Path.join(dir, id), entry.stored)},
+          else: drop(dir, id)
     end
   end
 
@@ -69,6 +71,9 @@ defmodule ActorBox.Conversations.Loaded do
   @doc "Forget everything (a restart)."
   def reset, do: GenServer.call(__MODULE__, :reset)
 
+  @doc "Close every loaded conversation, as a server stopping does, then forget them."
+  def shutdown, do: GenServer.call(__MODULE__, :shutdown)
+
   @doc "Run one idle sweep now (tests)."
   def sweep, do: GenServer.call(__MODULE__, :sweep)
 
@@ -77,6 +82,9 @@ defmodule ActorBox.Conversations.Loaded do
 
   @impl true
   def init(nil) do
+    # terminate/2 closes the loaded conversations when the server stops.
+    Process.flag(:trap_exit, true)
+    ActorBox.Conversations.EventLog.init_cache()
     schedule()
     {:ok, %{}}
   end
@@ -84,7 +92,11 @@ defmodule ActorBox.Conversations.Loaded do
   @impl true
   def handle_call({:get, key}, _from, state), do: {:reply, Map.get(state, key), state}
   def handle_call({:put, key, entry}, _from, state), do: {:reply, :ok, Map.put(state, key, entry)}
-  def handle_call({:drop, key}, _from, state), do: {:reply, :ok, Map.delete(state, key)}
+
+  def handle_call({:drop, {dir, id} = key}, _from, state) do
+    ActorBox.Conversations.EventLog.forget(Path.join(dir, id))
+    {:reply, :ok, Map.delete(state, key)}
+  end
 
   def handle_call({:touch, key, now}, _from, state) do
     case state do
@@ -93,7 +105,17 @@ defmodule ActorBox.Conversations.Loaded do
     end
   end
 
-  def handle_call(:reset, _from, _state), do: {:reply, :ok, %{}}
+  def handle_call(:shutdown, _from, state) do
+    close_all(state)
+    EventLog.forget(:all)
+    {:reply, :ok, %{}}
+  end
+
+  def handle_call(:reset, _from, _state) do
+    ActorBox.Conversations.EventLog.forget(:all)
+    {:reply, :ok, %{}}
+  end
+
   def handle_call(:sweep, _from, state), do: {:reply, :ok, evict(state)}
 
   # ConversationService._evict_idle_conversations_loop: every
@@ -109,10 +131,36 @@ defmodule ActorBox.Conversations.Loaded do
     ttl = idle_ttl()
     now = now()
 
-    Map.reject(state, fn {{dir, id}, entry} ->
-      idle?(entry, ttl, now) and not Subscribers.any?(Path.join(dir, id)) and
-        not ActorBox.Conversations.Run.running?(Path.join(dir, id))
-    end)
+    {gone, kept} =
+      Map.split_with(state, fn {{dir, id}, entry} ->
+        idle?(entry, ttl, now) and not Subscribers.any?(Path.join(dir, id)) and
+          not ActorBox.Conversations.Run.running?(Path.join(dir, id))
+      end)
+
+    close_all(gone)
+    kept
+  end
+
+  @impl true
+  def terminate(_reason, state), do: close_all(state)
+
+  # EventService.__aexit__: meta.json saved with the in-memory metadata
+  # (its activity `updated_at`), then the service is gone.
+  defp close_all(entries) do
+    for {{dir, id}, entry} <- entries do
+      conv_dir = Path.join(dir, id)
+
+      if EventLog.unsaved_activity?(conv_dir) and File.exists?(Path.join(conv_dir, "meta.json")),
+        do:
+          ActorBox.Conversations.Lifecycle.save_meta(
+            conv_dir,
+            EventLog.with_activity(conv_dir, entry.stored)
+          )
+
+      EventLog.forget(conv_dir)
+    end
+
+    :ok
   end
 
   # `conversation_idle_ttl_seconds: null` keeps conversations loaded.

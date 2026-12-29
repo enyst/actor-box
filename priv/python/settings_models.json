@@ -6925,6 +6925,21 @@
    "compact": false,
    "by_name": false
   },
+  "SetSecurityAnalyzerRequest": {
+   "fields": [
+    "security_analyzer"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "Skill": {
    "fields": [
     "name",
@@ -15868,6 +15883,24 @@
     },
     "required": [
      "policy"
+    ],
+    "type": "object"
+   },
+   "SetSecurityAnalyzerRequest": {
+    "properties": {
+     "security_analyzer": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SecurityAnalyzerBase"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "security_analyzer"
     ],
     "type": "object"
    },

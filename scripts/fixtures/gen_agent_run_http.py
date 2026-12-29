@@ -244,6 +244,7 @@ NAMES = [
     "capbusy",
     "capnone",
     "caprerun",
+    "analyzer",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -2910,6 +2911,33 @@ GATE_SCENARIOS = [
             {"op": "sleep", "name": "the follow-up run", "seconds": 2.0, "async": True},
             wait("caprerun"),
             http("its events", A + "/{caprerun}/events/search"),
+        ],
+    },
+    {
+        # POST security_analyzer: set, cleared (null), refused bodies; each
+        # change a state update. A run under the LLM analyzer reads it.
+        "name": "confirmation: setting the security analyzer",
+        "llm": [
+            tool_reply([editor("call_san_1", "view", "{root}/ws/analyzer", security_risk="HIGH")], 1),
+        ],
+        "steps": [
+            create("create, confirm risky", "analyzer", None, tools=["file_editor"], confirmation_policy={"kind": "ConfirmRisky"}),
+            http("the LLM analyzer", A + "/{analyzer}/security_analyzer", "POST", {"security_analyzer": {"kind": "LLMSecurityAnalyzer"}}),
+            http("the same again", A + "/{analyzer}/security_analyzer", "POST", {"security_analyzer": {"kind": "LLMSecurityAnalyzer"}}),
+            http("set", A + "/{analyzer}"),
+            http("none", A + "/{analyzer}/security_analyzer", "POST", {"security_analyzer": None}),
+            http("cleared", A + "/{analyzer}"),
+            http("an unknown kind", A + "/{analyzer}/security_analyzer", "POST", {"security_analyzer": {"kind": "Nope"}}),
+            http("no field", A + "/{analyzer}/security_analyzer", "POST", {}),
+            http("an unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/security_analyzer", "POST", {"security_analyzer": None}),
+            http("a bad id and body", A + "/nope/security_analyzer", "POST", {"security_analyzer": 3}),
+            http("the LLM analyzer again", A + "/{analyzer}/security_analyzer", "POST", {"security_analyzer": {"kind": "LLMSecurityAnalyzer"}}),
+            http("a message, run: a HIGH risk waits", A + "/{analyzer}/events", "POST", message("Look at the folder."), async_=True),
+            wait("analyzer"),
+            http("waiting", A + "/{analyzer}"),
+            http("its events", A + "/{analyzer}/events/search"),
+            {"op": "restart", "name": "a restart"},
+            http("its events, read from disk", A + "/{analyzer}/events/search"),
         ],
     },
     {

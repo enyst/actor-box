@@ -20,7 +20,7 @@ defmodule ActorBox.Conversations.EventLog do
   agent's final response.
   """
 
-  alias ActorBox.{FileLock, PyJSON}
+  alias ActorBox.{FileLock, PyDatetime, PyJSON}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Conversations.Subscribers
   alias ActorBox.Settings.Model
@@ -225,6 +225,96 @@ defmodule ActorBox.Conversations.EventLog do
   def event(%Index{entries: entries}, i) do
     {_seq, id, path} = elem(entries, i)
 
+    case event_at(id, path) do
+      {:ok, %Model{} = event} -> {:ok, cached_value(event, path)}
+      other -> other
+    end
+  end
+
+  ## The log's event cache
+
+  # EventLog._event_cache, for the one thing it changes: a state update
+  # appended with a None value is served without `value` while its
+  # conversation stays loaded; read again from disk (after a wake), the
+  # field's default `{}` fills in.
+  @none_values __MODULE__.NoneValues
+
+  @doc false
+  def init_cache do
+    if :ets.whereis(@none_values) == :undefined,
+      do: :ets.new(@none_values, [:set, :public, :named_table])
+
+    :ok
+  end
+
+  @doc "Forget the cache of a conversation (`:all`: of every one)."
+  def forget(:all), do: :ets.delete_all_objects(@none_values)
+
+  def forget(conv_dir) do
+    conv_dir = Path.expand(conv_dir)
+    :ets.match_delete(@none_values, {{conv_dir, :_}, :_})
+    :ets.delete(@none_values, {:activity, conv_dir})
+  end
+
+  @doc """
+  `_EventSubscriber`: an event other than a state update sets the loaded
+  conversation's `updated_at` to now, in memory; `meta.json` gets it with
+  the next save (at the latest when the conversation is closed). `stored`
+  with that time, if it is the later one.
+  """
+  def with_activity(conv_dir, %Model{} = stored) do
+    case :ets.lookup(@none_values, {:activity, Path.expand(conv_dir)}) do
+      [{_, ns}] ->
+        current = Model.get(stored, "updated_at")
+
+        if current == nil or div(ns, 1000) > PyDatetime.sort_key(current),
+          do: Model.put(stored, "updated_at", PyDatetime.from_ns(ns)),
+          else: stored
+
+      [] ->
+        stored
+    end
+  end
+
+  def with_activity(_conv_dir, stored), do: stored
+
+  @doc "Whether activity since the last `meta.json` save is unsaved."
+  def unsaved_activity?(conv_dir),
+    do: :ets.member(@none_values, {:activity, Path.expand(conv_dir)})
+
+  @doc "`meta.json` was saved (with the in-memory `updated_at`)."
+  def activity_saved(conv_dir) do
+    if :ets.whereis(@none_values) != :undefined,
+      do: :ets.delete(@none_values, {:activity, Path.expand(conv_dir)})
+
+    :ok
+  end
+
+  defp remember_activity(conv_dir, event) do
+    if Object.get(event, "kind") != "ConversationStateUpdateEvent",
+      do:
+        :ets.insert(
+          @none_values,
+          {{:activity, Path.expand(conv_dir)}, System.os_time(:nanosecond)}
+        )
+  end
+
+  defp remember_none(conv_dir, event) do
+    if Object.get(event, "kind") == "ConversationStateUpdateEvent" and
+         not Object.has_key?(event, "value"),
+       do: :ets.insert(@none_values, {{Path.expand(conv_dir), Object.get(event, "id")}, true})
+  end
+
+  defp cached_value(event, path) do
+    conv_dir = path |> Path.dirname() |> Path.dirname() |> Path.expand()
+
+    if event.name == "ConversationStateUpdateEvent" and
+         :ets.member(@none_values, {conv_dir, Model.get(event, "id")}),
+       do: Model.put(event, "value", nil),
+       else: event
+  end
+
+  defp event_at(id, path) do
     reason =
       case File.read(path) do
         {:ok, ""} ->
@@ -361,6 +451,8 @@ defmodule ActorBox.Conversations.EventLog do
       name = "event-" <> String.pad_leading(Integer.to_string(next_idx), 5, "0") <> "-#{id}.json"
       :ok = FileLock.atomic_write(Path.join(events_dir, name), PyJSON.encode_pydantic!(event))
       FileLock.atomic_write(marker(events_dir, length + 1), "")
+      remember_none(conv_dir, event)
+      remember_activity(conv_dir, event)
       Subscribers.publish(conv_dir, next_idx, event)
       event
     end)

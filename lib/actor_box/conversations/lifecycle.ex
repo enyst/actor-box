@@ -909,6 +909,9 @@ defmodule ActorBox.Conversations.Lifecycle do
   # The event's `value`: a model stays one inside the event, so the event's
   # own dump (`exclude_none`) reaches into it; `ConversationStats` is dumped
   # by the event's validator first (Nones kept).
+  # A None value: the update carries no `value` (exclude_none).
+  defp update_value(nil), do: nil
+
   defp update_value(%Model{name: name} = value) when name != "ConversationStats",
     do: Model.dump(value, :redact, exclude_none: true)
 
@@ -936,6 +939,9 @@ defmodule ActorBox.Conversations.Lifecycle do
   # StoredConversation's `id` and `forked_from_conversation_id` are
   # `OpenHandsUUID`s, written in JSON as 32 hex digits; the generated schema
   # only says "uuid", which the model engine writes dashed.
+  @doc "`EventService.save_meta` with the server's cipher (a conversation closing)."
+  def save_meta(conv_dir, stored), do: write_meta(conv_dir, stored, Store.cipher())
+
   defp write_meta(conv_dir, stored, cipher) do
     data = Model.dump(stored, mode(cipher))
 
@@ -949,6 +955,7 @@ defmodule ActorBox.Conversations.Lifecycle do
 
     text = PyJSON.encode_pydantic!(data)
     :ok = FileLock.atomic_write(Path.join(conv_dir, "meta.json"), text)
+    EventLog.activity_saved(conv_dir)
   end
 
   @doc false
