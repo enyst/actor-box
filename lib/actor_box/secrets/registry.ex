@@ -206,10 +206,9 @@ defmodule ActorBox.Secrets.Registry do
 
     request = {String.to_charlist(url), [{~c"accept", ~c"*/*"} | headers]}
 
-    case :httpc.request(
-           :get,
-           request,
-           [timeout: 30_000, connect_timeout: 30_000, autoredirect: false], body_format: :binary) do
+    http_options = [timeout: 30_000, connect_timeout: 30_000, autoredirect: false]
+
+    case :httpc.request(:get, request, http_options, body_format: :binary) do
       {:ok, {{_, status, _}, _headers, body}} when status in 200..299 -> {:ok, body}
       {:ok, {{_, status, _}, _, _}} -> {:error, {:status, status}}
       {:error, reason} -> {:error, reason}
