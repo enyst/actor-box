@@ -25,6 +25,7 @@ defmodule ActorBox.Application do
       ActorBox.Conversations.Catalog,
       ActorBox.Conversations.Subscribers,
       ActorBox.Tools.Terminal.Sessions,
+      ActorBox.Secrets.Registry,
       ActorBox.MCP.Sessions,
       # Started before the runners, so it outlives them at shutdown (a
       # runner's last act is to unregister its command).

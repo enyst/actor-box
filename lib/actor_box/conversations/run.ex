@@ -78,6 +78,7 @@ defmodule ActorBox.Conversations.Run do
   alias ActorBox.Skills.{Catalog, Frontmatter, Skill}
   alias ActorBox.Skills.Loader, as: SkillLoader
   alias ActorBox.Skills.Paths, as: SkillPaths
+  alias ActorBox.Secrets.Registry, as: SecretRegistry
   alias ActorBox.Settings.Model
 
   @table __MODULE__
@@ -1037,6 +1038,7 @@ defmodule ActorBox.Conversations.Run do
 
           is_binary(response.content) and String.trim(response.content) != "" ->
             # LLMResponseType.CONTENT: the reply, then finished.
+            response = mask_response(response, conv_dir, entry.state)
             {entry, _} = append(conv_dir, entry, agent_message(response, info), cipher)
             entry = Lifecycle.set_field(conv_dir, entry, "execution_status", "finished", cipher)
             entry = Loaded.put(dir, hex, entry)
@@ -1045,6 +1047,7 @@ defmodule ActorBox.Conversations.Run do
           true ->
             # REASONING_ONLY or EMPTY (an answer cut off by the token cap):
             # the message, then the corrective nudge; the run goes on.
+            response = mask_response(response, conv_dir, entry.state)
             {entry, _} = append(conv_dir, entry, agent_message(response, info), cipher)
             {entry, _} = append(conv_dir, entry, nudge(), cipher)
             entry = Loaded.put(dir, hex, entry)
@@ -1130,10 +1133,16 @@ defmodule ActorBox.Conversations.Run do
     conv_dir = Path.join(dir, hex)
     {actions, finish} = ToolCalls.truncate_at_finish(actions)
 
+    sources = SecretRegistry.sources(entry.state)
+
+    # _aexecute_actions: the lookups resolved before the batch, so masking
+    # finds them cached.
+    SecretRegistry.resolve_uncached(Path.expand(conv_dir), sources)
+
     context = %{
       conv_dir: conv_dir,
       working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir"),
-      secrets: secrets(entry.state),
+      sources: sources,
       skills: context_skills(entry.state)
     }
 
@@ -1322,19 +1331,6 @@ defmodule ActorBox.Conversations.Run do
 
   # The conversation's secret values (static ones; a lookup secret is not
   # resolved here), in the registry's order.
-  defp secrets(state) do
-    with %Model{} = registry <- Model.get(state, "secret_registry"),
-         %Object{pairs: pairs} <-
-           registry |> Model.dump(:plaintext) |> Object.get("secret_sources") do
-      for {name, %Object{} = source} <- pairs,
-          value = Object.get(source, "value"),
-          is_binary(value),
-          do: {name, value}
-    else
-      _ -> []
-    end
-  end
-
   defp pending(conv_dir, entry) do
     state = entry.state
     events = EventLog.read(conv_dir)
@@ -1379,6 +1375,38 @@ defmodule ActorBox.Conversations.Run do
         if(response.id, do: [llm_response_id: response.id], else: []) ++
         [activated_skills: [], extended_content: [], kind: "MessageEvent"]
     )
+  end
+
+  # ResponseDispatchMixin._mask_secrets, for a reply that calls no tool:
+  # the secrets' values masked in its text, its reasoning and its thinking
+  # blocks (a block whose text changed loses its signature).
+  defp mask_response(response, conv_dir, state) do
+    values = SecretRegistry.resolve_uncached(Path.expand(conv_dir), SecretRegistry.sources(state))
+    mask = &ActorBox.Tools.Terminal.mask(&1, values)
+
+    if values == [] do
+      response
+    else
+      %{
+        response
+        | content:
+            if(is_binary(response.content), do: mask.(response.content), else: response.content),
+          reasoning_content:
+            if(response.reasoning_content not in [nil, ""],
+              do: mask.(response.reasoning_content),
+              else: response.reasoning_content
+            ),
+          thinking_blocks:
+            Enum.map(response.thinking_blocks, fn block ->
+              text = Object.get(block, "thinking")
+
+              if Object.get(block, "type") == "thinking" and is_binary(text) and
+                   mask.(text) != text,
+                 do: block |> Object.put("thinking", mask.(text)) |> Object.put("signature", nil),
+                 else: block
+            end)
+      }
+    end
   end
 
   defp drop_nil(%Object{pairs: pairs}),

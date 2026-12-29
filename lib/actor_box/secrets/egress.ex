@@ -106,7 +106,7 @@ defmodule ActorBox.Secrets.Egress do
   def chat(reference, body, timeout) do
     with :ok <- check_reference(reference, "OPENAI_API_KEY"),
          {:ok, path} <- socket(),
-         {:ok, token} <- mint(path, reference) do
+         {:ok, token} <- mint_at(path, reference) do
       payload = ActorBox.PyJSON.encode!(gate_body(body))
 
       case post(path, "/openai/v1/chat/completions", token, payload, timeout) do
@@ -124,7 +124,20 @@ defmodule ActorBox.Secrets.Egress do
       else: error("Protected credentials require a local gate socket.")
   end
 
-  defp mint(path, reference) do
+  @doc """
+  `egress.mint`: a lease for a reference to `name`'s slot, minted by the
+  gate (`POST http://gate/mint`, 5 s), or a `GateError`.
+  """
+  def mint(reference, name) do
+    with :ok <- check_reference(reference, name),
+         {:ok, path} <- socket(),
+         do: mint_at(path, reference)
+  end
+
+  @doc "`is_lease`: whether `value` is a lease the gate minted."
+  def lease?(value), do: is_binary(value) and Regex.match?(@lease, value)
+
+  defp mint_at(path, reference) do
     case post(path, "/mint", reference, nil, @mint_timeout) do
       {:ok, response} ->
         with {:ok, response} <- check(response) do

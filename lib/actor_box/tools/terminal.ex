@@ -31,12 +31,14 @@ defmodule ActorBox.Tools.Terminal do
   Not ported: the subprocess and PowerShell backends (no tmux), tool
   parameters (`no_change_timeout_seconds`, `max_observation_wait_seconds`,
   `env`, `username`, `shell_path`), the foreground timeout cap
-  (`OH_RUNTIME_IDLE_TIMEOUT_SECONDS`), interrupting a running command when
-  the conversation is interrupted, and lookup secrets (only static values
-  are exported and masked).
+  (`OH_RUNTIME_IDLE_TIMEOUT_SECONDS`), and interrupting a running command when the conversation is interrupted.
+  Secrets come from `ActorBox.Secrets.Registry` (lookup secrets included,
+  resolved afresh for each command that names them; a `GateError` refuses
+  the command).
   """
 
   alias ActorBox.PyJSON
+  alias ActorBox.Secrets.{Egress, Registry}
   alias ActorBox.Tools.FileEditor
   alias ActorBox.Tools.Terminal.{Bash, Env, Sessions, Text, Tmux}
 
@@ -157,6 +159,11 @@ defmodule ActorBox.Tools.Terminal do
           command: if(action.command == "", do: "[RESET]", else: action.command),
           exit_code: -1
         )
+    catch
+      # A GateError while preparing the command's secrets: the error as the
+      # observation, the command not run (the pane goes back unchanged).
+      {:gate, message} ->
+        observation(message, is_error: true, command: action.command, exit_code: nil)
     end
   end
 
@@ -215,7 +222,7 @@ defmodule ActorBox.Tools.Terminal do
           do: action,
           else: %{action | is_input: false, reset: false}
 
-      session = export_envs(ex, pane, session, cmd_action, context.secrets)
+      session = export_envs(ex, pane, session, cmd_action, context)
       {obs, session} = execute(ex, pane, session, cmd_action)
 
       ex = %{ex | sessions: Map.put(ex.sessions, pane, session)}
@@ -317,26 +324,26 @@ defmodule ActorBox.Tools.Terminal do
 
   @env_name ~r/^[a-zA-Z_][a-zA-Z0-9_]*$/
 
-  # _export_envs: the secrets whose names the command mentions (any case)
-  # exported in a command of their own first.
-  defp export_envs(ex, pane, session, action, secrets) do
+  # _export_envs: the secrets whose names the command mentions (any case),
+  # each resolved afresh (`get_secrets_as_env_vars`), exported in a command
+  # of their own first. A GateError, or an export of a gate lease that
+  # fails, refuses the command (thrown as `{:gate, message}`).
+  defp export_envs(ex, pane, session, action, context) do
     if Text.strip(action.command) == "" or action.is_input do
       session
     else
-      lower = String.downcase(action.command)
-
       found =
-        Enum.filter(secrets, fn {name, value} ->
-          String.contains?(lower, String.downcase(name)) and value not in [nil, ""] and
-            Regex.match?(@env_name, name)
-        end)
+        case env_vars(action.command, context) do
+          {:ok, pairs} -> Enum.filter(pairs, fn {name, _} -> Regex.match?(@env_name, name) end)
+          {:error, {:gate, message}} -> throw({:gate, message})
+        end
 
       if found == [] do
         session
       else
         command = Enum.map_join(found, " && ", fn {k, v} -> "export #{k}=#{bash_quote(v)}" end)
 
-        {_obs, session} =
+        {obs, session} =
           execute(ex, pane, session, %{
             command: command,
             is_input: false,
@@ -344,10 +351,37 @@ defmodule ActorBox.Tools.Terminal do
             reset: false
           })
 
+        if Enum.any?(found, fn {_, v} -> Egress.lease?(v) end) and
+             (obs.is_error or obs.exit_code != 0),
+           do: throw({:gate, "Could not prepare the credential gate lease."})
+
         session
       end
     end
   end
+
+  # The conversation's secret sources when it has them (the run's
+  # context), else plain `{name, value}` pairs.
+  defp env_vars(command, %{sources: sources, conv_dir: dir}),
+    do: Registry.env_for(Path.expand(dir), sources, command)
+
+  defp env_vars(command, context) do
+    lower = String.downcase(command)
+
+    {:ok,
+     Enum.filter(Map.get(context, :secrets, []), fn {name, value} ->
+       String.contains?(lower, String.downcase(name)) and value not in [nil, ""]
+     end)}
+  end
+
+  @doc """
+  The values to mask a conversation's output with: those resolved so far,
+  after resolving the sources not resolved yet (`mask_secrets_in_output`).
+  """
+  def mask_values(%{sources: sources, conv_dir: dir}),
+    do: Registry.resolve_uncached(Path.expand(dir), sources)
+
+  def mask_values(context), do: Map.get(context, :secrets, [])
 
   defp bash_quote(value) do
     escaped =
@@ -367,7 +401,7 @@ defmodule ActorBox.Tools.Terminal do
     if obs.text != "" do
       %{
         obs
-        | text: mask(obs.text, context.secrets),
+        | text: mask(obs.text, mask_values(context)),
           full_output_save_dir: Path.join(Path.expand(context.conv_dir), "observations")
       }
     else

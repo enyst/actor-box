@@ -1540,8 +1540,38 @@ front's gate turns into a short-lived lease, over the Unix socket named by
   answer, an unmarked answer and a cut connection are covered by
   `test/actor_box/secrets/egress_test.exs`.
 
-Not ported: a terminal command's lease for an exported `LookupSecret`
-(actor-box does not resolve lookup secrets at run time).
+A terminal command's lease for an exported `LookupSecret`: see "Lookup
+secrets at run time".
+
+## Lookup secrets at run time
+
+A conversation's secrets as the SDK's `SecretRegistry` resolves them
+(`ActorBox.Secrets.Registry`), recorded in `agent_run_http.json` (two
+scenarios from `gen_agent_run_http.py`; the fake model's server answers
+`GET /secret/remote`, the replay's `FakeLLM` too):
+
+- A `LookupSecret` whose URL is one of this server's own
+  `/api/settings/secrets/NAME` routes (against `OH_INTERNAL_SERVER_URL`,
+  by default `http://127.0.0.1:8000`, loopback names interchangeable) is
+  answered from the secrets store without a request
+  (`local_secret_resolver`); a stored gate reference becomes a lease minted
+  by the gate; a gate slot with nothing stored on an opted-in server is
+  "Missing credential gate registration.". Any other URL is fetched with
+  the source's headers (`GET`, 30 s, any non-2xx answer a failure); a
+  `gate:v1`-scoped source that does not resolve to a lease is "Protected
+  secret requires a local gate lease.".
+- Before a tool batch, and before masking a reply that calls no tool,
+  every source not resolved yet is resolved (a failure is not tried again
+  for 60 s); a command resolves the secrets it names afresh. Every
+  resolved value is masked in tool output (the whole observation) and in
+  the agent's reply text, reasoning and thinking blocks (a changed block
+  loses its signature), whether a command named it or not. A `GateError`
+  becomes the command's error observation, and so does a failed export of
+  a lease ("Could not prepare the credential gate lease.").
+- Resolved values live in memory per conversation, as the registry's
+  private `_exported_values` do, so a restart resolves them again.
+- The fetch uses OTP's `:httpc` without the environment's proxy settings;
+  httpx honours `HTTP(S)_PROXY`.
 
 ## Store locks (F20-F23)
 

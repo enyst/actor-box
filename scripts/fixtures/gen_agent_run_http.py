@@ -189,6 +189,8 @@ NAMES = [
     "gateauto",
     "gateprofile",
     "pgate",
+    "termlookup",
+    "termlease",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -290,6 +292,10 @@ class Norm:
 TITLE_MARK = "generates concise, descriptive titles"
 
 
+# What the fake model's server answers to a GET (a LookupSecret's URL).
+LOOKUPS = {"/secret/remote": "tok-remote-888"}
+
+
 class FakeLLM:
     def __init__(self):
         self.script = []
@@ -326,6 +332,23 @@ class FakeLLM:
                 if reply.get("gate"):
                     fake.gate.wait(30)
                 fake.answer(self, reply)
+
+            def do_GET(self):
+                # A LookupSecret's URL: `LOOKUPS` by path, else 404.
+                headers = {k.lower(): v for k, v in self.headers.items()}
+                with fake.lock:
+                    fake.requests.append(
+                        {
+                            "method": "GET",
+                            "path": self.path,
+                            "headers": {h: headers[h] for h in HEADERS + ["x-api-key"] if h in headers},
+                            "body": "",
+                        }
+                    )
+                if self.path in LOOKUPS:
+                    fake.answer(self, {"text": LOOKUPS[self.path]})
+                else:
+                    fake.answer(self, {"status": 404, "text": "no such secret"})
 
             def log_message(self, *args):
                 pass
@@ -2301,7 +2324,78 @@ GATE_CONNECTIONS = json.dumps(
 )
 
 
+def lookup(url, **extra):
+    return {"kind": "LookupSecret", "url": url, **extra}
+
+
 GATE_SCENARIOS = [
+    {
+        # LookupSecrets at run time: this server's own secret URL answered
+        # from its store (no request), another server's fetched with the
+        # source's headers, a failed one left out and not asked again
+        # within a minute. Every resolved value is masked, in tool output
+        # and in the agent's reply, named by the command or not.
+        "name": "the terminal: lookup secrets from this server and another",
+        "llm": [
+            tool_reply(
+                [
+                    terminal("call_lk_1", "echo $QA_LOCAL | rev; echo ${#QA_REMOTE} $QA_REMOTE"),
+                    terminal("call_lk_2", "echo tok-remote-888 and [$QA_GONE]"),
+                ],
+                1,
+            ),
+            completion("The local one is tok-local-777, the other tok-remote-888.", 2, 1500, 10),
+        ],
+        "steps": [
+            http("a stored secret", "/api/settings/secrets", "PUT", {"name": "QA_LOCAL", "value": "tok-local-777"}),
+            create(
+                "create with lookup secrets",
+                "termlookup",
+                "Use the tokens.",
+                secrets={
+                    "QA_LOCAL": lookup("/api/settings/secrets/QA_LOCAL"),
+                    "QA_REMOTE": lookup("{llm}/secret/remote", headers={"X-Api-Key": "hdr-1"}),
+                    "QA_GONE": lookup("{llm}/secret/gone"),
+                },
+            ),
+            wait("termlookup"),
+            http("its events", A + "/{termlookup}/events/search"),
+        ],
+    },
+    {
+        # A stored gate reference: the lookup mints a lease through the
+        # gate, exported for the command and masked. A gate slot with
+        # nothing stored on an opted-in server, and a gate-scoped lookup
+        # that is no lease, refuse their commands.
+        "name": "the terminal: a gate lease for a protected secret",
+        "config": GATE_ON,
+        "llm": [
+            tool_reply(
+                [
+                    terminal("call_gl_1", "echo ${#GITHUB_TOKEN}; echo $GITHUB_TOKEN | rev"),
+                    terminal("call_gl_2", "echo [$OH_HOST_QA]"),
+                    terminal("call_gl_3", "echo [$QA_SCOPED]"),
+                ],
+                1,
+            ),
+            completion("Done with the lease.", 2, 1500, 10),
+        ],
+        "steps": [
+            http("a gate reference", "/api/settings/secrets", "PUT", {"name": "GITHUB_TOKEN", "value": "gate:v1:GITHUB_TOKEN:" + "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"}),
+            create(
+                "create with gated lookups",
+                "termlease",
+                "Use the lease.",
+                secrets={
+                    "GITHUB_TOKEN": lookup("/api/settings/secrets/GITHUB_TOKEN"),
+                    "OH_HOST_QA": lookup("/api/settings/secrets/OH_HOST_QA"),
+                    "QA_SCOPED": lookup("{llm}/secret/remote", scope="gate:v1"),
+                },
+            ),
+            wait("termlease"),
+            http("its events", A + "/{termlease}/events/search"),
+        ],
+    },
     {
         # The UI's path: an LLM profile linked to the saved protected
         # connection (its inline key stripped), an agent profile on it, a
