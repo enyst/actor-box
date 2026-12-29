@@ -68,6 +68,7 @@ defmodule ActorBox.Conversations.Run do
     Lease,
     Lifecycle,
     Loaded,
+    StateLock,
     Store,
     Subscribers
   }
@@ -157,20 +158,8 @@ defmodule ActorBox.Conversations.Run do
     if Process.get({:state_lock, key}) do
       fun.()
     else
-      :global.trans(
-        {key, self()},
-        fn ->
-          Process.put({:state_lock, key}, true)
-
-          try do
-            fun.()
-          after
-            Process.delete({:state_lock, key})
-          end
-        end,
-        [node()],
-        :infinity
-      )
+      :ok = StateLock.acquire(key)
+      held(key, fun)
     end
   end
 
@@ -181,26 +170,21 @@ defmodule ActorBox.Conversations.Run do
   def try_locked(conv_dir, fun) do
     key = {__MODULE__, Path.expand(conv_dir)}
 
-    if Process.get({:state_lock, key}) do
-      {:ok, fun.()}
-    else
-      result =
-        :global.trans(
-          {key, self()},
-          fn ->
-            Process.put({:state_lock, key}, true)
+    cond do
+      Process.get({:state_lock, key}) -> {:ok, fun.()}
+      StateLock.try_acquire(key) -> {:ok, held(key, fun)}
+      true -> :busy
+    end
+  end
 
-            try do
-              {:ok, fun.()}
-            after
-              Process.delete({:state_lock, key})
-            end
-          end,
-          [node()],
-          0
-        )
+  defp held(key, fun) do
+    Process.put({:state_lock, key}, true)
 
-      if result == :aborted, do: :busy, else: result
+    try do
+      fun.()
+    after
+      Process.delete({:state_lock, key})
+      StateLock.release(key)
     end
   end
 

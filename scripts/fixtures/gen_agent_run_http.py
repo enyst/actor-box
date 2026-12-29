@@ -191,6 +191,7 @@ NAMES = [
     "pgate",
     "termlookup",
     "termlease",
+    "sockinbox",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -2583,6 +2584,40 @@ GATE_SCENARIOS = [
             gate_create("create", "gaterelative", "Say hello."),
             wait("gaterelative"),
             http("its events", A + "/{gaterelative}/events/search"),
+        ],
+    },
+    {
+        # LocalConversation.send_message on the session socket while the
+        # step's command holds the state lock: the message is parked, the
+        # socket reads on (a refused frame is answered at once), and the
+        # step saves the message when it ends, so the next call reads it.
+        "name": "a message on the session socket while a tool runs",
+        "llm": [
+            tool_reply([terminal("call_sockinbox_1", "sleep 6 && echo slept", timeout=12)], 1),
+            completion("Slept, and read the socket's message.", 2, 1500, 10),
+        ],
+        "steps": [
+            create("create", "sockinbox", "Sleep a bit."),
+            {"op": "sleep", "name": "the command is running", "seconds": 1.5},
+            {"op": "ws_open", "name": "session socket", "socket": "session", "path": "/sockets/session/{sockinbox}?after_seq=-1"},
+            {"op": "ws_recv", "name": "session snapshot", "socket": "session"},
+            {
+                "op": "ws_send",
+                "name": "a message while the command runs",
+                "socket": "session",
+                "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "Also this, from the socket."}]}),
+            },
+            {
+                "op": "ws_send",
+                "name": "a refused frame while the command runs",
+                "socket": "session",
+                "text": json.dumps({"role": "user", "content": [{"type": "text"}]}),
+            },
+            {"op": "ws_recv", "name": "the refusal comes before the command ends", "socket": "session"},
+            wait("sockinbox"),
+            {"op": "ws_recv", "name": "the rest of the run", "socket": "session"},
+            {"op": "ws_close", "name": "close session", "socket": "session"},
+            http("its events", A + "/{sockinbox}/events/search"),
         ],
     },
 ]
