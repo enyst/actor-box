@@ -131,41 +131,51 @@ defmodule ActorBox.Conversations.Lease do
   another live owner has it. Writes meanwhile renew it but do not release it.
   """
   def hold(conv_dir) do
-    cond do
-      ttl() <= 0 ->
-        :ok
-
-      # Held already (loaded, or a run): one more holder, released with the last.
-      (held = :persistent_term.get(held_key(conv_dir), nil)) != nil ->
-        {generation, holders} = held
-        :persistent_term.put(held_key(conv_dir), {generation, holders + 1})
-        :ok
-
-      true ->
-        case claim(conv_dir) do
-          {:ok, generation} ->
-            :persistent_term.put(held_key(conv_dir), {generation, 1})
+    if ttl() <= 0 do
+      :ok
+    else
+      serialized(conv_dir, fn ->
+        case :persistent_term.get(held_key(conv_dir), nil) do
+          # Held already (loaded, or a run): one more holder, released with the last.
+          {generation, holders} ->
+            :persistent_term.put(held_key(conv_dir), {generation, holders + 1})
             :ok
 
-          :held ->
-            :held
+          nil ->
+            case claim(conv_dir) do
+              {:ok, generation} ->
+                :persistent_term.put(held_key(conv_dir), {generation, 1})
+                :ok
+
+              :held ->
+                :held
+            end
         end
+      end)
     end
   end
 
   @doc "Renew a held lease (a new expiry); `:ok`, or `:lost` when another server took it."
   def renew(conv_dir) do
-    if ttl() > 0 and held?(conv_dir) do
-      case claim(conv_dir) do
-        {:ok, generation} ->
-          {_, holders} = :persistent_term.get(held_key(conv_dir))
-          :persistent_term.put(held_key(conv_dir), {generation, holders})
-          :ok
+    if ttl() > 0 do
+      serialized(conv_dir, fn ->
+        case :persistent_term.get(held_key(conv_dir), nil) do
+          # Given back meanwhile: nothing to renew.
+          nil ->
+            :ok
 
-        :held ->
-          :persistent_term.erase(held_key(conv_dir))
-          :lost
-      end
+          {_, holders} ->
+            case claim(conv_dir) do
+              {:ok, generation} ->
+                :persistent_term.put(held_key(conv_dir), {generation, holders})
+                :ok
+
+              :held ->
+                :persistent_term.erase(held_key(conv_dir))
+                :lost
+            end
+        end
+      end)
     else
       :ok
     end
@@ -173,18 +183,30 @@ defmodule ActorBox.Conversations.Lease do
 
   @doc "Give back a lease taken with `hold/1`."
   def unhold(conv_dir) do
-    case :persistent_term.get(held_key(conv_dir), nil) do
-      nil ->
-        :ok
+    serialized(conv_dir, fn ->
+      case :persistent_term.get(held_key(conv_dir), nil) do
+        nil ->
+          :ok
 
-      {generation, 1} ->
-        :persistent_term.erase(held_key(conv_dir))
-        release(conv_dir, generation)
+        {generation, 1} ->
+          :persistent_term.erase(held_key(conv_dir))
+          release(conv_dir, generation)
 
-      {generation, holders} ->
-        :persistent_term.put(held_key(conv_dir), {generation, holders - 1})
-        :ok
-    end
+        {generation, holders} ->
+          :persistent_term.put(held_key(conv_dir), {generation, holders - 1})
+          :ok
+      end
+    end)
+  end
+
+  # Holding, renewing and giving back a held lease, one at a time per
+  # conversation (a renewal never meets a hold half given back), under the
+  # lease file's lock, which claim and release take again (it is
+  # reentrant). A folder gone meanwhile has no lock file to take.
+  defp serialized(conv_dir, fun) do
+    if File.dir?(conv_dir), do: locked(conv_dir, fun), else: fun.()
+  rescue
+    _ in ActorBox.FileLock.OpenError -> fun.()
   end
 
   @doc "Whether this VM holds the lease of `conv_dir` for a run."

@@ -206,7 +206,8 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
     hex = String.replace(@ids["plain"], "-", "")
     dir = Path.join([root, "conversations", hex])
-    refute File.exists?(Path.join(dir, "owner_lease.json"))
+    # Ours while it is loaded.
+    assert File.exists?(Path.join(dir, "owner_lease.json"))
 
     # Another server on this host, alive (our own OS process), lease unexpired.
     {:ok, host} = :inet.gethostname()
@@ -227,13 +228,18 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {409, _} = send_json(:post, "/api/conversations/#{hex}/archive", nil)
     assert {404, _} = send_json(:delete, "/api/conversations/#{hex}", nil)
 
-    # Expired: taken over, generation one more, released after the write.
+    # Expired: taken over, generation one more, held while loaded and
+    # released when closed.
     File.write!(
       Path.join(dir, "owner_lease.json"),
       PyJSON.encode!(Object.put(lease, "expires_at", System.os_time(:second) - 1.0))
     )
 
     assert {200, _} = send_json(:patch, "/api/conversations/#{hex}", PyJSON.object(title: "x"))
+    {:ok, held} = PyJSON.decode(File.read!(Path.join(dir, "owner_lease.json")))
+    assert Object.get(held, "owner_instance_id") == ActorBox.Conversations.Lease.instance_id()
+    assert Object.get(held, "generation") == 4
+    ActorBox.Conversations.Loaded.shutdown()
     refute File.exists?(Path.join(dir, "owner_lease.json"))
   end
 
@@ -520,7 +526,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.read!(meta) == before
   end
 
-  test "unsaved activity holds the lease until the close-time save" do
+  test "a loaded conversation holds its lease until the close-time save" do
     root = start(PyJSON.object(session_key: true))
     assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
     hex = String.replace(@ids["plain"], "-", "")
@@ -528,6 +534,8 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     meta = Path.join(dir, "meta.json")
     lease = Path.join(dir, "owner_lease.json")
     before = File.read!(meta) |> PyJSON.decode() |> elem(1) |> Object.get("updated_at")
+    # Held from creation, as EventService.start claims it.
+    assert File.exists?(lease)
 
     Process.sleep(20)
 
@@ -541,7 +549,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
 
     # Held as Python holds a loaded conversation's: another server's claim
-    # is refused until this one has saved its updated_at.
+    # is refused until this one is closed and has saved its updated_at.
     held = File.read!(lease) |> PyJSON.decode() |> elem(1)
     assert Object.get(held, "owner_instance_id") == ActorBox.Conversations.Lease.instance_id()
     assert Object.get(held, "expires_at") > System.os_time(:second)
@@ -635,6 +643,20 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
              send_json(:patch, "/api/conversations/#{a}", PyJSON.object(max_budget_per_run: 2))
 
     {200, ours_a} = send_json(:get, "/api/conversations/#{a}", nil)
+
+    # Loaded here, so their leases are this server's: Python's writes are
+    # refused, as a second Python server's would be.
+    [held_patch, held_archive] =
+      run_python(python, root, [
+        %{method: "PATCH", path: "/api/conversations/#{a}", body: %{tags: %{env: "prod"}}},
+        %{method: "POST", path: "/api/conversations/#{b}/archive"}
+      ])
+
+    assert Object.get(held_patch, "status") == 404
+    assert Object.get(held_archive, "status") == 409
+
+    # Closed here (this server stopping): the leases are given back.
+    ActorBox.Conversations.Loaded.shutdown()
 
     steps = [
       %{method: "GET", path: "/api/conversations/#{a}"},

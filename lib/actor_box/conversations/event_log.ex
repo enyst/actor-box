@@ -313,18 +313,21 @@ defmodule ActorBox.Conversations.EventLog do
     end
   end
 
-  # Python holds a conversation's lease for as long as it is loaded, so
-  # no other server takes it over while this one has an `updated_at` to
-  # save. actor-box claims the lease per write, and holds it from a
-  # loaded conversation's first event until it is closed
-  # (`release_hold/1`, after the close-time save), renewed meanwhile by
-  # `Loaded` (`held/0`).
-  defp hold(conv_dir) do
+  # Python holds a conversation's lease for as long as it is loaded
+  # (EventService.start claims it), so no other server writes to it, or
+  # takes it over while this one has an `updated_at` to save. So does
+  # actor-box: from its creation or wake (`Loaded.put/3`) until it is
+  # closed (`release_hold/1`, after the close-time save), renewed
+  # meanwhile by `Loaded` (`held/0`).
+  @doc "Hold `conv_dir`'s lease while it is loaded, once (`release_hold/1` gives it back)."
+  def hold(conv_dir) do
     key = {:activity_hold, Path.expand(conv_dir)}
 
-    if :ets.insert_new(@none_values, {key, true}) and
+    if :ets.whereis(@none_values) != :undefined and :ets.insert_new(@none_values, {key, true}) and
          ActorBox.Conversations.Lease.hold(conv_dir) != :ok,
        do: :ets.delete(@none_values, key)
+
+    :ok
   end
 
   @doc "Give back the lease held for `conv_dir`'s unsaved activity, if any."

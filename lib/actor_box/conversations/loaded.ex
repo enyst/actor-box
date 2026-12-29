@@ -64,6 +64,8 @@ defmodule ActorBox.Conversations.Loaded do
 
   @doc "Keep `entry` (its `touched` set to now)."
   def put(dir, id, entry) do
+    # Its lease held while it is loaded (taken under the write that loads it).
+    EventLog.hold(Path.join(dir, id))
     entry = Map.put(entry, :touched, now())
     GenServer.call(__MODULE__, {:put, {dir, id}, entry})
     entry
