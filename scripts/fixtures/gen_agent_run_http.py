@@ -187,6 +187,8 @@ NAMES = [
     "gatenosock",
     "gaterelative",
     "gateauto",
+    "gateprofile",
+    "pgate",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -2280,7 +2282,74 @@ def gate_create(name, conv, text, llm_extra=None, tools=None):
     return http(name, A, "POST", body, async_=True)
 
 
+def cached(reply, tokens):
+    """`reply` with `tokens` of its prompt read from the provider's cache."""
+    reply["json"]["usage"]["prompt_tokens_details"] = {"cached_tokens": tokens}
+    return reply
+
+
+# A saved connection (no cipher configured: the key is stored as given).
+GATE_CONNECTION = "ohgate1-" + "b" * 32
+GATE_CONNECTIONS = json.dumps(
+    {
+        "schema_version": 1,
+        "connections": [
+            {"id": GATE_CONNECTION, "display_name": "Gate", "provider": "openai", "api_key": GATE_REF, "base_url": None, "created_at": 1798523986, "updated_at": 1798523986}
+        ],
+    },
+    indent=2,
+)
+
+
 GATE_SCENARIOS = [
+    {
+        # The UI's path: an LLM profile linked to the saved protected
+        # connection (its inline key stripped), an agent profile on it, a
+        # launch by profile id (streaming turned off), then a second turn
+        # whose request carries the first exchange. The cached prompt
+        # tokens are priced at the cache-read rate.
+        "name": "the gate: two turns launched from a saved agent profile",
+        "config": GATE_ON,
+        "files": {
+            "{root}/persist/provider-connections/provider_connections.json": {"text": GATE_CONNECTIONS},
+            "{root}/persist/agent-profiles/qa-gate.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pgate"], "name": "qa-gate", "revision": 1, "llm_profile_ref": "qa-gate", "tools": [{"name": "task_tracker"}]}
+                )
+            },
+        },
+        "llm": [
+            cached(completion("First answer through the gate.", 1, 1000, 20), 0),
+            cached(completion("Second answer through the gate.", 2, 1200, 30), 128),
+        ],
+        "steps": [
+            http(
+                "an LLM profile on the protected connection",
+                "/api/profiles/qa-gate",
+                "POST",
+                {"llm": {"model": "openai/gpt-4o-mini", "provider_connection_id": GATE_CONNECTION, "api_mode": "chat"}},
+            ),
+            http("the profile", "/api/profiles/qa-gate"),
+            http(
+                "launch from the agent profile",
+                A,
+                "POST",
+                {
+                    "conversation_id": "{dashed:gateprofile}",
+                    "workspace": {"working_dir": "{root}/ws/gateprofile"},
+                    "agent_profile_id": "{dashed:pgate}",
+                    "autotitle": False,
+                    "initial_message": {"role": "user", "content": [{"type": "text", "text": "First question."}]},
+                },
+                async_=True,
+            ),
+            wait("gateprofile"),
+            http("second message", A + "/{gateprofile}/events", "POST", message("Second question."), True),
+            wait("gateprofile"),
+            http("get it", A + "/{gateprofile}"),
+            http("its events", A + "/{gateprofile}/events/search"),
+        ],
+    },
     {
         "name": "the gate: a reply through the socket",
         "config": GATE_ON,

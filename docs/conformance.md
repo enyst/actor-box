@@ -1511,7 +1511,7 @@ front's gate turns into a short-lived lease, over the Unix socket named by
   an `ohgate1-` id and must stay a plain OpenAI connection without a custom
   URL; an ordinary connection cannot take a reference; a profile on a
   missing `ohgate1-` connection never falls back to its own inline key.
-- The model calls (`agent_run_http.json`, eleven scenarios from
+- The model calls (`agent_run_http.json`, twelve scenarios from
   `gen_agent_run_http.py`, whose `FakeGate` serves the socket at
   `/tmp/actor-box-qa-gate.sock`, as `ActorBox.Test.FakeLLM.start_gate/3`
   does on the replay): an LLM on an `ohgate1-` connection, or holding a
@@ -1524,7 +1524,11 @@ front's gate turns into a short-lived lease, over the Unix socket named by
   mint or chat call (any status but 200, or no `X-OpenHands-Gate: 1`); a
   mint that is no lease: each fails the run with a `GateError`
   `ConversationErrorEvent`, with no retry. An Agent Profile launch on an
-  `ohgate1-` connection turns streaming off (`_launch_stream`).
+  `ohgate1-` connection turns streaming off (`_launch_stream`): a twelfth
+  scenario takes the UI's path (a saved protected connection, a linked
+  LLM profile, an agent profile, a launch by id, then a second turn whose
+  request carries the first exchange, with cached prompt tokens priced at
+  the cache-read rate).
 - `gpt-4o-mini` is the one model whose features and LiteLLM prices
   actor-box records beyond the catalog (`gen_agent_data.py`), so a gate
   call is metered as Python meters it. It has vision, so the file editor's
