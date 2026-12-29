@@ -186,11 +186,23 @@ defmodule ActorBox.Conversations.RunRoutes do
   run first; rejecting gives each a `UserRejectObservation`.
   """
   def respond_to_confirmation(conversation_id, body) do
-    with_body(conversation_id, "ConfirmationResponseRequest", body, fn hex, request ->
-      # get_event_service's 404 names the conversation.
-      not_found =
-        {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
+    # get_event_service is a dependency: with a valid id it resolves first
+    # (its 404 names the conversation), before the body is validated.
+    case API.uuid(conversation_id, ["path", "conversation_id"]) do
+      {:ok, hex} ->
+        {_dir, _cipher, catalog} = API.catalog()
 
+        if Map.has_key?(catalog.records, hex),
+          do: respond_known(conversation_id, body),
+          else: conversation_not_found(hex)
+
+      {:error, _} ->
+        respond_known(conversation_id, body)
+    end
+  end
+
+  defp respond_known(conversation_id, body) do
+    with_body(conversation_id, "ConfirmationResponseRequest", body, fn hex, request ->
       Lifecycle.with_woken(
         hex,
         fn dir, cipher, _entry ->
@@ -202,7 +214,7 @@ defmodule ActorBox.Conversations.RunRoutes do
 
           success()
         end,
-        not_found
+        conversation_not_found(hex)
       )
     end)
   end
@@ -221,6 +233,9 @@ defmodule ActorBox.Conversations.RunRoutes do
       )
     end)
   end
+
+  defp conversation_not_found(hex),
+    do: {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
 
   # FastAPI's request validation: the path's and the body's errors together.
   defp with_body(conversation_id, model, body, fun) do

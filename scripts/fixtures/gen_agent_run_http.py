@@ -239,6 +239,7 @@ NAMES = [
     "risky",
     "obo",
     "obomsg",
+    "restart",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -300,6 +301,9 @@ UMASK = 0o022
 DEFAULT_MODE = "{0o666-umask}"
 
 
+FERNET = re.compile(r"gAAAAA[A-Za-z0-9_\-]+=*")
+
+
 class Norm:
     def __init__(self, root, llm_url):
         self.root = str(root)
@@ -310,6 +314,8 @@ class Norm:
     def __call__(self, text):
         text = NO_RESPONSE.sub(r"\1{response}", text)
         text = text.replace(self.root, "{root}").replace(self.llm_url, "{llm}")
+        # Fernet tokens (a cipher's saved secrets) differ at each write.
+        text = FERNET.sub("{fernet}", text)
         text = UUID.sub(self._uuid, text)
         text = HEX32.sub(self._hex, text)
         text = TIME.sub("{time}", text)
@@ -591,6 +597,8 @@ def make_config(root, config):
         preload_tools=False,
         enable_browser=config.get("enable_browser", False),
         auth_public_keys=auth_public_keys() if config.get("auth") else [],
+        # A cipher, so that the LLM key is saved and a cold wake can run.
+        **({"secret_key": config["secret_key"]} if config.get("secret_key") else {}),
     )
 
 
@@ -955,12 +963,36 @@ def without_terminal_executor():
 
 
 def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
-    with TestClient(create_app(make_config(root, config)), raise_server_exceptions=False) as client:
+    # A list so that a "restart" step can swap in a fresh server process
+    # state (a new app over the same files: conversations wake cold).
+    clients = [TestClient(create_app(make_config(root, config)), raise_server_exceptions=False)]
+    clients[0].__enter__()
+    try:
+        _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
+    finally:
+        clients[0].__exit__(None, None, None)
+    return _scenario_out(scenario, fake, steps, norm)
+
+
+def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients):
+    if True:
+        client = clients[0]
         before = files(root)
         for step in scenario["steps"]:
             out = dict(step)
             kind = step["op"]
-            if kind == "http":
+            if kind == "restart":
+                for ws in sockets.values():
+                    try:
+                        ws.__exit__(None, None, None)
+                    except Exception:
+                        pass
+                sockets.clear()
+                clients[0].__exit__(None, None, None)
+                clients[0] = TestClient(create_app(make_config(root, config)), raise_server_exceptions=False)
+                clients[0].__enter__()
+                client = clients[0]
+            elif kind == "http":
                 path = resolve(step["path"], root, fake.url)
                 kwargs = {"headers": step_headers(step, headers)}
                 if "body" in step:
@@ -1029,6 +1061,9 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
                 ws.__exit__(None, None, None)
             except Exception:
                 pass
+
+
+def _scenario_out(scenario, fake, steps, norm):
     requests = [
         {**r, "path": r["path"], "headers": {k: norm(v) for k, v in r["headers"].items()}, "body": norm(r["body"])}
         for r in fake.requests
@@ -2819,6 +2854,27 @@ GATE_SCENARIOS = [
             http("accept again: nothing waits, a success", A + "/{confirm}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
             wait("confirm"),
             http("its events", A + "/{confirm}/events/search"),
+        ],
+    },
+    {
+        # EventService.start reapplies the stored (meta.json) policy: a
+        # policy set over the API lasts until the conversation wakes cold.
+        "name": "confirmation: the policy after a restart",
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [
+            tool_reply([editor("call_rst_1", "view", "{root}/ws/restart")], 1),
+        ],
+        "steps": [
+            create("create, always confirm", "restart", None, tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            http("never confirm", A + "/{restart}/confirmation_policy", "POST", {"policy": {"kind": "NeverConfirm"}}),
+            http("the policy set", A + "/{restart}"),
+            {"op": "restart", "name": "a restart"},
+            http("a message, run: the stored policy is back", A + "/{restart}/events", "POST", message("Look at the folder."), async_=True),
+            wait("restart"),
+            http("waiting again", A + "/{restart}"),
+            http("its events", A + "/{restart}/events/search"),
+            http("a refused body for an unknown conversation: 404 first", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/events/respond_to_confirmation", "POST", {"reason": "no accept"}),
+            http("a refused policy for an unknown conversation: 422 first", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/confirmation_policy", "POST", {"policy": {"kind": "Nope"}}),
         ],
     },
     {

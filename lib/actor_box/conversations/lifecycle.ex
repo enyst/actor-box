@@ -756,7 +756,14 @@ defmodule ActorBox.Conversations.Lifecycle do
           stored = fresh_stored(dir, hex, record, cipher)
           ActorBox.Conversations.ClientTools.restore(Model.get(stored, "client_tools"))
           prepare_workspace(stored)
-          state = with_secrets(state, stored)
+          # EventService.start: the stored policy and analyzer set again,
+          # over whatever the API set since (saved if they differ).
+          woken = with_policies(state, stored)
+
+          if Model.dump(woken, :redact) |> policies() != Model.dump(state, :redact) |> policies(),
+            do: write_state(conv_dir, woken, cipher)
+
+          state = with_secrets(woken, stored)
           entry = %{stored: stored, state: state, signature: signature(conv_dir)}
           {:ok, Loaded.put(dir, hex, recover_running(conv_dir, entry, cipher))}
         else
