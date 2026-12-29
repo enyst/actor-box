@@ -301,6 +301,7 @@ defmodule ActorBox.Conversations.EventLog do
   defp remember_activity(conv_dir, event) do
     if Object.get(event, "kind") != "ConversationStateUpdateEvent" do
       :ets.insert(@none_values, {{:activity, Path.expand(conv_dir)}, System.os_time(:nanosecond)})
+      ActorBox.IdleClock.mark()
       hold(conv_dir)
 
       ActorBox.Conversations.Catalog.update(

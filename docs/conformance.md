@@ -1508,7 +1508,10 @@ conversation first, as the file routes do: an invalid id is a 422 with the
 route's own parameter errors, an unknown conversation a 404, and a `path`
 outside its workspace a 422. A reader gets git data only for a path the
 file routes would serve. Every git read that gets past the parameter and
-reader checks counts as activity for `/server_info`'s `idle_time`, and a
+reader checks counts as activity for `/server_info`'s `idle_time`, as do
+Python's other marks: a file upload, download or new directory, a bash
+command started, executed or stopped, every conversation event but a state
+update, and a 30 second pulse while a run is in flight, and a
 change's `path` turns any backslash into `/`, as the SDK's `GitChange`
 serializer does, even in a POSIX file name.
 

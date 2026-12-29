@@ -66,6 +66,40 @@ defmodule ActorBox.GitHTTPTest do
     File.rm_rf!(root)
   end
 
+  test "file and bash work count as activity too" do
+    root = fresh_root()
+    File.write!(Path.join(root, "f.txt"), "x")
+
+    for {method, path, body} <- [
+          {:get, "/api/file/download?path=#{root}/f.txt", nil},
+          {:post, "/api/file/create_directory?path=#{root}/made", nil},
+          {:post, "/api/bash/execute_bash_command", ~s({"command": "printf hi"})},
+          {:upload, "/api/file/upload?path=#{root}/up.txt",
+           "--b\r\ncontent-disposition: form-data; name=\"file\"; filename=\"up.txt\"\r\n\r\nhi\r\n--b--\r\n"}
+        ] do
+      Process.sleep(1100)
+      assert idle_time() >= 1.0
+      assert request(method, path, body).status == 200, path
+      assert idle_time() == 0.0, path
+    end
+
+    File.rm_rf!(root)
+  end
+
+  defp request(:upload, path, body) do
+    conn(:post, path, body)
+    |> Plug.Conn.put_req_header("content-type", "multipart/form-data; boundary=b")
+    |> Plug.Conn.put_req_header("x-session-api-key", @session_key)
+    |> ActorBox.Router.call([])
+  end
+
+  defp request(method, path, body) do
+    conn(method, path, body)
+    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> Plug.Conn.put_req_header("x-session-api-key", @session_key)
+    |> ActorBox.Router.call([])
+  end
+
   defp idle_time do
     {:ok, info} = PyJSON.decode(get("/server_info").resp_body)
     Object.get(info, "idle_time")

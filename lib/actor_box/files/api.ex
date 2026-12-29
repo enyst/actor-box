@@ -16,7 +16,7 @@ defmodule ActorBox.Files.API do
   it, one level at a time.
   """
 
-  alias ActorBox.{Config, PyJSON, Requests}
+  alias ActorBox.{Config, IdleClock, PyJSON, Requests}
   alias ActorBox.Conversations.API, as: ConversationsAPI
   alias ActorBox.Conversations.{Lifecycle, Store}
   alias ActorBox.Files.{Form, Policy, Trajectory}
@@ -150,6 +150,7 @@ defmodule ActorBox.Files.API do
     query = ConversationsAPI.query(query_string)
 
     with {:ok, p} <- ConversationsAPI.collect(path: required(query, "path"), file: file(form)),
+         :ok <- IdleClock.mark(),
          :ok <- absolute(p.path) do
       {:file, temp, size} = p.file
       target = Policy.pure(p.path)
@@ -252,6 +253,7 @@ defmodule ActorBox.Files.API do
     query = ConversationsAPI.query(query_string)
 
     with {:ok, p} <- ConversationsAPI.collect(path: required(query, "path")),
+         :ok <- IdleClock.mark(),
          :ok <- absolute(p.path) do
       target = Policy.pure(p.path)
 
@@ -316,6 +318,7 @@ defmodule ActorBox.Files.API do
     query = ConversationsAPI.query(query_string)
 
     with {:ok, p} <- ConversationsAPI.collect(path: required(query, "path")),
+         :ok <- IdleClock.mark(),
          :ok <- absolute(p.path) do
       if String.contains?(p.path, <<0>>) do
         {:server_error, 500, "Failed to download file: lstat: embedded null character in path"}

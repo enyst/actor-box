@@ -686,9 +686,13 @@ defmodule ActorBox.Conversations.Run do
 
     if started == :started do
       renewer = spawn_link(fn -> renew(conv_dir) end)
+      pulse = spawn_link(&pulse/0)
       loop(hex, 0)
-      Process.unlink(renewer)
-      Process.exit(renewer, :kill)
+
+      for pid <- [renewer, pulse] do
+        Process.unlink(pid)
+        Process.exit(pid, :kill)
+      end
     end
 
     finish(dir, hex, started == :started)
@@ -709,6 +713,15 @@ defmodule ActorBox.Conversations.Run do
   # before taking one.
   defp unhold_run(conv_dir) do
     if :ets.take(@table, {:hold, Path.expand(conv_dir)}) != [], do: Lease.unhold(conv_dir)
+  end
+
+  # `_pulse_execution_activity`: a run in flight is activity for
+  # `/server_info`'s idle clock, every ACTIVITY_SIGNAL_INTERVAL (30 s), even
+  # while a tool or the model is silent.
+  defp pulse do
+    Process.sleep(30_000)
+    ActorBox.IdleClock.mark()
+    pulse()
   end
 
   defp renew(conv_dir) do
