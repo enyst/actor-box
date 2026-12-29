@@ -23,7 +23,7 @@
     "git -c init.defaultBranch=main init -q repo",
     "cd repo && printf 'one\\ntwo\\nthree\\n' > a.txt && printf 'keep\\n' > keep.txt && printf 'gone\\n' > gone.txt && printf 'old name\\n' > old.txt && git add . && git -c commit.gpgsign=false commit -q -m 'First commit'",
     "cd repo && printf 'one\\n2\\nthree\\n' > a.txt && mkdir -p sub && printf '  indented\\r\\nline two\\n' > sub/b.txt && git add . && GIT_AUTHOR_DATE=2026-12-02T09:30:00-05:00 git -c commit.gpgsign=false commit -q -m 'Second: edit a, add sub/b'",
-    "cd repo && git rm -q keep.txt && GIT_AUTHOR_DATE=2026-12-03T12:00:00Z git -c commit.gpgsign=false commit -q -m 'Third: drop keep.txt'",
+    "cd repo && git rm -q keep.txt && GIT_AUTHOR_DATE=2026-12-03T12:00:00+01:00 git -c commit.gpgsign=false commit -q -m 'Third: drop keep.txt'",
     "cd repo && printf 'ONE\\n2\\nthree\\nfour' > a.txt && rm gone.txt && git mv old.txt new.txt && printf 'staged\\n' > staged.txt && git add staged.txt && printf 'scratch\\n' > 'scr atch é.txt' && printf '\\377\\376 not utf-8\\n' > binary.dat",
     "mkdir plain && printf 'x\\n' > plain/file.txt",
     "git -c init.defaultBranch=main init -q empty && printf 'new\\n' > empty/untracked.txt"
@@ -379,11 +379,11 @@
      "response": {
       "commits": [
        {
-        "sha": "2f6bc62e7a13c8998f10891cb66afe605d858291",
-        "short_sha": "2f6bc62",
+        "sha": "388f736dac021bf3165066321be9b64265590b8c",
+        "short_sha": "388f736",
         "subject": "Third: drop keep.txt",
         "author": "Ada Tester",
-        "timestamp": "2026-12-03T12:00:00+00:00"
+        "timestamp": "2026-12-03T12:00:00+01:00"
        },
        {
         "sha": "46af929f209b9d4f59a694cc9694a3f3008d970f",
@@ -409,11 +409,11 @@
      "response": {
       "commits": [
        {
-        "sha": "2f6bc62e7a13c8998f10891cb66afe605d858291",
-        "short_sha": "2f6bc62",
+        "sha": "388f736dac021bf3165066321be9b64265590b8c",
+        "short_sha": "388f736",
         "subject": "Third: drop keep.txt",
         "author": "Ada Tester",
-        "timestamp": "2026-12-03T12:00:00+00:00"
+        "timestamp": "2026-12-03T12:00:00+01:00"
        },
        {
         "sha": "46af929f209b9d4f59a694cc9694a3f3008d970f",
@@ -432,11 +432,11 @@
      "response": {
       "commits": [
        {
-        "sha": "2f6bc62e7a13c8998f10891cb66afe605d858291",
-        "short_sha": "2f6bc62",
+        "sha": "388f736dac021bf3165066321be9b64265590b8c",
+        "short_sha": "388f736",
         "subject": "Third: drop keep.txt",
         "author": "Ada Tester",
-        "timestamp": "2026-12-03T12:00:00+00:00"
+        "timestamp": "2026-12-03T12:00:00+01:00"
        },
        {
         "sha": "46af929f209b9d4f59a694cc9694a3f3008d970f",

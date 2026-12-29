@@ -49,7 +49,7 @@ LOCAL = [
     "git -c init.defaultBranch=main init -q repo",
     "cd repo && printf 'one\\ntwo\\nthree\\n' > a.txt && printf 'keep\\n' > keep.txt && printf 'gone\\n' > gone.txt && printf 'old name\\n' > old.txt && git add . && " + COMMIT + " 'First commit'",
     "cd repo && printf 'one\\n2\\nthree\\n' > a.txt && mkdir -p sub && printf '  indented\\r\\nline two\\n' > sub/b.txt && git add . && GIT_AUTHOR_DATE=2026-12-02T09:30:00-05:00 " + COMMIT + " 'Second: edit a, add sub/b'",
-    "cd repo && git rm -q keep.txt && GIT_AUTHOR_DATE=2026-12-03T12:00:00Z " + COMMIT + " 'Third: drop keep.txt'",
+    "cd repo && git rm -q keep.txt && GIT_AUTHOR_DATE=2026-12-03T12:00:00+01:00 " + COMMIT + " 'Third: drop keep.txt'",
     # The working tree: an edit, a deletion, a staged rename, a staged
     # addition, untracked files (one with a space and non-ASCII).
     "cd repo && printf 'ONE\\n2\\nthree\\nfour' > a.txt && rm gone.txt && git mv old.txt new.txt && printf 'staged\\n' > staged.txt && git add staged.txt && printf 'scratch\\n' > 'scr atch é.txt' && printf '\\377\\376 not utf-8\\n' > binary.dat",

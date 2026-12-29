@@ -1509,7 +1509,7 @@ route's own parameter errors, an unknown conversation a 404, and a `path`
 outside its workspace a 422. A reader gets git data only for a path the
 file routes would serve.
 
-Not matched: git's own log lines.
+Not matched: git's own log lines. No recorded commit is dated in UTC: newer git prints `%aI` there as `Z`, older git as `+00:00`, so the answer depends on the installed git on both servers alike.
 
 ## F17, how it was run
 
