@@ -123,6 +123,10 @@ defmodule ActorBox.Sockets.ConversationSocket do
   `{:close, code, reason}`.
   """
   def open(route, id, options, principal, subscribe \\ true) do
+    # `subscribe`: true subscribes the caller; a pid (the socket that
+    # subscribed early, `early/3`) is told `:snapshot_taken` once the
+    # snapshot and the log's length are read, marking the snapshot's place
+    # among the events it buffers.
     hex = Store.hex(id)
     reader = principal.role == :read
 
@@ -185,9 +189,10 @@ defmodule ActorBox.Sockets.ConversationSocket do
   # Subscribe first, then read the log: an event appended in between is
   # in the mailbox and is deduplicated against the replay.
   defp start(route, conv_dir, entry, options, reader, subscribe) do
-    if subscribe, do: :ok = Subscribers.subscribe(conv_dir)
+    if subscribe == true, do: :ok = Subscribers.subscribe(conv_dir)
     snapshot = entry.state |> Events.full_state() |> shown(reader)
     index = EventLog.index(conv_dir)
+    if is_pid(subscribe), do: send(subscribe, :snapshot_taken)
 
     result =
       case route.path do
@@ -269,14 +274,15 @@ defmodule ActorBox.Sockets.ConversationSocket do
   @doc """
   `_SessionSubscriber.go_live`: the opening frames (the snapshot last)
   with the events buffered while the snapshot waited, in arrival order,
-  around it (`_order_around_snapshot`): an event newer than the snapshot
-  goes after it, the rest before; each as `live/3` sends it (one already
-  replayed is not sent again). A logged event is newer when it lies past
-  the log's end as read; one not logged (a `full_state` published
-  meanwhile) when its timestamp is later than the snapshot's, so a state
-  published after the snapshot is never sent before it.
+  around it (`_order_around_snapshot`). `buffered` is `{before, after}`:
+  the events that arrived before the snapshot was taken, and those after.
+  Of the first, one newer than the snapshot goes after it and the rest
+  before: a logged event is newer when it lies past the log's end as read,
+  one not logged (a `full_state` published meanwhile) when its timestamp
+  is later than the snapshot's. The later arrivals follow, in order. Each
+  is sent as `live/3` sends it (one already replayed is not sent again).
   """
-  def go_live(frames, sub, buffered) do
+  def go_live(frames, sub, {buffered, arrived_after}) do
     {opening, snapshot} = Enum.split(frames, -1)
 
     {newer, older} =
@@ -286,7 +292,7 @@ defmodule ActorBox.Sockets.ConversationSocket do
       end)
 
     emit = &Enum.flat_map(&1, fn {seq, event} -> live(sub, seq, event) end)
-    opening ++ emit.(older) ++ snapshot ++ emit.(newer)
+    opening ++ emit.(older) ++ snapshot ++ emit.(newer) ++ emit.(arrived_after)
   end
 
   ## Live

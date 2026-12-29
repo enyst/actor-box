@@ -92,9 +92,15 @@ defmodule ActorBox.AgentRunHTTPTest do
   for scenario <- @scenarios do
     @scenario scenario
     # The terminal runs in tmux, as Python's does where it is installed: a
-    # scenario whose model calls it needs tmux.
+    # scenario whose model calls it needs tmux, unless its terminal has no
+    # executor.
     if String.starts_with?(Object.get(scenario, "name"), "the terminal:") or
-         PyJSON.encode!(Object.get(scenario, "llm")) =~ ~s("name":"terminal") do
+         (PyJSON.encode!(Object.get(scenario, "llm")) =~ ~s("name":"terminal") and
+            Object.get(
+              Object.get(scenario, "config") || PyJSON.object([]),
+              "terminal_without_executor"
+            ) !=
+              true) do
       @tag :tmux
       @tag timeout: 300_000
     end

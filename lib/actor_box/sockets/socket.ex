@@ -96,6 +96,10 @@ defmodule ActorBox.Sockets.Socket do
   def handle_info({:conversation_event, seq, event}, %{opening: %{}} = state),
     do: {:ok, update_in(state.opening.buffered, &[{seq, event} | &1])}
 
+  # The snapshot's place among the buffered events.
+  def handle_info(:snapshot_taken, %{opening: %{}} = state),
+    do: {:ok, put_in(state.opening.taken, length(state.opening.buffered))}
+
   def handle_info({:conversation_event, seq, event}, %{sub: %{}} = state),
     do: push(ConversationSocket.live(state.sub, seq, event), state)
 
@@ -105,7 +109,9 @@ defmodule ActorBox.Sockets.Socket do
 
     case result do
       {:ok, frames, sub} ->
-        frames = ConversationSocket.go_live(frames, sub, Enum.reverse(opening.buffered))
+        buffered = Enum.reverse(opening.buffered)
+        split = Enum.split(buffered, opening.taken || length(buffered))
+        frames = ConversationSocket.go_live(frames, sub, split)
         push(frames, %{state | sub: sub})
 
       {:close, code, reason} ->
@@ -136,11 +142,13 @@ defmodule ActorBox.Sockets.Socket do
           # state lock (`session_socket.py`'s inbound loop); events come
           # buffered until it is ready.
           %{route: route, options: options, principal: principal} = state
+          socket = self()
 
           task =
-            Task.async(fn -> ConversationSocket.open(route, id, options, principal, false) end)
+            Task.async(fn -> ConversationSocket.open(route, id, options, principal, socket) end)
 
-          {:ok, Map.merge(state, %{sub: sub, opening: %{ref: task.ref, buffered: []}})}
+          opening = %{ref: task.ref, buffered: [], taken: nil}
+          {:ok, Map.merge(state, %{sub: sub, opening: opening})}
 
         :sync ->
           case ConversationSocket.open(state.route, id, state.options, state.principal) do

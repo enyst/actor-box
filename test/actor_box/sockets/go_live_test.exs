@@ -49,7 +49,7 @@ defmodule ActorBox.Sockets.GoLiveTest do
       snapshot_time: "2026-12-29T07:00:05.000000"
     }
 
-    buffered = [
+    before = [
       {4, durable(4)},
       {nil, state("idle", "2026-12-29T07:00:04.000000")},
       {nil, state("paused", "2026-12-29T07:00:06.000000")},
@@ -57,9 +57,13 @@ defmodule ActorBox.Sockets.GoLiveTest do
       {nil, state("finished", "2026-12-29T07:00:05.000000")}
     ]
 
+    # Arrived after the snapshot was taken: kept after it, in order, even
+    # at the snapshot's own instant.
+    later = [{nil, state("stuck", "2026-12-29T07:00:05.000000")}, {6, durable(6)}]
+
     # seq 4 is replayed already (the mark); the paused state and seq 5 are
     # newer than the snapshot; idle, and finished at the same instant, older.
-    assert types(ConversationSocket.go_live(frames, sub, buffered)) ==
-             ["sync", "idle", "finished", "running", "paused", 5]
+    assert types(ConversationSocket.go_live(frames, sub, {before, later})) ==
+             ["sync", "idle", "finished", "running", "paused", 5, "stuck", 6]
   end
 end
