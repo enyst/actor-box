@@ -549,10 +549,23 @@ session socket's inbound reader:
   SDK's `FIFOLock` is (`ActorBox.Conversations.StateLock`): the waiting
   socket goes before the run takes the lock again.
 
-An outside person's message (`X-OpenHands-On-Behalf-Of`, which the
-Python server answers with 409 while a step waits for confirmation) is not
-ported: actor-box does not read that header yet, so every message is the
-signed-in member's own and may approve the waiting step, as before.
+Message authors (the last scenario of the file, with an issuer key
+configured and tokens signed for each step with a test-only key both sides
+share): the signed-in member who creates a conversation with a message,
+posts one, or sends one on the session socket is its `author` (id and
+name, from the token; a token without a name saves only the id). An agent
+(subject `member:agent:...`) that names an outside person in
+`X-OpenHands-On-Behalf-Of` (`id=slack%3AU123&name=Dana`, read as
+`parse_qsl` reads it) posts as that person. The header is read on every
+`/api` route (`access.with_on_behalf_of`): anyone but an agent gets 403,
+an id that is not `platform:...` (or names a member or a conversation) or
+a blank name 422. The write log keeps the person as `on_behalf_of`, and the
+conversation a caller without a subject names in `X-OpenHands-Conversation`
+as `conversation`; its lines are ASCII, as `json.dumps` writes them.
+
+Not ported: the 409 an outside person's message with `run` gets while a
+step waits for confirmation. Confirmation mode itself is not ported, so no
+conversation of actor-box's waits for confirmation.
 
 The title's answer waits for the agent's request and the agent's answer
 waits for the title (the fake model tells the title request apart by its

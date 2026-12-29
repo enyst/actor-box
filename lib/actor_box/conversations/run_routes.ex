@@ -24,7 +24,7 @@ defmodule ActorBox.Conversations.RunRoutes do
   @already_running "Conversation already running. Wait for completion or pause first."
 
   @doc "`POST /api/conversations/{conversation_id}/events`."
-  def send_message(conversation_id, body) do
+  def send_message(conversation_id, body, author \\ nil) do
     case API.uuid(conversation_id, ["path", "conversation_id"]) do
       {:error, path_errors} ->
         body_errors =
@@ -39,8 +39,8 @@ defmodule ActorBox.Conversations.RunRoutes do
         not_found =
           {:json, 404, PyJSON.object(detail: "Conversation not found: #{Store.dashed(hex)}")}
 
-        case answer_unlocked(hex, body) do
-          nil -> send_woken(hex, body, not_found)
+        case answer_unlocked(hex, body, author) do
+          nil -> send_woken(hex, body, not_found, author)
           response -> response
         end
     end
@@ -51,7 +51,7 @@ defmodule ActorBox.Conversations.RunRoutes do
   # the state lock: a refused body (422), a saved message_id sent again
   # while a run goes (EventService.send_message returns at once), or a
   # message parked for the step's end. nil otherwise, for the locked path.
-  defp answer_unlocked(hex, body) do
+  defp answer_unlocked(hex, body, author) do
     {dir, _cipher, catalog} = API.catalog()
     conv_dir = Path.join(dir, hex)
 
@@ -85,7 +85,7 @@ defmodule ActorBox.Conversations.RunRoutes do
                   response
 
                 {:ok, message} ->
-                  if Run.park_message(conv_dir, message, id) == :parked, do: success()
+                  if Run.park_message(conv_dir, message, id, author) == :parked, do: success()
               end
           end
       end
@@ -94,7 +94,7 @@ defmodule ActorBox.Conversations.RunRoutes do
     end
   end
 
-  defp send_woken(hex, body, not_found) do
+  defp send_woken(hex, body, not_found, author) do
     Lifecycle.with_woken(
       hex,
       fn dir, cipher, entry ->
@@ -124,7 +124,8 @@ defmodule ActorBox.Conversations.RunRoutes do
               success()
             else
               with {:ok, message} <- Run.message(Model.dump(request, :plaintext)),
-                   {:ok, _entry} <- Run.deliver(dir, hex, cipher, entry, message, message_id) do
+                   {:ok, _entry} <-
+                     Run.deliver(dir, hex, cipher, entry, message, message_id, author) do
                 if run, do: Run.request(dir, hex)
                 success()
               else

@@ -40,7 +40,7 @@ defmodule ActorBox.Sockets.ConversationSocket do
   `NotImplementedError` for what the run cannot do yet (nothing logged).
   """
 
-  alias ActorBox.{Access, Config, Lax, PyDatetime, PyErrors, PyJSON, Wire}
+  alias ActorBox.{Access, Auth, Config, Lax, PyDatetime, PyErrors, PyJSON, Wire}
   alias ActorBox.Conversations.{API, Events, EventLog, Lifecycle, Loaded, Run, Store}
   alias ActorBox.Conversations.Subscribers
   alias ActorBox.PyJSON.Object
@@ -361,16 +361,16 @@ defmodule ActorBox.Sockets.ConversationSocket do
           [error(sub, "Unavailable", "The write could not be logged, so it was refused")]
 
         :ok ->
-          deliver(sub, data)
+          deliver(sub, data, Auth.author(principal))
       end
     end
   end
 
   # Message.model_validate(data), then send_message(message, run=True).
-  defp deliver(sub, data) do
+  defp deliver(sub, data, author) do
     with {:ok, message} <- validate_message(data),
          {:ok, message} <- ported(Run.message(message)),
-         :ok <- park_or_send(sub.conv_dir, message) do
+         :ok <- park_or_send(sub.conv_dir, message, author) do
       []
     else
       {:error, code, detail} -> [error(sub, code, detail)]
@@ -410,18 +410,18 @@ defmodule ActorBox.Sockets.ConversationSocket do
   # the message is parked and saved when the step ends, and the run going
   # reads it (the run asked for meets the one going), so the socket reads
   # on instead of waiting for the step.
-  defp park_or_send(conv_dir, message) do
-    if Run.running?(conv_dir) and Run.park_message(conv_dir, message, nil) == :parked,
+  defp park_or_send(conv_dir, message, author) do
+    if Run.running?(conv_dir) and Run.park_message(conv_dir, message, nil, author) == :parked,
       do: :ok,
-      else: send_and_run(Path.basename(conv_dir), message)
+      else: send_and_run(Path.basename(conv_dir), message, author)
   end
 
-  defp send_and_run(hex, message) do
+  defp send_and_run(hex, message, author) do
     result =
       Lifecycle.with_woken(
         hex,
         fn dir, cipher, entry ->
-          case Run.deliver(dir, hex, cipher, entry, message) do
+          case Run.deliver(dir, hex, cipher, entry, message, nil, author) do
             {:ok, _entry} ->
               Run.request(dir, hex)
               :ok

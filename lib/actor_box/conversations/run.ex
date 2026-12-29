@@ -292,8 +292,9 @@ defmodule ActorBox.Conversations.Run do
   @doc """
   `LocalConversation.send_message` on a woken conversation (`entry`):
   `{:ok, entry}` or `{:error, answer}` when the agent cannot be made ready.
+  `author` is the `MessageAuthor` the saved event shows (`Auth.author/1`).
   """
-  def deliver(dir, hex, cipher, entry, %Object{} = message, message_id \\ nil) do
+  def deliver(dir, hex, cipher, entry, %Object{} = message, message_id \\ nil, author \\ nil) do
     conv_dir = Path.join(dir, hex)
 
     locked(conv_dir, fn ->
@@ -301,12 +302,12 @@ defmodule ActorBox.Conversations.Run do
         if message_id != nil and saved?(conv_dir, message_id),
           # sent again under the same id
           do: {:ok, entry},
-          else: append_user_message(dir, hex, cipher, entry, message, message_id)
+          else: append_user_message(dir, hex, cipher, entry, message, message_id, author)
       end
     end)
   end
 
-  defp append_user_message(dir, hex, cipher, entry, message, message_id) do
+  defp append_user_message(dir, hex, cipher, entry, message, message_id, author) do
     conv_dir = Path.join(dir, hex)
 
     entry =
@@ -336,8 +337,12 @@ defmodule ActorBox.Conversations.Run do
         llm_message: message,
         activated_skills: activated,
         extended_content: extended,
+        author: author,
         kind: "MessageEvent"
       )
+
+    # author: excluded when None (MessageEvent.author's exclude_if).
+    event = if author, do: event, else: Object.delete(event, "author")
 
     {entry, written} = append(conv_dir, entry, event, cipher)
 
@@ -1094,8 +1099,8 @@ defmodule ActorBox.Conversations.Run do
   # _drain_inbox: the messages parked during the step saved in arrival
   # order (one already saved under its message_id is not saved again).
   defp drain_inbox(dir, hex, cipher, entry, inbox) do
-    Enum.reduce(inbox, entry, fn {message, message_id}, entry ->
-      case deliver(dir, hex, cipher, entry, message, message_id) do
+    Enum.reduce(inbox, entry, fn {message, message_id, author}, entry ->
+      case deliver(dir, hex, cipher, entry, message, message_id, author) do
         {:ok, entry} -> entry
         {:error, _} -> entry
       end
@@ -1108,8 +1113,12 @@ defmodule ActorBox.Conversations.Run do
   plaintext `Message` dump) is parked for the step to save when it ends
   (`:parked`); `:not_held` otherwise.
   """
-  def park_message(conv_dir, %Object{} = message, message_id),
-    do: GenServer.call(__MODULE__, {:park_message, Path.expand(conv_dir), {message, message_id}})
+  def park_message(conv_dir, %Object{} = message, message_id, author \\ nil),
+    do:
+      GenServer.call(
+        __MODULE__,
+        {:park_message, Path.expand(conv_dir), {message, message_id, author}}
+      )
 
   # _aexecute_actions: the batch cut after a finish, each action run in
   # order and its result appended; a finish ends the run.

@@ -38,8 +38,26 @@ defmodule ActorBox.Access do
   end
 
   defp log_write(principal, request) do
-    append(auth_log_path(), principal, request.route.method, request.route.path, request.params)
+    append(auth_log_path(), principal, request.route.method, request.route.path, request.params,
+      conversation: acting_conversation(principal, Map.get(request, :headers, []))
+    )
   end
+
+  # acting_conversation: the conversation a caller without a subject (a
+  # project tool on the internal credential) says it acts for, cut to 64
+  # characters; only for attribution.
+  defp acting_conversation(%Principal{subject: nil}, headers) do
+    case List.keyfind(headers, "x-openhands-conversation", 0) do
+      {_, value} ->
+        value = value |> String.trim() |> String.slice(0, 64)
+        if value != "", do: value
+
+      nil ->
+        nil
+    end
+  end
+
+  defp acting_conversation(_principal, _headers), do: nil
 
   @doc "Where writes are logged."
   def auth_log_path do
@@ -47,20 +65,30 @@ defmodule ActorBox.Access do
     Path.join(base, "auth_log.jsonl")
   end
 
-  @doc "Append one line for a write. Never holds bodies, queries or headers."
-  def append(path, %Principal{} = principal, method, route, params) do
-    fields = [
-      time: timestamp(),
-      credential: credential(principal.kind),
-      subject: principal.subject,
-      name: principal.name,
-      method: method,
-      route: route,
-      params: Map.new(params, fn {k, v} -> {to_string(k), to_string(v)} end)
-    ]
+  @doc """
+  Append one line for a write. Never holds bodies, queries or headers
+  other than the acting conversation (`conversation:`) and the person an
+  agent posts for.
+  """
+  def append(path, %Principal{} = principal, method, route, params, opts \\ []) do
+    fields =
+      [
+        time: timestamp(),
+        credential: credential(principal.kind),
+        subject: principal.subject,
+        name: principal.name,
+        method: method,
+        route: route,
+        params: Map.new(params, fn {k, v} -> {to_string(k), to_string(v)} end)
+      ] ++
+        if(opts[:conversation], do: [conversation: opts[:conversation]], else: []) ++
+        case principal.on_behalf_of do
+          {id, name} -> [on_behalf_of: ActorBox.PyJSON.object(id: id, name: name)]
+          nil -> []
+        end
 
     line =
-      "{" <> Enum.map_join(fields, ",", fn {k, v} -> "\"#{k}\":" <> JSON.encode!(v) end) <> "}\n"
+      ActorBox.PyJSON.encode_ascii!(ActorBox.PyJSON.object(fields)) <> "\n"
 
     with :ok <- File.mkdir_p(Path.dirname(path)),
          :ok <- regular_or_absent(path),
