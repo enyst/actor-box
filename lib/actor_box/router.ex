@@ -389,11 +389,18 @@ defmodule ActorBox.Router do
 
     with {:ok, principal} <-
            Auth.authenticate(config, [key], Auth.bearer_token(conn), allow_read: true),
-         :ok <- Access.authorize(config, principal, request) do
+         {:ok, principal} <- Auth.with_on_behalf_of(principal, conn.req_headers),
+         :ok <- Access.authorize(config, principal, Map.put(request, :headers, conn.req_headers)) do
       conn |> put_private(:principal, principal) |> handle(route, params)
     else
       :error ->
         json(conn, 401, %{detail: "Unauthorized"})
+
+      {:error, :forbidden, detail} ->
+        json(conn, 403, %{detail: detail})
+
+      {:error, :unprocessable, detail} ->
+        json(conn, 422, %{detail: detail})
 
       {:error, :forbidden} ->
         json(conn, 403, %{detail: "This needs write access"})
@@ -488,7 +495,12 @@ defmodule ActorBox.Router do
     do:
       render(
         conn,
-        Lifecycle.create(conn.private[:body], conn.query_string, Map.new(conn.req_headers))
+        Lifecycle.create(
+          conn.private[:body],
+          conn.query_string,
+          Map.new(conn.req_headers),
+          Auth.author(conn.private.principal)
+        )
       )
 
   defp apply_handler(:conversation_update, conn, %{"conversation_id" => id}),
@@ -516,7 +528,15 @@ defmodule ActorBox.Router do
     do: render(conn, Events.batch(id, conn.private[:body], conn.private.principal))
 
   defp apply_handler(:send_message, conn, %{"conversation_id" => id}),
-    do: render(conn, ActorBox.Conversations.RunRoutes.send_message(id, conn.private[:body]))
+    do:
+      render(
+        conn,
+        ActorBox.Conversations.RunRoutes.send_message(
+          id,
+          conn.private[:body],
+          Auth.author(conn.private.principal)
+        )
+      )
 
   defp apply_handler(:conversation_run, conn, %{"conversation_id" => id}),
     do: render(conn, ActorBox.Conversations.RunRoutes.run(id))

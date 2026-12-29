@@ -18,13 +18,20 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   alias ActorBox.PyJSON
   alias ActorBox.PyJSON.Object
-  alias ActorBox.Test.{FakeLLM, WsClient}
+  alias ActorBox.Test.{FakeLLM, TokenSigner, WsClient}
 
   @gate_socket "/tmp/actor-box-qa-gate.sock"
   @fixture_path "test/fixtures/agent_run_http.json"
   @external_resource @fixture_path
   {:ok, fixture} = PyJSON.decode(File.read!(@fixture_path))
   @session_key Object.get(fixture, "session_key")
+
+  # The recorder's test-only key (AUTH_JWK): a step's `token` claims are
+  # signed with it here, as there.
+  @auth_key fixture
+            |> Object.get("auth_key")
+            |> Object.get("jwk")
+            |> TokenSigner.from_jwk("qa-run")
   @ids fixture |> Object.get("ids") |> Map.get(:pairs) |> Map.new()
   @scenarios Object.get(fixture, "scenarios")
   @unknown "ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -343,10 +350,36 @@ defmodule ActorBox.AgentRunHTTPTest do
       "ws_open" ->
         {101, socket} = WsClient.connect(ctx.port, resolve(Object.get(step, "path"), ctx))
 
-        :ok =
-          WsClient.send_text(socket, JSON.encode!(%{type: "auth", session_api_key: @session_key}))
+        auth =
+          case Object.get(step, "token") do
+            nil -> %{type: "auth", session_api_key: @session_key}
+            claims -> %{type: "auth", token: token(claims)}
+          end
+
+        :ok = WsClient.send_text(socket, JSON.encode!(auth))
 
         %{ctx | sockets: Map.put(ctx.sockets, Object.get(step, "socket"), socket)}
+
+      "auth_log" ->
+        log = Path.join([@root, "persist", "auth_log.jsonl"])
+
+        lines =
+          if File.exists?(log), do: String.split(File.read!(log), "\n", trim: true), else: []
+
+        got =
+          Enum.map(lines, fn line ->
+            line
+            |> String.replace(~r/^\{"time":"[^"]+"/, ~s({"time":"{time}"))
+            |> norm(ctx)
+            |> PyJSON.decode()
+            |> elem(1)
+          end)
+
+        assert got == Object.get(step, "lines"),
+               "#{name}: write log differs\n" <>
+                 diff(PyJSON.encode!(Object.get(step, "lines")), PyJSON.encode!(got))
+
+        ctx
 
       "ws_send" ->
         socket = Map.fetch!(ctx.sockets, Object.get(step, "socket"))
@@ -646,7 +679,15 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     File.write!(
       Path.join(root, "config.json"),
-      JSON.encode!(%{session_api_keys: [@session_key], enable_browser: browser})
+      JSON.encode!(%{
+        session_api_keys: [@session_key],
+        enable_browser: browser,
+        auth_public_keys:
+          if(Object.get(config, "auth") == true,
+            do: [TokenSigner.config_entry(@auth_key)],
+            else: []
+          )
+      })
     )
 
     # A Chromium is "found" so that enable_browser alone decides, as it did
@@ -763,10 +804,24 @@ defmodule ActorBox.AgentRunHTTPTest do
            [{"content-type", "application/json"}]},
         else: {nil, []}
 
-    [{"x-session-api-key", @session_key} | headers]
+    credential =
+      case Object.get(step, "token") do
+        nil -> [{"x-session-api-key", @session_key}]
+        claims -> [{"authorization", "Bearer " <> token(claims)}]
+      end
+
+    extra =
+      case Object.get(step, "headers") do
+        nil -> []
+        %Object{pairs: pairs} -> Enum.map(pairs, fn {k, v} -> {String.downcase(k), v} end)
+      end
+
+    (credential ++ headers ++ extra)
     |> Enum.reduce(conn(method, path, body), fn {k, v}, c -> Plug.Conn.put_req_header(c, k, v) end)
     |> ActorBox.Router.call([])
   end
+
+  defp token(%Object{pairs: pairs}), do: TokenSigner.sign(@auth_key, Map.new(pairs))
 
   defp content_type(conn) do
     case Plug.Conn.get_resp_header(conn, "content-type") do

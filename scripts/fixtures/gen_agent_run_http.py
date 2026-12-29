@@ -125,6 +125,46 @@ from openhands.agent_server.api import create_app
 from openhands.agent_server.config import Config
 
 SESSION_KEY = "qa-run-session-key"
+# A test-only P-384 key (never used anywhere else): scenarios with
+# `"auth": True` in their config trust it, and a step's `token` claims are
+# signed with it at run time (a token lives an hour at most, so tokens are
+# not recorded; the replay signs the same claims with this key).
+AUTH_JWK = {
+    "kty": "EC",
+    "crv": "P-384",
+    "x": "nCLQIhHUKcY7yw7wkPjcopGrFBaG1PKM1pRWaPS0exBVLtfdTL3lpAY1gLD1LKKL",
+    "y": "yeeU_1X1KMfxr8OFMmuNO0A0inw_k0qeYT0WK_Qxvxk2jnEN0OQIiHWQANDIbFo4",
+    "d": "P0b_EvA-FnHjormOxazW4AxH9PPwKOsZT7YbffxqYuplqxDNDHQ-o9ur82pqIACD",
+}
+AUTH_KID = "qa-run"
+
+
+def auth_token(claims):
+    from joserfc import jwk, jwt
+
+    now = int(time.time())
+    full = {"iss": "https://canvas.test", "aud": "agent-server", "sub": "github:1", "scope": "api", "nbf": now - 5, "exp": now + 600}
+    full.update(claims)
+    return jwt.encode({"alg": "ES384", "kid": AUTH_KID}, full, jwk.ECKey.import_key(AUTH_JWK), algorithms=["ES384"])
+
+
+def auth_public_keys():
+    from joserfc import jwk
+
+    public = jwk.ECKey.import_key(AUTH_JWK).as_pem(private=False).decode()
+    return [{"kid": AUTH_KID, "public_key": public, "issuer": "https://canvas.test", "audience": "agent-server"}]
+
+
+def step_headers(step, headers):
+    """A step's request headers: its `token`'s bearer in place of the
+    session key, then its own `headers`."""
+    out = dict(headers)
+    if "token" in step:
+        out.pop("X-Session-API-Key", None)
+        out["Authorization"] = "Bearer " + auth_token(step["token"])
+    out.update(step.get("headers", {}))
+    return out
+
 QUIET = 1.0
 MODEL = "openai/fake-model"
 API_KEY = "sk-fake-key"
@@ -192,6 +232,8 @@ NAMES = [
     "termlookup",
     "termlease",
     "sockinbox",
+    "authors",
+    "authpark",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -543,6 +585,7 @@ def make_config(root, config):
         conversations_path=root / "conversations",
         preload_tools=False,
         enable_browser=config.get("enable_browser", False),
+        auth_public_keys=auth_public_keys() if config.get("auth") else [],
     )
 
 
@@ -897,7 +940,7 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
             kind = step["op"]
             if kind == "http":
                 path = resolve(step["path"], root, fake.url)
-                kwargs = {"headers": dict(headers)}
+                kwargs = {"headers": step_headers(step, headers)}
                 if "body" in step:
                     kwargs["content"] = resolve(json.dumps(step["body"], ensure_ascii=False), root, fake.url).encode()
                     kwargs["headers"]["Content-Type"] = "application/json"
@@ -932,8 +975,16 @@ def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
             elif kind == "ws_open":
                 ws = client.websocket_connect(resolve(step["path"], root, fake.url))
                 ws.__enter__()
-                ws.send_text(json.dumps({"type": "auth", "session_api_key": SESSION_KEY}))
+                if "token" in step:
+                    ws.send_text(json.dumps({"type": "auth", "token": auth_token(step["token"])}))
+                else:
+                    ws.send_text(json.dumps({"type": "auth", "session_api_key": SESSION_KEY}))
                 sockets[step["socket"]] = ws
+            elif kind == "auth_log":
+                # The write log's lines, the time normalized.
+                log = root / "persist" / "auth_log.jsonl"
+                lines = log.read_text().splitlines() if log.exists() else []
+                out["lines"] = [json.loads(norm(re.sub(r'^\{"time":"[^"]+"', '{"time":"{time}"', line))) for line in lines]
             elif kind == "ws_send":
                 sockets[step["socket"]].send_text(resolve(step["text"], root, fake.url))
             elif kind == "ws_recv":
@@ -2620,6 +2671,113 @@ GATE_SCENARIOS = [
             http("its events", A + "/{sockinbox}/events/search"),
         ],
     },
+    {
+        # Message authors (MessageEvent.author): the signed-in member who
+        # sends a message, from their token, or the outside person an agent
+        # (subject member:agent:...) names in X-OpenHands-On-Behalf-Of
+        # (access.with_on_behalf_of, on every /api route). Each write is
+        # logged with the person it was for.
+        "name": "message authors: members, and an agent posting for an outside person",
+        "config": {"auth": True},
+        "llm": [
+            completion("Hello, QA Member.", 1),
+            completion("Hello, Dana.", 2),
+            completion("Hello from the socket.", 3),
+        ],
+        "steps": [
+            {**create("a member creates it with a message", "authors", "Hi there."), "token": {"name": "QA Member"}},
+            wait("authors"),
+            {**http("a member without a name, no run", A + "/{authors}/events", "POST", message("No name on my token.", run=False)), "token": {"sub": "github:2"}},
+            {
+                **http("an agent for an outside person, with run", A + "/{authors}/events", "POST", message("Hi from Slack."), async_=True),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            wait("authors"),
+            {
+                **http("a member may not post for someone", A + "/{authors}/events", "POST", message("Not mine to send.", run=False)),
+                "token": {"name": "QA Member"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            {
+                **http("nor a reader, even on a read route", A + "/{authors}/events/count"),
+                "token": {"scope": "api:read"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            {
+                **http("nor the session key", A + "/count"),
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            {
+                **http("an agent naming a member: 422", A + "/{authors}/events", "POST", message("x", run=False)),
+                "token": {"sub": "member:agent:bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=member%3Agithub%3A1&name=Dana"},
+            },
+            {
+                **http("an agent naming no one: 422", A + "/{authors}/events", "POST", message("x", run=False)),
+                "token": {"sub": "member:agent:bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "name=Dana"},
+            },
+            {
+                **http("an agent with a blank name: 422", A + "/{authors}/events", "POST", message("x", run=False)),
+                "token": {"sub": "member:agent:bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=%20%20"},
+            },
+            {
+                **http("an agent on a read route, for a person", A + "/{authors}/events/count"),
+                "token": {"sub": "member:agent:bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana%20%C3%85."},
+            },
+            {"op": "ws_open", "name": "a member's session socket", "socket": "session", "path": "/sockets/session/{authors}", "token": {"name": "QA Member"}},
+            {"op": "ws_recv", "name": "session sync", "socket": "session"},
+            {
+                "op": "ws_send",
+                "name": "a message on it",
+                "socket": "session",
+                "async": True,
+                "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "From my socket."}]}),
+            },
+            wait("authors"),
+            {"op": "ws_recv", "name": "the run on the socket", "socket": "session"},
+            {"op": "ws_close", "name": "close session", "socket": "session"},
+            http("its events", A + "/{authors}/events/search"),
+            {"op": "auth_log", "name": "the write log"},
+        ],
+    },
+    {
+        # Messages parked while the step's command holds the state lock keep
+        # their authors when the step saves them: a member's on the session
+        # socket, and an agent's for an outside person over HTTP.
+        "name": "authored messages parked while a tool runs",
+        "config": {"auth": True},
+        "llm": [
+            tool_reply([terminal("call_authpark_1", "sleep 5 && echo slept", timeout=12)], 1),
+            completion("Read both notes.", 2, 1500, 10),
+        ],
+        "steps": [
+            {**create("a member creates it with a message", "authpark", "Sleep a bit."), "token": {"name": "QA Member"}},
+            {"op": "sleep", "name": "the command is running", "seconds": 1.5},
+            {"op": "ws_open", "name": "another member's session socket", "socket": "session", "path": "/sockets/session/{authpark}?after_seq=-1", "token": {"sub": "github:3", "name": "Socket Member"}},
+            {
+                "op": "ws_send",
+                "name": "a note on the socket while the command runs",
+                "socket": "session",
+                "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "A note from the socket."}]}),
+            },
+            {"op": "sleep", "name": "the socket's note is parked first", "seconds": 0.5},
+            {
+                **http("a note for an outside person while the command runs: parked", A + "/{authpark}/events", "POST", message("A note from Slack.", run=False), quick=True),
+                "token": {"sub": "member:agent:bridge", "name": "Slack bridge"},
+                "headers": {"X-OpenHands-On-Behalf-Of": "id=slack%3AU123&name=Dana"},
+            },
+            wait("authpark"),
+            {"op": "ws_close", "name": "close the socket", "socket": "session"},
+            {"op": "ws_open", "name": "reconnect from the start", "socket": "again", "path": "/sockets/session/{authpark}?after_seq=-1"},
+            {"op": "ws_recv", "name": "the replay, with both authors", "socket": "again"},
+            {"op": "ws_close", "name": "close it", "socket": "again"},
+            http("its events", A + "/{authpark}/events/search"),
+        ],
+    },
 ]
 
 
@@ -2639,6 +2797,7 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
+        "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
         "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + GATE_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)

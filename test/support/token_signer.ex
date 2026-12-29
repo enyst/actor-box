@@ -15,6 +15,24 @@ defmodule ActorBox.Test.TokenSigner do
     %{kid: kid, private: private, pem: pem}
   end
 
+  @doc "A key from a private P-384 JWK (a map or `PyJSON.Object` with `d`, `x`, `y`)."
+  def from_jwk(%ActorBox.PyJSON.Object{pairs: pairs}, kid), do: from_jwk(Map.new(pairs), kid)
+
+  def from_jwk(%{} = jwk, kid) do
+    get = fn k -> Base.url_decode64!(Map.fetch!(jwk, k), padding: false) end
+    public = <<4>> <> get.("x") <> get.("y")
+
+    pem =
+      :public_key.pem_encode([
+        :public_key.pem_entry_encode(
+          :SubjectPublicKeyInfo,
+          {{:ECPoint, public}, {:namedCurve, {1, 3, 132, 0, 34}}}
+        )
+      ])
+
+    %{kid: kid, private: get.("d"), pem: pem}
+  end
+
   def config_entry(key, overrides \\ %{}) do
     Map.merge(
       %{

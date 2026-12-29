@@ -392,6 +392,26 @@ defmodule ActorBox.PyJSON do
   @spec encode_spaced!(term) :: binary
   def encode_spaced!(value), do: value |> spaced() |> IO.iodata_to_binary()
 
+  @doc """
+  Encode as `json.dumps(value, separators=(",", ":"))` does: ASCII only,
+  compact, on one line.
+  """
+  @spec encode_ascii!(term) :: binary
+  def encode_ascii!(value), do: value |> compact() |> IO.iodata_to_binary()
+
+  defp compact(%Object{pairs: pairs}),
+    do: [
+      ?{,
+      Enum.map_intersperse(pairs, ",", fn {k, v} ->
+        [ascii_string(to_string(k)), ":", compact(v)]
+      end),
+      ?}
+    ]
+
+  defp compact(%{} = map) when not is_struct(map), do: compact(%Object{pairs: Map.to_list(map)})
+  defp compact(list) when is_list(list), do: [?[, Enum.map_intersperse(list, ",", &compact/1), ?]]
+  defp compact(value), do: indented(value, 0)
+
   defp spaced(%Object{pairs: pairs}),
     do: [
       ?{,

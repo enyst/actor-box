@@ -43,8 +43,11 @@ defmodule ActorBox.Conversations.Lifecycle do
 
   ## POST /api/conversations
 
-  @doc "`start_conversation`. `headers` are the request's, lower-cased names."
-  def create(body, query_string, headers) do
+  @doc """
+  `start_conversation`. `headers` are the request's, lower-cased names;
+  `author` the `MessageAuthor` its first message shows (`Auth.author/1`).
+  """
+  def create(body, query_string, headers, author \\ nil) do
     query = API.query(query_string)
     include = API.bool_param(query, "include_skills", false)
 
@@ -53,7 +56,7 @@ defmodule ActorBox.Conversations.Lifecycle do
         response
 
       {{:ok, include}, {:ok, request}} ->
-        start(request, body, include, headers)
+        start(request, body, include, headers, author)
 
       {include, request} ->
         query_errors = with {:error, errors} <- include, do: errors
@@ -65,7 +68,7 @@ defmodule ActorBox.Conversations.Lifecycle do
   defp only_errors(errors) when is_list(errors), do: errors
   defp only_errors(_), do: []
 
-  defp start(request, body, include, headers) do
+  defp start(request, body, include, headers, author) do
     with :ok <- local_runtime(request),
          :ok <- refuse_server_owned_tags(Model.get(request, "tags")),
          {:ok, request} <- observability_headers(request, body, headers) do
@@ -75,7 +78,7 @@ defmodule ActorBox.Conversations.Lifecycle do
       if Map.has_key?(catalog.records, hex) do
         reuse(dir, cipher, catalog, hex, include)
       else
-        create_new(request, hex, dir, cipher, catalog, include)
+        create_new(request, hex, dir, cipher, catalog, include, author)
       end
     end
   end
@@ -200,7 +203,7 @@ defmodule ActorBox.Conversations.Lifecycle do
     end
   end
 
-  defp create_new(request, hex, dir, cipher, catalog, include) do
+  defp create_new(request, hex, dir, cipher, catalog, include, author) do
     settings = load_settings(cipher)
 
     with :ok <- check_parent(request, hex, catalog),
@@ -237,7 +240,7 @@ defmodule ActorBox.Conversations.Lifecycle do
           # started, the answer composed before the run takes a step.
           with_woken(hex, fn dir, cipher, entry ->
             message_id = request |> Model.get("initial_message") |> Model.get("message_id")
-            {:ok, entry} = Run.deliver(dir, hex, cipher, entry, message, message_id)
+            {:ok, entry} = Run.deliver(dir, hex, cipher, entry, message, message_id, author)
             answer = {:json, 201, render(compose!(entry.stored, entry.state, []), include)}
             Run.start(dir, hex)
             answer
