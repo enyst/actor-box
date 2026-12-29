@@ -24,6 +24,13 @@ defmodule ActorBox.Sockets.ConversationSocket do
   4010, deleting closes with 4004 `Conversation deleted`
   (`ActorBox.Conversations.Subscribers`).
 
+  The session socket's writer reads the client's frames from the start
+  (`early/3`), while the snapshot waits for the state lock a running
+  step holds; a message sent meanwhile is parked for the step to save
+  when it ends (`Run.park_message/3`), and events come buffered until the
+  snapshot is sent (`go_live/3`). The events socket reads only once
+  subscribed, as `sockets.py` does.
+
   Inbound frames: a redundant auth frame is ignored. Anything else is a
   write: a reader is refused (`Forbidden`), as in Python. A writer's frame
   is validated as a `Message` and delivered with a run, as
@@ -115,7 +122,11 @@ defmodule ActorBox.Sockets.ConversationSocket do
   path id): `{:ok, frames, sub}` with the text frames to send first, or
   `{:close, code, reason}`.
   """
-  def open(route, id, options, principal) do
+  def open(route, id, options, principal, subscribe \\ true) do
+    # `subscribe`: true subscribes the caller; a pid (the socket that
+    # subscribed early, `early/3`) is told `:snapshot_taken` once the
+    # snapshot and the log's length are read, marking the snapshot's place
+    # among the events it buffers.
     hex = Store.hex(id)
     reader = principal.role == :read
 
@@ -132,7 +143,7 @@ defmodule ActorBox.Sockets.ConversationSocket do
         true ->
           case Loaded.get(dir, hex) do
             nil -> {:close, 1013, "conversation_not_running"}
-            entry -> start(route, Path.join(dir, hex), entry, options, true)
+            entry -> start(route, Path.join(dir, hex), entry, options, true, subscribe)
           end
       end
     else
@@ -140,7 +151,7 @@ defmodule ActorBox.Sockets.ConversationSocket do
         Lifecycle.with_woken(
           hex,
           fn dir, _cipher, entry ->
-            {:subscribed, start(route, Path.join(dir, hex), entry, options, false)}
+            {:subscribed, start(route, Path.join(dir, hex), entry, options, false, subscribe)}
           end,
           :unknown
         )
@@ -153,12 +164,35 @@ defmodule ActorBox.Sockets.ConversationSocket do
     end
   end
 
+  @doc """
+  The session socket's writer, as `session_socket.py` serves it: the
+  client's frames are read from the start, while subscribing waits for the
+  state lock a running step holds. `{:ok, sub}`, a stand-in subscription
+  for the frames read meanwhile, with the calling process subscribed to
+  the conversation's events (buffered by the caller until the snapshot is
+  ready); `:sync` when the socket opens as before (a reader, or the events
+  socket, which reads only once subscribed).
+  """
+  def early(%{path: @session}, id, principal) do
+    if principal.role == :read do
+      :sync
+    else
+      {dir, _cipher, _catalog} = API.catalog()
+      conv_dir = Path.join(dir, Store.hex(id))
+      :ok = Subscribers.subscribe(conv_dir)
+      {:ok, %{kind: :session, reader: false, mark: nil, conv_dir: conv_dir}}
+    end
+  end
+
+  def early(_route, _id, _principal), do: :sync
+
   # Subscribe first, then read the log: an event appended in between is
   # in the mailbox and is deduplicated against the replay.
-  defp start(route, conv_dir, entry, options, reader) do
-    :ok = Subscribers.subscribe(conv_dir)
+  defp start(route, conv_dir, entry, options, reader, subscribe) do
+    if subscribe == true, do: :ok = Subscribers.subscribe(conv_dir)
     snapshot = entry.state |> Events.full_state() |> shown(reader)
     index = EventLog.index(conv_dir)
+    if is_pid(subscribe), do: send(subscribe, :snapshot_taken)
 
     result =
       case route.path do
@@ -223,14 +257,55 @@ defmodule ActorBox.Sockets.ConversationSocket do
         []
       end
 
-    sub = %{kind: :session, reader: reader, mark: if(replayed, do: through)}
+    sub = %{
+      kind: :session,
+      reader: reader,
+      mark: if(replayed, do: through),
+      through: through,
+      snapshot_time: Object.get(snapshot, "timestamp")
+    }
+
     frames = [sync | durables] ++ [PyJSON.object(type: "transient", event: snapshot)]
     {:ok, Enum.map(frames, &PyJSON.encode!/1), sub}
   end
 
   defp durable(seq, event), do: PyJSON.object(type: "durable", seq: seq, event: event)
 
+  @doc """
+  `_SessionSubscriber.go_live`: the opening frames (the snapshot last)
+  with the events buffered while the snapshot waited, in arrival order,
+  around it (`_order_around_snapshot`). `buffered` is `{before, after}`:
+  the events that arrived before the snapshot was taken, and those after.
+  Of the first, one newer than the snapshot goes after it and the rest
+  before: a logged event is newer when it lies past the log's end as read,
+  one not logged (a `full_state` published meanwhile) when its timestamp
+  is later than the snapshot's. The later arrivals follow, in order. Each
+  is sent as `live/3` sends it (one already replayed is not sent again).
+  """
+  def go_live(frames, sub, {buffered, arrived_after}) do
+    {opening, snapshot} = Enum.split(frames, -1)
+
+    {newer, older} =
+      Enum.split_with(buffered, fn
+        {nil, event} -> later?(Object.get(event, "timestamp"), sub.snapshot_time)
+        {seq, _event} -> sub.through == nil or seq > sub.through
+      end)
+
+    emit = &Enum.flat_map(&1, fn {seq, event} -> live(sub, seq, event) end)
+    opening ++ emit.(older) ++ snapshot ++ emit.(newer) ++ emit.(arrived_after)
+  end
+
   ## Live
+
+  # event.timestamp > snapshot.timestamp, as datetimes (naive ISO text).
+  defp later?(a, b) when is_binary(a) and is_binary(b) do
+    case {NaiveDateTime.from_iso8601(a), NaiveDateTime.from_iso8601(b)} do
+      {{:ok, a}, {:ok, b}} -> NaiveDateTime.compare(a, b) == :gt
+      _ -> a > b
+    end
+  end
+
+  defp later?(_a, _b), do: false
 
   @doc "The frames for an event the conversation published (`seq` nil if not logged)."
   def live(%{kind: :events} = sub, _seq, event) do
@@ -295,7 +370,7 @@ defmodule ActorBox.Sockets.ConversationSocket do
   defp deliver(sub, data) do
     with {:ok, message} <- validate_message(data),
          {:ok, message} <- ported(Run.message(message)),
-         :ok <- send_and_run(Path.basename(sub.conv_dir), message) do
+         :ok <- park_or_send(sub.conv_dir, message) do
       []
     else
       {:error, code, detail} -> [error(sub, code, detail)]
@@ -330,6 +405,16 @@ defmodule ActorBox.Sockets.ConversationSocket do
 
   defp ported({:error, {:json, _, body}}),
     do: {:error, "NotImplementedError", Object.get(body, "detail")}
+
+  # _park_or_lock_state: while a step's tool calls hold the state lock,
+  # the message is parked and saved when the step ends, and the run going
+  # reads it (the run asked for meets the one going), so the socket reads
+  # on instead of waiting for the step.
+  defp park_or_send(conv_dir, message) do
+    if Run.running?(conv_dir) and Run.park_message(conv_dir, message, nil) == :parked,
+      do: :ok,
+      else: send_and_run(Path.basename(conv_dir), message)
+  end
 
   defp send_and_run(hex, message) do
     result =

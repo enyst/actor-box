@@ -93,8 +93,31 @@ defmodule ActorBox.Sockets.Socket do
 
   def handle_info(:token_expired, state), do: close(4001, "Token expired", state)
 
+  def handle_info({:conversation_event, seq, event}, %{opening: %{}} = state),
+    do: {:ok, update_in(state.opening.buffered, &[{seq, event} | &1])}
+
+  # The snapshot's place among the buffered events.
+  def handle_info(:snapshot_taken, %{opening: %{}} = state),
+    do: {:ok, put_in(state.opening.taken, length(state.opening.buffered))}
+
   def handle_info({:conversation_event, seq, event}, %{sub: %{}} = state),
     do: push(ConversationSocket.live(state.sub, seq, event), state)
+
+  def handle_info({ref, result}, %{opening: %{ref: ref} = opening} = state) do
+    Process.demonitor(ref, [:flush])
+    state = Map.delete(state, :opening)
+
+    case result do
+      {:ok, frames, sub} ->
+        buffered = Enum.reverse(opening.buffered)
+        split = Enum.split(buffered, opening.taken || length(buffered))
+        frames = ConversationSocket.go_live(frames, sub, split)
+        push(frames, %{state | sub: sub})
+
+      {:close, code, reason} ->
+        close(code, reason, state)
+    end
+  end
 
   def handle_info({:conversation_close, code, reason}, %{sub: %{}} = state),
     do: close(code, reason, state)
@@ -113,9 +136,25 @@ defmodule ActorBox.Sockets.Socket do
     if ConversationSocket.route?(state.route) do
       id = state.params["conversation_id"]
 
-      case ConversationSocket.open(state.route, id, state.options, state.principal) do
-        {:ok, frames, sub} -> push(frames, %{state | sub: sub})
-        {:close, code, reason} -> close(code, reason, state)
+      case ConversationSocket.early(state.route, id, state.principal) do
+        {:ok, sub} ->
+          # Frames are read while the snapshot waits for a running step's
+          # state lock (`session_socket.py`'s inbound loop); events come
+          # buffered until it is ready.
+          %{route: route, options: options, principal: principal} = state
+          socket = self()
+
+          task =
+            Task.async(fn -> ConversationSocket.open(route, id, options, principal, socket) end)
+
+          opening = %{ref: task.ref, buffered: [], taken: nil}
+          {:ok, Map.merge(state, %{sub: sub, opening: opening})}
+
+        :sync ->
+          case ConversationSocket.open(state.route, id, state.options, state.principal) do
+            {:ok, frames, sub} -> push(frames, %{state | sub: sub})
+            {:close, code, reason} -> close(code, reason, state)
+          end
       end
     else
       bash_open(state)
