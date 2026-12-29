@@ -57,6 +57,7 @@ from openhands.agent_server.persistence import models as persisted
 from openhands.agent_server.persistence.models import PersistedSettings, Secrets
 from openhands.sdk.settings.api_models import MCPServerPatch, SecretCreateRequest
 from openhands.agent_server.llm_router import SubscriptionDevicePollRequest
+from openhands.agent_server.mcp_router import MCPTestRequest
 from openhands.agent_server.profiles_router import (
     RenameProfileRequest,
     SaveProfileRequest,
@@ -169,6 +170,7 @@ EXTRA_ROOTS = (
     ConfirmationResponseRequest,
     SetConfirmationPolicyRequest,
     SetSecurityAnalyzerRequest,
+    MCPTestRequest,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)

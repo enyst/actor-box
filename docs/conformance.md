@@ -823,8 +823,8 @@ Not matched:
   `SystemPromptEvent`; actor-box waits for it), the 2026-07-28 protocol
   itself, `tools/list_changed`, servers added at run time, secrets
   expanded into a call's arguments (they are masked in its output, as with
-  every tool), OAuth, and the `/api/mcp` routes (`POST /api/mcp/test`,
-  which the UI's "Add custom server" dialog runs, answers 501).
+  every tool), and OAuth (the `/api/mcp/oauth` routes answer 501).
+  `POST /api/mcp/test` is ported (see "the MCP server probe" below).
 
 ### F05, the terminal
 
@@ -993,15 +993,76 @@ the per-server `timeout` and `sse_read_timeout`, stream resumption, and
 redirects. A redirect is not followed. Python follows one on the same
 origin and drops the configured headers off it.
 
-Not ported yet: `POST /api/mcp/test`, the probe the UI's "Add custom
-server" dialog runs before it saves a server (501). A server added to
-the settings by other means runs in conversations as described above.
+`POST /api/mcp/test`, the probe the UI's "Add custom server" dialog runs
+before it saves a server, has its own section below.
 
 The client also has ExUnit checks against the same server in its other
 modes. Its writes go in order: the tools are listed only once the
 `initialized` notification's POST is answered. A tool call's streamed
 response counts when it arrives, not when the server ends the stream. A
 server that gives no session id gets no GET stream and no DELETE.
+
+### F05, the MCP server probe
+
+`POST /api/mcp/test` (`ActorBox.MCP.Probe`) connects to one candidate
+server, lists its tools, optionally calls one tool the caller names, and
+closes the connection. `scripts/fixtures/gen_mcp_test_http.py` records
+the Python server's answers in 5 scenarios (55 requests) and
+`test/actor_box/mcp_test_http_test.exs` replays them, requiring the same
+status and JSON body. The MCP server is the test server, over stdio and,
+for one scenario, over HTTP on port 47813 (`MCP_TOKEN` set, so a request
+without the token is answered 401). With `$MCP_EXTRA_TOOLS` set, the test
+server also offers `getenv` and `sleep`, which the probe uses to read back
+a substituted value and to time out a tool call. The other scenarios'
+tool lists are unchanged.
+
+The request is validated as `MCPTestRequest`, generated into
+`priv/python/settings_models.json` like the settings models. That covers
+the `type` union, a `type` taken from `transport` or inferred, the
+refused top-level `authentication`, `auth` next to an `Authorization`
+header, and the bounds on `name` and `timeout`. A blank name is the
+default `test-server`. The recording covers 16 refused bodies.
+
+Then, as in Python:
+
+- Encrypted `env` and `headers` values are decrypted with the server's
+  cipher.
+- `${NAME}` references are expanded from the saved secrets, then the
+  server's environment, then the reference's default. A reference that
+  nothing resolves fails the probe ("No secret named ..."), all such names
+  sorted. A value that is invalid once expanded fails it with the error
+  locations only.
+- Every value substituted is masked as `<secret-hidden>` in the error and
+  in the tool's text, in each form text can echo it: literal,
+  JSON-escaped, `+` for a space, percent-encoded. An environment value is
+  masked only from 8 characters, and a Basic credential also in its
+  base64 form. Errors then go through `redact_text_secrets`
+  (`ActorBox.Redact.text_secrets/1`).
+
+The failures and their kinds follow the Python stack:
+
+- `connection`: fastmcp's "Client failed to connect: ...", for a command
+  that is not found (`[Errno 2] ...`), a working directory that cannot
+  be entered (`[Errno 2]`, `[Errno 20]`), and a server that cannot be
+  reached (httpx's "All connection attempts failed").
+- `timeout`: the connection and listing take longer than `timeout`. The
+  message names the server.
+- `unknown`, "MCPError: ...": a JSON-RPC error, including the MCP SDK's
+  stand-ins for a rejected POST ("Server returned an error response",
+  "Not Found" for a 404 before a session exists, "Session terminated"
+  after one), "Connection closed" for a server that exits, and a JSON-RPC
+  error from the tool call.
+- `unknown`, "HTTPStatusError: ...": an SSE stream that is refused.
+- `unknown`, "ValueError: ...": a URL that is not HTTP(S).
+
+A tool call that times out, a tool that is not advertised, and an
+in-band error are reported in `tool_result` and do not fail the probe.
+The same error texts now come out of the conversations' MCP client, in
+its log lines and in a failed tool call's observation.
+
+Not ported: OAuth servers (501, like `/api/mcp/oauth/*`), the probe's log
+lines, and a secret store that cannot be read (Python reports it as its
+`OSError`; here the text of the error differs).
 
 ### F05, skills
 

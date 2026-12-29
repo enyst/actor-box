@@ -36,20 +36,25 @@ defmodule ActorBox.MCP.Remote do
   end
 
   defp kind(transport, url) when transport in ["http", "streamable-http", "shttp"],
-    do: if(String.starts_with?(url, "http"), do: {:ok, :http}, else: invalid(url))
+    do: if(String.starts_with?(url, "http"), do: {:ok, :http}, else: invalid(:http))
 
   defp kind("sse", url),
-    do: if(String.starts_with?(url, "http"), do: {:ok, :sse}, else: invalid(url))
+    do: if(String.starts_with?(url, "http"), do: {:ok, :sse}, else: invalid(:sse))
 
   defp kind(_, url) do
     cond do
-      not String.starts_with?(url, "http") -> invalid(url)
+      not String.starts_with?(url, "http") -> invalid(:http)
       Regex.match?(~r{/sse(/|\?|&|$)}, URI.parse(url).path || "") -> {:ok, :sse}
       true -> {:ok, :http}
     end
   end
 
-  defp invalid(url), do: {:error, "Invalid URL: #{url}"}
+  # The transports' own check (StreamableHttpTransport, SSETransport).
+  defp invalid(:http),
+    do: {:error, {:exception, "ValueError", "Invalid HTTP/S URL provided for Streamable HTTP."}}
+
+  defp invalid(:sse),
+    do: {:error, {:exception, "ValueError", "Invalid HTTP/S URL provided for SSE."}}
 
   defp headers(spec) do
     base =
@@ -144,8 +149,9 @@ defmodule ActorBox.MCP.Remote do
   POST `body` (a JSON text) to `url` from a process of its own, which
   reports to `client` with `tag`: `{:session, id}` (a session id in the
   answer), `{:message, map}` for each JSON-RPC message it carries (a JSON
-  body or an event stream), `{:status, status}` for an answer that is not
-  2xx, `{:failed, reason}` when no answer came, and `:done` last.
+  body or an event stream, or the JSON-RPC error of an answer that is not
+  2xx), `{:status, status}` for any other answer that is not 2xx and for
+  202, `{:failed, reason}` when no answer came, and `:done` last.
   """
   def post(client, url, headers, body, tag) do
     spawn(fn ->
@@ -175,12 +181,26 @@ defmodule ActorBox.MCP.Remote do
     type = String.downcase(get(head, "content-type") || "")
 
     cond do
+      # A JSON-RPC error in the body of a rejection is the answer.
       status not in 200..299 ->
+        error =
+          with true <- String.starts_with?(type, "application/json"),
+               {:ok, text} <- read_body(conn, head, chunked, rest),
+               {:ok, %Object{} = msg} <- ActorBox.PyJSON.decode(text),
+               %Object{} <- Object.get(msg, "error"),
+               false <- Object.has_key?(msg, "result"),
+               do: msg,
+               else: (_ -> nil)
+
         close(conn)
-        send(client, {:mcp_http, tag, {:status, status}})
+
+        if error,
+          do: send(client, {:mcp_http, tag, {:message, Object.put(error, "id", tag)}}),
+          else: send(client, {:mcp_http, tag, {:status, status}})
 
       status == 202 ->
         close(conn)
+        send(client, {:mcp_http, tag, {:status, 202}})
 
       String.starts_with?(type, "text/event-stream") ->
         stream_loop(conn, client, tag, ref, chunked, rest, "", :response)
@@ -242,7 +262,7 @@ defmodule ActorBox.MCP.Remote do
 
   @doc """
   GET the event stream at `url` from a process of its own, reporting
-  `{:status, status}` (not 2xx), `{:failed, reason}`, `{:event, name,
+  `{:http_status, status, reason}` (not 200), `{:failed, reason}`, `{:event, name,
   data}` for each event (`message` when unnamed), then `:done` when the
   stream ends. The process ends with `client`.
   """
@@ -254,9 +274,9 @@ defmodule ActorBox.MCP.Remote do
         {:ok, conn, 200, head, rest} ->
           stream_loop(conn, client, tag, ref, chunked?(head), rest, "", :events)
 
-        {:ok, conn, status, _head, _rest} ->
+        {:ok, conn, status, head, _rest} ->
           close(conn)
-          send(client, {:mcp_http, tag, {:status, status}})
+          send(client, {:mcp_http, tag, {:http_status, status, get(head, ":reason") || ""}})
 
         {:error, reason} ->
           send(client, {:mcp_http, tag, {:failed, reason}})
@@ -363,16 +383,19 @@ defmodule ActorBox.MCP.Remote do
       [head, rest] ->
         [status_line | header_lines] = String.split(head, "\r\n")
 
-        status =
+        {status, reason} =
           case String.split(status_line, " ", parts: 3) do
-            [_, code | _] -> String.to_integer(code)
-            _ -> 0
+            [_, code, reason] -> {String.to_integer(code), reason}
+            [_, code] -> {String.to_integer(code), ""}
+            _ -> {0, ""}
           end
 
+        # The reason phrase rides along as the pseudo-header ":reason".
         headers =
-          for line <- header_lines,
-              [k, v] = String.split(line, ":", parts: 2),
-              do: {String.downcase(String.trim(k)), String.trim(v)}
+          [{":reason", reason}] ++
+            for line <- header_lines,
+                [k, v] = String.split(line, ":", parts: 2),
+                do: {String.downcase(String.trim(k)), String.trim(v)}
 
         {:ok, status, headers, rest}
 

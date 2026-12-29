@@ -159,8 +159,8 @@ defmodule ActorBox.MCP.Sessions do
               "MCP tool '#{name}' timed out after #{@call_timeout} seconds. The tool server may be unresponsive or the operation is taking too long. Consider retrying or using an alternative approach."
             )
 
-          {:error, message} ->
-            Tool.error(name, "Error calling MCP tool #{name}: #{message}")
+          {:error, reason} ->
+            Tool.error(name, "Error calling MCP tool #{name}: #{Client.reason_text(reason)}")
         end
     end
   end

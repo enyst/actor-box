@@ -1,0 +1,981 @@
+{
+ "generated_from": {
+  "openhands-agent-server": "1.67.0",
+  "openhands-sdk": "1.67.0",
+  "fastmcp": "4.2.0",
+  "mcp": "2.3.0"
+ },
+ "session_key": "qa-mcp-test-session-key",
+ "secret_key": "qa-mcp-test-secret-key",
+ "port": 47813,
+ "scenarios": [
+  {
+   "name": "a server over stdio",
+   "steps": [
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"]}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ]
+     },
+     "seconds": 1.0
+    },
+    {
+     "body": "{\"server\": {\"type\": \"stdio\", \"command\": \"elixir\", \"args\": [\"{server}\"]}, \"tool_call\": {\"name\": \"echo\", \"arguments\": {\"text\": \"hi\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "hi"
+      }
+     },
+     "seconds": 0.6
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"]}, \"tool_call\": {\"name\": \"nope\"}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": true,
+       "text": "Tool 'nope' not advertised by server (available: echo, add, picture, fail, fruit)"
+      }
+     },
+     "seconds": 0.6
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"]}, \"tool_call\": {\"name\": \"fail\", \"arguments\": {\"why\": \"on purpose\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": true,
+       "text": "It failed: on purpose"
+      }
+     },
+     "seconds": 0.6
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"]}, \"tool_call\": {\"name\": \"picture\"}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "Here it is."
+      }
+     },
+     "seconds": 0.6
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"]}, \"name\": \"  \", \"tool_call\": {\"name\": \"add\", \"arguments\": {\"a\": 1}}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCPError: Unknown tool: add",
+      "error_kind": "unknown"
+     },
+     "seconds": 1.1
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"MCP_EXTRA_TOOLS\": \"1\"}}, \"timeout\": 1, \"tool_call\": {\"name\": \"sleep\", \"arguments\": {\"ms\": 3000}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit",
+       "getenv",
+       "sleep"
+      ],
+      "tool_result": {
+       "is_error": true,
+       "text": "Tool 'sleep' call timed out after 1.0 seconds"
+      }
+     },
+     "seconds": 3.6
+    },
+    {
+     "body": "{\"server\": {\"transport\": \"stdio\", \"command\": \"/nonexistent/mcp-server\", \"args\": []}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "Client failed to connect: [Errno 2] No such file or directory: '/nonexistent/mcp-server'",
+      "error_kind": "connection"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"false\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCPError: Connection closed",
+      "error_kind": "unknown"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"cwd\": \"/nonexistent/workdir\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "Client failed to connect: [Errno 2] No such file or directory: '/nonexistent/workdir'",
+      "error_kind": "connection"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"cwd\": \"/etc/hostname\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "Client failed to connect: [Errno 20] Not a directory: '/etc/hostname'",
+      "error_kind": "connection"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"sleep\", \"args\": [\"30\"]}, \"name\": \"slow one\", \"timeout\": 1}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCP tool listing timed out after 1.0 seconds.\nMCP servers configured: slow one\n\nPossible solutions:\n  1. Increase the timeout value (default is 30 seconds)\n  2. Check if the MCP server is running and responding\n  3. Verify network connectivity to the MCP server\n",
+      "error_kind": "timeout"
+     },
+     "seconds": 3.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"sleep\", \"args\": [\"30\"]}, \"name\": \"  \", \"timeout\": 1}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCP tool listing timed out after 1.0 seconds.\nMCP servers configured: test-server\n\nPossible solutions:\n  1. Increase the timeout value (default is 30 seconds)\n  2. Check if the MCP server is running and responding\n  3. Verify network connectivity to the MCP server\n",
+      "error_kind": "timeout"
+     },
+     "seconds": 3.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"/nonexistent/ghp_abcdefghijklmnopqrstuvwxyz\", \"args\": [\"api_key='x'\"]}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "Client failed to connect: [Errno 2] No such file or directory: '/nonexistent/<redacted>'",
+      "error_kind": "connection"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"sh\", \"args\": [\"-c\", \"echo not json; sleep 30\"]}, \"timeout\": 1.5}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCP tool listing timed out after 1.5 seconds.\nMCP servers configured: test-server\n\nPossible solutions:\n  1. Increase the timeout value (default is 30 seconds)\n  2. Check if the MCP server is running and responding\n  3. Verify network connectivity to the MCP server\n",
+      "error_kind": "timeout"
+     },
+     "seconds": 5.5
+    }
+   ]
+  },
+  {
+   "name": "secret references",
+   "env": {
+    "QA_PROBE_LONG": "long-env-value",
+    "QA_PROBE_SHORT": "short"
+   },
+   "steps": [
+    {
+     "put_secret": {
+      "name": "MY_TOKEN",
+      "value": "secret-token-value"
+     }
+    },
+    {
+     "put_secret": {
+      "name": "MY_UNICODE",
+      "value": "pässwörd \"quoted\" 😀"
+     }
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"MCP_EXTRA_TOOLS\": \"1\", \"PROBE_TOKEN\": \"${MY_TOKEN}\"}}, \"tool_call\": {\"name\": \"getenv\", \"arguments\": {\"name\": \"PROBE_TOKEN\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit",
+       "getenv",
+       "sleep"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "<secret-hidden>"
+      }
+     },
+     "seconds": 0.7
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"]}, \"tool_call\": {\"name\": \"echo\", \"arguments\": {\"text\": \"plain secret-token-value, json \\\\\\\"secret-token-value\\\\\\\", encoded secret%2dtoken%2Dvalue, plus secret-token-value\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "plain secret-token-value, json \\\"secret-token-value\\\", encoded secret%2dtoken%2Dvalue, plus secret-token-value"
+      }
+     },
+     "seconds": 0.7
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"X\": \"${MY_TOKEN}\"}}, \"tool_call\": {\"name\": \"echo\", \"arguments\": {\"text\": \"plain secret-token-value\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "plain <secret-hidden>"
+      }
+     },
+     "seconds": 0.7
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"U\": \"${MY_UNICODE}\"}}, \"tool_call\": {\"name\": \"echo\", \"arguments\": {\"text\": \"p\\\\u00e4ssw\\\\u00f6rd \\\\\\\"quoted\\\\\\\" \\\\ud83d\\\\ude00 and p%C3%A4ssw%C3%B6rd+%22quoted%22+%F0%9F%98%80 and p\\u00e4ssw\\u00f6rd \\\"quoted\\\" \\ud83d\\ude00\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "<secret-hidden> and <secret-hidden> and <secret-hidden>"
+      }
+     },
+     "seconds": 0.6
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"A\": \"${MISSING_B}\", \"B\": \"${MISSING_A} ${MISSING_B}\"}}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "No secret named MISSING_A, MISSING_B is set. Add it on the Secrets page or correct the reference.",
+      "error_kind": "unknown"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"MCP_EXTRA_TOOLS\": \"1\", \"PROBE_D\": \"${QA_PROBE_UNSET:-fallback}\"}}, \"tool_call\": {\"name\": \"getenv\", \"arguments\": {\"name\": \"PROBE_D\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit",
+       "getenv",
+       "sleep"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "fallback"
+      }
+     },
+     "seconds": 0.6
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"MCP_EXTRA_TOOLS\": \"1\", \"PROBE_L\": \"${QA_PROBE_LONG}\"}}, \"tool_call\": {\"name\": \"getenv\", \"arguments\": {\"name\": \"PROBE_L\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit",
+       "getenv",
+       "sleep"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "<secret-hidden>"
+      }
+     },
+     "seconds": 0.6
+    },
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"MCP_EXTRA_TOOLS\": \"1\", \"PROBE_S\": \"${QA_PROBE_SHORT}\"}}, \"tool_call\": {\"name\": \"getenv\", \"arguments\": {\"name\": \"PROBE_S\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit",
+       "getenv",
+       "sleep"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "short"
+      }
+     },
+     "seconds": 0.7
+    },
+    {
+     "body": "{\"server\": {\"command\": \"/nonexistent/${MY_TOKEN}\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "Client failed to connect: [Errno 2] No such file or directory: '/nonexistent/<secret-hidden>'",
+      "error_kind": "connection"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"type\": \"http\", \"url\": \"${QA_PROBE_UNSET:-}\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "test-server.url: String should have at least 1 character",
+      "error_kind": "unknown"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"${QA_PROBE_UNSET:-}\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "test-server.command: String should have at least 1 character",
+      "error_kind": "unknown"
+     },
+     "seconds": 0.0
+    }
+   ]
+  },
+  {
+   "name": "a server over HTTP",
+   "http": {
+    "token": "secret-token-value"
+   },
+   "steps": [
+    {
+     "put_secret": {
+      "name": "MY_TOKEN",
+      "value": "secret-token-value"
+     }
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://127.0.0.1:47813/mcp\", \"auth\": {\"strategy\": \"bearer\", \"value\": \"${MY_TOKEN}\"}}, \"tool_call\": {\"name\": \"echo\", \"arguments\": {\"text\": \"the token is secret-token-value\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "the token is <secret-hidden>"
+      }
+     },
+     "seconds": 0.1
+    },
+    {
+     "body": "{\"server\": {\"type\": \"shttp\", \"url\": \"http://127.0.0.1:47813/mcp\", \"headers\": {\"Authorization\": \"Bearer ${MY_TOKEN}\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://127.0.0.1:47813/mcp\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCPError: Server returned an error response",
+      "error_kind": "unknown"
+     },
+     "seconds": 1.1
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://127.0.0.1:47813/mcp\", \"headers\": {\"Authorization\": \"Bearer wrong\"}}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCPError: Server returned an error response",
+      "error_kind": "unknown"
+     },
+     "seconds": 0.8
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://127.0.0.1:47813/nothere\", \"headers\": {\"Authorization\": \"Bearer secret-token-value\"}}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCPError: Not Found",
+      "error_kind": "unknown"
+     },
+     "seconds": 1.0
+    },
+    {
+     "body": "{\"server\": {\"type\": \"sse\", \"url\": \"http://127.0.0.1:47813/sse\", \"headers\": {\"Authorization\": \"Bearer ${MY_TOKEN}\"}}, \"tool_call\": {\"name\": \"add\", \"arguments\": {\"a\": 2, \"b\": 3}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "5"
+      }
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"type\": \"sse\", \"url\": \"http://127.0.0.1:47813/sse\", \"headers\": {\"Authorization\": \"Bearer wrong\"}}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "HTTPStatusError: Client error '401 Unauthorized' for url 'http://127.0.0.1:47813/sse'\nFor more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/401",
+      "error_kind": "unknown"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://127.0.0.1:47813/mcp\", \"auth\": {\"strategy\": \"basic\", \"username\": \"u\", \"password\": \"${MY_TOKEN}\"}}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "MCPError: Server returned an error response",
+      "error_kind": "unknown"
+     },
+     "seconds": 1.9
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://127.0.0.1:1/mcp\"}, \"timeout\": 5}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "Client failed to connect: All connection attempts failed",
+      "error_kind": "connection"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"type\": \"sse\", \"url\": \"http://127.0.0.1:1/sse\"}, \"timeout\": 5}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "Client failed to connect: All connection attempts failed",
+      "error_kind": "connection"
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"type\": \"http\", \"url\": \"ftp://example.com/mcp\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "ValueError: Invalid HTTP/S URL provided for Streamable HTTP.",
+      "error_kind": "unknown"
+     },
+     "seconds": 0.2
+    },
+    {
+     "body": "{\"server\": {\"type\": \"sse\", \"url\": \"ftp://example.com/sse\"}}",
+     "status": 200,
+     "response": {
+      "ok": false,
+      "error": "ValueError: Invalid HTTP/S URL provided for SSE.",
+      "error_kind": "unknown"
+     },
+     "seconds": 0.1
+    }
+   ]
+  },
+  {
+   "name": "encrypted values",
+   "secret_key": true,
+   "steps": [
+    {
+     "body": "{\"server\": {\"command\": \"elixir\", \"args\": [\"{server}\"], \"env\": {\"MCP_EXTRA_TOOLS\": \"1\", \"PROBE_E\": \"gAAAAABrNCGcXBEhIfZNsLSB2hzmThy35clD19lzIa52B4Kb0ibhrxufx4L7lyrymc66yh40AZ5VmfMQtb20pEodBT9nlqV9VA==\"}}, \"tool_call\": {\"name\": \"getenv\", \"arguments\": {\"name\": \"PROBE_E\"}}}",
+     "status": 200,
+     "response": {
+      "ok": true,
+      "tools": [
+       "echo",
+       "add",
+       "picture",
+       "fail",
+       "fruit",
+       "getenv",
+       "sleep"
+      ],
+      "tool_result": {
+       "is_error": false,
+       "text": "decrypted-value"
+      }
+     },
+     "seconds": 0.6
+    }
+   ]
+  },
+  {
+   "name": "requests refused",
+   "steps": [
+    {
+     "body": "{}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body",
+         "server"
+        ],
+        "msg": "Field required",
+        "input": {}
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"\"}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_too_short",
+        "loc": [
+         "body",
+         "server",
+         "stdio",
+         "command"
+        ],
+        "msg": "String should have at least 1 character",
+        "input": "",
+        "ctx": {
+         "min_length": 1
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"type\": \"ws\", \"url\": \"x\"}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "union_tag_invalid",
+        "loc": [
+         "body",
+         "server"
+        ],
+        "msg": "Input tag 'ws' found using 'type' does not match any of the expected tags: 'stdio', 'http', 'shttp', 'streamable-http', 'sse'",
+        "input": {
+         "type": "ws",
+         "url": "x"
+        },
+        "ctx": {
+         "discriminator": "'type'",
+         "tag": "ws",
+         "expected_tags": "'stdio', 'http', 'shttp', 'streamable-http', 'sse'"
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://x\", \"headers\": {\"authorization\": \"a\"}, \"auth\": {\"strategy\": \"bearer\", \"value\": \"t\"}}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "value_error",
+        "loc": [
+         "body",
+         "server",
+         "http"
+        ],
+        "msg": "Value error, 'auth' cannot be combined with an explicit top-level 'Authorization' header; use auth.strategy='header' instead.",
+        "input": {
+         "url": "http://x",
+         "headers": {
+          "authorization": "<redacted>"
+         },
+         "auth": {
+          "strategy": "bearer",
+          "value": "t"
+         },
+         "type": "http"
+        },
+        "ctx": {
+         "error": "'auth' cannot be combined with an explicit top-level 'Authorization' header; use auth.strategy='header' instead."
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"x\", \"authentication\": {}}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "value_error",
+        "loc": [
+         "body"
+        ],
+        "msg": "Value error, OAuth authentication metadata belongs under auth.authentication.",
+        "input": {
+         "server": {
+          "command": "x",
+          "authentication": {}
+         }
+        },
+        "ctx": {
+         "error": "OAuth authentication metadata belongs under auth.authentication."
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"x\"}, \"timeout\": 0}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "greater_than",
+        "loc": [
+         "body",
+         "timeout"
+        ],
+        "msg": "Input should be greater than 0",
+        "input": 0,
+        "ctx": {
+         "gt": 0.0
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"x\"}, \"timeout\": 121}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "less_than_equal",
+        "loc": [
+         "body",
+         "timeout"
+        ],
+        "msg": "Input should be less than or equal to 120",
+        "input": 121,
+        "ctx": {
+         "le": 120.0
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"x\"}, \"name\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\"}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_too_long",
+        "loc": [
+         "body",
+         "name"
+        ],
+        "msg": "String should have at most 128 characters",
+        "input": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+        "ctx": {
+         "max_length": 128
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"x\"}, \"name\": \"\"}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "string_too_short",
+        "loc": [
+         "body",
+         "name"
+        ],
+        "msg": "String should have at least 1 character",
+        "input": "",
+        "ctx": {
+         "min_length": 1
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://x\", \"auth\": \"token\"}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "model_attributes_type",
+        "loc": [
+         "body",
+         "server",
+         "http",
+         "auth"
+        ],
+        "msg": "Input should be a valid dictionary or object to extract fields from",
+        "input": "token"
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"url\": \"http://x\", \"auth\": {\"strategy\": \"nope\"}}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "union_tag_invalid",
+        "loc": [
+         "body",
+         "server",
+         "http",
+         "auth"
+        ],
+        "msg": "Input tag 'nope' found using 'strategy' does not match any of the expected tags: 'none', 'api_key', 'bearer', 'basic', 'header', 'oauth2'",
+        "input": {
+         "strategy": "nope"
+        },
+        "ctx": {
+         "discriminator": "'strategy'",
+         "tag": "nope",
+         "expected_tags": "'none', 'api_key', 'bearer', 'basic', 'header', 'oauth2'"
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"x\"}, \"tool_call\": {\"arguments\": {}}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body",
+         "tool_call",
+         "name"
+        ],
+        "msg": "Field required",
+        "input": {
+         "arguments": {}
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"command\": \"x\", \"args\": \"not a list\", \"env\": {\"K\": 1}}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "list_type",
+        "loc": [
+         "body",
+         "server",
+         "stdio",
+         "args"
+        ],
+        "msg": "Input should be a valid list",
+        "input": "not a list"
+       },
+       {
+        "type": "string_type",
+        "loc": [
+         "body",
+         "server",
+         "stdio",
+         "env",
+         "K"
+        ],
+        "msg": "Input should be a valid string",
+        "input": 1
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "{\"server\": {\"type\": \"sse\"}}",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "missing",
+        "loc": [
+         "body",
+         "server",
+         "sse",
+         "url"
+        ],
+        "msg": "Field required",
+        "input": {
+         "type": "sse"
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "body": "[1]",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "model_attributes_type",
+        "loc": [
+         "body"
+        ],
+        "msg": "Input should be a valid dictionary or object to extract fields from",
+        "input": [
+         1
+        ]
+       }
+      ]
+     },
+     "seconds": 0.0
+    },
+    {
+     "raw": "not json",
+     "status": 422,
+     "response": {
+      "detail": [
+       {
+        "type": "json_invalid",
+        "loc": [
+         "body",
+         0
+        ],
+        "msg": "JSON decode error",
+        "input": {},
+        "ctx": {
+         "error": "Expecting value"
+        }
+       }
+      ]
+     },
+     "seconds": 0.0
+    }
+   ]
+  }
+ ]
+}

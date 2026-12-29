@@ -88,6 +88,7 @@ defmodule ActorBox.Router do
     {"POST", "/api/settings/mcp/{settings_key}"} => :mcp_create,
     {"PATCH", "/api/settings/mcp/{settings_key}"} => :mcp_patch,
     {"DELETE", "/api/settings/mcp/{settings_key}"} => :mcp_delete,
+    {"POST", "/api/mcp/test"} => :mcp_test,
     {"GET", "/api/settings/secrets"} => :secrets_list,
     {"PUT", "/api/settings/secrets"} => :secret_put,
     {"GET", "/api/settings/secrets/{name}"} => :secret_get,
@@ -601,6 +602,9 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:mcp_delete, conn, %{"settings_key" => key}),
     do: render(conn, SettingsAPI.delete_mcp_server(key, client(conn)))
+
+  defp apply_handler(:mcp_test, conn, _params),
+    do: render(conn, SettingsAPI.test_mcp_server(conn.private[:body]))
 
   defp apply_handler(:secrets_list, conn, _params),
     do:

@@ -4870,6 +4870,24 @@
    "compact": false,
    "by_name": false
   },
+  "MCPTestRequest": {
+   "fields": [
+    "name",
+    "server",
+    "timeout",
+    "tool_call"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "MCPToolAction": {
    "fields": [
     "data"
@@ -4885,6 +4903,24 @@
    "secrets": {},
    "factories": {
     "data": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "MCPToolCallSpec": {
+   "fields": [
+    "name",
+    "arguments"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "arguments": {}
    },
    "compact": false,
    "by_name": false
@@ -8508,6 +8544,51 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "_RemoteMCPServerSpec": {
+   "fields": [
+    "type",
+    "url",
+    "headers",
+    "auth",
+    "timeout",
+    "sse_read_timeout",
+    "keep_alive"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "headers": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "_StdioMCPServerSpec": {
+   "fields": [
+    "type",
+    "command",
+    "args",
+    "env",
+    "cwd"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "args": [],
+    "env": {}
+   },
    "compact": false,
    "by_name": false
   },
@@ -15901,6 +15982,215 @@
     },
     "required": [
      "security_analyzer"
+    ],
+    "type": "object"
+   },
+   "MCPToolCallSpec": {
+    "properties": {
+     "name": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "arguments": {
+      "additionalProperties": true,
+      "type": "object"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "_RemoteMCPServerSpec": {
+    "properties": {
+     "type": {
+      "enum": [
+       "http",
+       "shttp",
+       "streamable-http",
+       "sse"
+      ],
+      "type": "string"
+     },
+     "url": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "headers": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "auth": {
+      "anyOf": [
+       {
+        "discriminator": {
+         "mapping": {
+          "api_key": "#/$defs/MCPApiKeyAuthCredential",
+          "basic": "#/$defs/MCPBasicAuthCredential",
+          "bearer": "#/$defs/MCPBearerAuthCredential",
+          "header": "#/$defs/MCPHeaderAuthCredential",
+          "none": "#/$defs/MCPNoneAuthCredential",
+          "oauth2": "#/$defs/MCPOAuthAuthCredential"
+         },
+         "propertyName": "strategy"
+        },
+        "oneOf": [
+         {
+          "$ref": "#/$defs/MCPNoneAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPApiKeyAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPBearerAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPBasicAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPHeaderAuthCredential"
+         },
+         {
+          "$ref": "#/$defs/MCPOAuthAuthCredential"
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "timeout": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sse_read_timeout": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "keep_alive": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "type",
+     "url"
+    ],
+    "type": "object"
+   },
+   "_StdioMCPServerSpec": {
+    "properties": {
+     "type": {
+      "const": "stdio",
+      "default": "stdio",
+      "type": "string"
+     },
+     "command": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "args": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "env": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "cwd": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "command"
+    ],
+    "type": "object"
+   },
+   "MCPTestRequest": {
+    "properties": {
+     "name": {
+      "default": "test-server",
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
+     "server": {
+      "discriminator": {
+       "mapping": {
+        "http": "#/$defs/_RemoteMCPServerSpec",
+        "shttp": "#/$defs/_RemoteMCPServerSpec",
+        "sse": "#/$defs/_RemoteMCPServerSpec",
+        "stdio": "#/$defs/_StdioMCPServerSpec",
+        "streamable-http": "#/$defs/_RemoteMCPServerSpec"
+       },
+       "propertyName": "type"
+      },
+      "oneOf": [
+       {
+        "$ref": "#/$defs/_StdioMCPServerSpec"
+       },
+       {
+        "$ref": "#/$defs/_RemoteMCPServerSpec"
+       }
+      ]
+     },
+     "timeout": {
+      "default": 15.0,
+      "exclusiveMinimum": 0,
+      "maximum": 120,
+      "type": "number"
+     },
+     "tool_call": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/MCPToolCallSpec"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "server"
     ],
     "type": "object"
    },

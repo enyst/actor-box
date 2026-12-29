@@ -527,7 +527,7 @@ defmodule ActorBox.Settings.Model do
     tags =
       if Enum.any?(mapping.pairs, fn {k, _} -> String.contains?(k, "-Input__") end),
         do: Enum.map(refs, &{&1, &1}),
-        else: Enum.map(refs, fn ref -> {const_tag(ref, property), ref} end)
+        else: Enum.flat_map(refs, fn ref -> Enum.map(const_tags(ref, property), &{&1, ref}) end)
 
     discriminator = Validators.py_repr(property)
 
@@ -583,6 +583,15 @@ defmodule ActorBox.Settings.Model do
     |> Object.get("properties")
     |> Object.get(property)
     |> Object.get("const")
+  end
+
+  # A Literal of one value is a const, of several an enum (one tag each).
+  defp const_tags(ref, property) do
+    schema = Map.fetch!(@defs, ref) |> Object.get("properties") |> Object.get(property)
+
+    if Object.has_key?(schema, "const"),
+      do: [Object.get(schema, "const")],
+      else: Object.get(schema, "enum")
   end
 
   defp callable(refs, {field, default, function}, input, loc, ctx) do

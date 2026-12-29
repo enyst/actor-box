@@ -186,6 +186,18 @@ cd /tmp
 OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_bash_http.py > $ACTOR_BOX/test/fixtures/bash_http.json
 ```
 
+## The MCP server probe
+
+`test/fixtures/mcp_test_http.json` records the Python server's answers to
+`POST /api/mcp/test` (see the script's docstring and docs/conformance.md,
+"The MCP server probe"). It needs Elixir on PATH, for the test MCP server.
+About a minute. Scenario names as arguments record only those.
+
+```sh
+cd /tmp
+OPENHANDS_SUPPRESS_BANNER=1 $AGENT_SERVER/.venv/bin/python -I $ACTOR_BOX/scripts/fixtures/gen_mcp_test_http.py > $ACTOR_BOX/test/fixtures/mcp_test_http.json
+```
+
 ## Skills routes
 
 `test/fixtures/skills_http.json` records the Python server's answers to the
