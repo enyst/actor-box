@@ -560,6 +560,22 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert after_ > before
   end
 
+  # _launch_prepared_conversation's locked recheck: the second of two
+  # overlapping creates of one id reuses the first.
+  test "overlapping creates of one id make one conversation" do
+    root = start(PyJSON.object(session_key: true))
+    body = create_body(root, "plain", [])
+
+    statuses =
+      for _ <- 1..4 do
+        Task.async(fn -> elem(send_json(:post, "/api/conversations", body), 0) end)
+      end
+      |> Task.await_many(30_000)
+      |> Enum.sort()
+
+    assert statuses == [200, 200, 200, 201]
+  end
+
   test "closing does not recreate a conversation another server deleted" do
     root = start(PyJSON.object(session_key: true))
     assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))

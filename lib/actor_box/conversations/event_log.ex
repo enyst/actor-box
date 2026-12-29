@@ -319,15 +319,31 @@ defmodule ActorBox.Conversations.EventLog do
   # actor-box: from its creation or wake (`Loaded.put/3`) until it is
   # closed (`release_hold/1`, after the close-time save), renewed
   # meanwhile by `Loaded` (`held/0`).
-  @doc "Hold `conv_dir`'s lease while it is loaded, once (`release_hold/1` gives it back)."
+  @doc """
+  Hold `conv_dir`'s lease while it is loaded, once (`release_hold/1` gives
+  it back): `:ok`, or `:held` when another server owns it.
+  """
   def hold(conv_dir) do
     key = {:activity_hold, Path.expand(conv_dir)}
 
-    if :ets.whereis(@none_values) != :undefined and :ets.insert_new(@none_values, {key, true}) and
-         ActorBox.Conversations.Lease.hold(conv_dir) != :ok,
-       do: :ets.delete(@none_values, key)
+    cond do
+      :ets.whereis(@none_values) == :undefined ->
+        :ok
 
-    :ok
+      :ets.insert_new(@none_values, {key, true}) ->
+        case ActorBox.Conversations.Lease.hold(conv_dir) do
+          :ok ->
+            :ok
+
+          :held ->
+            :ets.delete(@none_values, key)
+            :held
+        end
+
+      # Held already.
+      true ->
+        :ok
+    end
   end
 
   @doc "Give back the lease held for `conv_dir`'s unsaved activity, if any."

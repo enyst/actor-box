@@ -218,30 +218,12 @@ defmodule ActorBox.Conversations.Lifecycle do
          {:ok, message} <- initial_message(request) do
       qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
       stored = stored_conversation(request, hex, qualnames, cipher, launched)
-      conv_dir = Path.join(dir, hex)
 
       initial = initial_state(request, stored, agent, hex)
       state = initial |> with_policies(stored) |> with_secrets(stored)
 
-      with :ok <- ready_to_run(state, message) do
-        File.mkdir_p!(conv_dir)
-
-        {:ok, entry} =
-          Lease.with_lease(conv_dir, fn ->
-            write_state(conv_dir, initial, cipher)
-
-            if Model.dump(state, :redact) |> policies() !=
-                 Model.dump(initial, :redact) |> policies(),
-               do: write_state(conv_dir, state, cipher)
-
-            prepare_workspace(stored)
-            write_meta(conv_dir, stored, cipher)
-            %{stored: stored, state: state, signature: signature(conv_dir), launched: true}
-          end)
-
-        Loaded.put(dir, hex, entry)
-        Catalog.put(dir, record(hex, stored))
-
+      with :ok <- ready_to_run(state, message),
+           :created <- persist_new(dir, hex, cipher, initial, state, stored, include) do
         if message do
           # _launch_prepared_conversation: the message delivered, the run
           # started, the answer composed before the run takes a step.
@@ -257,6 +239,56 @@ defmodule ActorBox.Conversations.Lifecycle do
         end
       end
     end
+  end
+
+  # _launch_prepared_conversation's locked part. The id checked again under
+  # the conversation's lock: a concurrent create of the same id may have
+  # written it since the caller's check, and is reused (200) rather than
+  # created twice (its first message delivered twice). The lease claimed
+  # for the writes stays held while the conversation is loaded
+  # (EventService.start), taken before the write's own claim ends.
+  defp persist_new(dir, hex, cipher, initial, state, stored, include) do
+    conv_dir = Path.join(dir, hex)
+
+    Run.locked(conv_dir, fn ->
+      {_, _, catalog} = API.catalog()
+
+      if Map.has_key?(catalog.records, hex) do
+        reuse(dir, cipher, catalog, hex, include)
+      else
+        File.mkdir_p!(conv_dir)
+
+        result =
+          Lease.with_lease(conv_dir, fn ->
+            with :ok <- EventLog.hold(conv_dir) do
+              write_state(conv_dir, initial, cipher)
+
+              if Model.dump(state, :redact) |> policies() !=
+                   Model.dump(initial, :redact) |> policies(),
+                 do: write_state(conv_dir, state, cipher)
+
+              prepare_workspace(stored)
+              write_meta(conv_dir, stored, cipher)
+
+              entry = %{
+                stored: stored,
+                state: state,
+                signature: signature(conv_dir),
+                launched: true
+              }
+
+              Loaded.put(dir, hex, entry)
+              Catalog.put(dir, record(hex, stored))
+              :created
+            end
+          end)
+
+        case result do
+          {:ok, :created} -> :created
+          _ -> detail(409, "Another server owns this conversation")
+        end
+      end
+    end)
   end
 
   # The first message, checked for what is ported.
