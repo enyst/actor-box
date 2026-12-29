@@ -214,7 +214,7 @@ defmodule ActorBox.Conversations.Run do
   `launched` says whether the conversation was started in this process
   (its `current_datetime` is then a datetime, cut to the minute).
   """
-  def prepare(%Model{} = state, launched) do
+  def prepare(%Model{} = state, launched, profiles \\ nil) do
     agent = Model.dump(Model.get(state, "agent"), :plaintext)
     working_dir = state |> Model.get("workspace") |> Model.get("working_dir")
 
@@ -231,7 +231,8 @@ defmodule ActorBox.Conversations.Run do
         do: Prompt.formatted_datetime(Object.get(context, "current_datetime"), launched)
 
     with :ok <- agent_kind(agent),
-         {:ok, tools} <- Tools.resolve(agent, working_dir, mcp: mcp_key(state)),
+         {:ok, tools} <-
+           Tools.resolve(agent, working_dir, mcp: mcp_key(state), profiles: profiles),
          {:ok, {static, dynamic}} <-
            Prompt.build(agent, tools, registry,
              datetime_text: datetime,
@@ -472,7 +473,12 @@ defmodule ActorBox.Conversations.Run do
     if Enum.any?(EventLog.read(conv_dir), &(Object.get(&1, "kind") == "SystemPromptEvent")) do
       {:ok, entry}
     else
-      with {:ok, ready} <- prepare(entry.state, Map.get(entry, :launched, false)) do
+      with {:ok, ready} <-
+             prepare(
+               entry.state,
+               Map.get(entry, :launched, false),
+               Map.get(entry, :tool_profiles)
+             ) do
         dynamic = if ready.dynamic, do: [dynamic_context: text(ready.dynamic)], else: []
 
         event =
@@ -497,17 +503,31 @@ defmodule ActorBox.Conversations.Run do
   defp register_llms(conv_dir, entry, cipher) do
     stats = entry.state |> Model.get("stats") |> Model.dump(:plaintext)
     usage = Object.get(stats, "usage_to_metrics") || %Object{}
+    # LLMs added to the registry before it was subscribed (a switch before
+    # the agent was ready) are never registered with the stats.
+    unmetered = Map.get(entry, :unmetered, MapSet.new())
+
+    agent_llms =
+      entry.state |> Model.get("agent") |> Model.dump(:plaintext) |> llms([]) |> Enum.reverse()
+
+    registry =
+      Enum.reduce(agent_llms, Map.get(entry, :llm_registry, %{}), fn llm, acc ->
+        Map.put_new(acc, Object.get(llm, "usage_id") || "default", llm)
+      end)
+
+    # The agent's tools are made once per process: switch_llm's list of
+    # saved profiles is the one read then.
+    entry =
+      entry
+      |> Map.put(:llm_registry, registry)
+      |> Map.put(:agent_ready, true)
+      |> Map.put_new_lazy(:tool_profiles, &Tools.profile_names/0)
 
     added =
-      entry.state
-      |> Model.get("agent")
-      |> Model.dump(:plaintext)
-      |> llms([])
-      |> Enum.reverse()
-      |> Enum.reduce(usage, fn llm, acc ->
+      Enum.reduce(agent_llms, usage, fn llm, acc ->
         id = Object.get(llm, "usage_id") || "default"
 
-        if Object.has_key?(acc, id),
+        if Object.has_key?(acc, id) or MapSet.member?(unmetered, id),
           do: acc,
           else: Object.put(acc, id, Metrics.zero(Object.get(llm, "model")))
       end)
@@ -775,7 +795,11 @@ defmodule ActorBox.Conversations.Run do
             {:pending, next(dir, hex, cipher, entry, last, iteration + 1)}
 
           true ->
-            case prepare(entry.state, Map.get(entry, :launched, false)) do
+            case prepare(
+                   entry.state,
+                   Map.get(entry, :launched, false),
+                   Map.get(entry, :tool_profiles)
+                 ) do
               {:ok, ready} ->
                 {:step, call(conv_dir, entry, ready),
                  Model.get(entry.state, "last_user_message_id")}
@@ -1722,16 +1746,21 @@ defmodule ActorBox.Conversations.Run do
 
   defp record_stats(conv_dir, entry, call, response, info, cipher, save? \\ true) do
     features = Features.for_llm(call.llm)
+    stats = entry.state |> Model.get("stats") |> Model.dump(:plaintext)
+    usage_id = Object.get(call.llm, "usage_id") || "default"
+    # A call is something the LLM object remembers (see `switch_llm/4`).
+    entry = Map.put(entry, :llm_called, true)
 
     stats =
-      entry.state
-      |> Model.get("stats")
-      |> Model.dump(:plaintext)
-      |> Metrics.record(
-        call.llm,
-        response,
-        Map.put(info, :max_input_tokens, Features.get(features, "max_input_tokens"))
-      )
+      if MapSet.member?(Map.get(entry, :unmetered, MapSet.new()), usage_id),
+        do: stats,
+        else:
+          Metrics.record(
+            stats,
+            call.llm,
+            response,
+            Map.put(info, :max_input_tokens, Features.get(features, "max_input_tokens"))
+          )
 
     {:ok, model} = Model.validate("ConversationStats", stats)
     entry = %{entry | state: Model.put(entry.state, "stats", model)}
@@ -1913,6 +1942,198 @@ defmodule ActorBox.Conversations.Run do
       Loaded.put(dir, hex, entry)
       :ok
     end)
+  end
+
+  ## Switching the model (LocalConversation.switch_llm and friends)
+
+  @doc """
+  `LocalConversation.switch_llm(llm)` on a woken conversation: `:ok` or
+  `{:error, message}` (an ACP agent). `llm` is a validated `LLM` model.
+
+  The registry is the conversation's, in memory (`:llm_registry`): an LLM
+  added before the agent was ready (before the registry was subscribed to
+  the stats) is never metered in this process (`:unmetered`), as in the SDK.
+  """
+  def switch_llm(dir, hex, cipher, %Model{} = llm) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+
+      with :ok <- not_acp(entry) do
+        entry = install_llm(conv_dir, entry, llm, cipher)
+        Loaded.put(dir, hex, entry)
+        :ok
+      end
+    end)
+  end
+
+  @doc """
+  `LocalConversation.switch_profile(name)`: the profile loaded (or the copy
+  the registry cached under `profile:<name>` at the first switch), then
+  `switch_llm`. `{:error, :not_found}`, `{:error, {:invalid, message}}` or
+  `{:error, message}` (an ACP agent).
+  """
+  def switch_profile(dir, hex, cipher, name, load) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+      usage_id = "profile:" <> name
+
+      with :ok <- not_acp(entry),
+           {:ok, llm} <- cached_or_load(entry, usage_id, load) do
+        entry = install_llm(conv_dir, entry, Model.put(llm, "usage_id", usage_id), cipher)
+        Loaded.put(dir, hex, entry)
+        :ok
+      end
+    end)
+  end
+
+  defp cached_or_load(entry, usage_id, load) do
+    case Map.fetch(Map.get(entry, :llm_registry, %{}), usage_id) do
+      {:ok, cached} -> Model.validate("LLM", cached)
+      :error -> load.()
+    end
+  end
+
+  @doc """
+  `LocalConversation.switch_reasoning_effort(effort)` on a native agent:
+  the active LLM's effort set (or cleared with nil) through `switch_llm`.
+  `{:error, message}` when the model has no efforts or not this one.
+  """
+  def switch_reasoning_effort(dir, hex, cipher, effort) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+
+      if acp?(entry) do
+        {:error, "Not implemented in actor-box yet: ACP reasoning effort"}
+      else
+        llm = entry.state |> Model.get("agent") |> Model.get("llm")
+        available = Store.available_efforts(llm)
+
+        cond do
+          available == [] ->
+            {:error, "The current model does not support configurable reasoning effort."}
+
+          effort != nil and effort not in available ->
+            {:error,
+             "Reasoning effort #{ActorBox.Settings.Validators.py_repr(effort)} is not supported for the current model. Available efforts: #{Enum.join(available, ", ")}"}
+
+          true ->
+            entry =
+              install_llm(conv_dir, entry, Model.put(llm, "reasoning_effort", effort), cipher)
+
+            Loaded.put(dir, hex, entry)
+            :ok
+        end
+      end
+    end)
+  end
+
+  defp acp?(entry), do: match?(%Model{name: "ACPAgent"}, Model.get(entry.state, "agent"))
+
+  defp not_acp(entry) do
+    if acp?(entry),
+      do:
+        {:error,
+         "switch_llm and switch_profile are not supported for ACP conversations; use switch_acp_model instead."},
+      else: :ok
+  end
+
+  # switch_llm: the registry slot for the LLM's usage id (re)filled, then
+  # _replace_agent_llm: the agent's LLM replaced, a condenser that mirrored
+  # it following, every LLM of the new agent registered, and the agent set
+  # on the state. The SDK sets a new agent object: an update even when the
+  # config is the same, once the LLM has made a call (its private state
+  # then differs from the copy the condenser holds); otherwise only a
+  # changed config is one.
+  defp install_llm(conv_dir, entry, %Model{} = llm, cipher) do
+    plain = Model.dump(llm, :plaintext)
+    entry = register_llm(entry, plain)
+    agent = Model.get(entry.state, "agent")
+    current = agent |> Model.get("llm") |> Model.dump(:plaintext)
+    agent = agent |> Model.put("llm", llm) |> mirror_condenser(current, llm)
+
+    entry =
+      agent
+      |> Model.dump(:plaintext)
+      |> llms([])
+      |> Enum.reverse()
+      |> Enum.reduce(entry, fn other, acc ->
+        if Map.has_key?(
+             Map.get(acc, :llm_registry, %{}),
+             Object.get(other, "usage_id") || "default"
+           ),
+           do: acc,
+           else: register_llm(acc, other)
+      end)
+
+    force = Map.get(entry, :llm_called, false)
+    entry = Map.put(entry, :llm_called, false)
+    Lifecycle.set_field(conv_dir, entry, "agent", agent, cipher, force: force)
+  end
+
+  # LLMRegistry.add, with ConversationStats.register_llm subscribed once the
+  # agent is ready: a new usage id starts at zero; before that, it is
+  # never metered.
+  defp register_llm(entry, %Object{} = llm) do
+    id = Object.get(llm, "usage_id") || "default"
+    entry = Map.update(entry, :llm_registry, %{id => llm}, &Map.put(&1, id, llm))
+
+    cond do
+      not Map.get(entry, :agent_ready, false) ->
+        Map.update(entry, :unmetered, MapSet.new([id]), &MapSet.put(&1, id))
+
+      MapSet.member?(Map.get(entry, :unmetered, MapSet.new()), id) ->
+        entry
+
+      true ->
+        stats = entry.state |> Model.get("stats") |> Model.dump(:plaintext)
+        usage = Object.get(stats, "usage_to_metrics") || %Object{}
+
+        if Object.has_key?(usage, id) do
+          entry
+        else
+          usage = Object.put(usage, id, Metrics.zero(Object.get(llm, "model")))
+
+          {:ok, model} =
+            Model.validate("ConversationStats", Object.put(stats, "usage_to_metrics", usage))
+
+          %{entry | state: Model.put(entry.state, "stats", model)}
+        end
+    end
+  end
+
+  # _condenser_for_switched_llm: an LLMSummarizingCondenser (or an
+  # AgentResetCondenser's hard condenser) whose LLM had the agent LLM's
+  # config (usage id aside) gets the new LLM under its own usage id.
+  defp mirror_condenser(agent, current, new_llm) do
+    condenser = Model.get(agent, "condenser")
+
+    {summarizer, wrap} =
+      case condenser do
+        %Model{name: "AgentResetCondenser"} ->
+          {Model.get(condenser, "hard_condenser"), &Model.put(condenser, "hard_condenser", &1)}
+
+        other ->
+          {other, & &1}
+      end
+
+    with %Model{name: "LLMSummarizingCondenser"} <- summarizer,
+         own = Model.get(summarizer, "llm"),
+         true <-
+           Lifecycle.py_equal(
+             Object.delete(Model.dump(own, :plaintext), "usage_id"),
+             Object.delete(current, "usage_id")
+           ) do
+      mirrored = Model.put(new_llm, "usage_id", Model.get(own, "usage_id"))
+      Model.put(agent, "condenser", wrap.(Model.put(summarizer, "llm", mirrored)))
+    else
+      _ -> agent
+    end
   end
 
   @doc "`EventService.interrupt` on a woken conversation."

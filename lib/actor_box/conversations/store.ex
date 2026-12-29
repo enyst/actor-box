@@ -340,7 +340,8 @@ defmodule ActorBox.Conversations.Store do
   # when the model offers an effort setting. Whether it does is the SDK's
   # answer recorded per model name (priv/python/reasoning_effort.json); an
   # explicit `supports_reasoning_effort` capability override wins.
-  defp available_efforts(%Model{name: "LLM"} = llm) do
+  @doc "`LLM.available_reasoning_efforts()`: the levels a model offers ([] when none)."
+  def available_efforts(%Model{name: "LLM"} = llm) do
     overrides = Model.get(llm, "capability_overrides")
 
     supported =
@@ -362,7 +363,7 @@ defmodule ActorBox.Conversations.Store do
     end
   end
 
-  defp available_efforts(_llm), do: []
+  def available_efforts(_llm), do: []
 
   ## The read-side transformations of the routes
 
