@@ -63,6 +63,9 @@ BRANCHED = [
     "cd repo && printf 'base\\n' > base.txt && git add . && " + COMMIT + " 'Base'",
     "cd repo && git checkout -q -b openhands/work && printf 'work\\n' > work.txt && git add . && " + COMMIT + " 'Work on a branch'",
     "cd repo && git checkout -q main && printf 'later\\n' > later.txt && git add . && " + COMMIT + " 'Later on main' && git checkout -q openhands/work",
+    # A backslash is an ordinary character in a POSIX file name; the SDK's
+    # GitChange still serializes it as "/" (to_posix_path).
+    "cd repo && printf 'b\\n' > 'back\\slash.txt' && git add . && " + COMMIT + " 'A backslash' && printf 'u\\n' > 'un\\tracked.txt'",
     # A folder of repositories: two nested ones and a loose file.
     "mkdir multi && printf 'loose\\n' > multi/loose.txt",
     "git -c init.defaultBranch=main init -q multi/foo && cd multi/foo && printf 'f\\n' > f.txt && git add . && " + COMMIT + " 'foo' && printf 'g\\n' > g.txt",
@@ -143,6 +146,8 @@ SCENARIOS = [
             get("/api/git/changes?path={root}/repo"),
             get("/api/git/diff?path={root}/repo/work.txt"),
             get("/api/git/commits?path={root}/repo"),
+            get("/api/git/changes?path={root}/repo&ref=HEAD"),
+            get("/api/git/commits/{sha:HEAD}/changes?path={root}/repo"),
             get("/api/git/changes?path={root}/multi"),
             get("/api/git/changes?path={root}/multi/foo"),
             get("/api/git/changes?path={root}/multi&ref=HEAD"),

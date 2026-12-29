@@ -57,6 +57,20 @@ defmodule ActorBox.GitHTTPTest do
     File.rm_rf!(root)
   end
 
+  test "a git read counts as activity for /server_info's idle_time" do
+    root = fresh_root()
+    Process.sleep(1100)
+    assert idle_time() >= 1.0
+    assert get("/api/git/commits?path=#{root}").status == 200
+    assert idle_time() == 0.0
+    File.rm_rf!(root)
+  end
+
+  defp idle_time do
+    {:ok, info} = PyJSON.decode(get("/server_info").resp_body)
+    Object.get(info, "idle_time")
+  end
+
   defp fresh_root do
     tmp = Path.join(System.tmp_dir!(), "qa-git-#{Base.encode16(:crypto.strong_rand_bytes(6))}")
     File.mkdir_p!(tmp)

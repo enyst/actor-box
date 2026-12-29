@@ -994,14 +994,18 @@ defmodule ActorBox.Router do
   end
 
   defp server_info do
+    # Python sends int(seconds) through float fields: 12.0.
     uptime =
-      (System.monotonic_time(:millisecond) - :persistent_term.get({ActorBox, :started_at})) / 1000
+      div(
+        System.monotonic_time(:millisecond) - :persistent_term.get({ActorBox, :started_at}),
+        1000
+      )
 
     # Python's keys, in Python's order; actor-box's own facts stand where
     # Python reports its interpreter.
     PyJSON.object(
-      uptime: uptime,
-      idle_time: uptime,
+      uptime: uptime * 1.0,
+      idle_time: ActorBox.IdleClock.idle_seconds() * 1.0,
       title: "OpenHands Agent Server",
       version: @version,
       sdk_version: @version,

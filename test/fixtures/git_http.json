@@ -646,6 +646,7 @@
     "cd repo && printf 'base\\n' > base.txt && git add . && git -c commit.gpgsign=false commit -q -m 'Base'",
     "cd repo && git checkout -q -b openhands/work && printf 'work\\n' > work.txt && git add . && git -c commit.gpgsign=false commit -q -m 'Work on a branch'",
     "cd repo && git checkout -q main && printf 'later\\n' > later.txt && git add . && git -c commit.gpgsign=false commit -q -m 'Later on main' && git checkout -q openhands/work",
+    "cd repo && printf 'b\\n' > 'back\\slash.txt' && git add . && git -c commit.gpgsign=false commit -q -m 'A backslash' && printf 'u\\n' > 'un\\tracked.txt'",
     "mkdir multi && printf 'loose\\n' > multi/loose.txt",
     "git -c init.defaultBranch=main init -q multi/foo && cd multi/foo && printf 'f\\n' > f.txt && git add . && git -c commit.gpgsign=false commit -q -m 'foo' && printf 'g\\n' > g.txt",
     "git -c init.defaultBranch=main init -q multi/bar && printf 'b\\n' > multi/bar/b.txt"
@@ -654,7 +655,12 @@
     {
      "path": "/api/git/changes?path={root}/repo",
      "status": 200,
-     "response": []
+     "response": [
+      {
+       "status": "ADDED",
+       "path": "un/tracked.txt"
+      }
+     ]
     },
     {
      "path": "/api/git/diff?path={root}/repo/work.txt",
@@ -669,6 +675,13 @@
      "status": 200,
      "response": {
       "commits": [
+       {
+        "sha": "7268aeedc4ac74534bccb8a2b4182deda240381a",
+        "short_sha": "7268aee",
+        "subject": "A backslash",
+        "author": "Ada Tester",
+        "timestamp": "2026-12-01T10:00:00+02:00"
+       },
        {
         "sha": "d95ed136848315b3fe5ee49b9adcdc39e8bec929",
         "short_sha": "d95ed13",
@@ -686,6 +699,26 @@
       ],
       "has_more": false
      }
+    },
+    {
+     "path": "/api/git/changes?path={root}/repo&ref=HEAD",
+     "status": 200,
+     "response": [
+      {
+       "status": "ADDED",
+       "path": "un/tracked.txt"
+      }
+     ]
+    },
+    {
+     "path": "/api/git/commits/{sha:HEAD}/changes?path={root}/repo",
+     "status": 200,
+     "response": [
+      {
+       "status": "ADDED",
+       "path": "back/slash.txt"
+      }
+     ]
     },
     {
      "path": "/api/git/changes?path={root}/multi",

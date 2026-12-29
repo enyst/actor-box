@@ -9,7 +9,7 @@ defmodule ActorBox.Git.API do
   diff; any other git failure is a 400 with its message.
   """
 
-  alias ActorBox.{Git, Lax, PyJSON, Requests}
+  alias ActorBox.{Git, IdleClock, Lax, PyJSON, Requests}
   alias ActorBox.Conversations.API, as: ConversationsAPI
   alias ActorBox.Files.Policy
 
@@ -21,6 +21,7 @@ defmodule ActorBox.Git.API do
 
     with {:ok, p} <- collect(path: required(query, "path"), ref: {:ok, last(query, "ref")}),
          :ok <- reader(principal, p.path),
+         :ok <- IdleClock.mark(),
          {:ok, path} <- repo_path(p.path) do
       case Git.changes(path, p.ref) do
         {:ok, changes} -> {:json, 200, Enum.map(changes, &change/1)}
@@ -42,6 +43,7 @@ defmodule ActorBox.Git.API do
            ),
          :ok <- exclusive(p),
          :ok <- reader(principal, p.path),
+         :ok <- IdleClock.mark(),
          {:ok, path} <- repo_path(p.path) do
       result = if p.commit, do: Git.commit_file_diff(path, p.commit), else: Git.diff(path, p.ref)
 
@@ -64,6 +66,7 @@ defmodule ActorBox.Git.API do
 
     with {:ok, p} <- collect(path: required(query, "path"), limit: limit(query)),
          :ok <- reader(principal, p.path),
+         :ok <- IdleClock.mark(),
          {:ok, path} <- repo_path(p.path) do
       case Git.commits(path, p.limit) do
         {:ok, {commits, more}} ->
@@ -98,6 +101,7 @@ defmodule ActorBox.Git.API do
     with {:ok, p} <-
            collect(sha: sha(raw_sha, ["path", "sha"]), path: required(query, "path")),
          :ok <- reader(principal, p.path),
+         :ok <- IdleClock.mark(),
          {:ok, path} <- repo_path(p.path) do
       case Git.commit_changes(path, p.sha) do
         {:ok, changes} -> {:json, 200, Enum.map(changes, &change/1)}
@@ -135,7 +139,10 @@ defmodule ActorBox.Git.API do
   defp errors_of(params),
     do: Enum.flat_map(params, fn {_, r} -> with({:error, e} <- r, do: e, else: (_ -> [])) end)
 
-  defp change({status, path}), do: PyJSON.object(status: status, path: path)
+  # The SDK's GitChange serializes its path with to_posix_path, which turns
+  # every backslash into a slash, even in a POSIX file name.
+  defp change({status, path}),
+    do: PyJSON.object(status: status, path: String.replace(path, "\\", "/"))
 
   defp invalid(message), do: {:json, 400, %{detail: message}}
 
