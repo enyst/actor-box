@@ -231,15 +231,49 @@ defmodule ActorBox.LLM.Client do
   # (is_quota_exhaustion_error) is never retried.
   defp status_error(status, body, llm) do
     {class, prefix, kind} = litellm_class(status)
+    text = error_message(body)
+    # _map_openai_exception: a rate limit's text first, then a context
+    # window's (whatever the status) makes LiteLLM's
+    # ContextWindowExceededError, a BadRequestError (400).
+    error_str = "Error code: #{status} - #{body}"
+
+    # (The rate-limit text is read whether or not the body has a message.)
+    rate_limit = rate_limit_text?(error_str, status)
+    litellm_window = text != nil and not rate_limit and litellm_context_window?(error_str)
+
+    {class, prefix, status, kind} =
+      cond do
+        # LiteLLM's RateLimitError (429) whatever the status: retried, and
+        # never read as a context window.
+        rate_limit -> {"RateLimitError", "RateLimitError: ", 429, :rate_limit}
+        litellm_window -> {class, prefix, 400, :bad_request}
+        true -> {class, prefix, status, kind}
+      end
 
     message =
-      case error_message(body) do
-        nil -> "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
-        text -> "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
+      cond do
+        text == nil ->
+          "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
+
+        litellm_window ->
+          "litellm.ContextWindowExceededError: litellm.BadRequestError: " <>
+            "ContextWindowExceededError: #{exception_provider(llm)} - #{text}"
+
+        true ->
+          "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
       end
 
     kind =
       cond do
+        # map_provider_exception: a context window exceeded first (LiteLLM's
+        # ContextWindowExceededError or the SDK's own patterns), then a
+        # malformed history; both send the agent to its condenser.
+        kind in [:bad_request, :api_error, :server] and context_window?(message, body) ->
+          :context_window
+
+        kind in [:bad_request, :api_error, :server] and malformed_history?(message) ->
+          :malformed_history
+
         kind == :bad_request and auth_text?(message) ->
           :auth
 
@@ -254,6 +288,101 @@ defmodule ActorBox.LLM.Client do
       end
 
     %Error{kind: kind, status: status, message: message, quota: quota?(status, message, body)}
+  end
+
+  # LiteLLM's ContextWindowExceededError (exception_mapping_utils) and the
+  # SDK's LONG_PROMPT_PATTERNS.
+  @context_window_patterns [
+    "this model's maximum context length is",
+    "longer than the model's maximum context length",
+    "requested token count exceeds the model's maximum context length",
+    "contextwindowexceedederror",
+    "prompt is too long",
+    "input length and `max_tokens` exceed context limit",
+    "please reduce the length of",
+    "exceeds the available context size",
+    "context length exceeded",
+    "input exceeds the context window",
+    "context window exceeds limit"
+  ]
+
+  defp context_window?(message, body) do
+    text = String.downcase(message)
+
+    Enum.any?(@context_window_patterns, &String.contains?(text, &1)) or
+      Regex.match?(
+        ~r/\\?["']code\\?["']\s*:\s*\\?["']context_length_exceeded\\?["']/,
+        to_string(body)
+      )
+  end
+
+  # ExceptionCheckers.is_error_str_context_window_exceeded.
+  @litellm_context_window [
+    "exceed context limit",
+    "this model's maximum context length is",
+    "string too long. expected a string with maximum length",
+    "model's maximum context limit",
+    "is longer than the model's context length",
+    "input tokens exceed the configured limit",
+    "`inputs` tokens + `max_new_tokens` must be",
+    "exceeds the available context size",
+    "exceeds the maximum number of tokens allowed"
+  ]
+
+  defp litellm_context_window?(error_str) do
+    text = String.downcase(error_str)
+
+    cond do
+      String.contains?(text, "string_above_max_length") ->
+        false
+
+      String.contains?(text, "invalid 'user'") and String.contains?(text, "string too long") ->
+        false
+
+      Enum.any?(@litellm_context_window, &String.contains?(text, &1)) ->
+        true
+
+      String.contains?(text, "current length is") and String.contains?(text, "while limit is") ->
+        true
+
+      String.contains?(text, "maximum input length is") and String.contains?(text, "tokens") ->
+        true
+
+      String.contains?(text, "input too long:") and
+          String.contains?(text, "input tokens, limit is") ->
+        true
+
+      true ->
+        false
+    end
+  end
+
+  # ExceptionCheckers.is_error_str_rate_limit.
+  defp rate_limit_text?(error_str, status) do
+    text = String.downcase(error_str)
+
+    (Regex.match?(~r/\b429\b/, error_str) and status == 429) or
+      Regex.match?(~r/rate[\s_\-]*limit/, text) or
+      String.contains?(text, "service tier capacity exceeded")
+  end
+
+  # MALFORMED_HISTORY_PATTERNS.
+  @malformed_history_patterns [
+    "tool_use ids were found without `tool_result` blocks immediately after",
+    "`tool_use` ids were found without `tool_result` blocks immediately after",
+    "each `tool_use` block must have a corresponding `tool_result` block in the next message",
+    "each tool_use must have a single result",
+    "found multiple `tool_result` blocks with id:",
+    "unexpected `tool_use_id` found in `tool_result` blocks",
+    "each `tool_result` block must have a corresponding `tool_use` block in the previous message",
+    "must be followed by tool messages responding to each 'tool_call_id'",
+    "messages with role 'tool' must be a response to a preceding message with 'tool_calls'",
+    "failed to parse tool call arguments as json"
+  ]
+
+  defp malformed_history?(message) do
+    text = String.downcase(message)
+    Enum.any?(@malformed_history_patterns, &String.contains?(text, &1))
   end
 
   @content_policy_patterns [

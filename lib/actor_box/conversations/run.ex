@@ -61,7 +61,7 @@ defmodule ActorBox.Conversations.Run do
 
   alias ActorBox.LLM.Router
   alias ActorBox.MCP
-  alias ActorBox.Agent.{Confirmation, Prompt, ToolCalls, Tools}
+  alias ActorBox.Agent.{Condenser, Confirmation, Prompt, ToolCalls, Tools}
 
   alias ActorBox.Conversations.{
     AutoTitle,
@@ -812,9 +812,12 @@ defmodule ActorBox.Conversations.Run do
               {:ok, ready} ->
                 {entry, ready} = route(entry, ready)
                 Loaded.put(dir, hex, entry)
+                last = Model.get(entry.state, "last_user_message_id")
 
-                {:step, call(conv_dir, entry, ready),
-                 Model.get(entry.state, "last_user_message_id")}
+                case condensation_plan(conv_dir, entry, ready) do
+                  nil -> {:step, call(conv_dir, entry, ready), last}
+                  plan -> {:condense, plan, call(conv_dir, entry, ready), last}
+                end
 
               {:error, {:json, _, body}} ->
                 fail(dir, hex, cipher, entry, "NotImplementedError", Object.get(body, "detail"))
@@ -827,38 +830,340 @@ defmodule ActorBox.Conversations.Run do
       {:pending, :continue} ->
         loop(hex, iteration + 1)
 
-      {:step, call, last_user_message_id} ->
-        # Telemetry.on_response's stats callback: each answered attempt is
-        # recorded when it is answered, before a retry's wait, so a pause
-        # or an interrupt during the wait finds it.
-        # A reply with tool calls is recorded after its action events, as
-        # Python's update lands when the batch releases the state lock.
-        on_answer = fn response, info ->
-          if response.tool_calls == [] do
-            section(hex, fn dir, cipher, entry ->
-              entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher)
-              Loaded.put(dir, hex, entry)
-              :ok
-            end)
-          end
-
-          :ok
+      {:condense, plan, call, last_user_message_id} ->
+        # prepare_llm_messages: the condenser's Condensation ends the step;
+        # a soft requirement it cannot meet goes on with the view as it is.
+        case condense(hex, plan, last_user_message_id, iteration + 1) do
+          :continue -> loop(hex, iteration + 1)
+          :condensed -> :ok
+          :uncondensed -> agent_call(hex, call, last_user_message_id, iteration)
+          :stop -> :ok
         end
 
-        conv_dir = Path.join(Store.dir(), hex)
-        on_event = fn data -> if text_delta?(data), do: EventLog.stream_activity(conv_dir) end
-        result = Client.generate(call, on_answer: on_answer, on_event: on_event)
-
-        outcome =
-          section(hex, fn dir, cipher, entry ->
-            after_step(dir, hex, cipher, entry, call, result, last_user_message_id, iteration + 1)
-          end)
-
-        if outcome == :continue, do: loop(hex, iteration + 1)
+      {:step, call, last_user_message_id} ->
+        agent_call(hex, call, last_user_message_id, iteration)
 
       _ ->
         :ok
     end
+  end
+
+  defp agent_call(hex, call, last_user_message_id, iteration) do
+    # Telemetry.on_response's stats callback: each answered attempt is
+    # recorded when it is answered, before a retry's wait, so a pause
+    # or an interrupt during the wait finds it.
+    # A reply with tool calls is recorded after its action events, as
+    # Python's update lands when the batch releases the state lock.
+    on_answer = fn response, info ->
+      if response.tool_calls == [] do
+        section(hex, fn dir, cipher, entry ->
+          entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher)
+          Loaded.put(dir, hex, entry)
+          :ok
+        end)
+      end
+
+      :ok
+    end
+
+    conv_dir = Path.join(Store.dir(), hex)
+    on_event = fn data -> if text_delta?(data), do: EventLog.stream_activity(conv_dir) end
+    result = Client.generate(call, on_answer: on_answer, on_event: on_event)
+
+    outcome =
+      section(hex, fn dir, cipher, entry ->
+        after_step(dir, hex, cipher, entry, call, result, last_user_message_id, iteration + 1)
+      end)
+
+    if outcome == :continue, do: loop(hex, iteration + 1)
+  end
+
+  ## Condensation
+
+  # The condenser's verdict on the view (`RollingCondenser.condense`):
+  # nil, or what to summarize.
+  defp condensation_plan(conv_dir, entry, ready) do
+    condenser = Object.get(ready.agent, "condenser")
+    view = branch_view(conv_dir, entry.state)
+
+    case Condenser.requirement(condenser, view) do
+      nil ->
+        nil
+
+      requirement ->
+        case Condenser.plan(condenser, view) do
+          {:ok, forgotten, offset} ->
+            %{
+              requirement: requirement,
+              condenser: condenser,
+              view: view,
+              range: {forgotten, offset}
+            }
+
+          {:none, reason} ->
+            Logger.debug("No condensation available: #{reason}")
+
+            if requirement == :hard,
+              do: %{requirement: :reset, condenser: condenser, view: view, range: {:none, reason}}
+        end
+    end
+  end
+
+  defp branch_view(conv_dir, state) do
+    events = EventLog.read(conv_dir)
+
+    leaf =
+      EventLog.active_leaf(
+        events,
+        Model.get(state, "leaf_event_id"),
+        Model.get(state, "head_is_empty")
+      )
+
+    events |> EventLog.active_branch(leaf) |> Condenser.view()
+  end
+
+  # get_condensation, or hard_context_reset (also when the summary call
+  # fails under a hard requirement): `:condensed` with the Condensation
+  # (and the summary call's stats) saved, `:uncondensed` (a soft
+  # requirement that could not be met), or `:stop` (the run failed).
+  # A condensation ends the step: the end-of-step check (`next/6`, the
+  # iteration limit) decides whether another runs (`:continue`) or not
+  # (`:condensed`).
+  defp condense(hex, %{requirement: requirement} = plan, last_user_message_id, iteration) do
+    attempt =
+      case plan.range do
+        {:none, reason} -> {:error, reason, []}
+        {forgotten, offset} -> summarize(hex, plan.condenser, forgotten, offset, nil)
+      end
+
+    attempt =
+      case {attempt, requirement} do
+        {{:ok, _} = ok, _} -> ok
+        {{:error, _, answered}, :soft} -> {:uncondensed, answered}
+        {{:error, _, _} = error, _} -> hard_reset(hex, plan, error)
+      end
+
+    case attempt do
+      {:uncondensed, answered} ->
+        section(hex, fn dir, cipher, entry ->
+          entry = record_summary_stats(Path.join(dir, hex), entry, answered, cipher)
+          Loaded.put(dir, hex, entry)
+          :uncondensed
+        end)
+
+      {:ok, {condensation, answered}} ->
+        section(hex, fn dir, cipher, entry ->
+          conv_dir = Path.join(dir, hex)
+          {entry, _} = append(conv_dir, entry, condensation, cipher)
+          entry = Loaded.put(dir, hex, entry)
+          # The limit check comes first: at the limit, the summary's stats
+          # land after the run's failure, as in Python.
+          outcome = next(dir, hex, cipher, entry, last_user_message_id, iteration)
+          entry = record_summary_stats(conv_dir, Loaded.get(dir, hex), answered, cipher)
+          Loaded.put(dir, hex, entry)
+          if outcome == :continue, do: :continue, else: :condensed
+        end)
+
+      {:error, message, answered} ->
+        section(hex, fn dir, cipher, entry ->
+          entry = record_summary_stats(Path.join(dir, hex), entry, answered, cipher)
+          entry = Loaded.put(dir, hex, entry)
+          fail(dir, hex, cipher, entry, "NoCondensationAvailableException", message)
+          :stop
+        end)
+    end
+  end
+
+  # Telemetry.on_response for every answered summary attempt, retried and
+  # failed ones included (`{call, {response, info}}` in order): one stats
+  # update each.
+  defp record_summary_stats(conv_dir, entry, answered, cipher) do
+    Enum.reduce(answered, entry, fn {call, {response, info}}, entry ->
+      record_stats(conv_dir, entry, call, response, info, cipher)
+    end)
+  end
+
+  @doc """
+  `LocalConversation.condense` on a loaded conversation, under its state
+  lock (a running step finishes first): a `CondensationRequest`, then the
+  condenser asked at once (the summary call made as `LLM.completion`
+  makes it) over the view before any action still waiting for its result.
+  `:ok`, `{:conflict, message}` (409, no condenser that handles requests)
+  or `{:error, message}` (the summary could not be made: 500). The
+  summary's usage is recorded only when the condenser's LLM is registered
+  in this process (its agent got ready).
+  """
+  def condense_now(dir, hex, cipher) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+
+      condenser =
+        entry.state |> Model.get("agent") |> Model.dump(:plaintext) |> Object.get("condenser")
+
+      cond do
+        not match?(%Object{}, condenser) ->
+          {:conflict, "Cannot condense conversation: No condenser configured"}
+
+        not Condenser.handles_requests?(condenser) ->
+          {:conflict,
+           "Cannot condense conversation: Condenser #{Condenser.class_name(condenser)} does not handle condensation requests"}
+
+        true ->
+          {entry, _} = append(conv_dir, entry, Condenser.request(), cipher)
+          entry = Loaded.put(dir, hex, entry)
+          view = branch_view(conv_dir, entry.state) |> before_pending()
+
+          plan =
+            case Condenser.plan(condenser, view) do
+              {:ok, forgotten, offset} ->
+                %{
+                  requirement: :hard,
+                  condenser: condenser,
+                  view: view,
+                  range: {forgotten, offset}
+                }
+
+              {:none, reason} ->
+                %{requirement: :reset, condenser: condenser, view: view, range: {:none, reason}}
+            end
+
+          attempt =
+            case plan.range do
+              {:none, reason} -> {:error, reason, []}
+              {forgotten, offset} -> summarize(hex, condenser, forgotten, offset, nil, true)
+            end
+
+          attempt = with {:error, _, _} = error <- attempt, do: hard_reset(hex, plan, error, true)
+
+          case attempt do
+            {:ok, {condensation, answered}} ->
+              entry = Loaded.get(dir, hex)
+              {entry, _} = append(conv_dir, entry, condensation, cipher)
+              entry = record_summary_stats(conv_dir, entry, registered(entry, answered), cipher)
+              Loaded.put(dir, hex, entry)
+              :ok
+
+            {:error, message, answered} ->
+              entry = Loaded.get(dir, hex)
+              entry = record_summary_stats(conv_dir, entry, registered(entry, answered), cipher)
+              Loaded.put(dir, hex, entry)
+              {:error, message}
+          end
+      end
+    end)
+  end
+
+  # Only the attempts of an LLM registered in this process are metered.
+  defp registered(entry, answered) do
+    registry = Map.get(entry, :llm_registry, %{})
+
+    Enum.filter(answered, fn {call, _} ->
+      Map.has_key?(registry, Object.get(call.llm, "usage_id") || "default")
+    end)
+  end
+
+  # Only the history before the first action still waiting for its result,
+  # cut at a place the view can be cut.
+  defp before_pending(view) do
+    pending = Condenser.unmatched_action_ids(view.events)
+
+    case Enum.find_index(view.events, &MapSet.member?(pending, Object.get(&1, "id"))) do
+      nil ->
+        view
+
+      first ->
+        cut =
+          view.events
+          |> Condenser.manipulation_indices()
+          |> Enum.filter(&(&1 <= first))
+          |> Enum.max()
+
+        %{events: Enum.take(view.events, cut), request?: true}
+    end
+  end
+
+  # hard_context_reset: everything after the system prompt summarized, each
+  # event's text cut shorter (by hard_context_reset_context_scaling) after
+  # each failed attempt. When every attempt fails, the first error stands
+  # (`raise e` in RollingCondenser.condense), with every answered attempt.
+  defp hard_reset(hex, plan, first_error, sync \\ false) do
+    {forgotten, offset} = Condenser.reset_plan(plan.view)
+    tries = Object.get(plan.condenser, "hard_context_reset_max_retries") || 5
+    scaling = Object.get(plan.condenser, "hard_context_reset_context_scaling") || 0.8
+
+    {:error, _, first_answered} = first_error
+
+    cond do
+      # _generate_condensation's assertion fails on no events, then the
+      # longest event string is taken over an empty view: that ValueError
+      # escapes (`raise hard_reset_exception from e`).
+      forgotten == [] and plan.view.events == [] ->
+        {:error, "max() iterable argument is empty", first_answered}
+
+      # Every attempt fails the same assertion: the first error stands.
+      forgotten == [] ->
+        first_error
+
+      true ->
+        longest =
+          plan.view.events
+          |> Enum.map(&ActorBox.Tools.FileEditor.cp_length(event_string(&1)))
+          |> Enum.max()
+
+        Enum.reduce_while(1..tries, {nil, first_error, first_answered}, fn _,
+                                                                           {max_length, _, before} ->
+          case summarize(hex, plan.condenser, forgotten, offset, max_length, sync) do
+            {:ok, {condensation, answered}} ->
+              {:halt, {:ok, {condensation, before ++ answered}}}
+
+            {:error, message, answered} ->
+              {:cont,
+               {trunc((max_length || longest) * scaling), {:error, message, nil},
+                before ++ answered}}
+          end
+        end)
+        |> case do
+          {:ok, _} = ok -> ok
+          {_, _, answered} -> {:error, elem(first_error, 1), answered}
+        end
+    end
+  end
+
+  # _agenerate_condensation: the condenser's LLM (not streaming) asked for
+  # a summary of the forgotten events.
+  defp summarize(hex, condenser, forgotten, offset, max_length, sync \\ false) do
+    entry = Loaded.get(Store.dir(), hex)
+    id = entry.state |> Model.get("id") |> to_string()
+
+    call = %Call{
+      llm: condenser |> Object.get("llm") |> Object.put("stream", false),
+      messages: forgotten |> Enum.map(&event_string/1) |> Condenser.summary_messages(max_length),
+      tools: [],
+      sync: sync,
+      context: %{session_id: id, prompt_cache_key: id}
+    }
+
+    case Client.generate(call) do
+      {:ok, response, _info, metered} ->
+        summary = if is_binary(response.content), do: response.content
+
+        {:ok,
+         {Condenser.condensation(forgotten, summary, offset, response.id),
+          Enum.map(metered, &{call, &1})}}
+
+      {:error, %Error{} = error} ->
+        {:error, "Summarization LLM call failed: #{error.message}",
+         Enum.map(error.answered || [], &{call, &1})}
+    end
+  end
+
+  defp event_string(event), do: Condenser.event_string(event, &llm_message/1)
+
+  defp llm_message(event) do
+    [message | _] = to_message(event)
+    Map.take(message, [:role, :content])
   end
 
   # RouterLLM._select_llm: the call goes to the selected route, and the
@@ -894,16 +1199,8 @@ defmodule ActorBox.Conversations.Run do
 
   defp call(conv_dir, entry, ready) do
     state = entry.state
-    events = EventLog.read(conv_dir)
-
-    leaf =
-      EventLog.active_leaf(
-        events,
-        Model.get(state, "leaf_event_id"),
-        Model.get(state, "head_is_empty")
-      )
-
-    messages = events |> EventLog.active_branch(leaf) |> messages() |> trailing_user()
+    # The agent's messages come from the condensed view (View.from_events).
+    messages = branch_view(conv_dir, state).events |> messages() |> trailing_user()
     id = Model.get(state, "id") |> to_string()
 
     %Call{
@@ -935,7 +1232,7 @@ defmodule ActorBox.Conversations.Run do
     end
   end
 
-  @convertible ~w(SystemPromptEvent MessageEvent ActionEvent ObservationEvent AgentErrorEvent UserRejectObservation)
+  @convertible ~w(SystemPromptEvent MessageEvent ActionEvent ObservationEvent AgentErrorEvent UserRejectObservation CondensationSummaryEvent)
   @error_header "[An error occurred during execution.]\n"
 
   # LLMConvertibleEvent.events_to_messages: user input that came during a
@@ -1069,6 +1366,14 @@ defmodule ActorBox.Conversations.Run do
 
   defp to_message(event) do
     case Object.get(event, "kind") do
+      "CondensationSummaryEvent" ->
+        [
+          %{
+            role: "user",
+            content: [%{type: "text", text: Object.get(event, "summary"), cache_prompt: false}]
+          }
+        ]
+
       "SystemPromptEvent" ->
         parts =
           [Object.get(event, "system_prompt"), Object.get(event, "dynamic_context")]
@@ -1278,6 +1583,23 @@ defmodule ActorBox.Conversations.Run do
             {entry, _} = append(conv_dir, entry, nudge(), cipher)
             entry = Loaded.put(dir, hex, entry)
             next(dir, hex, cipher, entry, last_user_message_id, iteration)
+        end
+
+      {:error, %Error{kind: kind} = error}
+      when kind in [:context_window, :malformed_history] ->
+        # The provider refused the history (too long, or malformed): with a
+        # condenser that handles requests, a CondensationRequest and the
+        # run goes on (the next step condenses); otherwise the error.
+        if Condenser.handles_requests?(
+             Object.get(Model.dump(Model.get(entry.state, "agent"), :plaintext), "condenser")
+           ) do
+          Logger.warning("LLM raised #{Error.code(error)}, triggering condensation")
+          {entry, _} = append(conv_dir, entry, Condenser.request(), cipher)
+          entry = Loaded.put(dir, hex, entry)
+          next(dir, hex, cipher, entry, last_user_message_id, iteration)
+        else
+          fail(dir, hex, cipher, entry, Error.code(error), error.message)
+          :stop
         end
 
       {:error, %Error{kind: :content_policy} = error} ->

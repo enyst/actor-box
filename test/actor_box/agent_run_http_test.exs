@@ -656,8 +656,22 @@ defmodule ActorBox.AgentRunHTTPTest do
     text = Regex.replace(@hostname, text, "\\1{hostname}\\2")
     text = Regex.replace(@username, text, "\\1{username}\\2")
 
-    Regex.replace(@latency, text, fn whole, name ->
-      (whole |> String.split(":") |> hd()) <> ~s(: "{) <> name <> ~s(}")
+    text =
+      Regex.replace(@latency, text, fn whole, name ->
+        (whole |> String.split(":") |> hd()) <> ~s(: "{) <> name <> ~s(}")
+      end)
+
+    # A Condensation's forgotten ids are a set (Python writes them in hash
+    # order): compared sorted, as the recorder writes them.
+    Regex.replace(~r/("forgotten_event_ids":\s*\[)([^\]]*)(\])/, text, fn _, open, inner, close ->
+      sep = if String.contains?(inner, ", "), do: ", ", else: ","
+
+      items =
+        if String.trim(inner) == "",
+          do: [],
+          else: inner |> String.split(",") |> Enum.map(&String.trim/1) |> Enum.sort()
+
+      open <> Enum.join(items, sep) <> close
     end)
   end
 
