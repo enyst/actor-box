@@ -81,6 +81,9 @@ defmodule ActorBox.Router do
     {"POST", "/api/conversations/{conversation_id}/switch_profile"} => :switch_profile,
     {"POST", "/api/conversations/{conversation_id}/switch_reasoning_effort"} =>
       :switch_reasoning_effort,
+    {"POST", "/api/conversations/{conversation_id}/goal"} => :goal_start,
+    {"POST", "/api/conversations/{conversation_id}/goal/stop"} => :goal_stop,
+    {"POST", "/api/conversations/{conversation_id}/goal/resume"} => :goal_resume,
     {"GET", "/api/conversations/{conversation_id}/model_router"} => :model_router_get,
     {"POST", "/api/conversations/{conversation_id}/secrets"} => :conversation_secrets,
     {"POST", "/api/conversations/{conversation_id}/mcp"} => :conversation_mcp,
@@ -605,6 +608,15 @@ defmodule ActorBox.Router do
         conn,
         ActorBox.Conversations.SwitchRoutes.switch_reasoning_effort(id, conn.private[:body])
       )
+
+  defp apply_handler(:goal_start, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.GoalRoutes.start(id, conn.private[:body]))
+
+  defp apply_handler(:goal_stop, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.GoalRoutes.stop(id))
+
+  defp apply_handler(:goal_resume, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.GoalRoutes.resume(id))
 
   defp apply_handler(:security_analyzer, conn, %{"conversation_id" => id}),
     do:

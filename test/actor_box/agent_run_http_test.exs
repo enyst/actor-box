@@ -327,6 +327,11 @@ defmodule ActorBox.AgentRunHTTPTest do
         wait_run(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
         ctx
 
+      "wait_goal" ->
+        Process.sleep(200)
+        wait_goal(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
+        ctx
+
       "restart" ->
         ActorBox.Conversations.ClientTools.reset()
         ActorBox.Conversations.Loaded.shutdown()
@@ -370,6 +375,7 @@ defmodule ActorBox.AgentRunHTTPTest do
       "release" ->
         FakeLLM.release(ctx.fake)
         Process.sleep(round((Object.get(step, "sleep") || 0.5) * 1000))
+        await_markers(step, ctx)
         ctx
 
       "sleep" ->
@@ -383,7 +389,8 @@ defmodule ActorBox.AgentRunHTTPTest do
         Stream.repeatedly(fn -> length(FakeLLM.requests(ctx.fake)) end)
         |> Enum.find(fn n ->
           n >= count or
-            (System.monotonic_time(:millisecond) > deadline and flunk("#{name}: never received")) or
+            (System.monotonic_time(:millisecond) > deadline and
+               flunk("#{name}: never received (#{length(FakeLLM.requests(ctx.fake))} so far)")) or
             (Process.sleep(20) && false)
         end)
 
@@ -489,6 +496,22 @@ defmodule ActorBox.AgentRunHTTPTest do
     end
   end
 
+  defp wait_goal(hex, deadline \\ System.monotonic_time(:millisecond) + 60_000) do
+    {dir, _cipher, _catalog} = ActorBox.Conversations.API.catalog()
+
+    cond do
+      not ActorBox.Conversations.Goal.active?(Path.join(dir, hex)) ->
+        wait_run(hex)
+
+      System.monotonic_time(:millisecond) > deadline ->
+        flunk("goal loop of #{hex} did not end")
+
+      true ->
+        Process.sleep(50)
+        wait_goal(hex, deadline)
+    end
+  end
+
   defp wait_run(hex, deadline \\ System.monotonic_time(:millisecond) + 60_000) do
     {dir, _cipher, _catalog} = ActorBox.Conversations.API.catalog()
     conv_dir = Path.join(dir, hex)
@@ -544,6 +567,13 @@ defmodule ActorBox.AgentRunHTTPTest do
       # Sorted again once normalized, as the recorder does.
       |> Enum.sort_by(&elem(&1, 0))
       |> Enum.map(fn {file, entry} -> {file, default_mode(entry, Object.get(want, file))} end)
+
+    if Enum.map(got, &elem(&1, 0)) != Enum.map(want.pairs, &elem(&1, 0)) do
+      # The changed events, to tell an ordering race from a real difference.
+      for {f, e} <- got,
+          String.contains?(f, "/event-"),
+          do: IO.puts(:stderr, "changed #{f}: #{String.slice(inspect(e), 0, 400)}")
+    end
 
     assert Enum.map(got, &elem(&1, 0)) == Enum.map(want.pairs, &elem(&1, 0)),
            "#{name}: changed files differ\n" <>
@@ -747,6 +777,15 @@ defmodule ActorBox.AgentRunHTTPTest do
       File.mkdir_p!(@root)
       fun.(@root)
     after
+      # Background work a scenario left (a title call still retrying against
+      # its stopped model) ends with it: the next scenario reuses the root
+      # and the conversation ids, so a lingering title claim would keep its
+      # conversation from being titled.
+      for {_, pid} <- :ets.match_object(ActorBox.Conversations.Run, {{:title, :_}, :_}),
+          is_pid(pid),
+          do: Process.exit(pid, :kill)
+
+      :ets.match_delete(ActorBox.Conversations.Run, {{:title, :_}, :_})
       File.rm_rf(@root)
       if lock, do: Port.close(lock)
     end
@@ -837,6 +876,27 @@ defmodule ActorBox.AgentRunHTTPTest do
   # The conversations directory, once no event append is half done (up to
   # 3 s), as the recorder's `files` waits: each events directory has one
   # length marker naming its event count (none when it has no events).
+  # The event logs a step's recording reached (their length markers): the
+  # replay waits for them (up to 10 s) before comparing, so a slower answer
+  # is not read as a difference.
+  defp await_markers(step, ctx) do
+    deadline = System.monotonic_time(:millisecond) + 10_000
+
+    # A marker the step removed (a shorter log's) is not waited for.
+    for {name, entry} <- (Object.get(step, "changes") || %Object{}).pairs,
+        entry != nil,
+        Regex.match?(@marker, name) do
+      await_file(Path.join([ctx.root, "conversations", name]), deadline)
+    end
+  end
+
+  defp await_file(path, deadline) do
+    unless File.exists?(path) or System.monotonic_time(:millisecond) > deadline do
+      Process.sleep(50)
+      await_file(path, deadline)
+    end
+  end
+
   defp files(root, deadline \\ System.monotonic_time(:millisecond) + 3000) do
     snapshot = snapshot(root)
 

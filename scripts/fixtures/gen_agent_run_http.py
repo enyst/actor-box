@@ -106,6 +106,7 @@ import json
 import os
 import re
 import stat
+import tempfile
 import sys
 import fcntl
 import shutil
@@ -814,6 +815,20 @@ def wait_run(client, conv):
     raise SystemExit(f"run of {conv} did not end")
 
 
+def wait_goal(client, conv):
+    """Until the conversation's /goal loop is gone, then its run."""
+    from openhands.agent_server.server_context import server_context_of
+
+    service = server_context_of(client.app).conversation_service
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        event_service = (service._event_services or {}).get(_uuid(conv))
+        if event_service is None or event_service._goal_loop_task is None:
+            return wait_run(client, conv)
+        time.sleep(0.05)
+    raise SystemExit(f"goal loop of {conv} did not end")
+
+
 def _uuid(hex_id):
     from uuid import UUID as U
 
@@ -838,7 +853,7 @@ def _refused_call(log, error):
     )
 
 
-def ordered(root, retried=False, paused_in_wait=False, titled=False):
+def ordered(root, retried=False, paused_in_wait=False, titled=False, judge_turns=frozenset(), goal=False):
     """Whether every stats update comes right before the agent's reply (or a failed call's error status).
 
     For a reply that calls tools Python writes the action events first (and
@@ -859,6 +874,7 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False):
     """
     for events in (root / "conversations").glob("*/events"):
         log = [json.loads(p.read_text()) for p in sorted(events.glob("event-*.json"))]
+        last_metrics = {}
         for i, event in enumerate(log):
             if event.get("key") == "stats":
                 after = log[i + 1] if i + 1 < len(log) else {}
@@ -911,12 +927,39 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False):
                     # row after the Condensation.
                     or (retried and before.get("key") == "stats" and i >= 2 and log[i - 2].get("kind") == "Condensation")
                 )
+                # Only the registration itself: a condenser entry with no
+                # usage, and no new usage anywhere (an agent call's late
+                # update carries the condenser's zero entry too).
+                metrics = (event.get("value") or {}).get("usage_to_metrics") or {}
                 registered = (
                     before.get("key") == "execution_status"
                     and before.get("value") == "running"
-                    and "condenser" in json.dumps(event.get("value", {}).get("usage_to_metrics", {}))
+                    and "condenser" in metrics
+                    and _usage_total(metrics.get("condenser")) == 0
+                    and _usage_total(metrics.get("default")) == _usage_total(last_metrics.get("default"))
                 )
-                if not (reply or actions or failed or again or paused or title or analysis or waited or refused or condensed or registered):
+                # A /goal round's judge (the agent's own LLM) is metered
+                # after the run has finished, before the goal's status.
+                # A judge whose loop was stopped meanwhile lands after the
+                # interrupted status.
+                # Told from an ordinary turn's late stats by the call's size
+                # (`per_turn_token`): a judge's verdict reply has its own.
+                per_turn = (
+                    ((event.get("value") or {}).get("usage_to_metrics") or {}).get("default", {})
+                    .get("accumulated_token_usage", {})
+                    .get("per_turn_token")
+                )
+                # A judge on a route the stats do not meter writes an update
+                # with no usage at all: nothing to tell it by, but an
+                # ordinary turn's late update (metered) is still told apart,
+                # and only one update can follow `finished`.
+                unmetered = not ((event.get("value") or {}).get("usage_to_metrics") or {})
+                judged = goal and (per_turn in judge_turns or unmetered) and (
+                    (before.get("key") == "execution_status" and before.get("value") == "finished")
+                    or (before.get("key") == "goal" and (before.get("value") or {}).get("status") == "interrupted")
+                )
+                last_metrics = metrics
+                if not (reply or actions or failed or again or paused or title or analysis or waited or refused or condensed or registered or judged):
                     if os.environ.get("QA_DEBUG"):
                         print("unordered:", [(e.get("kind"), e.get("key") or e.get("tool_name")) for e in log[max(0, i - 2) : i + 2]], file=sys.stderr)
                     return False
@@ -931,9 +974,62 @@ def run_ordered(fake, scenario):
             scenario.get("retried", False),
             scenario.get("paused_in_wait", False),
             "title_llm" in scenario,
+            judge_turns(scenario) if scenario in GOAL_SCENARIOS else frozenset(),
+            scenario in GOAL_SCENARIOS,
         ):
             return result
     raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")
+
+
+# A judge's reply is recorded with this usage (`verdict`, and the judge
+# answers that are not a verdict), which no ordinary turn of a goal
+# scenario has: its stats update is told from a late ordinary turn's by
+# the call's size.
+JUDGE_USAGE = (500, 30)
+
+
+def _usage_total(entry):
+    usage = (entry or {}).get("accumulated_token_usage") or {}
+    return (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0)
+
+
+def _ordering_cases():
+    """Orders `ordered` must reject, checked on synthetic logs before recording."""
+
+    def stats(default):
+        zero = {"accumulated_token_usage": {"prompt_tokens": 0, "completion_tokens": 0}}
+        used = {"accumulated_token_usage": {"prompt_tokens": default, "completion_tokens": 20 if default else 0}}
+        return {"kind": "ConversationStateUpdateEvent", "key": "stats", "value": {"usage_to_metrics": {"default": used, "condenser": zero}}}
+
+    def status(value):
+        return {"kind": "ConversationStateUpdateEvent", "key": "execution_status", "value": value}
+
+    user = {"kind": "MessageEvent", "source": "user"}
+    agent = {"kind": "MessageEvent", "source": "agent"}
+    # Two turns: the first reply's update lands after the second turn's
+    # running status (the condenser's zero entry rides along).
+    late = [user, status("running"), stats(0), stats(1000), agent, status("finished"),
+            user, status("running"), stats(2000), agent, status("finished")]
+    late_first = [user, status("running"), stats(0), agent, status("finished"),
+                  user, status("running"), stats(1000), stats(2000), agent, status("finished")]
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, log, want in [("in order", late, True), ("a late first reply", late_first, False)]:
+            events = Path(tmp) / name / "conversations" / "c" / "events"
+            events.mkdir(parents=True)
+            for n, event in enumerate(log):
+                (events / f"event-{n:05d}-x.json").write_text(json.dumps(event))
+            got = ordered(Path(tmp) / name, goal=True, judge_turns=frozenset({530}))
+            assert got == want, f"ordered() on {name}: {got}, expected {want}"
+
+
+def judge_turns(scenario):
+    """The call sizes (total tokens) of a goal scenario's judge replies."""
+    sizes = set()
+    for reply in scenario.get("llm", []):
+        usage = (reply.get("json") or {}).get("usage", {})
+        if (usage.get("prompt_tokens"), usage.get("completion_tokens")) == JUDGE_USAGE:
+            sizes.add(usage.get("total_tokens"))
+    return frozenset(sizes)
 
 
 def fresh_root():
@@ -1134,6 +1230,8 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                         raise SystemExit(f"{scenario['name']}: {step['name']} ran after the background step answered")
             elif kind == "wait":
                 wait_run(client, resolve("{" + step["conv"] + "}", root, fake.url))
+            elif kind == "wait_goal":
+                wait_goal(client, resolve("{" + step["conv"] + "}", root, fake.url))
             elif kind == "event_gets":
                 # GET /events/{id} for each event of a kind, by the ids the
                 # search gives (random, so not in the step).
@@ -3895,6 +3993,271 @@ CONDENSER_SCENARIOS = [
 IUI = "/api/settings/intelligent-ui"
 HELPER_ERROR = {"status": 400, "json": {"error": {"message": "The helper refused. (request_id: abc123)", "type": "invalid_request_error"}}}
 
+def wait_goal_step(conv):
+    return {"op": "wait_goal", "name": f"wait for the goal of {conv}", "conv": conv}
+
+
+def verdict(score, complete, missing, n):
+    return completion(json.dumps({"score": score, "complete": complete, "missing": missing}), n, 500, 30)
+
+
+# The /goal loop (EventService.start_goal_loop): the objective sent, a run,
+# the agent's own LLM judging the transcript, a followup per round.
+GOAL_SCENARIOS = [
+    {
+        "name": "a goal met in the second round",
+        "llm": [
+            completion("I wrote the file.", 1),
+            verdict(0.4, False, "The tests were not run.", 2),
+            completion("Tests pass now.", 3),
+            # Text around the JSON: the first {...} block is read.
+            completion('Verdict: {"score": 1, "complete": true}', 4, 500, 30),
+        ],
+        "steps": [
+            create("create", "first"),
+            http("no objective", A + "/{first}/goal", "POST", {"objective": "  "}),
+            http("no rounds", A + "/{first}/goal", "POST", {"objective": "x", "max_iterations": 0}),
+            http("no body", A + "/{first}/goal", "POST"),
+            http("an unknown conversation", A + "/{dashed:second}/goal", "POST", {"objective": "x"}),
+            http("not a uuid", A + "/nope/goal", "POST", {"objective": "x"}),
+            http("stop with no goal", A + "/{first}/goal/stop", "POST"),
+            http("resume with no goal", A + "/{first}/goal/resume", "POST"),
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Make the tests pass.", "max_iterations": 3}, async_=True),
+            wait_goal_step("first"),
+            http("its events", A + "/{first}/events/search?limit=100"),
+            http("nothing to resume once complete", A + "/{first}/goal/resume", "POST"),
+            http("the conversation", A + "/{first}"),
+        ],
+    },
+    {
+        "name": "a goal capped, then resumed past the cap",
+        "llm": [
+            completion("Halfway.", 1),
+            # Not JSON: a conservative zero.
+            completion("I cannot tell.", 2, 500, 30),
+            completion("Still going.", 3),
+            verdict(0.9, False, "", 4),
+        ],
+        "steps": [
+            create("create", "second"),
+            http("a one-round goal", A + "/{second}/goal", "POST", {"objective": "Ship it.", "max_iterations": 1}, async_=True),
+            wait_goal_step("second"),
+            http("capped: nothing to resume", A + "/{second}/goal/resume", "POST"),
+            http("a goal again", A + "/{second}/goal", "POST", {"objective": "Ship it.", "max_iterations": 1}, async_=True),
+            wait_goal_step("second"),
+            http("its events", A + "/{second}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "a goal stopped by a message, then resumed",
+        "llm": [
+            gated(completion("Working on it.", 1)),
+            completion("Noted.", 2),
+            completion("All done.", 3),
+            verdict(1.0, True, "", 4),
+        ],
+        "steps": [
+            create("create", "third"),
+            http("start a goal", A + "/{third}/goal", "POST", {"objective": "Paint the fence."}, async_=True),
+            {"op": "llm_requests", "name": "the first round runs", "count": 1, "async": True},
+            http("a second goal meanwhile", A + "/{third}/goal", "POST", {"objective": "Other."}, async_=True),
+            http("resume meanwhile", A + "/{third}/goal/resume", "POST", async_=True),
+            http("a message stops the goal", A + "/{third}/events", "POST", message("Use blue.", run=False), async_=True),
+            {"op": "release", "name": "the round answers", "async": True},
+            wait("third"),
+            http("stopped: its events", A + "/{third}/events/search?limit=100"),
+            http("a run for the message", A + "/{third}/run", "POST", async_=True),
+            wait("third"),
+            http("resume", A + "/{third}/goal/resume", "POST", async_=True),
+            wait_goal_step("third"),
+            http("resumed: its events", A + "/{third}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A full server (capacity 1) refuses /goal before anything is
+        # logged; once the slot is free the loop holds it, and its rounds'
+        # runs share it.
+        "name": "a goal on a full server",
+        "config": {"max_concurrent_runs": 1},
+        "llm": [
+            gated(completion("Busy here.", 1)),
+            completion("Done.", 2),
+            # Nothing named missing: the followup says so in general.
+            verdict(0.5, False, "", 3),
+            completion("Checked.", 4),
+            verdict(1.0, True, "", 5),
+        ],
+        "steps": [
+            create("create", "first"),
+            create("create another, its run holds the slot", "second", "Say busy."),
+            {"op": "llm_requests", "name": "the call is in flight", "count": 1, "async": True},
+            http("a goal: no free slot", A + "/{first}/goal", "POST", {"objective": "Do it."}, async_=True),
+            http("resume: nothing yet", A + "/{first}/goal/resume", "POST", async_=True),
+            {"op": "release", "name": "the busy run's answer comes", "async": True},
+            wait("second"),
+            http("a goal: the slot is free", A + "/{first}/goal", "POST", {"objective": "Do it."}, async_=True),
+            wait_goal_step("first"),
+            http("its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A judge call that fails ends the loop as interrupted (no round
+        # counted); resume goes on from there.
+        "name": "a goal whose judge fails",
+        "llm": [
+            completion("Done.", 1),
+            {"status": 400, "json": {"error": {"message": "judge refused", "type": "invalid_request_error"}}},
+            completion("Done again.", 2),
+            verdict(1.0, True, "", 3),
+        ],
+        "steps": [
+            create("create", "first", llm_extra={"num_retries": 0}),
+            http("a goal", A + "/{first}/goal", "POST", {"objective": "Finish.", "max_iterations": 2}, async_=True),
+            wait_goal_step("first"),
+            http("the judge failed: its events", A + "/{first}/events/search?limit=100"),
+            http("resume", A + "/{first}/goal/resume", "POST", async_=True),
+            wait_goal_step("first"),
+            http("resumed: its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A restart while the judge works: the loop ends without a status
+        # (the service is closing), so the status stays active until the
+        # conversation wakes again, which marks it interrupted.
+        "name": "a goal across a restart",
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [
+            completion("Halfway.", 1),
+            gated(verdict(0.3, False, "More.", 2)),
+            completion("Resumed.", 3),
+            verdict(1.0, True, "", 4),
+        ],
+        "steps": [
+            create("create", "first"),
+            http("a goal", A + "/{first}/goal", "POST", {"objective": "Finish.", "max_iterations": 4}, async_=True),
+            {"op": "llm_requests", "name": "the judge is asked", "count": 2, "async": True},
+            {"op": "restart", "name": "a restart", "async": True},
+            {"op": "release", "name": "the old judge answers", "async": True},
+            http("after the restart: its events", A + "/{first}/events/search?limit=100"),
+            http("resume: it wakes", A + "/{first}/goal/resume", "POST", async_=True),
+            wait_goal_step("first"),
+            http("resumed: its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # An interrupted run (paused) halts the loop, before any judge.
+        "name": "a goal halted by an interrupt",
+        "paused_in_wait": True,
+        "llm": [{**completion("", 1, 900, 0), "gate": True}, completion("Never asked for.", 2, 700, 10)],
+        "steps": [
+            create("create", "first", llm_extra=WAIT),
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Count to ten."}, async_=True),
+            {"op": "llm_requests", "name": "the round runs", "count": 1, "async": True},
+            {"op": "release", "name": "the empty answer comes; the retry wait starts", "async": True},
+            http("interrupt", A + "/{first}/interrupt", "POST", async_=True),
+            wait_goal_step("first"),
+            http("its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A message on a socket is a user's message too: it ends the loop.
+        "name": "a goal stopped by a socket message",
+        "llm": [
+            gated(completion("Working.", 1)),
+            completion("Blue it is.", 2),
+        ],
+        "steps": [
+            create("create", "first"),
+            {"op": "ws_open", "name": "events socket", "socket": "events", "path": "/sockets/events/{first}"},
+            {"op": "ws_recv", "name": "snapshot", "socket": "events"},
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Paint the fence."}, async_=True),
+            {"op": "llm_requests", "name": "the round runs", "count": 1, "async": True},
+            {"op": "ws_send", "name": "a socket message", "socket": "events", "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "Use blue."}]}), "async": True},
+            {"op": "sleep", "name": "the message lands", "seconds": 0.5, "async": True},
+            {"op": "release", "name": "the round answers", "async": True},
+            wait_goal_step("first"),
+            {"op": "ws_close", "name": "close events", "socket": "events", "async": True},
+            http("its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A model router judges with the route it has selected.
+        "name": "a goal judged on a pinned route",
+        "llm": [
+            completion("Done.", 1),
+            verdict(1.0, True, "", 2),
+        ],
+        "steps": [
+            create("create", "router"),
+            http("a route profile", "/api/profiles/qa-route", "POST", {"llm": llm(model="openai/fake-model-b", temperature=0.5), "include_secrets": True}),
+            http("add the profile as a route", A + "/{router}/model_router/routes", "POST", {"profile_name": "qa-route"}),
+            http("pin the route", A + "/{router}/model_router", "PATCH", {"selection": {"mode": "manual", "manual_route_name": "qa-route"}}),
+            http("a goal", A + "/{router}/goal", "POST", {"objective": "Finish."}, async_=True),
+            wait_goal_step("router"),
+            http("its events", A + "/{router}/events/search?limit=100"),
+        ],
+    },
+    {
+        # Stopped while the judge works: the judge's answer is still metered.
+        "name": "a goal stopped while the judge works",
+        "llm": [
+            completion("Done.", 1),
+            gated(verdict(0.2, False, "More.", 2)),
+        ],
+        "steps": [
+            create("create", "first"),
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Finish."}, async_=True),
+            {"op": "llm_requests", "name": "the judge is asked", "count": 2, "async": True},
+            http("stop it", A + "/{first}/goal/stop", "POST", async_=True),
+            {"op": "release", "name": "the judge answers", "async": True},
+            {"op": "sleep", "name": "its stats land", "seconds": 1.0, "async": True},
+            wait("first"),
+            http("its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # Two stopped loops' judges still out when the conversation closes:
+        # neither answer is metered afterwards.
+        "name": "two stopped judges out at a restart",
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [
+            completion("Done.", 1),
+            gated(verdict(0.2, False, "More.", 2)),
+            completion("Resumed.", 3),
+            gated(verdict(0.3, False, "More.", 4)),
+        ],
+        "steps": [
+            create("create", "first"),
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Finish."}, async_=True),
+            {"op": "llm_requests", "name": "the first judge is asked", "count": 2, "async": True},
+            http("stop it", A + "/{first}/goal/stop", "POST", async_=True),
+            http("resume", A + "/{first}/goal/resume", "POST", async_=True),
+            {"op": "llm_requests", "name": "the second judge is asked", "count": 4, "async": True},
+            http("stop again", A + "/{first}/goal/stop", "POST", async_=True),
+            {"op": "restart", "name": "a restart", "async": True},
+            {"op": "release", "name": "both judges answer", "async": True},
+            {"op": "sleep", "name": "a late stats update would land", "seconds": 1.0, "async": True},
+            http("its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "a goal stopped by the stop route",
+        "llm": [
+            gated(completion("Working.", 1)),
+        ],
+        "steps": [
+            create("create", "condretry"),
+            http("start a goal", A + "/{condretry}/goal", "POST", {"objective": "Count to ten.", "max_iterations": 5}, async_=True),
+            {"op": "llm_requests", "name": "the first round runs", "count": 1, "async": True},
+            http("stop it", A + "/{condretry}/goal/stop", "POST", async_=True),
+            {"op": "release", "name": "the round answers", "async": True},
+            wait("condretry"),
+            http("its events", A + "/{condretry}/events/search?limit=100"),
+        ],
+    },
+]
+
+
 INTELLIGENT_UI_SCENARIOS = [
     {
         "name": "suggested replies from the helper model",
@@ -3986,6 +4349,7 @@ INTELLIGENT_UI_SCENARIOS = [
 
 
 def main():
+    _ordering_cases()
     os.umask(UMASK)
     only = sys.argv[1:] or None
     # Held until the process exits: a replay or another recording on this
@@ -4002,7 +4366,7 @@ def main():
         "session_key": SESSION_KEY,
         "ids": IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

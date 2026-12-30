@@ -35,6 +35,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     previous_dir = System.get_env("OH_PERSISTENCE_DIR")
 
     on_exit(fn ->
+      stop_titles()
       ActorBox.Config.put(previous)
 
       if previous_dir,
@@ -607,6 +608,9 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
       )
 
     assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    # Its title call (to a closed port, retrying) would write into the
+    # folder while it is removed.
+    stop_titles()
     File.rm_rf!(dir)
     ActorBox.Conversations.Loaded.shutdown()
     refute File.exists?(dir)
@@ -631,11 +635,67 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
     {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
 
+    # A goal judge still out (a stopped loop's) goes with the close.
+    judge = spawn(fn -> Process.sleep(:infinity) end)
+    :ets.insert(ActorBox.Conversations.Goal, {{:judge, Path.expand(Path.join(dir, hex)), judge}})
+
     :sys.replace_state(ActorBox.Conversations.Loaded, fn st ->
       Map.new(st, fn {k, e} -> {k, %{e | touched: e.touched - 1_300_000}} end)
     end)
 
     assert ActorBox.Conversations.Loaded.get(dir, hex) == nil
+    refute Process.alive?(judge)
+    {:ok, closed} = PyJSON.decode(File.read!(meta))
+    assert Object.get(closed, "updated_at") == Object.get(info, "updated_at")
+  end
+
+  # A judge's answer as the first access after the idle TTL: the close is
+  # finished (activity saved, hold given back) and the answer dropped, and
+  # the judge is not killed in the middle of it.
+  test "a judge answer that meets the idle close finishes the close and is dropped" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    conv_dir = Path.join(dir, hex)
+    meta = Path.join(conv_dir, "meta.json")
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+    test = self()
+
+    # Two judges out; the first answers first.
+    other = spawn(fn -> Process.sleep(:infinity) end)
+
+    judge =
+      spawn(fn ->
+        receive do
+          :answer ->
+            :ok = ActorBox.Conversations.Goal.meter_judge(dir, hex, nil, nil, nil)
+            send(test, :metered)
+        end
+      end)
+
+    for pid <- [judge, other],
+        do: :ets.insert(ActorBox.Conversations.Goal, {{:judge, Path.expand(conv_dir), pid}})
+
+    :sys.replace_state(ActorBox.Conversations.Loaded, fn st ->
+      Map.new(st, fn {k, e} -> {k, %{e | touched: e.touched - 1_300_000}} end)
+    end)
+
+    send(judge, :answer)
+    assert_receive :metered, 5_000
+    refute Process.alive?(other)
+    refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
+    assert ActorBox.Conversations.EventLog.held() == []
     {:ok, closed} = PyJSON.decode(File.read!(meta))
     assert Object.get(closed, "updated_at") == Object.get(info, "updated_at")
   end
@@ -808,6 +868,23 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     end
 
     expected
+  end
+
+  # The title calls the tests' messages start (to a closed port, so they
+  # retry for a while): ended, so none writes into a removed folder or
+  # outlives its test.
+  defp stop_titles do
+    for {_, pid} <- :ets.match_object(ActorBox.Conversations.Run, {{:title, :_}, :_}),
+        is_pid(pid) do
+      ref = Process.monitor(pid)
+      Process.exit(pid, :kill)
+
+      receive do
+        {:DOWN, ^ref, _, _, _} -> :ok
+      end
+    end
+
+    :ets.match_delete(ActorBox.Conversations.Run, {{:title, :_}, :_})
   end
 
   defp new_root do

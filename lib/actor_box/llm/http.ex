@@ -6,10 +6,11 @@ defmodule ActorBox.LLM.HTTP do
   `request/2` answers `{:ok, status, headers, body}` (headers lower-cased),
   collecting a 2xx server-sent event stream as the list of its `data:`
   payloads (`[DONE]` left out) when the request streams; or
-  `{:error, reason}`. The request runs in the caller's process, so a run
-  that is shut down (an interrupt) leaves no reader behind; `:httpc` drops
-  the connection when its receiver is gone.
+  `{:error, reason}`. The answer is read in the caller's process; a caller
+  that dies with its call out has the call cancelled (`owned_request/2`).
   """
+
+  alias ActorBox.LLM.HTTPProfile
 
   @doc """
   Send `req` (`ActorBox.LLM.Adapter.http_request`); `timeout` in ms.
@@ -30,13 +31,67 @@ defmodule ActorBox.LLM.HTTP do
     http_opts = [timeout: timeout, connect_timeout: min(timeout, 30_000), ssl: ssl_opts(req.url)]
     body = IO.iodata_to_binary(req.body)
 
-    case :httpc.request(:post, {url, headers, content_type, body}, http_opts,
-           sync: false,
-           stream: :self,
-           body_format: :binary
-         ) do
-      {:ok, ref} -> receive_response(ref, req.stream, timeout, on_event)
-      {:error, reason} -> {:error, reason}
+    case owned_request({url, headers, content_type, body}, http_opts) do
+      {:ok, ref, owner} ->
+        try do
+          receive_response(ref, req.stream, timeout, on_event)
+        after
+          send(owner, :done)
+        end
+
+      {:error, reason} ->
+        {:error, reason}
+    end
+  end
+
+  # The request is sent by a small owner process that watches the caller:
+  # a caller that dies with its call out (a run interrupted, a judge
+  # dropped on close) has the call cancelled, and its connection closed,
+  # rather than left open until the provider answers. The answer still
+  # comes to the caller (`receiver`). The owner watches the caller before
+  # the request exists, so no moment leaves a request unowned.
+  defp owned_request(request, http_opts) do
+    caller = self()
+    profile = HTTPProfile.profile()
+
+    {owner, owner_ref} =
+      spawn_monitor(fn ->
+        watch = Process.monitor(caller)
+
+        case :httpc.request(
+               :post,
+               request,
+               http_opts,
+               [sync: false, stream: :self, body_format: :binary, receiver: caller],
+               profile
+             ) do
+          {:ok, ref} ->
+            HTTPProfile.out(ref, caller, self())
+            send(caller, {:llm_request, self(), {:ok, ref}})
+
+            receive do
+              {:DOWN, ^watch, _, _, _} -> :httpc.cancel_request(ref, profile)
+              :done -> :ok
+            end
+
+            HTTPProfile.ended(ref)
+
+          {:error, reason} ->
+            send(caller, {:llm_request, self(), {:error, reason}})
+        end
+      end)
+
+    receive do
+      {:llm_request, ^owner, answer} ->
+        Process.demonitor(owner_ref, [:flush])
+
+        case answer do
+          {:ok, ref} -> {:ok, ref, owner}
+          error -> error
+        end
+
+      {:DOWN, ^owner_ref, _, _, reason} ->
+        {:error, reason}
     end
   end
 
@@ -53,7 +108,7 @@ defmodule ActorBox.LLM.HTTP do
         {:error, reason}
     after
       timeout ->
-        :httpc.cancel_request(ref)
+        :httpc.cancel_request(ref, HTTPProfile.profile())
         {:error, :timeout}
     end
   end
@@ -74,7 +129,7 @@ defmodule ActorBox.LLM.HTTP do
         {:error, reason}
     after
       timeout ->
-        :httpc.cancel_request(ref)
+        :httpc.cancel_request(ref, HTTPProfile.profile())
         {:error, :timeout}
     end
   end

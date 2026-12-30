@@ -194,6 +194,9 @@ defmodule ActorBox.Conversations.Run do
   @doc "Whether a run of `conv_dir` is going."
   def running?(conv_dir), do: runner(conv_dir) != nil
 
+  @doc "The process of the run of `conv_dir` going, or nil."
+  def runner_pid(conv_dir), do: runner(conv_dir)
+
   defp runner(conv_dir) do
     case :ets.lookup(@table, Path.expand(conv_dir)) do
       [{_, pid, _rerun}] -> if Process.alive?(pid), do: pid
@@ -304,7 +307,16 @@ defmodule ActorBox.Conversations.Run do
   `{:ok, entry}` or `{:error, answer}` when the agent cannot be made ready.
   `author` is the `MessageAuthor` the saved event shows (`Auth.author/1`).
   """
-  def deliver(dir, hex, cipher, entry, %Object{} = message, message_id \\ nil, author \\ nil) do
+  def deliver(
+        dir,
+        hex,
+        cipher,
+        entry,
+        %Object{} = message,
+        message_id \\ nil,
+        author \\ nil,
+        sender \\ nil
+      ) do
     conv_dir = Path.join(dir, hex)
 
     locked(conv_dir, fn ->
@@ -312,12 +324,12 @@ defmodule ActorBox.Conversations.Run do
         if message_id != nil and saved?(conv_dir, message_id),
           # sent again under the same id
           do: {:ok, entry},
-          else: append_user_message(dir, hex, cipher, entry, message, message_id, author)
+          else: append_user_message(dir, hex, cipher, entry, message, message_id, author, sender)
       end
     end)
   end
 
-  defp append_user_message(dir, hex, cipher, entry, message, message_id, author) do
+  defp append_user_message(dir, hex, cipher, entry, message, message_id, author, sender) do
     conv_dir = Path.join(dir, hex)
 
     entry =
@@ -347,9 +359,13 @@ defmodule ActorBox.Conversations.Run do
         llm_message: message,
         activated_skills: activated,
         extended_content: extended,
+        sender: sender,
         author: author,
         kind: "MessageEvent"
       )
+
+    # sender: left out when None, as every unset field of a saved event.
+    event = if sender, do: event, else: Object.delete(event, "sender")
 
     # author: excluded when None (MessageEvent.author's exclude_if).
     event = if author, do: event, else: Object.delete(event, "author")
@@ -729,6 +745,17 @@ defmodule ActorBox.Conversations.Run do
 
   # A section of the run: the conversation woken (under its lease and state
   # lock); nil when it is gone (deleted, archived, or another server's).
+  # A section for a write that names its store (a title, a helper's or a
+  # judge's answer, a goal update): only that store's conversation, so a
+  # late answer never lands in another store's conversation of the same id.
+  defp section(dir, hex, fun) do
+    want = Path.expand(dir)
+
+    section(hex, fn woken, cipher, entry ->
+      if Path.expand(woken) == want, do: fun.(woken, cipher, entry), else: :gone
+    end)
+  end
+
   defp section(hex, fun) do
     case Lifecycle.with_woken(hex, fun, :gone) do
       {:json, _, _} -> :gone
@@ -1239,6 +1266,9 @@ defmodule ActorBox.Conversations.Run do
   # tool batch moved after it, a batch's actions one assistant message
   # (the refused calls' errors right after it), consecutive plain user
   # messages merged.
+  @doc "`LLMConvertibleEvent.events_to_messages` over a log's events (the others skipped)."
+  def llm_messages(events), do: messages(events)
+
   defp messages(events) do
     events
     |> Enum.filter(&(Object.get(&1, "kind") in @convertible))
@@ -2044,7 +2074,11 @@ defmodule ActorBox.Conversations.Run do
   ## The automatic title (ActorBox.Conversations.AutoTitle)
 
   @doc "Claim the conversation's title generation: false if one is going."
-  def claim_title(conv_dir), do: :ets.insert_new(@table, {{:title, Path.expand(conv_dir)}})
+  def claim_title(conv_dir), do: :ets.insert_new(@table, {{:title, Path.expand(conv_dir)}, nil})
+
+  @doc "The process making the title of the conversation (while it is claimed)."
+  def title_task(conv_dir, pid),
+    do: :ets.update_element(@table, {:title, Path.expand(conv_dir)}, {2, pid})
 
   @doc "The title generation of the conversation is over."
   def release_title(conv_dir), do: :ets.delete(@table, {:title, Path.expand(conv_dir)})
@@ -2055,8 +2089,8 @@ defmodule ActorBox.Conversations.Run do
   usage id is registered there: the update is logged, and the state saved
   with the next change (nothing else saves it).
   """
-  def record_answer(_dir, hex, call, response, info) do
-    section(hex, fn dir, cipher, entry ->
+  def record_answer(dir, hex, call, response, info) do
+    section(dir, hex, fn dir, cipher, entry ->
       if registered?(entry, call.llm) do
         entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher, false)
         Loaded.put(dir, hex, entry)
@@ -2068,9 +2102,39 @@ defmodule ActorBox.Conversations.Run do
     :ok
   end
 
+  @doc """
+  As `record_answer/5`, but only into the conversation as it is loaded now
+  (a goal judge's answer): checked under its state lock and lease, and
+  never woken. One closed meanwhile, or idle past the TTL (closed by this
+  check), keeps no trace of the answer.
+  """
+  def record_loaded_answer(dir, hex, call, response, info) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      Lease.with_lease(conv_dir, fn ->
+        with %{} = entry <- Loaded.get(dir, hex),
+             true <- registered?(entry, call.llm) do
+          {_dir, cipher, _catalog} = ActorBox.Conversations.API.catalog()
+          entry = record_stats(conv_dir, entry, call, response, info, cipher, false)
+          Loaded.put(dir, hex, entry)
+        end
+      end)
+    end)
+
+    :ok
+  end
+
   # Only an LLM the conversation registered (its usage id in the stats) is
   # metered; a title profile with a usage id of its own is not.
   defp registered?(entry, llm) do
+    # An LLM in the conversation's registry (a router's route, say) has its
+    # stats callback too, even when its usage is not in the stats yet.
+    Map.has_key?(Map.get(entry, :llm_registry, %{}), Object.get(llm, "usage_id") || "default") or
+      in_stats?(entry, llm)
+  end
+
+  defp in_stats?(entry, llm) do
     usage =
       entry.state
       |> Model.get("stats")
@@ -2085,8 +2149,8 @@ defmodule ActorBox.Conversations.Run do
   `ConversationErrorEvent`, while the conversation has no title. The
   status is left as it is.
   """
-  def title_error(_dir, hex, code, detail) do
-    section(hex, fn dir, cipher, entry ->
+  def title_error(dir, hex, code, detail) do
+    section(dir, hex, fn dir, cipher, entry ->
       if Model.get(entry.stored, "title") == nil do
         event =
           PyJSON.object(
@@ -2103,6 +2167,23 @@ defmodule ActorBox.Conversations.Run do
         Loaded.put(dir, hex, entry)
       end
 
+      :ok
+    end)
+
+    :ok
+  end
+
+  @doc "Log `event` in the loaded conversation of `entry` (under its lock): the entry after."
+  def append_event(dir, hex, entry, event, cipher) do
+    {entry, _} = append(Path.join(dir, hex), entry, event, cipher)
+    Loaded.put(dir, hex, entry)
+  end
+
+  @doc "Log `event` (a state update or the like) in a woken conversation."
+  def log_event(dir, hex, event) do
+    section(dir, hex, fn dir, cipher, entry ->
+      {entry, _} = append(Path.join(dir, hex), entry, event, cipher)
+      Loaded.put(dir, hex, entry)
       :ok
     end)
 
@@ -2958,6 +3039,8 @@ defmodule ActorBox.Conversations.Run do
   Call it holding the state lock.
   """
   def stop(conv_dir) do
+    ActorBox.Conversations.Goal.drop(conv_dir)
+
     case runner(conv_dir) do
       nil ->
         :ok

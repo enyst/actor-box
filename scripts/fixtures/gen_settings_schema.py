@@ -74,7 +74,7 @@ from openhands.agent_server.models import (
 )
 from openhands.sdk.conversation.request import StartConversationRequest
 from openhands.agent_server.models import ConfirmationResponseRequest, SetConfirmationPolicyRequest, SetSecurityAnalyzerRequest
-from openhands.agent_server.models import AddMCPServersRequest, AddModelRouterRouteRequest, UpdateSecretsRequest
+from openhands.agent_server.models import AddMCPServersRequest, AddModelRouterRouteRequest, StartGoalRequest, UpdateSecretsRequest
 from openhands.agent_server.intelligent_ui_router import IntelligentUIUpdate
 from openhands.sdk.llm.router import RouterLLM
 from openhands.sdk.llm.router.state import ModelRouterStatus, ModelRouterUpdateRequest
@@ -185,6 +185,8 @@ EXTRA_ROOTS = (
     UpdateSecretsRequest,
     # PATCH /api/settings/intelligent-ui.
     IntelligentUIUpdate,
+    # POST /api/conversations/{id}/goal.
+    StartGoalRequest,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)

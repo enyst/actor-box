@@ -7400,6 +7400,22 @@
    "compact": false,
    "by_name": false
   },
+  "StartGoalRequest": {
+   "fields": [
+    "objective",
+    "max_iterations"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "StaticSecret": {
    "fields": [
     "description",
@@ -17226,6 +17242,22 @@
       "default": null
      }
     },
+    "type": "object"
+   },
+   "StartGoalRequest": {
+    "properties": {
+     "objective": {
+      "type": "string"
+     },
+     "max_iterations": {
+      "default": 10,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "objective"
+    ],
     "type": "object"
    },
    "ACPToolCallEvent": {

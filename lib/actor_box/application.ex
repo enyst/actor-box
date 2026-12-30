@@ -29,6 +29,7 @@ defmodule ActorBox.Application do
       ActorBox.Conversations.RunSlots,
       ActorBox.Tools.Terminal.Sessions,
       ActorBox.Secrets.Registry,
+      ActorBox.LLM.HTTPProfile,
       ActorBox.MCP.Sessions,
       ActorBox.IntelligentUI,
       # Started before the runners, so it outlives them at shutdown (a
@@ -37,6 +38,7 @@ defmodule ActorBox.Application do
       {Registry, keys: :duplicate, name: ActorBox.Bash.Subscribers},
       {Task.Supervisor, name: ActorBox.Bash.Runners},
       ActorBox.Conversations.Run,
+      ActorBox.Conversations.Goal,
       {Task.Supervisor, name: ActorBox.Conversations.RunSupervisor},
       ActorBox.Conversations.Loaded | listener
     ]
