@@ -745,6 +745,17 @@ defmodule ActorBox.Conversations.Run do
 
   # A section of the run: the conversation woken (under its lease and state
   # lock); nil when it is gone (deleted, archived, or another server's).
+  # A section for a write that names its store (a title, a helper's or a
+  # judge's answer, a goal update): only that store's conversation, so a
+  # late answer never lands in another store's conversation of the same id.
+  defp section(dir, hex, fun) do
+    want = Path.expand(dir)
+
+    section(hex, fn woken, cipher, entry ->
+      if Path.expand(woken) == want, do: fun.(woken, cipher, entry), else: :gone
+    end)
+  end
+
   defp section(hex, fun) do
     case Lifecycle.with_woken(hex, fun, :gone) do
       {:json, _, _} -> :gone
@@ -2074,8 +2085,8 @@ defmodule ActorBox.Conversations.Run do
   usage id is registered there: the update is logged, and the state saved
   with the next change (nothing else saves it).
   """
-  def record_answer(_dir, hex, call, response, info) do
-    section(hex, fn dir, cipher, entry ->
+  def record_answer(dir, hex, call, response, info) do
+    section(dir, hex, fn dir, cipher, entry ->
       if registered?(entry, call.llm) do
         entry = record_stats(Path.join(dir, hex), entry, call, response, info, cipher, false)
         Loaded.put(dir, hex, entry)
@@ -2111,8 +2122,8 @@ defmodule ActorBox.Conversations.Run do
   `ConversationErrorEvent`, while the conversation has no title. The
   status is left as it is.
   """
-  def title_error(_dir, hex, code, detail) do
-    section(hex, fn dir, cipher, entry ->
+  def title_error(dir, hex, code, detail) do
+    section(dir, hex, fn dir, cipher, entry ->
       if Model.get(entry.stored, "title") == nil do
         event =
           PyJSON.object(
@@ -2142,8 +2153,8 @@ defmodule ActorBox.Conversations.Run do
   end
 
   @doc "Log `event` (a state update or the like) in a woken conversation."
-  def log_event(_dir, hex, event) do
-    section(hex, fn dir, cipher, entry ->
+  def log_event(dir, hex, event) do
+    section(dir, hex, fn dir, cipher, entry ->
       {entry, _} = append(Path.join(dir, hex), entry, event, cipher)
       Loaded.put(dir, hex, entry)
       :ok
