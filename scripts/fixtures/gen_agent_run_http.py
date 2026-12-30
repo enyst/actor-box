@@ -932,7 +932,12 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False, goal=False)
                 )
                 # A /goal round's judge (the agent's own LLM) is metered
                 # after the run has finished, before the goal's status.
-                judged = goal and before.get("key") == "execution_status" and before.get("value") == "finished"
+                # A judge whose loop was stopped meanwhile lands after the
+                # interrupted status.
+                judged = goal and (
+                    (before.get("key") == "execution_status" and before.get("value") == "finished")
+                    or (before.get("key") == "goal" and (before.get("value") or {}).get("status") == "interrupted")
+                )
                 if not (reply or actions or failed or again or paused or title or analysis or waited or refused or condensed or registered or judged):
                     if os.environ.get("QA_DEBUG"):
                         print("unordered:", [(e.get("kind"), e.get("key") or e.get("tool_name")) for e in log[max(0, i - 2) : i + 2]], file=sys.stderr)
@@ -4117,6 +4122,24 @@ GOAL_SCENARIOS = [
             http("a goal", A + "/{router}/goal", "POST", {"objective": "Finish."}, async_=True),
             wait_goal_step("router"),
             http("its events", A + "/{router}/events/search?limit=100"),
+        ],
+    },
+    {
+        # Stopped while the judge works: the judge's answer is still metered.
+        "name": "a goal stopped while the judge works",
+        "llm": [
+            completion("Done.", 1),
+            gated(verdict(0.2, False, "More.", 2)),
+        ],
+        "steps": [
+            create("create", "first"),
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Finish."}, async_=True),
+            {"op": "llm_requests", "name": "the judge is asked", "count": 2, "async": True},
+            http("stop it", A + "/{first}/goal/stop", "POST", async_=True),
+            {"op": "release", "name": "the judge answers", "async": True},
+            {"op": "sleep", "name": "its stats land", "seconds": 1.0, "async": True},
+            wait("first"),
+            http("its events", A + "/{first}/events/search?limit=100"),
         ],
     },
     {

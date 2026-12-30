@@ -242,6 +242,14 @@ defmodule ActorBox.Conversations.Goal do
   """
   def drop(conv_dir) do
     kill_now(conv_dir)
+
+    # A judge call still out belongs to the closed conversation: its answer
+    # is not metered into the next one.
+    case :ets.take(@table, {:judge, Path.expand(conv_dir)}) do
+      [{_, pid}] -> Process.exit(pid, :kill)
+      [] -> :ok
+    end
+
     :ok
   end
 
@@ -443,7 +451,22 @@ defmodule ActorBox.Conversations.Goal do
       :ok
     end
 
-    case Client.generate(call, on_answer: on_answer) do
+    # Its own process, not linked: a loop stopped while the judge works
+    # leaves the call to finish and be metered, as Python's judge thread is.
+    key = {:judge, Path.expand(Path.join(dir, hex))}
+
+    task =
+      Task.Supervisor.async_nolink(@supervisor, fn ->
+        try do
+          Client.generate(call, on_answer: on_answer)
+        after
+          :ets.delete_object(@table, {key, self()})
+        end
+      end)
+
+    :ets.insert(@table, {key, task.pid})
+
+    case Task.await(task, :infinity) do
       {:ok, response, _info, _metered} -> parse_verdict(to_string(response.content || ""))
       {:error, error} -> raise "the judge failed: #{Exception.message(error)}"
     end

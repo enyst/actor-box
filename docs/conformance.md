@@ -1408,7 +1408,7 @@ What the replay pins down, as the SDK's `LocalConversation` does it:
 
 `POST /api/conversations/{id}/goal`, `/goal/stop` and `/goal/resume`
 (Canvas's `/goal [--max N] <objective>`), recorded from the Python server
-in eleven scenarios of `gen_agent_run_http.py` whose names start with "a
+in twelve scenarios of `gen_agent_run_http.py` whose names start with "a
 goal" (`wait_goal` waits for the loop, then the run).
 
 - The objective goes in as a user message with `sender: "goal"`; after
@@ -1420,6 +1420,9 @@ goal" (`wait_goal` waits for the loop, then the run).
   `goal` (`GoalStatus`): `running` at the start and per round (with that
   round's verdict), then `complete`, `capped` or `interrupted`.
 - A model router judges with the route it selects.
+- A judge call out when the loop is stopped still finishes and is metered
+  (Python's judge thread does); one out when the conversation closes is
+  dropped.
 - A paused or failed run, a failing judge, `/goal/stop`, or a user's
   message (over HTTP or either socket) ends the loop as `interrupted` (the status logged before the
   message). `/goal/resume` goes on from the last status unless it is
