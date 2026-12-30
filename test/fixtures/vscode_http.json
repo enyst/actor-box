@@ -377,6 +377,65 @@
     }
    ],
    "received": null
+  },
+  {
+   "name": "disabled by a string",
+   "config": {
+    "enable_vscode": "false"
+   },
+   "code_server": true,
+   "busy": false,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": false,
+      "enabled": false,
+      "message": "VSCode is disabled in configuration"
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 503,
+     "body": {
+      "detail": "Internal Server Error",
+      "exception": "503: VSCode is disabled in configuration. Set enable_vscode=true to enable."
+     }
+    }
+   ],
+   "received": null
+  },
+  {
+   "name": "a quoted port",
+   "config": {
+    "vscode_port": "47815"
+   },
+   "code_server": true,
+   "busy": false,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": true,
+      "enabled": true
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 200,
+     "body": {
+      "url": "http://localhost:47815/?tkn={token}&folder=workspace"
+     }
+    }
+   ],
+   "received": {
+    "root": "{root}/code-server",
+    "port": 47815,
+    "token": "{token}",
+    "basePath": null
+   }
   }
  ]
 }

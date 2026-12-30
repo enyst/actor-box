@@ -2103,10 +2103,10 @@ were ported; an ExUnit test locks the agent-profile store and gets the
 
 `GET /api/vscode/url` and `/api/vscode/status`, and their per-conversation
 forms (`/api/conversations/{id}/vscode/...`, the URL's folder defaulting to
-the conversation's working dir), replayed from five scenarios of
+the conversation's working dir), replayed from seven scenarios of
 `gen_vscode_http.py` (`test/fixtures/vscode_http.json`): disabled, no
 code-server, running, running under `vscode_base_path`, and the port
-taken. `ActorBox.VSCode` starts the Python server's own adapter
+taken, plus `enable_vscode` and `vscode_port` given as strings (read laxly, as pydantic does, from the environment or the JSON file). `ActorBox.VSCode` starts the Python server's own adapter
 (`priv/code_server_proxy.cjs`, copied unchanged) as
 `$CODE_SERVER_ROOT/lib/node` in a session of its own, with the sanitized
 environment, its JSON config on stdin, and stops the whole group (TERM,

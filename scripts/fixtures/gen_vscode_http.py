@@ -67,6 +67,8 @@ SCENARIOS = [
     {"name": "running", "paths": URLS + RUNTIME},
     {"name": "running under a base path", "config": {"vscode_base_path": "/rt/vscode/"}, "paths": URLS},
     {"name": "port taken", "busy": True, "paths": URLS},
+    {"name": "disabled by a string", "config": {"enable_vscode": "false"}, "paths": URLS[:2]},
+    {"name": "a quoted port", "config": {"vscode_port": str(PORT)}, "paths": URLS[:2]},
 ]
 
 
@@ -103,8 +105,7 @@ def run(scenario):
             session_api_keys=[SESSION_KEY],
             conversations_path=root / "conversations",
             bash_events_dir=root / "bash_events",
-            vscode_port=PORT,
-            **scenario.get("config", {}),
+            **{"vscode_port": PORT, **scenario.get("config", {})},
         )
         headers = {"X-Session-API-Key": SESSION_KEY}
         steps = []

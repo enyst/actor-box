@@ -72,7 +72,57 @@ defmodule ActorBox.VSCodeHTTPTest do
     File.rm_rf!(root)
   end
 
-  defp start(config, code_server?) do
+  test "a start that times out stops the adapter it spawned" do
+    Application.put_env(:actor_box, :vscode_startup_ms, 500)
+    on_exit(fn -> Application.delete_env(:actor_box, :vscode_startup_ms) end)
+
+    {root, cs} =
+      start(%Object{}, true, """
+      #!/bin/sh
+      echo $$ > "$(dirname "$0")/../pid"
+      exec sleep 600
+      """)
+
+    refute ActorBox.VSCode.running?()
+    pid = cs |> Path.join("pid") |> File.read!() |> String.trim()
+    refute File.exists?("/proc/#{pid}")
+    File.rm_rf!(root)
+  end
+
+  test "an adapter that ignores SIGTERM is killed" do
+    {root, cs} =
+      start(%Object{}, true, """
+      #!/bin/sh
+      trap '' TERM
+      cat > /dev/null
+      echo $$ > "$(dirname "$0")/../pid"
+      echo "OpenHands editor ready"
+      while :; do sleep 1; done
+      """)
+
+    assert ActorBox.VSCode.running?()
+    pid = cs |> Path.join("pid") |> File.read!() |> String.trim()
+    config = ActorBox.Config.current()
+    ActorBox.Config.put(%{config | extra: Map.put(config.extra, "enable_vscode", false)})
+    :ok = ActorBox.VSCode.restart()
+    refute File.exists?("/proc/#{pid}")
+    File.rm_rf!(root)
+  end
+
+  test "VS Code settings are read as pydantic reads them" do
+    {root, _} = start(PyJSON.object(enable_vscode: "off"), false)
+    refute ActorBox.VSCode.enabled?()
+
+    for bad <- [0, 65_536, "x"] do
+      path = Path.join(root, "bad.json")
+      File.write!(path, JSON.encode!(%{"vscode_port" => bad}))
+      assert_raise ArgumentError, fn -> ActorBox.Config.load(%{}, path) end
+    end
+
+    File.rm_rf!(root)
+  end
+
+  defp start(config, code_server?, node \\ @node) do
     tmp = Path.join(System.tmp_dir!(), "qa-vscode-#{Base.encode16(:crypto.strong_rand_bytes(6))}")
     File.mkdir_p!(tmp)
     root = ActorBox.Static.realpath(tmp)
@@ -82,7 +132,7 @@ defmodule ActorBox.VSCodeHTTPTest do
       File.mkdir_p!(Path.join(cs, "bin"))
       File.write!(Path.join([cs, "bin", "code-server"]), "")
       File.mkdir_p!(Path.join(cs, "lib"))
-      File.write!(Path.join([cs, "lib", "node"]), @node)
+      File.write!(Path.join([cs, "lib", "node"]), node)
       File.chmod!(Path.join([cs, "lib", "node"]), 0o755)
     end
 
@@ -95,7 +145,12 @@ defmodule ActorBox.VSCodeHTTPTest do
       PyJSON.encode!(
         config
         |> Object.put("session_api_keys", [@session_key])
-        |> Object.put("vscode_port", @port)
+        |> then(
+          &if(Object.has_key?(&1, "vscode_port"),
+            do: &1,
+            else: Object.put(&1, "vscode_port", @port)
+          )
+        )
       )
     )
 

@@ -158,7 +158,10 @@ defmodule ActorBox.Config do
         Map.put(acc, field, cast!(field, value))
       end)
 
-    config = %{config | extra: extra |> normalize_paths() |> normalize_run_limit()}
+    config = %{
+      config
+      | extra: extra |> normalize_paths() |> normalize_run_limit() |> normalize_vscode()
+    }
 
     config
     |> default_session_keys(typed, env)
@@ -188,6 +191,28 @@ defmodule ActorBox.Config do
     do: Map.put(extra, "max_concurrent_runs", integer!(v, :max_concurrent_runs, &(&1 >= 1)))
 
   defp normalize_run_limit(extra), do: extra
+
+  # `enable_vscode: bool = True`, `vscode_port: int = Field(8001, ge=1,
+  # le=65535)`, `vscode_base_path: str | None`: lax as pydantic is, from
+  # the environment or the JSON file alike; an invalid value stops the
+  # server from starting.
+  defp normalize_vscode(extra) do
+    extra
+    |> update_present("enable_vscode", &boolean!(&1, :enable_vscode))
+    |> update_present("vscode_port", &integer!(&1, :vscode_port, fn n -> n in 1..65_535 end))
+    |> update_present("vscode_base_path", fn
+      nil -> nil
+      path when is_binary(path) -> path
+      other -> invalid!(:vscode_base_path, other)
+    end)
+  end
+
+  defp update_present(map, key, fun) do
+    case map do
+      %{^key => value} -> Map.put(map, key, fun.(value))
+      _ -> map
+    end
+  end
 
   # The legacy SESSION_API_KEY applies only when no session_api_keys are set.
   defp default_session_keys(config, typed, env) do

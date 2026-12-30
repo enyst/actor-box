@@ -24,6 +24,11 @@ defmodule ActorBox.VSCode do
   alias ActorBox.Config
   alias ActorBox.Tools.Terminal.Env
 
+  defmodule StartFailed do
+    @moduledoc false
+    defexception [:state, message: "code-server exited or timed out before startup"]
+  end
+
   @startup_ms 30_000
   @stop_ms 5_000
 
@@ -76,6 +81,9 @@ defmodule ActorBox.VSCode do
 
   @impl true
   def terminate(_reason, state), do: stop(state)
+
+  # The `:vscode_startup_ms` setting shortens the wait (tests).
+  defp startup_ms, do: Application.get_env(:actor_box, :vscode_startup_ms, @startup_ms)
 
   defp idle, do: %{port: nil, os_pid: nil, token: nil, tcp_port: nil, base_path: nil}
 
@@ -162,9 +170,26 @@ defmodule ActorBox.VSCode do
         ])
 
       state = %{state | port: port}
-      state = await_ready(state, System.monotonic_time(:millisecond) + @startup_ms)
-      Logger.info("VSCode server started successfully on port #{state.tcp_port}")
-      state
+
+      # A start that fails once the adapter is spawned stops what it
+      # spawned (the group, once the adapter named it).
+      ready =
+        try do
+          {:ok, await_ready(state, System.monotonic_time(:millisecond) + startup_ms())}
+        rescue
+          error in StartFailed -> {:error, %{error | state: nil}, error.state}
+          error -> {:error, error, state}
+        end
+
+      case ready do
+        {:ok, state} ->
+          Logger.info("VSCode server started successfully on port #{state.tcp_port}")
+          state
+
+        {:error, error, state} ->
+          stop(named(state))
+          raise error
+      end
     after
       File.rm_rf(dir)
     end
@@ -183,11 +208,23 @@ defmodule ActorBox.VSCode do
           else: await_ready(state, deadline)
 
       {^port, {:exit_status, _}} ->
-        raise "code-server exited or timed out before startup"
+        raise StartFailed, state: state
     after
-      wait -> raise "code-server exited or timed out before startup"
+      wait -> raise StartFailed, state: state
     end
   end
+
+  # The group's id, if the adapter said it after all.
+  defp named(%{os_pid: nil, port: port} = state) do
+    receive do
+      {^port, {:data, {_, "openhands-pgid " <> pgid}}} ->
+        %{state | os_pid: String.to_integer(String.trim(pgid))}
+    after
+      0 -> state
+    end
+  end
+
+  defp named(state), do: state
 
   defp stop(%{port: nil}), do: :ok
 
@@ -197,15 +234,15 @@ defmodule ActorBox.VSCode do
   end
 
   defp stop(%{port: port, os_pid: os_pid, tcp_port: tcp_port}) do
+    # One deadline for the exit and the port's release (`_wait_for_exit`
+    # under `wait_for(..., 5)`), then SIGKILL and wait for the exit.
+    deadline = System.monotonic_time(:millisecond) + @stop_ms
     signal(os_pid, "TERM")
 
-    receive do
-      {^port, {:exit_status, _}} ->
-        await_port(tcp_port, System.monotonic_time(:millisecond) + @stop_ms)
-    after
-      @stop_ms ->
-        Logger.warning("VSCode server did not stop gracefully, killing process")
-        signal(os_pid, "KILL")
+    unless exited?(port, deadline) and await_port(tcp_port, deadline) do
+      Logger.warning("VSCode server did not stop gracefully, killing process")
+      signal(os_pid, "KILL")
+      exited?(port, System.monotonic_time(:millisecond) + @stop_ms)
     end
 
     if Port.info(port), do: Port.close(port)
@@ -214,16 +251,24 @@ defmodule ActorBox.VSCode do
     _, _ -> :ok
   end
 
+  defp exited?(port, deadline) do
+    receive do
+      {^port, {:exit_status, _}} -> true
+    after
+      max(deadline - System.monotonic_time(:millisecond), 0) -> false
+    end
+  end
+
   # The adapter leads its own group, so its pid is the group's id even
   # after it exited; node's children go with it.
   defp signal(os_pid, sig),
     do: System.cmd("kill", ["-s", sig, "--", "-#{os_pid}"], stderr_to_stdout: true)
 
-  # Nothing says when node let go of the port: polled.
+  # Nothing says when node let go of the port: polled, until the deadline.
   defp await_port(tcp_port, deadline) do
     cond do
-      port_free?(tcp_port) -> :ok
-      System.monotonic_time(:millisecond) > deadline -> :ok
+      port_free?(tcp_port) -> true
+      System.monotonic_time(:millisecond) > deadline -> false
       true -> Process.sleep(100) && await_port(tcp_port, deadline)
     end
   end
