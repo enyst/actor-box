@@ -193,8 +193,10 @@ defmodule ActorBox.Conversations.SwitchRoutes do
               {:conflict, message} ->
                 {:json, 409, PyJSON.object(detail: message)}
 
+              # NoCondensationAvailableException escapes the route: the
+              # server's 500 with a fresh error id.
               {:error, message} ->
-                {:json, 500, PyJSON.object(detail: "Internal Server Error", exception: message)}
+                {:unhandled, message}
             end
           end,
           {:json, 404, PyJSON.object(detail: "Conversation not found")}

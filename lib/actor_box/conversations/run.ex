@@ -904,7 +904,7 @@ defmodule ActorBox.Conversations.Run do
             Logger.debug("No condensation available: #{reason}")
 
             if requirement == :hard,
-              do: %{requirement: :reset, condenser: condenser, view: view, range: nil}
+              do: %{requirement: :reset, condenser: condenser, view: view, range: {:none, reason}}
         end
     end
   end
@@ -932,8 +932,8 @@ defmodule ActorBox.Conversations.Run do
   defp condense(hex, %{requirement: requirement} = plan, last_user_message_id, iteration) do
     attempt =
       case plan.range do
+        {:none, reason} -> {:error, reason, []}
         {forgotten, offset} -> summarize(hex, plan.condenser, forgotten, offset, nil)
-        nil -> {:error, "no range", []}
       end
 
     attempt =
@@ -1025,14 +1025,14 @@ defmodule ActorBox.Conversations.Run do
                   range: {forgotten, offset}
                 }
 
-              {:none, _} ->
-                %{requirement: :reset, condenser: condenser, view: view, range: nil}
+              {:none, reason} ->
+                %{requirement: :reset, condenser: condenser, view: view, range: {:none, reason}}
             end
 
           attempt =
             case plan.range do
+              {:none, reason} -> {:error, reason, []}
               {forgotten, offset} -> summarize(hex, condenser, forgotten, offset, nil, true)
-              nil -> {:error, "no range", []}
             end
 
           attempt = with {:error, _, _} = error <- attempt, do: hard_reset(hex, plan, error, true)
@@ -1086,7 +1086,8 @@ defmodule ActorBox.Conversations.Run do
 
   # hard_context_reset: everything after the system prompt summarized, each
   # event's text cut shorter (by hard_context_reset_context_scaling) after
-  # each failed attempt.
+  # each failed attempt. When every attempt fails, the first error stands
+  # (`raise e` in RollingCondenser.condense), with every answered attempt.
   defp hard_reset(hex, plan, first_error, sync \\ false) do
     {forgotten, offset} = Condenser.reset_plan(plan.view)
     tries = Object.get(plan.condenser, "hard_context_reset_max_retries") || 5
@@ -1116,7 +1117,7 @@ defmodule ActorBox.Conversations.Run do
       end)
       |> case do
         {:ok, _} = ok -> ok
-        {_, {:error, message, _}, answered} -> {:error, message, answered}
+        {_, _, answered} -> {:error, elem(first_error, 1), answered}
       end
     end
   end

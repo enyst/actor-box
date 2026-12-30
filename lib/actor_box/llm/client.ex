@@ -231,11 +231,29 @@ defmodule ActorBox.LLM.Client do
   # (is_quota_exhaustion_error) is never retried.
   defp status_error(status, body, llm) do
     {class, prefix, kind} = litellm_class(status)
+    text = error_message(body)
+    # _map_openai_exception: a rate limit's text first, then a context
+    # window's (whatever the status) makes LiteLLM's
+    # ContextWindowExceededError, a BadRequestError (400).
+    error_str = "Error code: #{status} - #{body}"
+
+    litellm_window =
+      text != nil and not rate_limit_text?(error_str, status) and
+        litellm_context_window?(error_str)
+
+    {status, kind} = if litellm_window, do: {400, :bad_request}, else: {status, kind}
 
     message =
-      case error_message(body) do
-        nil -> "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
-        text -> "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
+      cond do
+        text == nil ->
+          "HTTP #{status}: #{String.slice(to_string(body), 0, 2000)}"
+
+        litellm_window ->
+          "litellm.ContextWindowExceededError: litellm.BadRequestError: " <>
+            "ContextWindowExceededError: #{exception_provider(llm)} - #{text}"
+
+        true ->
+          "litellm.#{class}: #{prefix}#{exception_provider(llm)} - #{text}"
       end
 
     kind =
@@ -289,6 +307,56 @@ defmodule ActorBox.LLM.Client do
         ~r/\\?["']code\\?["']\s*:\s*\\?["']context_length_exceeded\\?["']/,
         to_string(body)
       )
+  end
+
+  # ExceptionCheckers.is_error_str_context_window_exceeded.
+  @litellm_context_window [
+    "exceed context limit",
+    "this model's maximum context length is",
+    "string too long. expected a string with maximum length",
+    "model's maximum context limit",
+    "is longer than the model's context length",
+    "input tokens exceed the configured limit",
+    "`inputs` tokens + `max_new_tokens` must be",
+    "exceeds the available context size",
+    "exceeds the maximum number of tokens allowed"
+  ]
+
+  defp litellm_context_window?(error_str) do
+    text = String.downcase(error_str)
+
+    cond do
+      String.contains?(text, "string_above_max_length") ->
+        false
+
+      String.contains?(text, "invalid 'user'") and String.contains?(text, "string too long") ->
+        false
+
+      Enum.any?(@litellm_context_window, &String.contains?(text, &1)) ->
+        true
+
+      String.contains?(text, "current length is") and String.contains?(text, "while limit is") ->
+        true
+
+      String.contains?(text, "maximum input length is") and String.contains?(text, "tokens") ->
+        true
+
+      String.contains?(text, "input too long:") and
+          String.contains?(text, "input tokens, limit is") ->
+        true
+
+      true ->
+        false
+    end
+  end
+
+  # ExceptionCheckers.is_error_str_rate_limit.
+  defp rate_limit_text?(error_str, status) do
+    text = String.downcase(error_str)
+
+    (Regex.match?(~r/\b429\b/, error_str) and status == 429) or
+      Regex.match?(~r/rate[\s_\-]*limit/, text) or
+      String.contains?(text, "service tier capacity exceeded")
   end
 
   # MALFORMED_HISTORY_PATTERNS.

@@ -144,7 +144,10 @@ defmodule ActorBox.Agent.Condenser do
           {:none, "The selected range contains only previous summaries."}
 
         forgotten == [] ->
-          {:none, "Cannot condense 0 events."}
+          {:none,
+           "Cannot condense 0 events. This typically occurs when a tool loop " <>
+             "spans almost the entire view, leaving no valid range for forgetting " <>
+             "events. Consider adjusting keep_first or max_size parameters."}
 
         length(forgotten) < size * progress ->
           {:none, "Cannot apply condensation: events forgotten below minimum progress threshold."}

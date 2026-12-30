@@ -270,6 +270,8 @@ NAMES = [
     "overflow",
     "condlimit",
     "condretry",
+    "condfail",
+    "nocondwin",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3759,6 +3761,38 @@ CONDENSER_SCENARIOS = [
             http("condense", A + "/{condretry}/condense", "POST", {}),
             http("its events", A + "/{condretry}/events/search?limit=100"),
             http("the conversation", A + "/{condretry}"),
+        ],
+    },
+    {
+        # The summary fails, then the hard reset's one attempt fails another
+        # way: the 500 names the first failure (RollingCondenser.condense's
+        # `raise e`), with a fresh error id.
+        "name": "a manual compaction whose summary and hard reset fail",
+        "llm": [
+            completion("One.", 1),
+            completion("Two.", 2),
+            {"status": 400, "json": {"error": {"message": "The first summary failed.", "type": "invalid_request_error"}}},
+            {"status": 400, "json": {"error": {"message": "The reset summary failed.", "type": "invalid_request_error"}}},
+        ],
+        "steps": [
+            cond_agent("condfail", {**SUMMARIZING, "max_size": 240, "hard_context_reset_max_retries": 1}, "First."),
+            wait("condfail"),
+            http("a message, run", A + "/{condfail}/events", "POST", message("Second."), async_=True),
+            wait("condfail"),
+            http("condense", A + "/{condfail}/condense", "POST", {}),
+            http("its events", A + "/{condfail}/events/search?limit=100"),
+        ],
+    },
+    {
+        # Without a condenser a context-window error ends the run; its
+        # detail keeps LiteLLM's ContextWindowExceededError.
+        "name": "a context window overflow without a condenser",
+        "llm": [OVERFLOW],
+        "steps": [
+            cond_agent("nocondwin", None, "First."),
+            wait("nocondwin"),
+            http("its events", A + "/{nocondwin}/events/search?limit=100"),
+            http("the conversation", A + "/{nocondwin}"),
         ],
     },
 ]
