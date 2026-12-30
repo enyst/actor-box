@@ -111,14 +111,17 @@ defmodule ActorBox.MCP.Sessions do
   (`add_runtime_tools`): `:ok`, or `{:error, message}` when two of the new
   tools share a name or one takes the name of a tool the agent has
   (`agent_tools`, its MCP tools among them); the servers are then closed.
+  Only the tools the agent's `filter_tools_regex` keeps count (`regex`,
+  nil for none), as `add_runtime_tools` drops the others first.
   """
-  def install(key, {clients, tools}, names, agent_tools \\ []) do
+  def install(key, {clients, tools}, names, agent_tools \\ [], regex \\ nil) do
     :global.trans({__MODULE__, key}, fn ->
       current =
         with [{_, tools}] <- :ets.lookup(@table, {:tools, key}), do: tools, else: (_ -> [])
 
-      taken = MapSet.new(Enum.map(current, & &1.name) ++ agent_tools)
-      new = Enum.map(tools, & &1.name)
+      kept = kept_by(regex)
+      taken = MapSet.new(Enum.filter(Enum.map(current, & &1.name), kept) ++ agent_tools)
+      new = tools |> Enum.map(& &1.name) |> Enum.filter(kept)
 
       case {new -- Enum.uniq(new), Enum.filter(new, &MapSet.member?(taken, &1))} do
         {[_ | _] = twice, _} ->
@@ -138,6 +141,13 @@ defmodule ActorBox.MCP.Sessions do
       end
     end)
   end
+
+  defp kept_by(regex) when is_binary(regex) do
+    {:ok, pattern} = Regex.compile("\\A(?:" <> regex <> ")")
+    &Regex.match?(pattern, &1)
+  end
+
+  defp kept_by(_), do: fn _ -> true end
 
   @doc "Close what `start_added/3` started."
   def discard({clients, _tools}) do

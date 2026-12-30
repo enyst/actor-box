@@ -1432,7 +1432,8 @@ message") with the test MCP server, and replayed. What it pins down
   names found: {'x'}` (scenario "an added MCP server whose tool name is
   taken"), and two new tools sharing a name a 400 `Duplicate runtime tool
   names found: {'x'}` (`test/actor_box/mcp/sessions_test.exs`); nothing is
-  added.
+  added. Only the tools the agent's `filter_tools_regex` keeps are
+  checked, as `add_runtime_tools` drops the others first.
 - The agent's `mcp_config` gains the servers (a state update), and once
   the conversation has events their names join `runtime_mcp_servers`.
   When it is reopened, those servers' tools stay prefixed, and only the

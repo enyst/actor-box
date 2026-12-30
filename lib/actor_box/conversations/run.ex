@@ -2324,7 +2324,8 @@ defmodule ActorBox.Conversations.Run do
                        hex,
                        added,
                        Object.keys(servers),
-                       agent_tool_names(dir, hex)
+                       agent_tool_names(dir, hex),
+                       tools_regex(dir, hex)
                      ),
                    else: :ok
                  ) do
@@ -2373,6 +2374,9 @@ defmodule ActorBox.Conversations.Run do
       _ -> []
     end
   end
+
+  defp tools_regex(dir, hex),
+    do: Loaded.get(dir, hex).state |> Model.get("agent") |> Model.get("filter_tools_regex")
 
   defp decrypted(server, nil), do: server
 

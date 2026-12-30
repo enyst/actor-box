@@ -23,4 +23,20 @@ defmodule ActorBox.MCP.SessionsTest do
 
     Sessions.close(key)
   end
+
+  test "only the tools the agent's filter keeps are checked" do
+    key = "sessions-test-#{System.unique_integer([:positive])}"
+    {:ok, _} = Sessions.tools(key, nil)
+
+    # Server `a` offers `b_echo`, `a_b` offers `echo`, `keep` offers `echo`.
+    batch = [tool("a_b_echo"), tool("a_b_echo"), tool("keep_echo")]
+    assert Sessions.install(key, {[], batch}, ["a", "a_b", "keep"], [], "^keep") == :ok
+
+    assert Sessions.install(key, {[], [tool("a_b_echo")]}, ["x"], [], "^keep") == :ok
+
+    assert Sessions.install(key, {[], [tool("keep_echo")]}, ["y"], [], "^keep") ==
+             {:error, "Duplicate tool names found: {'keep_echo'}"}
+
+    Sessions.close(key)
+  end
 end
