@@ -491,14 +491,13 @@ defmodule ActorBox.Conversations.Goal do
   end
 
   @doc """
-  A judge's answer, metered while its conversation is still loaded. Every
-  close drops the conversation's judges, so one that finds it closed (its
-  own access closing it, idle) drops the answer rather than reopen it.
+  A judge's answer, metered while its conversation is still loaded, checked
+  under its state lock. Every close drops the conversation's judges, so one
+  that finds it closed (its own access closing it, idle) drops the answer
+  rather than reopen it.
   """
-  def meter_judge(dir, hex, call, response, info) do
-    if Loaded.get(dir, hex), do: Run.record_answer(dir, hex, call, response, info)
-    :ok
-  end
+  def meter_judge(dir, hex, call, response, info),
+    do: Run.record_loaded_answer(dir, hex, call, response, info)
 
   defp part(text), do: %{type: "text", text: text, cache_prompt: false}
 

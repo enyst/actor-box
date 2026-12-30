@@ -2074,7 +2074,11 @@ defmodule ActorBox.Conversations.Run do
   ## The automatic title (ActorBox.Conversations.AutoTitle)
 
   @doc "Claim the conversation's title generation: false if one is going."
-  def claim_title(conv_dir), do: :ets.insert_new(@table, {{:title, Path.expand(conv_dir)}})
+  def claim_title(conv_dir), do: :ets.insert_new(@table, {{:title, Path.expand(conv_dir)}, nil})
+
+  @doc "The process making the title of the conversation (while it is claimed)."
+  def title_task(conv_dir, pid),
+    do: :ets.update_element(@table, {:title, Path.expand(conv_dir)}, {2, pid})
 
   @doc "The title generation of the conversation is over."
   def release_title(conv_dir), do: :ets.delete(@table, {:title, Path.expand(conv_dir)})
@@ -2093,6 +2097,29 @@ defmodule ActorBox.Conversations.Run do
       end
 
       :ok
+    end)
+
+    :ok
+  end
+
+  @doc """
+  As `record_answer/5`, but only into the conversation as it is loaded now
+  (a goal judge's answer): checked under its state lock and lease, and
+  never woken. One closed meanwhile, or idle past the TTL (closed by this
+  check), keeps no trace of the answer.
+  """
+  def record_loaded_answer(dir, hex, call, response, info) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      Lease.with_lease(conv_dir, fn ->
+        with %{} = entry <- Loaded.get(dir, hex),
+             true <- registered?(entry, call.llm) do
+          {_dir, cipher, _catalog} = ActorBox.Conversations.API.catalog()
+          entry = record_stats(conv_dir, entry, call, response, info, cipher, false)
+          Loaded.put(dir, hex, entry)
+        end
+      end)
     end)
 
     :ok

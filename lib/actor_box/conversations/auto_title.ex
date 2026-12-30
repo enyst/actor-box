@@ -55,7 +55,7 @@ defmodule ActorBox.Conversations.AutoTitle do
          nil <- Model.get(stored, "title"),
          text when is_binary(text) <- message_text(message),
          true <- Run.claim_title(conv_dir) do
-      {:ok, _} =
+      {:ok, pid} =
         Task.Supervisor.start_child(
           @supervisor,
           fn ->
@@ -74,6 +74,7 @@ defmodule ActorBox.Conversations.AutoTitle do
           restart: :temporary
         )
 
+      Run.title_task(conv_dir, pid)
       :ok
     else
       _ -> :ok

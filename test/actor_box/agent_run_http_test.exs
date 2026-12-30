@@ -776,6 +776,15 @@ defmodule ActorBox.AgentRunHTTPTest do
       File.mkdir_p!(@root)
       fun.(@root)
     after
+      # Background work a scenario left (a title call still retrying against
+      # its stopped model) ends with it: the next scenario reuses the root
+      # and the conversation ids, so a lingering title claim would keep its
+      # conversation from being titled.
+      for {_, pid} <- :ets.match_object(ActorBox.Conversations.Run, {{:title, :_}, :_}),
+          is_pid(pid),
+          do: Process.exit(pid, :kill)
+
+      :ets.match_delete(ActorBox.Conversations.Run, {{:title, :_}, :_})
       File.rm_rf(@root)
       if lock, do: Port.close(lock)
     end
