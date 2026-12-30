@@ -35,6 +35,34 @@ defmodule ActorBox.Settings.Experimental do
      "While the agent works, send a message when it finishes its turn instead of after its current step (Alt+Enter, or the menu next to Send). Queued messages wait above the message box in this browser, where you can edit, send or remove them."}
   ]
 
+  @doc """
+  `host_experimental_features`: the host's switches in a runtime
+  (`OH_RUNTIME_EXPERIMENTAL_FEATURES`, a JSON object; known keys with
+  boolean values), or nil when the variable is unset.
+  """
+  def host_features do
+    case System.get_env("OH_RUNTIME_EXPERIMENTAL_FEATURES") do
+      nil ->
+        nil
+
+      "" ->
+        %{}
+
+      raw ->
+        case PyJSON.decode(raw) do
+          {:ok, %Object{pairs: pairs}} ->
+            for {key, value} <- pairs,
+                is_boolean(value),
+                List.keymember?(@features, key, 0),
+                into: %{},
+                do: {key, value}
+
+          _ ->
+            %{}
+        end
+    end
+  end
+
   @doc "The features, in order: `{key, label, description}`."
   def features, do: @features
 

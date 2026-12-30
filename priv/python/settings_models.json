@@ -3867,6 +3867,22 @@
    "compact": false,
    "by_name": false
   },
+  "IntelligentUIUpdate": {
+   "fields": [
+    "helper_profile",
+    "daily_limit"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "InterruptEvent": {
    "fields": [
     "id",
@@ -17182,6 +17198,34 @@
     "required": [
      "secrets"
     ],
+    "type": "object"
+   },
+   "IntelligentUIUpdate": {
+    "properties": {
+     "helper_profile": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "daily_limit": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
     "type": "object"
    },
    "ACPToolCallEvent": {

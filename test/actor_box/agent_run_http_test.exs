@@ -225,6 +225,7 @@ defmodule ActorBox.AgentRunHTTPTest do
           end
         end)
 
+      for task <- Map.get(ctx, :background, []), do: Task.await(task, 60_000)
       for {_, socket} <- ctx.sockets, do: :gen_tcp.close(socket)
       check_requests(Object.get(scenario, "llm_requests"), FakeLLM.requests(fake), ctx)
 
@@ -274,29 +275,52 @@ defmodule ActorBox.AgentRunHTTPTest do
     end
   end
 
+  defp http_step(step, ctx) do
+    name = Object.get(step, "name")
+    {micros, conn} = :timer.tc(fn -> request(step, ctx) end)
+
+    if Object.get(step, "quick"),
+      do: assert(micros < 1_000_000, "#{name}: took #{div(micros, 1000)} ms")
+
+    assert conn.status == Object.get(step, "status"),
+           "#{name}: status #{conn.status} #{conn.resp_body}"
+
+    assert content_type(conn) == Object.get(step, "content_type"), "#{name}: content type"
+    want = Object.get(step, "response")
+    got = body_json(norm(conn.resp_body, ctx))
+
+    assert got == want,
+           "#{name}: body differs\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
+
+    ctx
+  end
+
   defp run_step(step, ctx) do
     name = Object.get(step, "name")
 
     case Object.get(step, "op") do
       "http" ->
-        {micros, conn} = :timer.tc(fn -> request(step, ctx) end)
+        if Object.get(step, "background") do
+          # Sent while later steps run (the recorder's async request);
+          # its answer is checked at the end of the scenario.
+          task = Task.async(fn -> http_step(step, ctx) end)
+          Map.update(ctx, :background, [task], &[task | &1])
+        else
+          ctx = http_step(step, ctx)
 
-        # A quick step must not wait for a running step (the recorder's QUICK).
-        if Object.get(step, "quick"),
-          do: assert(micros < 1_000_000, "#{name}: took #{div(micros, 1000)} ms")
+          # A quick step after a background one claims to overlap it, as
+          # the recorder checks: the background answer must still wait.
+          if Object.get(step, "quick") do
+            for task <- Map.get(ctx, :background, []) do
+              assert Task.yield(task, 0) == nil,
+                     "#{name}: ran after the background step answered"
+            end
+          end
 
-        assert conn.status == Object.get(step, "status"),
-               "#{name}: status #{conn.status} #{conn.resp_body}"
+          ctx
+        end
 
-        assert content_type(conn) == Object.get(step, "content_type"), "#{name}: content type"
-        want = Object.get(step, "response")
-        got = body_json(norm(conn.resp_body, ctx))
-
-        assert got == want,
-               "#{name}: body differs\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
-
-        ctx
-
+      # A quick step must not wait for a running step (the recorder's QUICK).
       "wait" ->
         # A socket frame sent just before may not have reached the server.
         Process.sleep(200)
@@ -350,6 +374,19 @@ defmodule ActorBox.AgentRunHTTPTest do
 
       "sleep" ->
         Process.sleep(round(Object.get(step, "seconds") * 1000))
+        ctx
+
+      "llm_requests" ->
+        count = Object.get(step, "count")
+        deadline = System.monotonic_time(:millisecond) + 10_000
+
+        Stream.repeatedly(fn -> length(FakeLLM.requests(ctx.fake)) end)
+        |> Enum.find(fn n ->
+          n >= count or
+            (System.monotonic_time(:millisecond) > deadline and flunk("#{name}: never received")) or
+            (Process.sleep(20) && false)
+        end)
+
         ctx
 
       "ws_open" ->

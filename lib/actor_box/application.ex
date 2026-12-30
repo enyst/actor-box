@@ -30,6 +30,7 @@ defmodule ActorBox.Application do
       ActorBox.Tools.Terminal.Sessions,
       ActorBox.Secrets.Registry,
       ActorBox.MCP.Sessions,
+      ActorBox.IntelligentUI,
       # Started before the runners, so it outlives them at shutdown (a
       # runner's last act is to unregister its command).
       %{id: ActorBox.Bash.Running, start: {ActorBox.Bash, :start_table, []}},

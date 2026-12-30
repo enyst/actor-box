@@ -1084,6 +1084,7 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
     if True:
         client = clients[0]
         before = files(root)
+        background = []
         for step in scenario["steps"]:
             out = dict(step)
             kind = step["op"]
@@ -1104,13 +1105,33 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 if "body" in step:
                     kwargs["content"] = resolve(json.dumps(step["body"], ensure_ascii=False), root, fake.url).encode()
                     kwargs["headers"]["Content-Type"] = "application/json"
-                started = time.monotonic()
-                response = client.request(step.get("method", "GET"), path, **kwargs)
-                if step.get("quick") and time.monotonic() - started > QUICK:
-                    raise SystemExit(f"{scenario['name']}: {step['name']} took over {QUICK} s")
-                out["status"] = response.status_code
-                out["content_type"] = response.headers.get("content-type")
-                out["response"] = body_json(response.text, norm)
+                def send(step=step, out=out, path=path, kwargs=kwargs, client=client):
+                    started = time.monotonic()
+                    response = client.request(step.get("method", "GET"), path, **kwargs)
+                    if step.get("quick") and time.monotonic() - started > QUICK:
+                        raise SystemExit(f"{scenario['name']}: {step['name']} took over {QUICK} s")
+                    out["status"] = response.status_code
+                    out["content_type"] = response.headers.get("content-type")
+                    out["response"] = body_json(response.text, norm)
+
+                if step.get("background"):
+                    # Sent while the later steps run; its answer is
+                    # waited for at the end of the scenario.
+                    def guarded(send=send, out=out):
+                        try:
+                            send()
+                        except BaseException as error:  # reported at join
+                            out["_error"] = error
+
+                    thread = threading.Thread(target=guarded, daemon=True)
+                    thread.start()
+                    background.append((step, thread))
+                else:
+                    send()
+                    if step.get("quick") and background and not all(t.is_alive() for _, t in background):
+                        # A quick step after a background one claims to
+                        # overlap it: the background answer must still wait.
+                        raise SystemExit(f"{scenario['name']}: {step['name']} ran after the background step answered")
             elif kind == "wait":
                 wait_run(client, resolve("{" + step["conv"] + "}", root, fake.url))
             elif kind == "event_gets":
@@ -1132,6 +1153,13 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 time.sleep(step.get("sleep", 0.5))
             elif kind == "sleep":
                 time.sleep(step["seconds"])
+            elif kind == "llm_requests":
+                # Until the fake model has received this many requests.
+                deadline = time.monotonic() + 10
+                while len(fake.requests) < step["count"]:
+                    if time.monotonic() > deadline:
+                        raise SystemExit(f"{scenario['name']}: {step['name']}: never received")
+                    time.sleep(0.02)
             elif kind == "ws_open":
                 ws = client.websocket_connect(resolve(step["path"], root, fake.url))
                 ws.__enter__()
@@ -1162,6 +1190,13 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 out["changes"] = changes(before, after, norm)
                 before = after
             steps.append(out)
+        for step, thread in background:
+            thread.join(60)
+            if thread.is_alive():
+                raise SystemExit(f"{scenario['name']}: {step['name']} never answered")
+        for out in steps:
+            if "_error" in out:
+                raise SystemExit(f"{scenario['name']}: {out['name']} failed: {out.pop('_error')!r}")
         for ws in sockets.values():
             try:
                 ws.__exit__(None, None, None)
@@ -3854,6 +3889,102 @@ CONDENSER_SCENARIOS = [
 ]
 
 
+# The intelligent interface (experimental `intelligent_ui`): the helper model's
+# settings, its test call and suggested replies. The conversations reuse names
+# (NAMES ids stop below c0ffee90).
+IUI = "/api/settings/intelligent-ui"
+HELPER_ERROR = {"status": 400, "json": {"error": {"message": "The helper refused. (request_id: abc123)", "type": "invalid_request_error"}}}
+
+INTELLIGENT_UI_SCENARIOS = [
+    {
+        "name": "suggested replies from the helper model",
+        "llm": [
+            completion("Do you want the short fix or the full rewrite?", 1),
+            completion("1. The short fix\n- \"The full rewrite\"\n\nThe short fix\nWhat would each change?\nNeither", 2, 300, 20),
+            completion("ready", 3, 30, 1),
+            completion("Done: the short fix is in.", 4),
+            completion("Thanks\nShip it", 5, 100, 5),
+        ],
+        "steps": [
+            http("settings while the feature is off", IUI),
+            http("replies while the feature is off", A + "/{first}/suggested-replies", "POST"),
+            http("turn the feature on", "/api/settings/experimental/intelligent_ui", "PATCH", {"enabled": True}),
+            http("settings without a helper", IUI),
+            http("a helper LLM profile", "/api/profiles/qa-helper", "POST", {"llm": llm(), "include_secrets": True}),
+            http("an unknown profile", IUI, "PATCH", {"helper_profile": "nope"}),
+            http("a negative limit", IUI, "PATCH", {"daily_limit": -1}),
+            http("a null limit keeps it", IUI, "PATCH", {"daily_limit": None}),
+            http("pick the helper", IUI, "PATCH", {"helper_profile": "qa-helper", "daily_limit": 0.5}),
+            create("create", "first", "Fix the bug."),
+            wait("first"),
+            http("suggested replies", A + "/{first}/suggested-replies", "POST"),
+            http("asked again: from memory", A + "/{first}/suggested-replies", "POST"),
+            http("test the helper", IUI + "/test", "POST"),
+            http("settings after two uses", IUI),
+            http("a message, run", A + "/{first}/events", "POST", message("The short fix."), async_=True),
+            wait("first"),
+            create("create another", "second"),
+            http("a message, no run", A + "/{second}/events", "POST", message("Only a note.", run=False)),
+            http("the user spoke last: none", A + "/{second}/suggested-replies", "POST"),
+            http("replies after the second turn", A + "/{first}/suggested-replies", "POST"),
+            http("unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/suggested-replies", "POST"),
+            http("a bad id", A + "/nope/suggested-replies", "POST"),
+            http("turn the helper off", IUI, "PATCH", {"helper_profile": None}),
+            http("replies with the helper off", A + "/{first}/suggested-replies", "POST"),
+            http("a message after the reply, no run", A + "/{first}/events", "POST", message("One more thing.", run=False)),
+            http("the user spoke after the agent: none", A + "/{first}/suggested-replies", "POST"),
+        ],
+    },
+    {
+        # A slow helper call holds no lock: a message to the same
+        # conversation is answered at once while the helper works.
+        "name": "a message while the helper model works",
+        "llm": [
+            completion("Which colour?", 1),
+            gated(completion("Blue please\nGreen please", 2, 100, 6)),
+        ],
+        "steps": [
+            http("turn the feature on", "/api/settings/experimental/intelligent_ui", "PATCH", {"enabled": True}),
+            http("a helper LLM profile", "/api/profiles/qa-helper", "POST", {"llm": llm(), "include_secrets": True}),
+            http("pick the helper", IUI, "PATCH", {"helper_profile": "qa-helper"}),
+            create("create", "third", "Paint it."),
+            wait("third"),
+            {**http("suggested replies", A + "/{third}/suggested-replies", "POST", async_=True), "background": True},
+            {"op": "llm_requests", "name": "the helper call is in flight", "count": 2, "async": True},
+            http("a message meanwhile", A + "/{third}/events", "POST", message("Actually, red.", run=False), quick=True),
+            {"op": "release", "name": "the helper answers", "async": True},
+            {"op": "sleep", "name": "the replies come", "seconds": 1.0, "async": True},
+            http("its events", A + "/{third}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "a failing helper model",
+        "llm": [
+            completion("Which file should I open?", 1),
+            HELPER_ERROR,
+            HELPER_ERROR,
+            completion("ready", 2, 30, 1),
+            completion("The README\nThe changelog", 3, 200, 8),
+        ],
+        "steps": [
+            http("turn the feature on", "/api/settings/experimental/intelligent_ui", "PATCH", {"enabled": True}),
+            http("a helper LLM profile", "/api/profiles/qa-helper", "POST", {"llm": llm(), "include_secrets": True}),
+            http("pick the helper", IUI, "PATCH", {"helper_profile": "qa-helper"}),
+            create("create", "second", "Open a file."),
+            wait("second"),
+            http("the first failure", A + "/{second}/suggested-replies", "POST"),
+            http("the second failure", A + "/{second}/suggested-replies", "POST"),
+            http("failing: held, no call", A + "/{second}/suggested-replies", "POST"),
+            http("settings while failing", IUI),
+            http("a test call works again", IUI + "/test", "POST"),
+            http("replies again", A + "/{second}/suggested-replies", "POST"),
+            http("a limit already spent", IUI, "PATCH", {"daily_limit": 0}),
+            http("settings while paused", IUI),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -3871,7 +4002,7 @@ def main():
         "session_key": SESSION_KEY,
         "ids": IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

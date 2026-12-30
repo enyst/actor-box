@@ -108,9 +108,17 @@ defmodule ActorBox.ConversationEventsHTTPTest do
            "NotImplementedError", "Not implemented in actor-box yet: image content"}
         ] do
       {101, socket} = WsClient.connect(port, path, [{"x-session-api-key", @session_key}])
-      _first = frames(socket, & &1, [])
+      first = frames(socket, & &1, [])
       :ok = WsClient.send_text(socket, message)
-      [frame] = frames(socket, & &1, [])
+
+      # On a slow machine the opening snapshot can come after the first
+      # read gave up: then one leading snapshot is not part of the answer.
+      [frame] =
+        case {Enum.any?(first, &snapshot?/1), frames(socket, & &1, [])} do
+          {false, [snapshot | rest]} -> if snapshot?(snapshot), do: rest, else: [snapshot | rest]
+          {_, answer} -> answer
+        end
+
       {:ok, error} = PyJSON.decode(Object.get(frame, "text"))
 
       case kind do
@@ -438,6 +446,23 @@ defmodule ActorBox.ConversationEventsHTTPTest do
         got = frames(socket, ctx.norm, [])
         compare_frames(name, want, got)
         expected
+    end
+  end
+
+  # The opening full_state snapshot, bare (events socket) or in the session
+  # socket's transient envelope.
+  defp snapshot?(frame) do
+    with text when is_binary(text) <- Object.get(frame, "text"),
+         {:ok, %Object{} = decoded} <- PyJSON.decode(text) do
+      event =
+        if Object.get(decoded, "type") == "transient",
+          do: Object.get(decoded, "event"),
+          else: decoded
+
+      Object.get(event, "kind") == "ConversationStateUpdateEvent" and
+        Object.get(event, "key") == "full_state"
+    else
+      _ -> false
     end
   end
 

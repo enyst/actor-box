@@ -28,8 +28,19 @@ defmodule ActorBox.Contract do
 
   # The request body an operation declares: its media type, the component
   # schema it names (nil for an inline schema) and whether it is required.
+  # Routes left out of the OpenAPI document (`include_in_schema=False`)
+  # whose handler still takes a JSON body.
+  hidden_bodies = %{
+    {"PATCH", "/api/settings/intelligent-ui"} => %{
+      media: "application/json",
+      schema: "IntelligentUIUpdate",
+      required: true
+    }
+  }
+
   body = fn method, path ->
-    with %{"requestBody" => request_body} <- get_in(@operations, [path, String.downcase(method)]) do
+    with nil <- Map.get(hidden_bodies, {method, path}),
+         %{"requestBody" => request_body} <- get_in(@operations, [path, String.downcase(method)]) do
       [{media, %{"schema" => schema}}] = Map.to_list(request_body["content"])
 
       ref =
@@ -40,6 +51,7 @@ defmodule ActorBox.Contract do
 
       %{media: media, schema: ref, required: Map.get(request_body, "required", false)}
     else
+      %{media: _} = hidden -> hidden
       _ -> nil
     end
   end
