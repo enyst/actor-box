@@ -35,6 +35,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     previous_dir = System.get_env("OH_PERSISTENCE_DIR")
 
     on_exit(fn ->
+      stop_titles()
       ActorBox.Config.put(previous)
 
       if previous_dir,
@@ -607,6 +608,9 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
       )
 
     assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    # Its title call (to a closed port, retrying) would write into the
+    # folder while it is removed.
+    stop_titles()
     File.rm_rf!(dir)
     ActorBox.Conversations.Loaded.shutdown()
     refute File.exists?(dir)
@@ -864,6 +868,23 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     end
 
     expected
+  end
+
+  # The title calls the tests' messages start (to a closed port, so they
+  # retry for a while): ended, so none writes into a removed folder or
+  # outlives its test.
+  defp stop_titles do
+    for {_, pid} <- :ets.match_object(ActorBox.Conversations.Run, {{:title, :_}, :_}),
+        is_pid(pid) do
+      ref = Process.monitor(pid)
+      Process.exit(pid, :kill)
+
+      receive do
+        {:DOWN, ^ref, _, _, _} -> :ok
+      end
+    end
+
+    :ets.match_delete(ActorBox.Conversations.Run, {{:title, :_}, :_})
   end
 
   defp new_root do
