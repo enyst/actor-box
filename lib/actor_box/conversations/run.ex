@@ -1748,8 +1748,8 @@ defmodule ActorBox.Conversations.Run do
     features = Features.for_llm(call.llm)
     stats = entry.state |> Model.get("stats") |> Model.dump(:plaintext)
     usage_id = Object.get(call.llm, "usage_id") || "default"
-    # A call is something the LLM object remembers (see `switch_llm/4`).
-    entry = Map.put(entry, :llm_called, true)
+    # A call is something the LLM object remembers (see `install_llm/4`).
+    entry = Map.update(entry, :called_ids, MapSet.new([usage_id]), &MapSet.put(&1, usage_id))
 
     info = Map.put(info, :max_input_tokens, Features.get(features, "max_input_tokens"))
 
@@ -2096,10 +2096,20 @@ defmodule ActorBox.Conversations.Run do
            else: register_llm(acc, other)
       end)
 
-    # The condenser's copy of the LLM is new: once the LLM has made a call,
-    # its private state differs from the old copy's, so the agent differs.
-    force = mirrored and Map.get(entry, :llm_called, false)
-    entry = Map.put(entry, :llm_called, false)
+    # The condenser gets a new copy of the LLM, sharing its private state.
+    # An LLM's first call settles that state: a copy taken before then
+    # (`:condenser_source` `{id, false}`, or the condenser's own LLM, nil)
+    # differs from one taken after, so the agent differs.
+    {force, entry} =
+      if mirrored do
+        called = MapSet.member?(Map.get(entry, :called_ids, MapSet.new()), id)
+
+        {called and Map.get(entry, :condenser_source) != {id, true},
+         Map.put(entry, :condenser_source, {id, called})}
+      else
+        {false, entry}
+      end
+
     Lifecycle.set_field(conv_dir, entry, "agent", agent, cipher, force: force)
   end
 
@@ -2110,6 +2120,16 @@ defmodule ActorBox.Conversations.Run do
   defp register_llm(entry, %Object{} = llm) do
     id = Object.get(llm, "usage_id") || "default"
     entry = Map.update(entry, :llm_registry, %{id => llm}, &Map.put(&1, id, llm))
+
+    # A new LLM object: it has made no call, and no copy of it exists yet.
+    entry =
+      entry
+      |> Map.update(:called_ids, MapSet.new(), &MapSet.delete(&1, id))
+      |> then(fn e ->
+        if match?({^id, _}, Map.get(e, :condenser_source)),
+          do: Map.put(e, :condenser_source, nil),
+          else: e
+      end)
 
     cond do
       not Map.get(entry, :agent_ready, false) ->

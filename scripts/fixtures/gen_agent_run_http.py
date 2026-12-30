@@ -253,6 +253,7 @@ NAMES = [
     "switchearly",
     "switchrun",
     "switchplain",
+    "switchsame",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3296,6 +3297,24 @@ SWITCH_SCENARIOS = [
             http("the same LLM", A + "/{switchplain}/switch_llm", "POST", {"llm": llm()}),
             http("no state update", A + "/{switchplain}/events/search?kind=ConversationStateUpdateEvent"),
             http("unchanged", A + "/{switchplain}"),
+        ],
+    },
+    {
+        "name": "reposting the model between turns, then another model under its usage id",
+        "llm": [completion("One.", 1), completion("Two.", 2), completion("Three.", 3)],
+        "steps": [
+            create("create with a first message", "switchsame", "First."),
+            wait("switchsame"),
+            http("the same LLM after a turn", A + "/{switchsame}/switch_llm", "POST", {"llm": llm()}),
+            http("one state update", A + "/{switchsame}/events/search?kind=ConversationStateUpdateEvent"),
+            http("a message, run", A + "/{switchsame}/events", "POST", message("Second."), async_=True),
+            wait("switchsame"),
+            http("the same LLM after another turn", A + "/{switchsame}/switch_llm", "POST", {"llm": llm()}),
+            http("no further agent update", A + "/{switchsame}/events/search?kind=ConversationStateUpdateEvent"),
+            http("another model, the same usage id", A + "/{switchsame}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}),
+            http("a message, run", A + "/{switchsame}/events", "POST", message("Third."), async_=True),
+            wait("switchsame"),
+            http("each call under its model", A + "/{switchsame}"),
         ],
     },
 ]

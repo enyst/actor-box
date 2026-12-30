@@ -57,18 +57,27 @@ defmodule ActorBox.LLM.Metrics do
     model_name = Object.get(metrics, "model_name") || model
     response_id = response.id || ""
 
+    # Each record names the model that made the call (the session's
+    # telemetry follows the LLM using it); the running total keeps the
+    # ledger's own name.
     metrics =
       metrics
       |> append(
         "response_latencies",
         PyJSON.object(
-          model: model_name,
+          model: model,
           latency: max(info.latency, 0.0),
           response_id: response_id
         )
       )
-      |> add_cost(cost(llm, response.usage), model_name)
-      |> add_tokens(response.usage, response_id, info, model_name, context_window(llm, info))
+      |> add_cost(cost(llm, response.usage), model)
+      |> add_tokens(
+        response.usage,
+        response_id,
+        info,
+        {model, model_name},
+        context_window(llm, info)
+      )
 
     Object.put(stats, "usage_to_metrics", Object.put(usage_map, usage_id, metrics))
   end
@@ -142,7 +151,7 @@ defmodule ActorBox.LLM.Metrics do
 
   defp add_tokens(metrics, nil, _id, _info, _model, _window), do: metrics
 
-  defp add_tokens(metrics, usage, response_id, info, model, window) do
+  defp add_tokens(metrics, usage, response_id, info, {model, model_name}, window) do
     counts = [
       prompt_tokens: usage.prompt_tokens,
       completion_tokens: usage.completion_tokens,
@@ -187,7 +196,7 @@ defmodule ActorBox.LLM.Metrics do
 
           _ ->
             PyJSON.object(
-              [model: model] ++
+              [model: model_name] ++
                 counts ++ [context_window: window, per_turn_token: per_turn, response_id: ""]
             )
         end
