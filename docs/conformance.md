@@ -19,7 +19,7 @@ A pass count includes Preconditions when they pass.
 | F05 Run, pause, interrupt | The first agent turn with a text-only reply (Phase 2, step 4): `POST /api/conversations` with an `initial_message`, `POST .../events` (with and without `run`, a resend under the same `message_id` saved once), `POST .../run` (409 while running, a no-op when `finished`), `/pause` and `/interrupt` during the model call, `/pause` during a terminal command, and a writer's message on either socket; the `SystemPromptEvent` (system prompt, tools and dynamic context byte for byte with the default tools, the browser included), the user and agent `MessageEvent`s, `idle` → `running` → `finished` with their state updates, the `stats` update (tokens, cost from per-token prices), the `full_state` frames, the Chat Completions request itself (body text, path and headers, plain and streamed), the lease held and renewed for the run, a stored `running` recovered as `error`. Not run under the harness (no model key in the sandbox). Against recorded Python runs on a scripted fake model (77 scenarios; see "F05, how it was run"), including the SDK's retry policy (`num_retries` as the number of attempts, temperature 1.0 after a no-response answer at 0, every answered attempt metered when it is answered, on success and on failure, and kept when a pause or an interrupt lands in the retry wait), a reply with no choices, and replies with no text (cut off by the token cap, streamed or not, reasoning only, or thinking blocks only) answered with the corrective nudge and another step. Tool calls (Phase 2, step 5): the `finish`, `think`, `task_tracker`, `file_editor` and `terminal` tools run as in the SDK (the `ActionEvent`, `ObservationEvent` and `AgentErrorEvent` shapes, `security_risk` and `summary`, refused and unknown calls, several calls in one reply, calls after a `finish` run at the next step, `finish` ends the run, the tool messages in the next request, `TASKS.json`, secret values masked in every observation); the terminal drives tmux as Python's default local setup does (a pane pool per conversation, a persistent shell, the PS1 metadata prompt, soft and hard timeouts, input to a running command, special keys, `reset`, truncation, secrets exported and masked, `TerminalObservation` and its LLM text; see "F05, the terminal"); the browser fails as a Python tool with no executor does, and so does the terminal where tmux is not installed. An MCP server over stdio gets its tools declared and called as in the SDK (scenarios 44 to 46), and so does one over Streamable HTTP or SSE, with every request the test server receives compared with Python's (method, path, headers, body; see "F05, MCP servers over HTTP"). OAuth for MCP servers is not ported (501). The `/api/bash/...` routes and their `bash_events` (a separate command service, not the agent's terminal) are ported too; see "The bash routes, how it was run". The file editor's outputs also against the tool itself (26 cases, 143 actions, 117 byte chunks for the binary check). Live check (`:python`): the recorder runs again on Python and its fresh recording is replayed on actor-box | see below |
 | F06 Conversation events | Without a run (Phase 2, step 3): `GET .../events/search` (every filter, both orders, paging), `/count`, `/{event_id}`, the batch get (`GET .../events` with a JSON body and `POST .../events/batch`), and `WS /sockets/events/{id}` (first-frame and legacy auth, the `full_state` snapshot, `resend_mode=all`/`since`, the deprecated `resend_all`, live state updates, the pause and 4010 on archive, 4004 on delete, ignored auth frames, refused frames). Not run under the harness yet: its bullets send messages to a real model first (`POST .../events` is ported with F05). Against recorded Python answers (97 requests, 21 events-socket sessions; see "F06 and F07" below). Live check (`:python`): both servers answer the same reads and replays on one directory, each after the other appended | see below |
 | F07 Session socket | Without a run: `WS /sockets/session/{id}`: the `sync` frame, `durable` replay from `after_seq` (seq is the on-disk index; holes and unreadable files as Python sends them), the `transient` snapshot, live `durable` frames, archive and delete closes, a reader's 1013 when not loaded, `error` frames for non-JSON and refused frames. A writer's message is delivered and run (F05); during a run its frames are read while the snapshot waits for the state lock, and a message is parked until the step ends. Not matched: progress frames (streamed deltas), the byte-bounded writer. Against the same recording (16 session-socket sessions) | see below |
-| F09 Model switching | Not run under the harness yet. Against recorded Python answers (7 scenarios of `agent_run_http.json`; see "F09, how it was run"): `switch_llm` (a new usage id, a referenced provider connection, refusals), `switch_profile` (the cached copy, refusals) and `switch_reasoning_effort` (set, cleared, refused), between turns, before the first run and during a turn. Not ported: ACP switching (`switch_acp_model`, `switch_acp_effort`), model routers and `load_plugin` (501) | see below |
+| F09 Model switching | Not run under the harness yet. Against recorded Python answers (7 scenarios of `agent_run_http.json`; see "F09, how it was run"): `switch_llm` (a new usage id, a referenced provider connection, refusals), `switch_profile` (the cached copy, refusals) and `switch_reasoning_effort` (set, cleared, refused), between turns, before the first run and during a turn. Not ported: ACP switching (`switch_acp_model`, `switch_acp_effort`), `load_plugin`, and the random and multimodal routers (501). The model router (base router) is ported: see "F09, the model router" | see below |
 | F14 Files | Not run under the harness yet. Against recorded Python answers (283 requests, 17 scenarios; see "F14, how it was run"): `GET /api/file/home` (favorites, `include_hidden`, `workspace_root` and `worktree_root` resolved, `null` for a filesystem root, a root inside server state, a missing root or a file), `search_subdirs` (hidden and protected folders left out, symlinks and files skipped, case-insensitive order with exact-name ties, `page_id`/`limit` paging and the lower-case legacy cursor, every parameter refusal, a reader confined to the root), upload (multipart streamed to disk; parents created; every collision, permission and parse error), download (Starlette's `FileResponse` headers, ranges, `If-Range`; the policy's 400/403/404 cases), `create_directory`, the redacted trajectory zip, the always-403 archive, and the `/api/conversations/{id}/file/...` aliases (workspace guard, 404, 410, trajectory ownership). Live check (`:python`): the recorder runs again on Python and is replayed | see below |
 | F15 Git | Not run under the harness yet. Against recorded Python answers (59 requests, 3 scenarios; see "F15, how it was run"): `GET /api/git/changes`, `/diff` (with `ref` or `commit`), `/commits` and `/commits/{sha}/changes`, and their conversation-addressed aliases. Not ported: repository search and pull-request status, which call a git provider with a stored token (501) | see below |
 | F17 Workspace registry | Not run under the harness yet. Against recorded Python answers (225 requests, 29 scenarios): list, add and add parents (dedupe by `path` against the file and within one body, `parentPath` present, absent, `null`, empty or sent as `parent_path`, unknown fields dropped, non-ASCII), delete from either list (404 per list, 422 without `path`, the last of a repeated `path` wins, encoded queries), every body refusal (empty, too long, wrong types, missing fields, lengths counted in characters), a no-op that writes no `workspaces.json`, eleven kinds of unloadable file (409 on every route, the file left alone, a newer `schema_version` included), ten loadable variants (rewritten by alias with `None` left out), `workspaces.json` as a folder (500 `OperationFailed`), no key, signed tokens (a reader lists but cannot write), an open server | see below |
@@ -1397,10 +1397,54 @@ What the replay pins down, as the SDK's `LocalConversation` does it:
   `allowed_openai_params`.
 - `switch_llm`'s tool lists the saved profiles read when the agent's tools
   were made (once per process), not at each step.
-- Scope: Canvas's conversation picker also reads `GET .../model_router`,
-  which is still 501, so these routes alone do not enable that picker.
+- Canvas's conversation picker goes through the model router (below).
 - A switch during a turn applies to the next LLM call. The call in flight
-  is metered under the LLM that made it.
+  keeps the usage id of the LLM that made it; its detail records take the
+  label of the model registered under that id when it ends.
+
+## F09, the model router
+
+`GET`, `PATCH /api/conversations/{id}/model_router` and `POST
+.../model_router/routes`, recorded at `enyst/openhands-agent-server@99d282b`
+by `scripts/fixtures/gen_agent_run_http.py` (scenarios "the model router
+of a conversation" and "the model router when switching the model") and
+replayed against the same fake model; the reader cases (not loaded 409,
+archived 410, unknown 404, loaded 200) are in
+`conversations_lifecycle_http.json`. Canvas's picker adds a saved profile
+as a route, then pins it (`switchProfile`). Its composer offers "Add LLM
+Profile" and "Add secret" only with both `conversation_configuration_additions_v1`
+and `conversation_model_router_routes_v1`, which actor-box now advertises;
+the additions capability's other route, `POST
+/api/conversations/{id}/secrets`, is ported too (scenario "adding a profile
+and secrets from the composer"): the sources join the state's secret
+registry in place, so nothing is written (and `GET` does not show them)
+until the next change, as in Python; a launched profile's `secret_refs`
+gains the names. MCP additions stay behind `conversation_mcp_install_v1`,
+not advertised.
+
+What the replay pins down (`ActorBox.LLM.Router`, the SDK's base
+`RouterLLM`):
+
+- An agent `llm` with `llms_for_routing` validates as a `RouterLLM`
+  (`AgentBase._validate_system_prompt_fields`), with its coercions
+  (`model` defaults to `router`, the legacy `routing_mode`) and checks
+  (no empty route table, known route names, the selection's
+  mode/route pairing), errors at the agent's location as pydantic gives a
+  ValidationError raised in a validator. Another `router_name` is refused.
+- Adding a route wraps a plain LLM under `base_route_name`; the profile
+  is cached under `profile:<name>` like `switch_profile`'s. The route
+  name defaults to the profile name when empty, as `or` does.
+- A call goes to the pinned route, or the first in automatic mode, and
+  the router remembers it in place (`last_selected_route_name`): no state
+  update, saved with the next change. The agent update event that holds
+  that router shows the route while the conversation stays loaded (the
+  SDK's event cache shares the object), not after a restart.
+- A mirroring condenser gets the router too, dumped as a plain LLM
+  (`model: router`), since only the agent's `llm` and the routes are
+  `SerializeAsAny`.
+- `switch_reasoning_effort` needs a pinned route and changes that route;
+  the conversation's effort fields follow the pinned route, none in
+  automatic mode. `switch_llm` replaces the router with a plain LLM.
 
 ## F06 and F07, how it was run
 

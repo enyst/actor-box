@@ -51,7 +51,14 @@ defmodule ActorBox.RouterTest do
       assert {200, %{"status" => "ok"}, _} = call(:get, "/health")
       assert {200, %{"status" => "ready"}, _} = call(:get, "/ready")
 
-      assert {200, %{"implementation" => "actor-box", "capabilities" => []}, _} =
+      assert {200,
+              %{
+                "implementation" => "actor-box",
+                "capabilities" => [
+                  "conversation_configuration_additions_v1",
+                  "conversation_model_router_routes_v1"
+                ]
+              }, _} =
                call(:get, "/server_info")
 
       assert {200, %{"title" => "OpenHands Agent Server"}, _} = call(:get, "/")

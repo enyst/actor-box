@@ -59,6 +59,7 @@ defmodule ActorBox.Conversations.Run do
 
   require Logger
 
+  alias ActorBox.LLM.Router
   alias ActorBox.Agent.{Confirmation, Prompt, ToolCalls, Tools}
 
   alias ActorBox.Conversations.{
@@ -255,6 +256,8 @@ defmodule ActorBox.Conversations.Run do
   end
 
   defp known_model(llm) do
+    llm = if Router.router?(llm), do: elem(Router.select(llm), 1), else: llm
+
     if Features.for_llm(llm),
       do: :ok,
       else:
@@ -550,10 +553,11 @@ defmodule ActorBox.Conversations.Run do
   defp llms(list, acc) when is_list(list), do: Enum.reduce(list, acc, &llms/2)
   defp llms(_, acc), do: acc
 
+  # get_all_llms yields only plain LLMs: a router is walked, not yielded.
   defp llm?(object),
     do:
       Object.has_key?(object, "model") and Object.has_key?(object, "usage_id") and
-        Object.has_key?(object, "num_retries")
+        Object.has_key?(object, "num_retries") and not Router.router?(object)
 
   defp text(value), do: PyJSON.object(cache_prompt: false, type: "text", text: value)
 
@@ -801,6 +805,9 @@ defmodule ActorBox.Conversations.Run do
                    Map.get(entry, :tool_profiles)
                  ) do
               {:ok, ready} ->
+                {entry, ready} = route(entry, ready)
+                Loaded.put(dir, hex, entry)
+
                 {:step, call(conv_dir, entry, ready),
                  Model.get(entry.state, "last_user_message_id")}
 
@@ -846,6 +853,37 @@ defmodule ActorBox.Conversations.Run do
 
       _ ->
         :ok
+    end
+  end
+
+  # RouterLLM._select_llm: the call goes to the selected route, and the
+  # router remembers it (`last_selected_route_name`, set in place: no state
+  # update; it is saved with the next change).
+  defp route(entry, ready) do
+    llm = Object.get(ready.agent, "llm")
+
+    if Router.router?(llm) do
+      {_name, routed, router} = Router.select(llm)
+      agent = Model.get(entry.state, "agent")
+      model = Model.get(agent, "llm")
+      name = Object.get(router, "last_selected_route_name")
+      model = Model.put(model, "last_selected_route_name", name)
+      state = Model.put(entry.state, "agent", Model.put(agent, "llm", model))
+
+      if id = Map.get(entry, :router_event),
+        do:
+          EventLog.route_chosen(
+            Path.join(
+              Store.dir(),
+              state |> Model.get("id") |> to_string() |> String.replace("-", "")
+            ),
+            id,
+            name
+          )
+
+      {%{entry | state: state}, %{ready | agent: Object.put(ready.agent, "llm", routed)}}
+    else
+      {entry, ready}
     end
   end
 
@@ -2038,10 +2076,23 @@ defmodule ActorBox.Conversations.Run do
       if acp?(entry) do
         {:error, "Not implemented in actor-box yet: ACP reasoning effort"}
       else
-        llm = entry.state |> Model.get("agent") |> Model.get("llm")
-        available = Store.available_efforts(llm)
+        agent_llm = entry.state |> Model.get("agent") |> Model.get("llm")
+        router? = agent_llm.name == "RouterLLM"
+
+        route =
+          if router?, do: agent_llm |> Model.get("selection") |> Model.get("manual_route_name")
+
+        llm =
+          if router? and route != nil,
+            do: agent_llm |> Model.get("llms_for_routing") |> Object.get(route),
+            else: agent_llm
+
+        available = if llm.name == "RouterLLM", do: [], else: Store.available_efforts(llm)
 
         cond do
+          router? and route == nil ->
+            {:error, "Pin a model route before switching reasoning effort."}
+
           available == [] ->
             {:error, "The current model does not support configurable reasoning effort."}
 
@@ -2049,9 +2100,40 @@ defmodule ActorBox.Conversations.Run do
             {:error,
              "Reasoning effort #{ActorBox.Settings.Validators.py_repr(effort)} is not supported for the current model. Available efforts: #{Enum.join(available, ", ")}"}
 
-          true ->
+          not router? ->
             entry =
               install_llm(conv_dir, entry, Model.put(llm, "reasoning_effort", effort), cipher)
+
+            Loaded.put(dir, hex, entry)
+            :ok
+
+          true ->
+            # The pinned route's LLM updated inside the router; its registry
+            # slot is replaced only when it holds this LLM.
+            updated = Model.put(llm, "reasoning_effort", effort)
+            id = Model.get(llm, "usage_id") || "default"
+            plain = Model.dump(llm, :plaintext)
+
+            entry =
+              case Map.fetch(Map.get(entry, :llm_registry, %{}), id) do
+                {:ok, registered} ->
+                  if Lifecycle.py_equal(registered, plain),
+                    do: register_llm(entry, Model.dump(updated, :plaintext)),
+                    else: entry
+
+                :error ->
+                  register_llm(entry, Model.dump(updated, :plaintext))
+              end
+
+            routes = agent_llm |> Model.get("llms_for_routing") |> Object.put(route, updated)
+
+            entry =
+              replace_agent_llm(
+                conv_dir,
+                entry,
+                Model.put(agent_llm, "llms_for_routing", routes),
+                cipher
+              )
 
             Loaded.put(dir, hex, entry)
             :ok
@@ -2059,6 +2141,144 @@ defmodule ActorBox.Conversations.Run do
       end
     end)
   end
+
+  ## The model router (LocalConversation.add_model_router_route and
+  ## update_model_router_selection)
+
+  @doc """
+  `add_model_router_route(profile_name, route_name=, base_route_name=)`: the
+  profile (the registry's `profile:<name>` copy, or `load.()`) added as a
+  route; a plain agent LLM is wrapped in a router first, under
+  `base_route_name`. `{:ok, status}` (`ActorBox.LLM.Router.status/1`),
+  `{:error, :not_found}`, `{:error, {:invalid, message}}` or
+  `{:error, message}`.
+  """
+  def add_router_route(dir, hex, cipher, profile_name, route_name, base_route_name, load) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+      usage_id = "profile:" <> profile_name
+
+      with :ok <- not_acp(entry),
+           {:ok, llm} <- cached_or_load(entry, usage_id, load) do
+        llm = Model.put(llm, "usage_id", usage_id)
+        route_name = route_name || profile_name
+
+        # _add_model_router_route_llm: a `default` usage id is renamed after
+        # a route other than `default`.
+        llm =
+          if usage_id == "default" and route_name != "default",
+            do: Model.put(llm, "usage_id", route_name),
+            else: llm
+
+        current = entry.state |> Model.get("agent") |> Model.get("llm")
+
+        router =
+          if current.name == "RouterLLM" do
+            {:ok, current}
+          else
+            Model.validate(
+              "RouterLLM",
+              PyJSON.object(llms_for_routing: PyJSON.object([{base_route_name, current}]))
+            )
+          end
+
+        with {:ok, router} <- router,
+             {:ok, router} <- with_route(router, route_name, llm) do
+          entry = replace_agent_llm(conv_dir, entry, router, cipher)
+          Loaded.put(dir, hex, entry)
+          {:ok, Router.status(Model.dump(router, :plaintext))}
+        else
+          {:error, {:validation, [error | _]}} -> {:error, error_message(error)}
+          other -> other
+        end
+      end
+    end)
+  end
+
+  defp with_route(_router, "", _llm), do: {:error, "Model router route_name cannot be empty"}
+
+  defp with_route(router, name, llm) do
+    routes = Model.get(router, "llms_for_routing")
+
+    if Object.has_key?(routes, name),
+      do: {:error, "Model router route already exists: #{name}"},
+      else: {:ok, Model.put(router, "llms_for_routing", Object.put(routes, name, llm))}
+  end
+
+  defp error_message(%{msg: "Value error, " <> message}), do: message
+  defp error_message(%{msg: message}), do: message
+
+  @doc """
+  `update_model_router_selection(selection)`: `{:ok, status}` or
+  `{:error, message}` (an ACP agent, no router, an unknown route).
+  `selection` is a validated `ModelRouterSelection`.
+  """
+  def update_router_selection(dir, hex, cipher, %Model{} = selection) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+      current = entry.state |> Model.get("agent") |> Model.get("llm")
+      routes = if current.name == "RouterLLM", do: Model.get(current, "llms_for_routing")
+      name = Model.get(selection, "manual_route_name")
+
+      cond do
+        acp?(entry) ->
+          not_acp(entry)
+
+        current.name != "RouterLLM" ->
+          {:error, "Current agent LLM is not a RouterLLM."}
+
+        name != nil and not Object.has_key?(routes, name) ->
+          {:error, Router.unknown_route(routes, name)}
+
+        true ->
+          router = Model.put(current, "selection", selection)
+          entry = replace_agent_llm(conv_dir, entry, router, cipher)
+          Loaded.put(dir, hex, entry)
+          {:ok, Router.status(Model.dump(router, :plaintext))}
+      end
+    end)
+  end
+
+  @doc """
+  `EventService.update_secrets` then `LocalConversation.update_secrets`:
+  the sources added to the state's secret registry in place (no state
+  update, nothing written until the next change). A launched agent
+  profile's `secret_refs` gains the new names (meta.json).
+  """
+  def update_secrets(dir, hex, cipher, %Object{} = secrets) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+      registry = Model.get(entry.state, "secret_registry")
+
+      sources =
+        Enum.reduce(secrets.pairs, Model.get(registry, "secret_sources"), fn {k, v}, acc ->
+          Object.put(acc, k, v)
+        end)
+
+      state =
+        Model.put(entry.state, "secret_registry", Model.put(registry, "secret_sources", sources))
+
+      entry = %{entry | state: state}
+      entry = Lifecycle.add_secret_refs(conv_dir, entry, Object.keys(secrets), cipher)
+      Loaded.put(dir, hex, entry)
+      :ok
+    end)
+  end
+
+  @doc "`_model_router_status` of a loaded conversation's agent LLM."
+  def router_status(entry),
+    do:
+      entry.state
+      |> Model.get("agent")
+      |> Model.get("llm")
+      |> Model.dump(:plaintext)
+      |> Router.status()
 
   defp acp?(entry), do: match?(%Model{name: "ACPAgent"}, Model.get(entry.state, "agent"))
 
@@ -2092,6 +2312,13 @@ defmodule ActorBox.Conversations.Run do
           register_llm(entry, plain)
       end
 
+    replace_agent_llm(conv_dir, entry, llm, cipher)
+  end
+
+  # LocalConversation._replace_agent_llm: the agent copied with the LLM
+  # (the condenser following it), the agent's new LLMs registered, then set.
+  defp replace_agent_llm(conv_dir, entry, %Model{} = llm, cipher) do
+    id = Model.get(llm, "usage_id") || "default"
     agent = Model.get(entry.state, "agent")
     current = agent |> Model.get("llm") |> Model.dump(:plaintext)
     {agent, mirrored} = agent |> Model.put("llm", llm) |> mirror_condenser(current, llm)
@@ -2124,7 +2351,19 @@ defmodule ActorBox.Conversations.Run do
         {false, entry}
       end
 
-    Lifecycle.set_field(conv_dir, entry, "agent", agent, cipher, force: force)
+    entry = Lifecycle.set_field(conv_dir, entry, "agent", agent, cipher, force: force)
+
+    # The update event holds the agent object, router included: routing
+    # later sets `last_selected_route_name` on that router in place, which
+    # the loaded log shows (`EventLog.route_chosen/3`). A new router object
+    # without an update leaves no event holding it.
+    router_event =
+      case {llm.name, Map.get(entry, :last_update)} do
+        {"RouterLLM", {"agent", id}} -> id
+        _ -> nil
+      end
+
+    Map.put(entry, :router_event, router_event)
   end
 
   # LLMRegistry.add, with ConversationStats.register_llm subscribed once the

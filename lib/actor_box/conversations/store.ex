@@ -268,7 +268,24 @@ defmodule ActorBox.Conversations.Store do
          truthy(hint.("acp_available_efforts")) || []}
       else
         llm = Model.get(agent, "llm")
-        values = available_efforts(llm)
+
+        # A router: its pinned route's LLM; automatic routing has none.
+        llm =
+          case llm do
+            %Model{name: "RouterLLM"} ->
+              selection = Model.get(llm, "selection")
+
+              if Model.get(selection, "mode") == "manual",
+                do:
+                  llm
+                  |> Model.get("llms_for_routing")
+                  |> Object.get(Model.get(selection, "manual_route_name"))
+
+            other ->
+              other
+          end
+
+        values = if match?(%Model{name: "LLM"}, llm), do: available_efforts(llm), else: []
         current = if values != [], do: Model.get(llm, "reasoning_effort")
 
         {truthy(hint.("acp_current_model_id")), truthy(hint.("acp_available_models")) || [],

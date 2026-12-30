@@ -59,6 +59,37 @@ defmodule ActorBox.Settings.Validators do
   # in the after hook, from the same input).
   def before_model("LLM", %Object{} = data, loc, _ctx), do: coerce_llm(data, loc)
 
+  # RouterLLM._coerce_router_inputs, then LLM._coerce_inputs.
+  def before_model("RouterLLM", %Object{} = data, loc, _ctx) do
+    d =
+      if truthy?(Object.get(data, "model")),
+        do: data,
+        else: Object.put(data, "model", Object.get(data, "router_name") || "router")
+
+    d =
+      if not Object.has_key?(d, "selection") and Object.has_key?(d, "routing_mode") do
+        mode = Object.get(d, "routing_mode")
+        selected = Object.get(d, "selected_route_name")
+        d = d |> Object.delete("routing_mode") |> Object.delete("selected_route_name")
+
+        d =
+          Object.put(
+            d,
+            "selection",
+            PyJSON.object(mode: mode, manual_route_name: if(mode == "manual", do: selected))
+          )
+
+        if mode == "auto" and selected != nil and
+             not Object.has_key?(d, "last_selected_route_name"),
+           do: Object.put(d, "last_selected_route_name", selected),
+           else: d
+      else
+        d
+      end
+
+    coerce_llm(d, loc)
+  end
+
   # OpenHandsAgentProfile._reject_removed_tool_switches.
   def before_model("OpenHandsAgentProfile", %Object{} = data, loc, _ctx) do
     if Enum.any?(@removed_switches, &Object.has_key?(data, &1)),
@@ -70,7 +101,7 @@ defmodule ActorBox.Settings.Validators do
   # Agent._add_security_prompt_as_default, then
   # AgentBase._validate_system_prompt_fields (a subclass's before-validator
   # runs first).
-  def before_model("Agent", %Object{} = data, loc, _ctx) do
+  def before_model("Agent", %Object{} = data, loc, ctx) do
     kwargs =
       case Object.get(data, "system_prompt_kwargs") do
         %Object{} = kwargs -> kwargs
@@ -82,10 +113,11 @@ defmodule ActorBox.Settings.Validators do
         do: kwargs,
         else: Object.put(kwargs, "llm_security_analyzer", true)
 
-    data |> Object.put("system_prompt_kwargs", kwargs) |> system_prompt_fields(loc)
+    data |> Object.put("system_prompt_kwargs", kwargs) |> system_prompt_fields(loc, ctx)
   end
 
-  def before_model("ACPAgent", %Object{} = data, loc, _ctx), do: system_prompt_fields(data, loc)
+  def before_model("ACPAgent", %Object{} = data, loc, ctx),
+    do: system_prompt_fields(data, loc, ctx)
 
   # ConversationState._drop_stored_mcp_servers_without_endpoint.
   def before_model("ConversationState", %Object{} = data, _loc, _ctx) do
@@ -379,6 +411,33 @@ defmodule ActorBox.Settings.Validators do
         model
         | computed: %{"is_subscription" => truthy?(Object.get(data, "is_subscription"))}
       })
+
+  # LLM's after-validator, then RouterLLM._validate_selected_route_names.
+  def after_model("RouterLLM", model, data, loc, ctx) do
+    {:ok, model} = after_model("LLM", model, data, loc, ctx)
+    routes = Model.get(model, "llms_for_routing")
+    manual = model |> Model.get("selection") |> Model.get("manual_route_name")
+    last = Model.get(model, "last_selected_route_name")
+
+    case Enum.find([manual, last], &(&1 != nil and not Object.has_key?(routes, &1))) do
+      nil -> ok(model)
+      name -> Model.value_error(loc, ActorBox.LLM.Router.unknown_route(routes, name), data)
+    end
+  end
+
+  # ModelRouterSelection._validate_manual_route.
+  def after_model("ModelRouterSelection", model, data, loc, _ctx) do
+    case {Model.get(model, "mode"), Model.get(model, "manual_route_name")} do
+      {"manual", nil} ->
+        Model.value_error(loc, "manual_route_name is required in manual routing mode", data)
+
+      {"auto", name} when name != nil ->
+        Model.value_error(loc, "manual_route_name is only valid in manual routing mode", data)
+
+      _ ->
+        ok(model)
+    end
+  end
 
   # ConversationSettings._ref_for_ref_base.
   def after_model("ConversationSettings", model, data, loc, _ctx) do
@@ -675,6 +734,28 @@ defmodule ActorBox.Settings.Validators do
   @doc false
   # Tool.validate_params (mode="before"): None becomes {}.
   def before_field("Tool", "params", nil, _loc), do: {:ok, %Object{}}
+
+  # UpdateSecretsRequest.convert_string_secrets: a plain string, or a dict
+  # with `value` and no `kind`, becomes a StaticSecret.
+  def before_field("UpdateSecretsRequest", "secrets", %Object{pairs: pairs}, _loc) do
+    {:ok,
+     %Object{
+       pairs:
+         Enum.map(pairs, fn
+           {k, v} when is_binary(v) ->
+             {k, PyJSON.object(kind: "StaticSecret", value: v)}
+
+           {k, %Object{} = v} ->
+             if Object.has_key?(v, "value") and not Object.has_key?(v, "kind"),
+               do: {k, PyJSON.object(kind: "StaticSecret", value: Object.get(v, "value"))},
+               else: {k, v}
+
+           other ->
+             other
+         end)
+     }}
+  end
+
   # ConversationTags: _validate_tags (`ConversationTags | None` keeps None).
   def before_field("UpdateConversationRequest", "tags", nil, _loc), do: {:ok, nil}
   def before_field(model, "tags", nil, _loc) when model in @tagged, do: {:ok, %Object{}}
@@ -811,6 +892,15 @@ defmodule ActorBox.Settings.Validators do
       ok(base |> String.trim_trailing("/") |> Kernel.<>("/") |> URI.merge(url) |> to_string())
     end
   end
+
+  # RouterLLM.validate_llms_not_empty.
+  def after_field("RouterLLM", "llms_for_routing", %Object{pairs: []}, input, loc),
+    do:
+      Model.value_error(
+        loc,
+        "llms_for_routing cannot be empty - at least one LLM must be provided",
+        input
+      )
 
   def after_field("Tool", "name", value, input, loc) do
     if blank?(value),
@@ -1085,14 +1175,49 @@ defmodule ActorBox.Settings.Validators do
     end
   end
 
-  # AgentBase._validate_system_prompt_fields. (A router LLM, an `llm` with
-  # `llms_for_routing`, is not ported: it validates as a plain LLM.)
-  defp system_prompt_fields(data, loc) do
+  # AgentBase._validate_system_prompt_fields: an `llm` with
+  # `llms_for_routing` is validated as a RouterLLM (`model_validate_router`;
+  # only the base router is ported).
+  defp system_prompt_fields(data, loc, ctx) do
     data =
       if Object.fetch(data, "security_policy_filename") == {:ok, nil},
         do: Object.put(data, "security_policy_filename", ""),
         else: data
 
+    with {:ok, data} <- router_llm(data, loc, ctx) do
+      system_prompt_checks(data, loc)
+    end
+  end
+
+  defp router_llm(data, loc, ctx) do
+    case Object.get(data, "llm") do
+      %Object{} = llm ->
+        if Object.has_key?(llm, "llms_for_routing") do
+          case Object.get(llm, "router_name") do
+            "base_router" ->
+              # A ValidationError raised in the validator: its errors at
+              # the agent's location, as pydantic reports them.
+              with {:ok, router, _} <- Model.nested("RouterLLM", llm, loc, ctx) do
+                {:ok, Object.put(data, "llm", router)}
+              end
+
+            name ->
+              Model.value_error(
+                loc,
+                "Unknown RouterLLM router_name #{py_repr(name)}; known: base_router",
+                data
+              )
+          end
+        else
+          {:ok, data}
+        end
+
+      _ ->
+        {:ok, data}
+    end
+  end
+
+  defp system_prompt_checks(data, loc) do
     inline? = Object.get(data, "system_prompt") != nil
 
     custom? =
