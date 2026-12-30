@@ -458,11 +458,21 @@ defmodule ActorBox.Conversations.Goal do
     conv_key = Path.expand(Path.join(dir, hex))
     parent = self()
 
+    # The loop lists the judge before letting it start, so a close (which
+    # kills the loop, then every listed judge) either finds it or has killed
+    # the loop first, and then the judge never calls.
     task =
       Task.Supervisor.async_nolink(@supervisor, fn ->
-        # Listed before the call, so a close always finds it.
-        :ets.insert(@table, {{:judge, conv_key, self()}})
-        send(parent, {:judge_listed, self()})
+        loop = Process.monitor(parent)
+
+        receive do
+          {:judge_go, ^parent} ->
+            Process.demonitor(loop, [:flush])
+
+          {:DOWN, ^loop, _, _, _} ->
+            :ets.delete(@table, {:judge, conv_key, self()})
+            exit(:normal)
+        end
 
         try do
           Client.generate(call, on_answer: on_answer)
@@ -471,9 +481,8 @@ defmodule ActorBox.Conversations.Goal do
         end
       end)
 
-    receive do
-      {:judge_listed, pid} when pid == task.pid -> :ok
-    end
+    :ets.insert(@table, {{:judge, conv_key, task.pid}})
+    send(task.pid, {:judge_go, parent})
 
     case Task.await(task, :infinity) do
       {:ok, response, _info, _metered} -> parse_verdict(to_string(response.content || ""))

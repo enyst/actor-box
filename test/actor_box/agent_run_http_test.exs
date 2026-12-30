@@ -567,6 +567,13 @@ defmodule ActorBox.AgentRunHTTPTest do
       |> Enum.sort_by(&elem(&1, 0))
       |> Enum.map(fn {file, entry} -> {file, default_mode(entry, Object.get(want, file))} end)
 
+    if Enum.map(got, &elem(&1, 0)) != Enum.map(want.pairs, &elem(&1, 0)) do
+      # The changed events, to tell an ordering race from a real difference.
+      for {f, e} <- got,
+          String.contains?(f, "/event-"),
+          do: IO.puts(:stderr, "changed #{f}: #{String.slice(inspect(e), 0, 400)}")
+    end
+
     assert Enum.map(got, &elem(&1, 0)) == Enum.map(want.pairs, &elem(&1, 0)),
            "#{name}: changed files differ\n" <>
              "expected: #{inspect(Enum.map(want.pairs, &elem(&1, 0)))}\n" <>
