@@ -51,6 +51,14 @@ defmodule ActorBox.LLM.Features do
 
   defp apply_overrides(features, _), do: features
 
+  @doc "The recorded LiteLLM prices of a model name (`get_model_info`), or nil."
+  def prices(model) do
+    case Object.get(@table, model) do
+      %Object{} = features -> Object.get(features, "prices")
+      _ -> nil
+    end
+  end
+
   @doc "A feature's value."
   def get(features, key), do: Object.get(features, key)
 end

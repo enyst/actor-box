@@ -114,6 +114,10 @@ defmodule ActorBox.Router do
     {"DELETE", "/api/settings/secrets/{name}"} => :secret_delete,
     {"GET", "/api/settings/experimental"} => :experimental_list,
     {"PATCH", "/api/settings/experimental/{key}"} => :experimental_update,
+    {"GET", "/api/settings/intelligent-ui"} => :intelligent_ui_get,
+    {"PATCH", "/api/settings/intelligent-ui"} => :intelligent_ui_update,
+    {"POST", "/api/settings/intelligent-ui/test"} => :intelligent_ui_test,
+    {"POST", "/api/conversations/{conversation_id}/suggested-replies"} => :suggested_replies,
     {"GET", "/api/llm/providers"} => :llm_providers,
     {"GET", "/api/llm/models"} => :llm_models,
     {"GET", "/api/llm/models/verified"} => :llm_verified,
@@ -702,6 +706,18 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:secret_delete, conn, %{"name" => name}),
     do: render(conn, SettingsAPI.delete_secret(name, client(conn)))
+
+  defp apply_handler(:intelligent_ui_get, conn, _params),
+    do: render(conn, ActorBox.IntelligentUI.get())
+
+  defp apply_handler(:intelligent_ui_update, conn, _params),
+    do: render(conn, ActorBox.IntelligentUI.update(conn.private[:body]))
+
+  defp apply_handler(:intelligent_ui_test, conn, _params),
+    do: render(conn, ActorBox.IntelligentUI.test())
+
+  defp apply_handler(:suggested_replies, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.IntelligentUI.suggested_replies(id, conn.private.principal))
 
   defp apply_handler(:experimental_list, conn, _params),
     do: render(conn, ActorBox.Settings.Experimental.list())

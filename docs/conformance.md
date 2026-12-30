@@ -1404,6 +1404,31 @@ What the replay pins down, as the SDK's `LocalConversation` does it:
   keeps the usage id of the LLM that made it; its detail records take the
   label of the model registered under that id when it ends.
 
+## The intelligent interface (experimental `intelligent_ui`)
+
+Two scenarios recorded from the Python server (`gen_agent_run_http.py`):
+"suggested replies from the helper model" and "a failing helper model".
+
+- `GET`/`PATCH /api/settings/intelligent-ui`, `POST
+  /api/settings/intelligent-ui/test` and `POST
+  /api/conversations/{id}/suggested-replies` answer 404 "The intelligent
+  interface is turned off" while the feature is off, before anything else.
+  These routes are not in the OpenAPI document; the PATCH body is declared
+  in `ActorBox.Contract` and validated against `IntelligentUIUpdate`
+  (generated into `settings_models.json`).
+- The helper is a saved LLM profile, called statelessly (usage id
+  `helper:<purpose>`, 30 s timeout, one retry, `max_output_tokens`), never
+  the conversation's model. Its spend and health are in `helper-usage.json`
+  next to `settings.json` (seven days kept); two failures in a row hold it
+  (`failing`) for ten minutes unless a test call works; today's spend at the
+  daily limit pauses it.
+- Suggested replies read the log newest first (400 events at most), answer
+  nothing while the user spoke last, and are kept per agent message (256 at
+  most, oldest dropped first), so asking again makes no call.
+- Not ported: board summaries (`summarize_turn`, waiting on projects). A
+  model's typical cost is known only for models in the recorded features
+  table (Python reads LiteLLM's whole price list), else `null`.
+
 ## F06, the condenser
 
 Three scenarios recorded from the Python server (`gen_agent_run_http.py`):
