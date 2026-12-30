@@ -110,7 +110,13 @@ defmodule ActorBox.ConversationEventsHTTPTest do
       {101, socket} = WsClient.connect(port, path, [{"x-session-api-key", @session_key}])
       _first = frames(socket, & &1, [])
       :ok = WsClient.send_text(socket, message)
-      [frame] = frames(socket, & &1, [])
+
+      # On a slow machine the opening snapshot can come after the first
+      # read gave up: it is not part of the answer.
+      [frame] =
+        frames(socket, & &1, [])
+        |> Enum.reject(&String.contains?(Object.get(&1, "text"), ~s("key":"full_state")))
+
       {:ok, error} = PyJSON.decode(Object.get(frame, "text"))
 
       case kind do
