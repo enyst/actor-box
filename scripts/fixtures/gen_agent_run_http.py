@@ -106,6 +106,7 @@ import json
 import os
 import re
 import stat
+import tempfile
 import sys
 import fcntl
 import shutil
@@ -873,6 +874,7 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False, judge_turns
     """
     for events in (root / "conversations").glob("*/events"):
         log = [json.loads(p.read_text()) for p in sorted(events.glob("event-*.json"))]
+        last_metrics = {}
         for i, event in enumerate(log):
             if event.get("key") == "stats":
                 after = log[i + 1] if i + 1 < len(log) else {}
@@ -925,10 +927,16 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False, judge_turns
                     # row after the Condensation.
                     or (retried and before.get("key") == "stats" and i >= 2 and log[i - 2].get("kind") == "Condensation")
                 )
+                # Only the registration itself: a condenser entry with no
+                # usage, and no new usage anywhere (an agent call's late
+                # update carries the condenser's zero entry too).
+                metrics = (event.get("value") or {}).get("usage_to_metrics") or {}
                 registered = (
                     before.get("key") == "execution_status"
                     and before.get("value") == "running"
-                    and "condenser" in json.dumps(event.get("value", {}).get("usage_to_metrics", {}))
+                    and "condenser" in metrics
+                    and _usage_total(metrics.get("condenser")) == 0
+                    and _usage_total(metrics.get("default")) == _usage_total(last_metrics.get("default"))
                 )
                 # A /goal round's judge (the agent's own LLM) is metered
                 # after the run has finished, before the goal's status.
@@ -950,6 +958,7 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False, judge_turns
                     (before.get("key") == "execution_status" and before.get("value") == "finished")
                     or (before.get("key") == "goal" and (before.get("value") or {}).get("status") == "interrupted")
                 )
+                last_metrics = metrics
                 if not (reply or actions or failed or again or paused or title or analysis or waited or refused or condensed or registered or judged):
                     if os.environ.get("QA_DEBUG"):
                         print("unordered:", [(e.get("kind"), e.get("key") or e.get("tool_name")) for e in log[max(0, i - 2) : i + 2]], file=sys.stderr)
@@ -977,6 +986,40 @@ def run_ordered(fake, scenario):
 # scenario has: its stats update is told from a late ordinary turn's by
 # the call's size.
 JUDGE_USAGE = (500, 30)
+
+
+def _usage_total(entry):
+    usage = (entry or {}).get("accumulated_token_usage") or {}
+    return (usage.get("prompt_tokens") or 0) + (usage.get("completion_tokens") or 0)
+
+
+def _ordering_cases():
+    """Orders `ordered` must reject, checked on synthetic logs before recording."""
+
+    def stats(default):
+        zero = {"accumulated_token_usage": {"prompt_tokens": 0, "completion_tokens": 0}}
+        used = {"accumulated_token_usage": {"prompt_tokens": default, "completion_tokens": 20 if default else 0}}
+        return {"kind": "ConversationStateUpdateEvent", "key": "stats", "value": {"usage_to_metrics": {"default": used, "condenser": zero}}}
+
+    def status(value):
+        return {"kind": "ConversationStateUpdateEvent", "key": "execution_status", "value": value}
+
+    user = {"kind": "MessageEvent", "source": "user"}
+    agent = {"kind": "MessageEvent", "source": "agent"}
+    # Two turns: the first reply's update lands after the second turn's
+    # running status (the condenser's zero entry rides along).
+    late = [user, status("running"), stats(0), stats(1000), agent, status("finished"),
+            user, status("running"), stats(2000), agent, status("finished")]
+    late_first = [user, status("running"), stats(0), agent, status("finished"),
+                  user, status("running"), stats(1000), stats(2000), agent, status("finished")]
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, log, want in [("in order", late, True), ("a late first reply", late_first, False)]:
+            events = Path(tmp) / name / "conversations" / "c" / "events"
+            events.mkdir(parents=True)
+            for n, event in enumerate(log):
+                (events / f"event-{n:05d}-x.json").write_text(json.dumps(event))
+            got = ordered(Path(tmp) / name, goal=True, judge_turns=frozenset({530}))
+            assert got == want, f"ordered() on {name}: {got}, expected {want}"
 
 
 def judge_turns(scenario):
@@ -4306,6 +4349,7 @@ INTELLIGENT_UI_SCENARIOS = [
 
 
 def main():
+    _ordering_cases()
     os.umask(UMASK)
     only = sys.argv[1:] or None
     # Held until the process exits: a replay or another recording on this
