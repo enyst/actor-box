@@ -327,6 +327,11 @@ defmodule ActorBox.AgentRunHTTPTest do
         wait_run(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
         ctx
 
+      "wait_goal" ->
+        Process.sleep(200)
+        wait_goal(resolve("{" <> Object.get(step, "conv") <> "}", ctx))
+        ctx
+
       "restart" ->
         ActorBox.Conversations.ClientTools.reset()
         ActorBox.Conversations.Loaded.shutdown()
@@ -486,6 +491,22 @@ defmodule ActorBox.AgentRunHTTPTest do
       true ->
         Process.sleep(50)
         wait_title(hex, deadline)
+    end
+  end
+
+  defp wait_goal(hex, deadline \\ System.monotonic_time(:millisecond) + 60_000) do
+    {dir, _cipher, _catalog} = ActorBox.Conversations.API.catalog()
+
+    cond do
+      not ActorBox.Conversations.Goal.active?(Path.join(dir, hex)) ->
+        wait_run(hex)
+
+      System.monotonic_time(:millisecond) > deadline ->
+        flunk("goal loop of #{hex} did not end")
+
+      true ->
+        Process.sleep(50)
+        wait_goal(hex, deadline)
     end
   end
 

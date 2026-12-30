@@ -18,7 +18,7 @@ defmodule ActorBox.Conversations.RunRoutes do
   """
 
   alias ActorBox.{PyJSON, Requests}
-  alias ActorBox.Conversations.{API, Lifecycle, Loaded, Run, Store}
+  alias ActorBox.Conversations.{API, Goal, Lifecycle, Loaded, Run, Store}
   alias ActorBox.Settings.Model
 
   @awaits_confirmation "Message saved, but a step waits for confirmation. Send it again with the same message_id after the decision."
@@ -79,6 +79,9 @@ defmodule ActorBox.Conversations.RunRoutes do
               success()
 
             true ->
+              # A user's message ends a /goal loop going.
+              Goal.stop(dir, hex)
+
               # A message sent while a step's tool calls hold the state
               # lock is parked and saved when the step ends; the run going
               # reads it (a run asked for meets the one going).
@@ -124,6 +127,10 @@ defmodule ActorBox.Conversations.RunRoutes do
                  do: run_or_refuse(dir, hex, entry, approve_pending),
                  else: success()
             else
+              # A user's message ends a /goal loop going (its status logged
+              # first).
+              entry = if Goal.stop(dir, hex), do: Loaded.get(dir, hex) || entry, else: entry
+
               with {:ok, message} <- Run.message(Model.dump(request, :plaintext)),
                    {:ok, entry} <-
                      Run.deliver(dir, hex, cipher, entry, message, message_id, author) do

@@ -41,6 +41,7 @@ defmodule ActorBox.Conversations.Loaded do
 
         live =
           Subscribers.any?(conv_dir) or ActorBox.Conversations.Run.running?(conv_dir) or
+            ActorBox.Conversations.Goal.active?(conv_dir) or
             not idle?(entry, idle_ttl(), now())
 
         ours = Store.state_signature(Path.join(conv_dir, "base_state.json")) == entry.signature
@@ -173,7 +174,8 @@ defmodule ActorBox.Conversations.Loaded do
     {gone, kept} =
       Map.split_with(state, fn {{dir, id}, entry} ->
         idle?(entry, ttl, now) and not Subscribers.any?(Path.join(dir, id)) and
-          not ActorBox.Conversations.Run.running?(Path.join(dir, id))
+          not ActorBox.Conversations.Run.running?(Path.join(dir, id)) and
+          not ActorBox.Conversations.Goal.active?(Path.join(dir, id))
       end)
 
     # Saved in their own processes: a save takes the state lock, whose
@@ -201,6 +203,7 @@ defmodule ActorBox.Conversations.Loaded do
       # The conversation's close: its MCP servers stop (a reopen starts them
       # again, which also makes its agent ready again).
       ActorBox.MCP.Sessions.close(id)
+      ActorBox.Conversations.Goal.drop(conv_dir)
       {dir, id, activity}
     end
   end

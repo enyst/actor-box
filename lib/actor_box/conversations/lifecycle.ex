@@ -845,7 +845,13 @@ defmodule ActorBox.Conversations.Lifecycle do
 
           state = with_secrets(woken, stored)
           entry = %{stored: stored, state: state, signature: signature(conv_dir)}
-          {:ok, Loaded.put(dir, hex, recover_running(conv_dir, entry, cipher))}
+          entry = Loaded.put(dir, hex, recover_running(conv_dir, entry, cipher))
+
+          # _reconcile_stale_goal_status: no goal loop survives a reload.
+          case ActorBox.Conversations.Goal.stale_update(conv_dir) do
+            nil -> {:ok, entry}
+            event -> {:ok, Run.append_event(dir, hex, entry, event, cipher)}
+          end
         else
           {:error, :enoent} ->
             {:error,

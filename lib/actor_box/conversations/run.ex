@@ -194,6 +194,9 @@ defmodule ActorBox.Conversations.Run do
   @doc "Whether a run of `conv_dir` is going."
   def running?(conv_dir), do: runner(conv_dir) != nil
 
+  @doc "The process of the run of `conv_dir` going, or nil."
+  def runner_pid(conv_dir), do: runner(conv_dir)
+
   defp runner(conv_dir) do
     case :ets.lookup(@table, Path.expand(conv_dir)) do
       [{_, pid, _rerun}] -> if Process.alive?(pid), do: pid
@@ -304,7 +307,16 @@ defmodule ActorBox.Conversations.Run do
   `{:ok, entry}` or `{:error, answer}` when the agent cannot be made ready.
   `author` is the `MessageAuthor` the saved event shows (`Auth.author/1`).
   """
-  def deliver(dir, hex, cipher, entry, %Object{} = message, message_id \\ nil, author \\ nil) do
+  def deliver(
+        dir,
+        hex,
+        cipher,
+        entry,
+        %Object{} = message,
+        message_id \\ nil,
+        author \\ nil,
+        sender \\ nil
+      ) do
     conv_dir = Path.join(dir, hex)
 
     locked(conv_dir, fn ->
@@ -312,12 +324,12 @@ defmodule ActorBox.Conversations.Run do
         if message_id != nil and saved?(conv_dir, message_id),
           # sent again under the same id
           do: {:ok, entry},
-          else: append_user_message(dir, hex, cipher, entry, message, message_id, author)
+          else: append_user_message(dir, hex, cipher, entry, message, message_id, author, sender)
       end
     end)
   end
 
-  defp append_user_message(dir, hex, cipher, entry, message, message_id, author) do
+  defp append_user_message(dir, hex, cipher, entry, message, message_id, author, sender) do
     conv_dir = Path.join(dir, hex)
 
     entry =
@@ -347,9 +359,13 @@ defmodule ActorBox.Conversations.Run do
         llm_message: message,
         activated_skills: activated,
         extended_content: extended,
+        sender: sender,
         author: author,
         kind: "MessageEvent"
       )
+
+    # sender: left out when None, as every unset field of a saved event.
+    event = if sender, do: event, else: Object.delete(event, "sender")
 
     # author: excluded when None (MessageEvent.author's exclude_if).
     event = if author, do: event, else: Object.delete(event, "author")
@@ -1239,6 +1255,9 @@ defmodule ActorBox.Conversations.Run do
   # tool batch moved after it, a batch's actions one assistant message
   # (the refused calls' errors right after it), consecutive plain user
   # messages merged.
+  @doc "`LLMConvertibleEvent.events_to_messages` over a log's events (the others skipped)."
+  def llm_messages(events), do: messages(events)
+
   defp messages(events) do
     events
     |> Enum.filter(&(Object.get(&1, "kind") in @convertible))
@@ -2109,6 +2128,23 @@ defmodule ActorBox.Conversations.Run do
     :ok
   end
 
+  @doc "Log `event` in the loaded conversation of `entry` (under its lock): the entry after."
+  def append_event(dir, hex, entry, event, cipher) do
+    {entry, _} = append(Path.join(dir, hex), entry, event, cipher)
+    Loaded.put(dir, hex, entry)
+  end
+
+  @doc "Log `event` (a state update or the like) in a woken conversation."
+  def log_event(_dir, hex, event) do
+    section(hex, fn dir, cipher, entry ->
+      {entry, _} = append(Path.join(dir, hex), entry, event, cipher)
+      Loaded.put(dir, hex, entry)
+      :ok
+    end)
+
+    :ok
+  end
+
   defp record_stats(conv_dir, entry, call, response, info, cipher, save? \\ true) do
     features = Features.for_llm(call.llm)
     stats = entry.state |> Model.get("stats") |> Model.dump(:plaintext)
@@ -2958,6 +2994,8 @@ defmodule ActorBox.Conversations.Run do
   Call it holding the state lock.
   """
   def stop(conv_dir) do
+    ActorBox.Conversations.Goal.drop(conv_dir)
+
     case runner(conv_dir) do
       nil ->
         :ok

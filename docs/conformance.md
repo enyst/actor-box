@@ -1404,6 +1404,35 @@ What the replay pins down, as the SDK's `LocalConversation` does it:
   keeps the usage id of the LLM that made it; its detail records take the
   label of the model registered under that id when it ends.
 
+## The `/goal` loop
+
+`POST /api/conversations/{id}/goal`, `/goal/stop` and `/goal/resume`
+(Canvas's `/goal [--max N] <objective>`), recorded from the Python server
+in nine scenarios of `gen_agent_run_http.py` whose names start with "a
+goal" (`wait_goal` waits for the loop, then the run).
+
+- The objective goes in as a user message with `sender: "goal"`; after
+  each run the agent's own LLM judges the whole log's transcript (system
+  prompt left out; no tools, not streamed, no session context; metered in
+  the conversation's stats). The verdict is read as `_parse_verdict` reads
+  it: unparseable is score 0, not complete.
+- Each lifecycle point is a `ConversationStateUpdateEvent` with key
+  `goal` (`GoalStatus`): `running` at the start and per round (with that
+  round's verdict), then `complete`, `capped` or `interrupted`.
+- A paused or failed run, a failing judge, `/goal/stop`, or a user's
+  message ends the loop as `interrupted` (the status logged before the
+  message). `/goal/resume` goes on from the last status unless it is
+  `complete`/`capped` (400 `no_resumable_goal`), with the resume prompt.
+- Errors: empty objective 400, `max_iterations` under 1 422, an unknown
+  conversation a bare 404, a loop or run going 409, a full server 429.
+- The loop holds a run slot for its life and keeps the conversation
+  loaded; closing it (archive, delete, server stop) ends the loop without
+  a status, and the next wake marks a status left `active` as
+  `interrupted`.
+- Not ported: `ask_user` (`GoalAsked`), which actor-box has no tool for. A
+  message during a step's tool calls also ends the loop before it is
+  parked; that path is not recorded (it needs a tool that blocks).
+
 ## The intelligent interface (experimental `intelligent_ui`)
 
 Three scenarios recorded from the Python server (`gen_agent_run_http.py`):
