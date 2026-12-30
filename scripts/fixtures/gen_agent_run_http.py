@@ -852,7 +852,7 @@ def _refused_call(log, error):
     )
 
 
-def ordered(root, retried=False, paused_in_wait=False, titled=False, judge_turns=frozenset()):
+def ordered(root, retried=False, paused_in_wait=False, titled=False, judge_turns=frozenset(), goal=False):
     """Whether every stats update comes right before the agent's reply (or a failed call's error status).
 
     For a reply that calls tools Python writes the action events first (and
@@ -941,7 +941,12 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False, judge_turns
                     .get("accumulated_token_usage", {})
                     .get("per_turn_token")
                 )
-                judged = per_turn in judge_turns and (
+                # A judge on a route the stats do not meter writes an update
+                # with no usage at all: nothing to tell it by, but an
+                # ordinary turn's late update (metered) is still told apart,
+                # and only one update can follow `finished`.
+                unmetered = not ((event.get("value") or {}).get("usage_to_metrics") or {})
+                judged = goal and (per_turn in judge_turns or unmetered) and (
                     (before.get("key") == "execution_status" and before.get("value") == "finished")
                     or (before.get("key") == "goal" and (before.get("value") or {}).get("status") == "interrupted")
                 )
@@ -961,6 +966,7 @@ def run_ordered(fake, scenario):
             scenario.get("paused_in_wait", False),
             "title_llm" in scenario,
             judge_turns(scenario) if scenario in GOAL_SCENARIOS else frozenset(),
+            scenario in GOAL_SCENARIOS,
         ):
             return result
     raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")

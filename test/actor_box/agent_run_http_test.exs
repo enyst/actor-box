@@ -882,7 +882,9 @@ defmodule ActorBox.AgentRunHTTPTest do
   defp await_markers(step, ctx) do
     deadline = System.monotonic_time(:millisecond) + 10_000
 
-    for {name, _} <- (Object.get(step, "changes") || %Object{}).pairs,
+    # A marker the step removed (a shorter log's) is not waited for.
+    for {name, entry} <- (Object.get(step, "changes") || %Object{}).pairs,
+        entry != nil,
         Regex.match?(@marker, name) do
       await_file(Path.join([ctx.root, "conversations", name]), deadline)
     end
