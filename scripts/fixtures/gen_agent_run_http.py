@@ -3795,6 +3795,41 @@ CONDENSER_SCENARIOS = [
             http("the conversation", A + "/{nocondwin}"),
         ],
     },
+    {
+        # A 400 whose text reads as a rate limit (and as a request to shorten
+        # it) is LiteLLM's RateLimitError: retried, then the reply. (The
+        # conversation names are reused: NAMES ids stop below c0ffee90.)
+        "name": "a rate limit worded as a request to shorten",
+        "retried": True,
+        "llm": [
+            {
+                "status": 400,
+                "json": {
+                    "error": {
+                        "message": "Rate limit exceeded for tokens per minute. Please reduce the length of your request or retry later.",
+                        "type": "rate_limit_error",
+                    }
+                },
+            },
+            completion("After the rate limit.", 1),
+        ],
+        "steps": [
+            cond_agent("nocondwin", None, "First."),
+            wait("nocondwin"),
+            http("its events", A + "/{nocondwin}/events/search?limit=100"),
+        ],
+    },
+    {
+        # Before the first message the view is empty: the hard reset's
+        # max() over no events escapes as the 500's exception.
+        "name": "compacting before the first message",
+        "llm": [],
+        "steps": [
+            cond_agent("condfail", {**SUMMARIZING, "max_size": 240}),
+            http("condense", A + "/{condfail}/condense", "POST", {}),
+            http("its events", A + "/{condfail}/events/search?limit=100"),
+        ],
+    },
 ]
 
 

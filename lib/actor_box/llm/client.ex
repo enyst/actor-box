@@ -237,11 +237,17 @@ defmodule ActorBox.LLM.Client do
     # ContextWindowExceededError, a BadRequestError (400).
     error_str = "Error code: #{status} - #{body}"
 
-    litellm_window =
-      text != nil and not rate_limit_text?(error_str, status) and
-        litellm_context_window?(error_str)
+    rate_limit = text != nil and rate_limit_text?(error_str, status)
+    litellm_window = text != nil and not rate_limit and litellm_context_window?(error_str)
 
-    {status, kind} = if litellm_window, do: {400, :bad_request}, else: {status, kind}
+    {class, prefix, status, kind} =
+      cond do
+        # LiteLLM's RateLimitError (429) whatever the status: retried, and
+        # never read as a context window.
+        rate_limit -> {"RateLimitError", "RateLimitError: ", 429, :rate_limit}
+        litellm_window -> {class, prefix, 400, :bad_request}
+        true -> {class, prefix, status, kind}
+      end
 
     message =
       cond do

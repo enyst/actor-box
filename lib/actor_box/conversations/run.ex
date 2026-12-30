@@ -1095,30 +1095,39 @@ defmodule ActorBox.Conversations.Run do
 
     {:error, _, first_answered} = first_error
 
-    if forgotten == [] do
-      first_error
-    else
-      longest =
-        plan.view.events
-        |> Enum.map(&ActorBox.Tools.FileEditor.cp_length(event_string(&1)))
-        |> Enum.max()
+    cond do
+      # _generate_condensation's assertion fails on no events, then the
+      # longest event string is taken over an empty view: that ValueError
+      # escapes (`raise hard_reset_exception from e`).
+      forgotten == [] and plan.view.events == [] ->
+        {:error, "max() iterable argument is empty", first_answered}
 
-      Enum.reduce_while(1..tries, {nil, first_error, first_answered}, fn _,
-                                                                         {max_length, _, before} ->
-        case summarize(hex, plan.condenser, forgotten, offset, max_length, sync) do
-          {:ok, {condensation, answered}} ->
-            {:halt, {:ok, {condensation, before ++ answered}}}
+      # Every attempt fails the same assertion: the first error stands.
+      forgotten == [] ->
+        first_error
 
-          {:error, message, answered} ->
-            {:cont,
-             {trunc((max_length || longest) * scaling), {:error, message, nil},
-              before ++ answered}}
+      true ->
+        longest =
+          plan.view.events
+          |> Enum.map(&ActorBox.Tools.FileEditor.cp_length(event_string(&1)))
+          |> Enum.max()
+
+        Enum.reduce_while(1..tries, {nil, first_error, first_answered}, fn _,
+                                                                           {max_length, _, before} ->
+          case summarize(hex, plan.condenser, forgotten, offset, max_length, sync) do
+            {:ok, {condensation, answered}} ->
+              {:halt, {:ok, {condensation, before ++ answered}}}
+
+            {:error, message, answered} ->
+              {:cont,
+               {trunc((max_length || longest) * scaling), {:error, message, nil},
+                before ++ answered}}
+          end
+        end)
+        |> case do
+          {:ok, _} = ok -> ok
+          {_, _, answered} -> {:error, elem(first_error, 1), answered}
         end
-      end)
-      |> case do
-        {:ok, _} = ok -> ok
-        {_, _, answered} -> {:error, elem(first_error, 1), answered}
-      end
     end
   end
 
