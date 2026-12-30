@@ -13,6 +13,7 @@ defmodule ActorBox.Conversations.SwitchRoutes do
   alias ActorBox.Conversations.{API, Lifecycle, Run}
   alias ActorBox.Profiles.LLMStore
   alias ActorBox.PyJSON.Object
+  alias ActorBox.Settings.Model
 
   @not_found {:json, 404, PyJSON.object(detail: "Not Found")}
 
@@ -81,6 +82,95 @@ defmodule ActorBox.Conversations.SwitchRoutes do
         @not_found
       )
     end)
+  end
+
+  ## The model router
+
+  @doc "`get_conversation_model_router`; a reader does not wake a conversation."
+  def model_router(conversation_id, principal) do
+    case API.uuid(conversation_id, ["path", "conversation_id"]) do
+      {:ok, hex} ->
+        Lifecycle.with_service(hex, principal, &{:json, 200, Run.router_status(&1)}, @not_found)
+
+      {:error, errors} ->
+        Requests.unprocessable(errors)
+    end
+  end
+
+  @doc "`add_conversation_model_router_route`."
+  def add_router_route(conversation_id, body) do
+    with_request(conversation_id, "AddModelRouterRouteRequest", body, fn hex, request ->
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, _entry ->
+          name = Model.get(request, "profile_name")
+          load = fn -> LLMStore.load(store(), name, cipher) end
+          # `route_request.route_name or route_request.profile_name`.
+          route = Model.get(request, "route_name")
+          route = if route in [nil, ""], do: name, else: route
+          base = Model.get(request, "base_route_name")
+
+          case Run.add_router_route(dir, hex, cipher, name, route, base, load) do
+            {:ok, status} ->
+              {:json, 200, status}
+
+            {:error, :not_found} ->
+              {:json, 404, PyJSON.object(detail: "Profile '#{name}' not found")}
+
+            {:error, {:invalid, message}} ->
+              {:json, 400, PyJSON.object(detail: message)}
+
+            {:error, {:provider_missing, message}} ->
+              {:json, 400, PyJSON.object(detail: message)}
+
+            {:error, message} when is_binary(message) ->
+              {:json, 400, PyJSON.object(detail: message)}
+
+            {:error, other} ->
+              {:unhandled, inspect(other)}
+          end
+        end,
+        @not_found
+      )
+    end)
+  end
+
+  @doc "`update_conversation_model_router`."
+  def update_router(conversation_id, body) do
+    with_request(conversation_id, "ModelRouterUpdateRequest", body, fn hex, request ->
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, _entry ->
+          case Run.update_router_selection(dir, hex, cipher, Model.get(request, "selection")) do
+            {:ok, status} -> {:json, 200, status}
+            {:error, message} -> {:json, 400, PyJSON.object(detail: message)}
+          end
+        end,
+        @not_found
+      )
+    end)
+  end
+
+  # FastAPI's request validation of a whole-body model: the path's errors,
+  # then the body's.
+  defp with_request(conversation_id, model, body, fun) do
+    path = API.uuid(conversation_id, ["path", "conversation_id"])
+    request = Requests.body(model, body)
+
+    case {path, request} do
+      {_, {:error, response}} ->
+        response
+
+      {{:ok, hex}, {:ok, request}} ->
+        fun.(hex, request)
+
+      _ ->
+        path_errors = with {:error, errors} <- path, do: errors
+        body_errors = with {:errors, errors} <- request, do: errors
+        path_errors = if is_list(path_errors), do: path_errors, else: []
+        body_errors = if is_list(body_errors), do: body_errors, else: []
+        Requests.unprocessable(path_errors ++ body_errors)
+    end
   end
 
   defp answer(:ok), do: success()

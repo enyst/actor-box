@@ -74,6 +74,9 @@ from openhands.agent_server.models import (
 )
 from openhands.sdk.conversation.request import StartConversationRequest
 from openhands.agent_server.models import ConfirmationResponseRequest, SetConfirmationPolicyRequest, SetSecurityAnalyzerRequest
+from openhands.agent_server.models import AddModelRouterRouteRequest
+from openhands.sdk.llm.router import RouterLLM
+from openhands.sdk.llm.router.state import ModelRouterStatus, ModelRouterUpdateRequest
 from openhands.sdk.conversation.state import ConversationState
 from openhands.sdk.event import Event
 from openhands.sdk.utils import utc_now
@@ -171,6 +174,12 @@ EXTRA_ROOTS = (
     SetConfirmationPolicyRequest,
     SetSecurityAnalyzerRequest,
     MCPTestRequest,
+    # The model-router routes; a RouterLLM is what an agent's `llm` with
+    # `llms_for_routing` validates as (AgentBase._validate_system_prompt_fields).
+    AddModelRouterRouteRequest,
+    ModelRouterUpdateRequest,
+    ModelRouterStatus,
+    RouterLLM,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)

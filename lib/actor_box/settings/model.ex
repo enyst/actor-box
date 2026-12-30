@@ -1014,7 +1014,13 @@ defmodule ActorBox.Settings.Model do
 
   ## Models
 
+  @doc false
+  # A nested model_validate inside a validator, at `loc`.
+  def nested(name, input, loc, ctx), do: model(name, input, loc, ctx)
+
   defp model(name, %__MODULE__{name: name} = instance, _loc, _ctx), do: ok(instance)
+  # A subclass instance (an agent's RouterLLM, validated by AgentBase).
+  defp model("LLM", %__MODULE__{name: "RouterLLM"} = instance, _loc, _ctx), do: ok(instance)
 
   defp model(name, input, loc, ctx) do
     case before_model(name, input, loc, ctx) do
@@ -1459,6 +1465,26 @@ defmodule ActorBox.Settings.Model do
   # MCP spec's keys (_mcp_tool_to_wire_keys).
   defp dump_field("MCPToolDefinition", "mcp_tool", value, mode, opts),
     do: value |> dump(mode, opts) |> wire_keys(@mcp_wire_keys)
+
+  # A RouterLLM in a field declared `LLM` dumps as an LLM (its own fields
+  # left out), except where the SDK declares `SerializeAsAny[LLM]`: an
+  # agent's `llm` and a router's routes.
+  defp dump_field(model, field, %__MODULE__{name: "RouterLLM"} = value, mode, opts)
+       when {model, field} not in [
+              {"Agent", "llm"},
+              {"ACPAgent", "llm"},
+              {"RouterLLM", "llms_for_routing"}
+            ] do
+    llm_fields = Map.fetch!(@models, "LLM").fields
+
+    plain = %{
+      value
+      | name: "LLM",
+        fields: Enum.filter(value.fields, fn {f, _} -> f in llm_fields end)
+    }
+
+    dump(plain, mode, opts)
+  end
 
   defp dump_field(_model, _field, value, mode, opts), do: dump(value, mode, opts)
 

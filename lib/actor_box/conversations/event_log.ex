@@ -387,14 +387,55 @@ defmodule ActorBox.Conversations.EventLog do
        do: :ets.insert(@none_values, {{Path.expand(conv_dir), Object.get(event, "id")}, true})
   end
 
+  @doc """
+  Routing chose `route` on the router that the agent update `event_id`
+  holds: while the conversation stays loaded, that event's agent shows it
+  as `last_selected_route_name` (the cached event shares the object).
+  """
+  def route_chosen(conv_dir, event_id, route),
+    do: :ets.insert(@none_values, {{Path.expand(conv_dir), {:route, event_id}}, route})
+
   defp cached_value(event, path) do
     conv_dir = path |> Path.dirname() |> Path.dirname() |> Path.expand()
+    id = Model.get(event, "id")
 
-    if event.name == "ConversationStateUpdateEvent" and
-         :ets.member(@none_values, {conv_dir, Model.get(event, "id")}),
-       do: Model.put(event, "value", nil),
-       else: event
+    cond do
+      event.name != "ConversationStateUpdateEvent" ->
+        event
+
+      :ets.member(@none_values, {conv_dir, id}) ->
+        Model.put(event, "value", nil)
+
+      true ->
+        case :ets.lookup(@none_values, {conv_dir, {:route, id}}) do
+          [{_, route}] -> Model.put(event, "value", with_route(Model.get(event, "value"), route))
+          [] -> event
+        end
+    end
   end
+
+  defp with_route(%Object{} = agent, route) do
+    case Object.get(agent, "llm") do
+      %Object{pairs: pairs} = llm ->
+        pairs = Enum.reject(pairs, fn {k, _} -> k == "last_selected_route_name" end)
+
+        {before, rest} =
+          case Enum.find_index(pairs, fn {k, _} -> k == "selection" end) do
+            nil -> {pairs, []}
+            i -> Enum.split(pairs, i + 1)
+          end
+
+        Object.put(agent, "llm", %{
+          llm
+          | pairs: before ++ [{"last_selected_route_name", route}] ++ rest
+        })
+
+      _ ->
+        agent
+    end
+  end
+
+  defp with_route(value, _route), do: value
 
   defp event_at(id, path) do
     reason =

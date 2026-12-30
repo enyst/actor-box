@@ -256,6 +256,8 @@ NAMES = [
     "switchsame",
     "switchmid",
     "switchlate",
+    "router",
+    "routerread",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3361,6 +3363,86 @@ SWITCH_SCENARIOS = [
 ]
 
 
+R = A + "/{router}/model_router"
+
+ROUTER_SCENARIOS = [
+    {
+        "name": "the model router of a conversation",
+        "files": {
+            "{root}/persist/profiles/broken.json": {"text": "{not json"},
+        },
+        "llm": [
+            completion("First answer.", 1),
+            completion("From the route.", 2),
+            completion("Back to the first route.", 3),
+            completion("With effort.", 4),
+        ],
+        "steps": [
+            create("create with a first message", "router", "First question."),
+            wait("router"),
+            http("no router yet", R),
+            http("selection, no router", R, "PATCH", {"selection": {"mode": "auto"}}),
+            http("a route profile", "/api/profiles/qa-route", "POST", {"llm": llm(model="openai/fake-model-b", temperature=0.5), "include_secrets": True}),
+            http("add the profile as a route", R + "/routes", "POST", {"profile_name": "qa-route"}),
+            http("the conversation", A + "/{router}"),
+            http("its state updates", A + "/{router}/events/search?kind=ConversationStateUpdateEvent"),
+            http("the route again", R + "/routes", "POST", {"profile_name": "qa-route"}),
+            http("an empty route name", R + "/routes", "POST", {"profile_name": "qa-route", "route_name": ""}),
+            http("an unknown profile", R + "/routes", "POST", {"profile_name": "nope"}),
+            http("an invalid profile name", R + "/routes", "POST", {"profile_name": "../x"}),
+            http("a corrupted profile", R + "/routes", "POST", {"profile_name": "broken"}),
+            http("no profile_name", R + "/routes", "POST", {}),
+            http("pin the route", R, "PATCH", {"selection": {"mode": "manual", "manual_route_name": "qa-route"}}),
+            http("pinned", R),
+            http("a message, run", A + "/{router}/events", "POST", message("Second question."), async_=True),
+            wait("router"),
+            http("after the routed turn", A + "/{router}"),
+            http("an unknown route", R, "PATCH", {"selection": {"mode": "manual", "manual_route_name": "nope"}}),
+            http("manual without a route", R, "PATCH", {"selection": {"mode": "manual"}}),
+            http("auto with a route", R, "PATCH", {"selection": {"mode": "auto", "manual_route_name": "default"}}),
+            http("no selection", R, "PATCH", {}),
+            http("back to auto", R, "PATCH", {"selection": {"mode": "auto"}}),
+            http("auto again", R, "PATCH", {"selection": {"mode": "auto"}}),
+            http("effort, not pinned", A + "/{router}/switch_reasoning_effort", "POST", {"effort": "high"}),
+            http("a message, run", A + "/{router}/events", "POST", message("Third question."), async_=True),
+            wait("router"),
+            http("after the auto turn", R),
+            http("a route with efforts", "/api/profiles/qa-effort", "POST", {"llm": llm(model="openai/fake-model-c", capability_overrides={"supports_reasoning_effort": True}), "include_secrets": True}),
+            http("add it under another name", R + "/routes", "POST", {"profile_name": "qa-effort", "route_name": "thinker"}),
+            http("pin it", R, "PATCH", {"selection": {"mode": "manual", "manual_route_name": "thinker"}}),
+            http("effort high", A + "/{router}/switch_reasoning_effort", "POST", {"effort": "high"}),
+            http("an unknown effort", A + "/{router}/switch_reasoning_effort", "POST", {"effort": "extreme"}),
+            http("with the effort", A + "/{router}"),
+            http("a message, run", A + "/{router}/events", "POST", message("Fourth question."), async_=True),
+            wait("router"),
+            http("unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/model_router"),
+            http("unknown conversation, a route", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/model_router/routes", "POST", {"profile_name": "qa-route"}),
+            http("unknown conversation, selection", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/model_router", "PATCH", {"selection": {"mode": "auto"}}),
+            http("a bad id", A + "/nope/model_router"),
+            http("its events", A + "/{router}/events/search"),
+            {"op": "restart", "name": "a restart"},
+            http("after a restart", R),
+            http("the conversation after a restart", A + "/{router}"),
+        ],
+    },
+    {
+        "name": "the model router when switching the model",
+        "llm": [completion("Plain again.", 1)],
+        "steps": [
+            create("create, no message", "routerread", None),
+            http("a route profile", "/api/profiles/qa-route2", "POST", {"llm": llm(model="openai/fake-model-b"), "include_secrets": True}),
+            http("add it", A + "/{routerread}/model_router/routes", "POST", {"profile_name": "qa-route2", "base_route_name": "main"}),
+            http("routed", A + "/{routerread}/model_router"),
+            http("switch_llm replaces the router", A + "/{routerread}/switch_llm", "POST", {"llm": llm(usage_id="plain", temperature=0.3)}),
+            http("no router", A + "/{routerread}/model_router"),
+            http("a message, run", A + "/{routerread}/events", "POST", message("A question."), async_=True),
+            wait("routerread"),
+            http("after the run", A + "/{routerread}"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -3378,7 +3460,7 @@ def main():
         "session_key": SESSION_KEY,
         "ids": IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

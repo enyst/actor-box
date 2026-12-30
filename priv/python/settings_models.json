@@ -844,6 +844,23 @@
    "compact": false,
    "by_name": false
   },
+  "AddModelRouterRouteRequest": {
+   "fields": [
+    "profile_name",
+    "route_name",
+    "base_route_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "AddWorkspaceParentsRequest": {
    "fields": [
     "parents"
@@ -5321,6 +5338,74 @@
    "compact": false,
    "by_name": false
   },
+  "ModelRouteInfo": {
+   "fields": [
+    "name",
+    "model",
+    "label"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ModelRouterSelection": {
+   "fields": [
+    "mode",
+    "manual_route_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ModelRouterStatus": {
+   "fields": [
+    "enabled",
+    "selection",
+    "last_route_name",
+    "routes"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "routes": []
+   },
+   "compact": false,
+   "by_name": false
+  },
+  "ModelRouterUpdateRequest": {
+   "fields": [
+    "selection"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "NeverConfirm": {
    "fields": [],
    "aliases": {},
@@ -6747,6 +6832,129 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "RouterLLM": {
+   "fields": [
+    "model",
+    "api_key",
+    "provider_connection_id",
+    "auth_type",
+    "subscription_vendor",
+    "base_url",
+    "api_version",
+    "aws_access_key_id",
+    "aws_secret_access_key",
+    "aws_session_token",
+    "aws_region_name",
+    "aws_profile_name",
+    "aws_role_name",
+    "aws_session_name",
+    "aws_bedrock_runtime_endpoint",
+    "openrouter_site_url",
+    "openrouter_app_name",
+    "num_retries",
+    "retry_multiplier",
+    "retry_min_wait",
+    "retry_max_wait",
+    "timeout",
+    "stream_idle_timeout",
+    "max_message_chars",
+    "temperature",
+    "top_p",
+    "top_k",
+    "max_input_tokens",
+    "max_output_tokens",
+    "model_canonical_name",
+    "api_mode",
+    "capability_overrides",
+    "extra_headers",
+    "input_cost_per_token",
+    "output_cost_per_token",
+    "ollama_base_url",
+    "stream",
+    "drop_params",
+    "disable_vision",
+    "disable_stop_word",
+    "caching_prompt",
+    "log_completions_to_file",
+    "log_completions",
+    "log_completions_folder",
+    "custom_tokenizer",
+    "native_tool_calling",
+    "force_string_serializer",
+    "inline_image_urls",
+    "reasoning_effort",
+    "reasoning_summary",
+    "enable_encrypted_reasoning",
+    "prompt_cache_retention",
+    "extended_thinking_budget",
+    "seed",
+    "usage_id",
+    "litellm_extra_body",
+    "fallback_strategy",
+    "retry_listener",
+    "router_name",
+    "llms_for_routing",
+    "selection",
+    "last_selected_route_name"
+   ],
+   "aliases": {},
+   "exclude": [
+    "fallback_strategy",
+    "retry_listener"
+   ],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [
+    "is_subscription"
+   ],
+   "extra": "ignore",
+   "secrets": {
+    "api_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    },
+    "aws_access_key_id": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    },
+    "aws_secret_access_key": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    },
+    "aws_session_token": {
+     "undecryptable": "none",
+     "keep_unusable": false,
+     "secret_keys": null,
+     "redact_as_text": false,
+     "from_client": false,
+     "map": false,
+     "as_text": false
+    }
+   },
+   "factories": {
+    "capability_overrides": {},
+    "litellm_extra_body": {},
+    "llms_for_routing": {},
+    "selection": {}
+   },
    "compact": false,
    "by_name": false
   },
@@ -16192,6 +16400,731 @@
     "required": [
      "server"
     ],
+    "type": "object"
+   },
+   "AddModelRouterRouteRequest": {
+    "properties": {
+     "profile_name": {
+      "type": "string"
+     },
+     "route_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "base_route_name": {
+      "default": "default",
+      "type": "string"
+     }
+    },
+    "required": [
+     "profile_name"
+    ],
+    "type": "object"
+   },
+   "ModelRouterSelection": {
+    "properties": {
+     "mode": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "manual"
+      ],
+      "type": "string"
+     },
+     "manual_route_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "ModelRouterUpdateRequest": {
+    "properties": {
+     "selection": {
+      "$ref": "#/$defs/ModelRouterSelection"
+     }
+    },
+    "required": [
+     "selection"
+    ],
+    "type": "object"
+   },
+   "ModelRouteInfo": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "label": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "ModelRouterStatus": {
+    "properties": {
+     "enabled": {
+      "type": "boolean"
+     },
+     "selection": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ModelRouterSelection"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "last_route_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "routes": {
+      "items": {
+       "$ref": "#/$defs/ModelRouteInfo"
+      },
+      "type": "array"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "type": "object"
+   },
+   "RouterLLM": {
+    "properties": {
+     "model": {
+      "default": "gpt-5.6",
+      "type": "string"
+     },
+     "api_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "provider_connection_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "auth_type": {
+      "default": "api_key",
+      "enum": [
+       "api_key",
+       "subscription"
+      ],
+      "type": "string"
+     },
+     "subscription_vendor": {
+      "anyOf": [
+       {
+        "const": "openai",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "base_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "api_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_access_key_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_secret_access_key": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_session_token": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "format": "password",
+        "type": "string",
+        "writeOnly": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_region_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_profile_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_role_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_session_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "aws_bedrock_runtime_endpoint": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "openrouter_site_url": {
+      "default": "https://docs.all-hands.dev/",
+      "type": "string"
+     },
+     "openrouter_app_name": {
+      "default": "OpenHands",
+      "type": "string"
+     },
+     "num_retries": {
+      "default": 5,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "retry_multiplier": {
+      "default": 8.0,
+      "minimum": 0,
+      "type": "number"
+     },
+     "retry_min_wait": {
+      "default": 8,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "retry_max_wait": {
+      "default": 64,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "timeout": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 300
+     },
+     "stream_idle_timeout": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 300
+     },
+     "max_message_chars": {
+      "default": 30000,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "temperature": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "top_p": {
+      "anyOf": [
+       {
+        "maximum": 1,
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_input_tokens": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_output_tokens": {
+      "anyOf": [
+       {
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "model_canonical_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "api_mode": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "chat",
+       "responses"
+      ],
+      "type": "string"
+     },
+     "capability_overrides": {
+      "additionalProperties": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      },
+      "type": "object"
+     },
+     "extra_headers": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "input_cost_per_token": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "output_cost_per_token": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "ollama_base_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "stream": {
+      "default": false,
+      "type": "boolean"
+     },
+     "drop_params": {
+      "default": true,
+      "type": "boolean"
+     },
+     "disable_vision": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "disable_stop_word": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": false
+     },
+     "caching_prompt": {
+      "default": true,
+      "type": "boolean"
+     },
+     "log_completions_to_file": {
+      "default": false,
+      "type": "boolean"
+     },
+     "log_completions": {
+      "default": false,
+      "type": "boolean"
+     },
+     "log_completions_folder": {
+      "default": "logs/completions",
+      "type": "string"
+     },
+     "custom_tokenizer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "native_tool_calling": {
+      "default": true,
+      "type": "boolean"
+     },
+     "force_string_serializer": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "inline_image_urls": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "reasoning_effort": {
+      "anyOf": [
+       {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "high"
+     },
+     "reasoning_summary": {
+      "anyOf": [
+       {
+        "enum": [
+         "auto",
+         "concise",
+         "detailed"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "enable_encrypted_reasoning": {
+      "default": true,
+      "type": "boolean"
+     },
+     "prompt_cache_retention": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": "24h"
+     },
+     "extended_thinking_budget": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 200000
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "usage_id": {
+      "default": "default",
+      "type": "string"
+     },
+     "litellm_extra_body": {
+      "additionalProperties": true,
+      "type": "object"
+     },
+     "fallback_strategy": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/FallbackStrategy"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "retry_listener": {
+      "anyOf": [
+       {
+        "x-callable": true
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "router_name": {
+      "default": "base_router",
+      "type": "string"
+     },
+     "llms_for_routing": {
+      "additionalProperties": {
+       "$ref": "#/$defs/LLM"
+      },
+      "type": "object"
+     },
+     "selection": {
+      "$ref": "#/$defs/ModelRouterSelection"
+     },
+     "last_selected_route_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
     "type": "object"
    },
    "ACPToolCallEvent": {

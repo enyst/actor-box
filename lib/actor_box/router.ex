@@ -81,6 +81,9 @@ defmodule ActorBox.Router do
     {"POST", "/api/conversations/{conversation_id}/switch_profile"} => :switch_profile,
     {"POST", "/api/conversations/{conversation_id}/switch_reasoning_effort"} =>
       :switch_reasoning_effort,
+    {"GET", "/api/conversations/{conversation_id}/model_router"} => :model_router_get,
+    {"PATCH", "/api/conversations/{conversation_id}/model_router"} => :model_router_update,
+    {"POST", "/api/conversations/{conversation_id}/model_router/routes"} => :model_router_route,
     {"POST", "/api/conversations/{conversation_id}/pause"} => :conversation_pause,
     {"POST", "/api/conversations/{conversation_id}/interrupt"} => :conversation_interrupt,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
@@ -570,6 +573,16 @@ defmodule ActorBox.Router do
   defp apply_handler(:switch_profile, conn, %{"conversation_id" => id}),
     do: render(conn, ActorBox.Conversations.SwitchRoutes.switch_profile(id, conn.private[:body]))
 
+  defp apply_handler(:model_router_get, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.SwitchRoutes.model_router(id, conn.private.principal))
+
+  defp apply_handler(:model_router_update, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.SwitchRoutes.update_router(id, conn.private[:body]))
+
+  defp apply_handler(:model_router_route, conn, %{"conversation_id" => id}),
+    do:
+      render(conn, ActorBox.Conversations.SwitchRoutes.add_router_route(id, conn.private[:body]))
+
   defp apply_handler(:switch_reasoning_effort, conn, %{"conversation_id" => id}),
     do:
       render(
@@ -1039,7 +1052,7 @@ defmodule ActorBox.Router do
       available_conversation_runtimes: [],
       # Only what is really implemented is advertised: clients use these to
       # decide which routes to call.
-      capabilities: [],
+      capabilities: ["conversation_model_router_routes_v1"],
       app_backend_ingress_url: nil,
       max_foreground_terminal_timeout_seconds: nil,
       docs: "/docs",

@@ -433,17 +433,22 @@ no_key = [
 
 tokens = [
     step("final response, reader, not loaded", A + "/{plain}/agent_final_response", auth="read"),
+    step("model router, reader, not loaded", A + "/{plain}/model_router", auth="read"),
+    step("model router, reader, unknown", A + "/ffffffffffffffffffffffffffffffff/model_router", auth="read"),
     step("create, reader", A, "POST", {"workspace": {"working_dir": "x"}}, auth="read"),
     step("patch, reader", A + "/{plain}", "PATCH", {"title": "x"}, auth="read"),
     step("delete, reader", A + "/{plain}", "DELETE", auth="read"),
     step("archive, reader", A + "/{plain}/archive", "POST", auth="read"),
     {**create("create, writer", "fresh"), "auth": "write"},
     step("final response, reader, loaded", A + "/{fresh}/agent_final_response", auth="read"),
+    step("model router, reader, loaded", A + "/{fresh}/model_router", auth="read"),
     step("final response, writer", A + "/{plain}/agent_final_response", auth="write"),
     step("final response, reader, now loaded", A + "/{plain}/agent_final_response", auth="read"),
     step("patch, writer", A + "/{fresh}", "PATCH", {"title": "Mine"}, auth="write"),
     step("archive, writer", A + "/{fresh}/archive", "POST", auth="write"),
     step("final response, reader, archived", A + "/{fresh}/agent_final_response", auth="read"),
+    step("model router, reader, archived", A + "/{fresh}/model_router", auth="read"),
+    step("model router, writer, archived", A + "/{fresh}/model_router", auth="write"),
 ]
 
 # ── Launching agent profiles (`agent_profile_id`) ─────────────────────────

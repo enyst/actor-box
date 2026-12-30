@@ -735,6 +735,32 @@ defmodule ActorBox.Conversations.Lifecycle do
     end
   end
 
+  @doc """
+  `get_event_service(id, wake=principal.role is WRITE)`, then
+  `fun.(entry)`: a reader does not wake a conversation (not loaded: 409,
+  archived 410; unknown: `not_found`); a writer wakes it.
+  """
+  def with_service(hex, principal, fun, not_found \\ not_found()) do
+    {dir, _cipher, catalog} = API.catalog()
+
+    if principal != nil and principal.role == :read do
+      case {Loaded.get(dir, hex), Map.has_key?(catalog.records, hex)} do
+        {%{} = entry, _} ->
+          fun.(entry)
+
+        {nil, true} ->
+          if Store.archived?(dir, hex),
+            do: detail(410, @archived),
+            else: detail(409, @not_running)
+
+        {nil, false} ->
+          not_found
+      end
+    else
+      with_woken(hex, fn _dir, _cipher, entry -> fun.(entry) end, not_found)
+    end
+  end
+
   defp answer(conv_dir, %Model{} = state) do
     answer_from(conv_dir, Model.get(state, "leaf_event_id"), Model.get(state, "head_is_empty"))
   end
@@ -938,19 +964,21 @@ defmodule ActorBox.Conversations.Lifecycle do
            Model.dump(Model.get(entry.state, field), :plaintext),
            Model.dump(value, :plaintext)
          ) do
-      entry
+      Map.put(entry, :last_update, nil)
     else
       state = Model.put(entry.state, field, value)
       write_state(conv_dir, state, cipher)
 
-      EventLog.append(
-        conv_dir,
-        EventLog.state_update(field, update_value(value)),
-        Model.get(state, "leaf_event_id"),
-        Model.get(state, "head_is_empty")
-      )
+      written =
+        EventLog.append(
+          conv_dir,
+          EventLog.state_update(field, update_value(value)),
+          Model.get(state, "leaf_event_id"),
+          Model.get(state, "head_is_empty")
+        )
 
       %{entry | state: state, signature: signature(conv_dir)}
+      |> Map.put(:last_update, {field, Object.get(written, "id")})
     end
   end
 
