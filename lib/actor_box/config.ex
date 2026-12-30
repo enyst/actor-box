@@ -46,6 +46,9 @@ defmodule ActorBox.Config do
     workspace_root: :string,
     static_files_path: {:optional, :string},
     enable_browser: :boolean,
+    enable_vscode: :boolean,
+    vscode_port: :integer,
+    vscode_base_path: {:optional, :string},
     lease_ttl_seconds: :float,
     max_concurrent_runs: :integer,
     conversation_idle_ttl_seconds: {:optional, :float},
@@ -165,7 +168,8 @@ defmodule ActorBox.Config do
 
   # pydantic validates these as `Path`, so "" becomes "." and "a//b/" "a/b".
   defp normalize_paths(extra) do
-    Enum.reduce(Keyword.keys(@env_extra), extra, fn field, acc ->
+    # `vscode_base_path` is a plain `str`.
+    Enum.reduce(Keyword.keys(@env_extra) -- [:vscode_base_path], extra, fn field, acc ->
       key = to_string(field)
 
       case acc do

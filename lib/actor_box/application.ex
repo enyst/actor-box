@@ -30,6 +30,7 @@ defmodule ActorBox.Application do
       ActorBox.Tools.Terminal.Sessions,
       ActorBox.Secrets.Registry,
       ActorBox.LLM.HTTPProfile,
+      ActorBox.VSCode,
       ActorBox.MCP.Sessions,
       ActorBox.IntelligentUI,
       # Started before the runners, so it outlives them at shutdown (a

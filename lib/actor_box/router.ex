@@ -103,6 +103,11 @@ defmodule ActorBox.Router do
     {"DELETE", "/api/settings/mcp/{settings_key}"} => :mcp_delete,
     {"POST", "/api/mcp/test"} => :mcp_test,
     {"GET", "/api/git/changes"} => :git_changes,
+    {"GET", "/api/vscode/url"} => :vscode_url,
+    {"GET", "/api/vscode/status"} => :vscode_status,
+    {"GET", "/api/conversations/{runtime_conversation_id}/vscode/url"} => :runtime_vscode_url,
+    {"GET", "/api/conversations/{runtime_conversation_id}/vscode/status"} =>
+      :runtime_vscode_status,
     {"GET", "/api/git/diff"} => :git_diff,
     {"GET", "/api/git/commits"} => :git_commits,
     {"GET", "/api/git/commits/{sha}/changes"} => :git_commit_changes,
@@ -701,6 +706,18 @@ defmodule ActorBox.Router do
         end
       )
     )
+  end
+
+  defp apply_handler(:vscode_url, conn, _params),
+    do: render(conn, ActorBox.VSCode.API.url(ActorBox.Conversations.API.query(conn.query_string)))
+
+  defp apply_handler(:vscode_status, conn, _params),
+    do: render(conn, ActorBox.VSCode.API.status())
+
+  defp apply_handler(handler, conn, %{"runtime_conversation_id" => id})
+       when handler in [:runtime_vscode_url, :runtime_vscode_status] do
+    kind = if handler == :runtime_vscode_url, do: :url, else: :status
+    render(conn, ActorBox.VSCode.API.runtime(id, conn.query_string, kind))
   end
 
   defp apply_handler(:secrets_list, conn, _params),
