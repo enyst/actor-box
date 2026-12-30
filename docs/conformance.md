@@ -823,10 +823,12 @@ Not matched:
   `initialize` with protocol 2025-11-25. Not ported: the one-second
   startup budget (Python's slow server joins after the
   `SystemPromptEvent`; actor-box waits for it), the 2026-07-28 protocol
-  itself, `tools/list_changed`, servers added at run time, secrets
+  itself, `tools/list_changed`, secrets
   expanded into a call's arguments (they are masked in its output, as with
   every tool), and OAuth (the `/api/mcp/oauth` routes answer 501).
-  `POST /api/mcp/test` is ported (see "the MCP server probe" below).
+  `POST /api/mcp/test` is ported (see "the MCP server probe" below), and
+  so are servers added to one conversation (see "F19, MCP servers added
+  to a conversation" below).
 
 ### F05, the terminal
 
@@ -1402,6 +1404,47 @@ What the replay pins down, as the SDK's `LocalConversation` does it:
   keeps the usage id of the LLM that made it; its detail records take the
   label of the model registered under that id when it ends.
 
+## F19, MCP servers added to a conversation
+
+`POST /api/conversations/{id}/mcp` (`AddMCPServersRequest`, Canvas's "Add
+MCP"), recorded at `enyst/openhands-agent-server@99d282b` by
+`scripts/fixtures/gen_agent_run_http.py` (scenarios "adding an MCP server
+to a started conversation" and "adding an MCP server before the first
+message") with the test MCP server, and replayed. What it pins down
+(`Run.add_mcp_servers`, `ActorBox.MCP.Sessions.start_added/3`, the SDK's
+`LocalConversation.add_mcp_servers`):
+
+- On a conversation whose servers have started (its agent got ready in
+  this process), the new enabled servers start before the route answers
+  200, and their tools are named `{server}_{tool}`, even as the agent's
+  only server. A server that does not start is a 400 `Could not start MCP
+  server <name>: <first line of the cause>` (secrets masked), the others
+  started are closed, and nothing is added.
+- Before that (no first message yet, or reopened after a restart), the
+  servers are only recorded; they start with the others.
+- 400 for a name the agent already has (`MCP server already exists:
+  ['x']`), unless that server's startup failed (adding it again retries
+  it), for `transport: "sse"`, and for an `ACPAgent`; 422 for a server
+  without `command` or `url`, an unknown field, or a non-UUID id; 404 for
+  an unknown conversation. A disabled server is stored, not started.
+- An added server whose tool would take the name of one the agent has
+  (a client tool, a built-in, another server's) is a 400 `Duplicate tool
+  names found: {'x'}` (scenario "an added MCP server whose tool name is
+  taken"), and two new tools sharing a name a 400 `Duplicate runtime tool
+  names found: {'x'}` (`test/actor_box/mcp/sessions_test.exs`); nothing is
+  added. Only the tools the agent's `filter_tools_regex` keeps are
+  checked, as `add_runtime_tools` drops the others first.
+- The agent's `mcp_config` gains the servers (a state update), and once
+  the conversation has events their names join `runtime_mcp_servers`.
+  When it is reopened, those servers' tools stay prefixed, and only the
+  others count for the more-than-one-server prefix rule.
+- Encrypted values in the body are decrypted with the server's key.
+- A conversation's servers now also stop when it is closed (evicted, or
+  the server stops), as Python's do.
+
+Not ported: `${VAR}` expansion in the added servers (as for configured
+ones) and OAuth servers (501).
+
 ## F09, the model router
 
 `GET`, `PATCH /api/conversations/{id}/model_router` and `POST
@@ -1419,8 +1462,9 @@ the additions capability's other route, `POST
 and secrets from the composer"): the sources join the state's secret
 registry in place, so nothing is written (and `GET` does not show them)
 until the next change, as in Python; a launched profile's `secret_refs`
-gains the names. MCP additions stay behind `conversation_mcp_install_v1`,
-not advertised.
+gains the names. "Add MCP" also needs `conversation_mcp_install_v1`,
+advertised with its route (see "F19, MCP servers added to a
+conversation").
 
 What the replay pins down (`ActorBox.LLM.Router`, the SDK's base
 `RouterLLM`):

@@ -260,6 +260,9 @@ NAMES = [
     "routerread",
     "composer",
     "composer2",
+    "mcpadd",
+    "mcppre",
+    "mcpdup",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3477,6 +3480,98 @@ ROUTER_SCENARIOS = [
 ]
 
 
+MCP_ADD_SCENARIOS = [
+    {
+        # Canvas's composer "Add MCP" on a started conversation.
+        "name": "adding an MCP server to a started conversation",
+        "files": MCP_SERVER,
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [
+            completion("Hello.", 1),
+            tool_reply([call("call_echo_1", "qa-add_echo", {"text": "added"})], 2),
+            completion("Done.", 3, 1200, 10),
+            tool_reply([call("call_echo_2", "qa-add_echo", {"text": "again"})], 4, prompt=1300),
+            completion("Done again.", 5, 1400, 10),
+        ],
+        "steps": [
+            create("create with a first message", "mcpadd", "First."),
+            wait("mcpadd"),
+            http("add a server", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": {"qa-add": MCP_TST}}),
+            http("the conversation", A + "/{mcpadd}"),
+            http("its state updates", A + "/{mcpadd}/events/search?kind=ConversationStateUpdateEvent"),
+            http("the same name", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": {"qa-add": MCP_TST}}),
+            http("an SSE server", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": {"old": {"url": "http://127.0.0.1:9/sse", "transport": "sse"}}}),
+            http("no command or url", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": {"x": {}}}),
+            http("an unknown field", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": {"x": {**MCP_TST, "nope": 1}}}),
+            http("servers not an object", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": 3}),
+            http("a missing command", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": {"bad": {"command": "{root}/mcp/missing"}}}),
+            http("a command that exits", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": {"gone": {"command": "true"}}}),
+            http("a disabled server", A + "/{mcpadd}/mcp", "POST", {"mcp_servers": {"off": {**MCP_TST, "enabled": False}}}),
+            http("no servers", A + "/{mcpadd}/mcp", "POST", {}),
+            http("after the refusals", A + "/{mcpadd}"),
+            http("a message, run", A + "/{mcpadd}/events", "POST", message("Echo."), async_=True),
+            wait("mcpadd"),
+            http("unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/mcp", "POST", {"mcp_servers": {}}),
+            http("a bad id", A + "/nope/mcp", "POST", {"mcp_servers": {}}),
+            http("its events", A + "/{mcpadd}/events/search?limit=100"),
+            {"op": "restart", "name": "a restart"},
+            http("after a restart", A + "/{mcpadd}"),
+            http("a message after the restart", A + "/{mcpadd}/events", "POST", message("Echo again."), async_=True),
+            wait("mcpadd"),
+            http("its events after the restart", A + "/{mcpadd}/events/search?limit=100&sort_order=TIMESTAMP_DESC"),
+        ],
+    },
+    {
+        "name": "an added MCP server whose tool name is taken",
+        "files": MCP_SERVER,
+        "llm": [completion("Hello.", 1), completion("Still here.", 2)],
+        "steps": [
+            create(
+                "create with a client tool",
+                "mcpdup",
+                "First.",
+                client_tools=[{"name": "qa-dup_echo", "description": "Echo on the client."}],
+            ),
+            wait("mcpdup"),
+            http("a server with that tool", A + "/{mcpdup}/mcp", "POST", {"mcp_servers": {"qa-dup": MCP_TST}}),
+            http("the conversation", A + "/{mcpdup}"),
+            http("a message, run", A + "/{mcpdup}/events", "POST", message("Again."), async_=True),
+            wait("mcpdup"),
+            http("its events", A + "/{mcpdup}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "adding an MCP server before the first message",
+        "files": MCP_SERVER,
+        "llm": [
+            tool_reply([call("call_echo_1", "tst_echo", {"text": "configured"})], 1),
+            completion("Done.", 2, 1200, 10),
+            tool_reply([call("call_echo_2", "broken_echo", {"text": "retried"})], 3, prompt=1300),
+            completion("Done again.", 4, 1400, 10),
+        ],
+        "steps": [
+            create(
+                "create with a server that does not start",
+                "mcppre",
+                None,
+                agent_settings={"llm": llm(), "mcp_config": {"broken": {"command": "{root}/mcp/missing"}}},
+            ),
+            http("the configured name", A + "/{mcppre}/mcp", "POST", {"mcp_servers": {"broken": MCP_TST}}),
+            http("add a server", A + "/{mcppre}/mcp", "POST", {"mcp_servers": {"tst": MCP_TST}}),
+            http("the conversation", A + "/{mcppre}"),
+            http("its events", A + "/{mcppre}/events/search"),
+            http("a message, run", A + "/{mcppre}/events", "POST", message("Echo."), async_=True),
+            wait("mcppre"),
+            http("retry the failed server", A + "/{mcppre}/mcp", "POST", {"mcp_servers": {"broken": MCP_TST}}),
+            http("after the retry", A + "/{mcppre}"),
+            http("a message, run", A + "/{mcppre}/events", "POST", message("Echo the retried one."), async_=True),
+            wait("mcppre"),
+            http("its events after the turns", A + "/{mcppre}/events/search?limit=100"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -3494,7 +3589,7 @@ def main():
         "session_key": SESSION_KEY,
         "ids": IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

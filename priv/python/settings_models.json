@@ -844,6 +844,23 @@
    "compact": false,
    "by_name": false
   },
+  "AddMCPServersRequest": {
+   "fields": [
+    "mcp_servers"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "mcp_servers": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
   "AddModelRouterRouteRequest": {
    "fields": [
     "profile_name",
@@ -16441,6 +16458,17 @@
     "required": [
      "profile_name"
     ],
+    "type": "object"
+   },
+   "AddMCPServersRequest": {
+    "properties": {
+     "mcp_servers": {
+      "additionalProperties": {
+       "$ref": "#/$defs/MCPServer"
+      },
+      "type": "object"
+     }
+    },
     "type": "object"
    },
    "ModelRouterSelection": {

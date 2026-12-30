@@ -11,11 +11,17 @@ defmodule ActorBox.MCP.Sessions do
   A conversation's servers live until it is archived, deleted or the
   server stops (`close/1`).
 
+  Servers added at run time (`add/3`, `LocalConversation.add_mcp_servers`)
+  join a conversation whose servers have started; their tools are always
+  named `{server}_{tool}`, also when the conversation is reopened (the
+  state's `runtime_mcp_servers`), and only the other servers count for
+  the prefix rule.
+
   Not ported: the agent server's one-second startup budget (a server that
   answers later joins before the first step but is missing from the
   `SystemPromptEvent`; here every server is waited for, up to 30
-  seconds), OAuth for servers over HTTP (refused), servers added at run
-  time, and `tools/list_changed`.
+  seconds), OAuth for servers over HTTP (refused) and
+  `tools/list_changed`.
   """
 
   use GenServer
@@ -34,25 +40,130 @@ defmodule ActorBox.MCP.Sessions do
   @doc """
   The MCP tools of conversation `key` for `mcp_config` (a plaintext dump):
   `{:ok, [%ActorBox.Agent.Tools.Tool{}]}` or `{:error, reason}` for what is
-  not ported. The servers are started on the first call.
+  not ported. The servers are started on the first call, which also marks
+  the conversation's agent ready for `add/3` (with no servers too).
+  `runtime_added` names the servers added at run time.
   """
-  def tools(_key, nil), do: {:ok, []}
+  def tools(key, mcp_config, runtime_added \\ [])
 
-  def tools(key, %Object{} = mcp_config) do
-    servers = Enum.reject(mcp_config.pairs, fn {_, s} -> disabled?(s) end)
+  def tools(key, mcp_config, runtime_added) do
+    pairs = if match?(%Object{}, mcp_config), do: mcp_config.pairs, else: []
+    servers = Enum.reject(pairs, fn {_, s} -> disabled?(s) end)
 
-    cond do
-      servers == [] ->
-        {:ok, []}
+    case Enum.find(servers, fn {_, s} -> oauth?(s) end) do
+      nil ->
+        # Only the enabled servers count (a failing one too), and of those
+        # only the ones configured before the conversation started.
+        configured = Enum.reject(servers, fn {name, _} -> name in runtime_added end)
+        {:ok, started(key, servers, length(configured) > 1, runtime_added)}
 
-      oauth = Enum.find(servers, fn {_, s} -> oauth?(s) end) ->
-        {:error,
-         "Not implemented in actor-box yet: the MCP server #{elem(oauth, 0)} (OAuth is not ported)"}
-
-      true ->
-        # Only the enabled servers count (a failing one too).
-        {:ok, started(key, servers, length(servers) > 1)}
+      {name, _} ->
+        {:error, "Not implemented in actor-box yet: the MCP server #{name} (OAuth is not ported)"}
     end
+  end
+
+  @doc "Whether conversation `key`'s servers have started (`_agent_ready`)."
+  def ready?(key), do: :ets.member(@table, {:tools, key})
+
+  @doc """
+  The names of conversation `key`'s servers whose startup failed (adding
+  one of them again retries it).
+  """
+  def failed(key) do
+    for {{:failed, ^key, name}} <- :ets.match_object(@table, {{:failed, key, :_}}), do: name
+  end
+
+  @doc """
+  Start servers added at run time to conversation `key`, whose servers
+  have started: `{:ok, tools}` with every tool named `{server}_{tool}`,
+  or `{:error, message}` naming the first server that did not start (the
+  others started are closed and nothing is added). Disabled servers are
+  not started. `mask` masks secrets in the failure's reason.
+  """
+  def start_added(_key, servers, mask \\ & &1) do
+    servers = Enum.reject(servers, fn {_, s} -> disabled?(s) end)
+
+    case Enum.find(servers, fn {_, s} -> oauth?(s) end) do
+      {name, _} ->
+        {:error, "Not implemented in actor-box yet: the MCP server #{name} (OAuth is not ported)"}
+
+      nil ->
+        results =
+          servers
+          |> Enum.map(fn {name, spec} -> {name, Task.async(fn -> connect(name, spec) end)} end)
+          |> Enum.map(fn {name, task} -> {name, Task.await(task, :infinity)} end)
+
+        case Enum.find(results, &match?({_, {:error, _}}, &1)) do
+          nil ->
+            clients = for {name, {:ok, pid, _}} <- results, do: {name, pid}
+            entries = Enum.flat_map(results, fn {_, {:ok, _, entries}} -> entries end)
+            {:ok, {clients, rename(entries, true)}}
+
+          {name, {:error, reason}} ->
+            for {_, {:ok, pid, _}} <- results, do: Client.close(pid)
+            {:error, "Could not start MCP server #{name}: #{failure_reason(reason, mask)}"}
+        end
+    end
+  end
+
+  @doc """
+  Add what `start_added/3` started to conversation `key`'s tools
+  (`add_runtime_tools`): `:ok`, or `{:error, message}` when two of the new
+  tools share a name or one takes the name of a tool the agent has
+  (`agent_tools`, its MCP tools among them); the servers are then closed.
+  Only the tools the agent's `filter_tools_regex` keeps count (`regex`,
+  nil for none), as `add_runtime_tools` drops the others first.
+  """
+  def install(key, {clients, tools}, names, agent_tools \\ [], regex \\ nil) do
+    :global.trans({__MODULE__, key}, fn ->
+      current =
+        with [{_, tools}] <- :ets.lookup(@table, {:tools, key}), do: tools, else: (_ -> [])
+
+      kept = kept_by(regex)
+      taken = MapSet.new(Enum.filter(Enum.map(current, & &1.name), kept) ++ agent_tools)
+      new = tools |> Enum.map(& &1.name) |> Enum.filter(kept)
+
+      case {new -- Enum.uniq(new), Enum.filter(new, &MapSet.member?(taken, &1))} do
+        {[_ | _] = twice, _} ->
+          for {_, pid} <- clients, do: Client.close(pid)
+          {:error, "Duplicate runtime tool names found: " <> py_set(twice)}
+
+        {[], []} ->
+          for {name, pid} <- clients, do: :ets.insert(@table, {{:client, key, name}, pid})
+
+          for name <- names, do: :ets.delete(@table, {:failed, key, name})
+          :ets.insert(@table, {{:tools, key}, current ++ tools})
+          :ok
+
+        {[], conflicts} ->
+          for {_, pid} <- clients, do: Client.close(pid)
+          {:error, "Duplicate tool names found: " <> py_set(conflicts)}
+      end
+    end)
+  end
+
+  defp kept_by(regex) when is_binary(regex) do
+    {:ok, pattern} = Regex.compile("\\A(?:" <> regex <> ")")
+    &Regex.match?(pattern, &1)
+  end
+
+  defp kept_by(_), do: fn _ -> true end
+
+  @doc "Close what `start_added/3` started."
+  def discard({clients, _tools}) do
+    for {_, pid} <- clients, do: Client.close(pid)
+    :ok
+  end
+
+  defp py_set(names),
+    do: "{" <> Enum.map_join(Enum.uniq(names), ", ", &("'" <> &1 <> "'")) <> "}"
+
+  # `_mcp_start_failure_reason`: the first line of the failure, its
+  # secrets masked.
+  defp failure_reason(reason, mask) do
+    text = Client.reason_text(reason) |> String.trim()
+    line = text |> String.split(["\r\n", "\n", "\r"]) |> List.first()
+    mask.(if line in [nil, ""], do: "Exception", else: line)
   end
 
   defp oauth?(server) do
@@ -66,7 +177,7 @@ defmodule ActorBox.MCP.Sessions do
   defp disabled?(%Object{} = server), do: Object.get(server, "enabled") == false
   defp disabled?(_), do: true
 
-  defp started(key, servers, prefixed) do
+  defp started(key, servers, prefix_configured, runtime_added) do
     :global.trans({__MODULE__, key}, fn ->
       case :ets.lookup(@table, {:tools, key}) do
         [{_, tools}] ->
@@ -76,10 +187,12 @@ defmodule ActorBox.MCP.Sessions do
           tools =
             servers
             |> Enum.map(fn {name, spec} ->
-              Task.async(fn -> start_server(key, name, spec) end)
+              {name, Task.async(fn -> start_server(key, name, spec) end)}
             end)
-            |> Enum.map(&Task.await(&1, :infinity))
-            |> Enum.flat_map(fn tools -> rename(tools, prefixed) end)
+            |> Enum.map(fn {name, task} -> {name, Task.await(task, :infinity)} end)
+            |> Enum.flat_map(fn {name, tools} ->
+              rename(tools, prefix_configured or name in runtime_added)
+            end)
 
           :ets.insert(@table, {{:tools, key}, tools})
           tools
@@ -88,25 +201,37 @@ defmodule ActorBox.MCP.Sessions do
   end
 
   defp start_server(key, name, spec) do
+    case connect(name, spec) do
+      {:ok, pid, entries} ->
+        :ets.insert(@table, {{:client, key, name}, pid})
+        entries
+
+      {:error, reason} ->
+        :ets.insert(@table, {{:failed, key, name}})
+        warn(name, Client.reason_text(reason))
+        []
+    end
+  end
+
+  # One server started and its tools listed: `{:ok, pid, [{name, pid,
+  # tool}]}` or `{:error, reason}`.
+  defp connect(name, spec) do
     case Client.start(spec) do
       {:ok, pid} ->
         task = Task.async(fn -> Client.connect(pid, @start_timeout) end)
 
         case Task.yield(task, round(@start_timeout * 1000)) || Task.shutdown(task) do
           {:ok, {:ok, mcp_tools}} ->
-            :ets.insert(@table, {{:client, key, name}, pid})
-            Enum.map(mcp_tools, &{name, pid, Tool.normalize(&1)})
+            {:ok, pid, Enum.map(mcp_tools, &{name, pid, Tool.normalize(&1)})}
 
           other ->
             Client.close(pid)
-            reason = with {:ok, {:error, message}} <- other, do: message, else: (_ -> "timed out")
-            warn(name, reason)
-            []
+
+            {:error, with({:ok, {:error, reason}} <- other, do: reason, else: (_ -> "timed out"))}
         end
 
       {:error, reason} ->
-        warn(name, reason)
-        []
+        {:error, {:connection, reason}}
     end
   end
 
@@ -171,6 +296,7 @@ defmodule ActorBox.MCP.Sessions do
         do: Client.close(pid)
 
     :ets.match_delete(@table, {{:client, key, :_}, :_})
+    :ets.match_delete(@table, {{:failed, key, :_}})
     :ets.delete(@table, {:tools, key})
     :ok
   end

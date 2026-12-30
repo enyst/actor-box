@@ -56,7 +56,8 @@ defmodule ActorBox.RouterTest do
                 "implementation" => "actor-box",
                 "capabilities" => [
                   "conversation_configuration_additions_v1",
-                  "conversation_model_router_routes_v1"
+                  "conversation_model_router_routes_v1",
+                  "conversation_mcp_install_v1"
                 ]
               }, _} =
                call(:get, "/server_info")

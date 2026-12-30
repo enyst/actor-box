@@ -165,6 +165,20 @@ defmodule ActorBox.Conversations.SwitchRoutes do
     end)
   end
 
+  @doc "POST /api/conversations/{id}/mcp (`add_conversation_mcp_servers`)."
+  def add_mcp_servers(conversation_id, body) do
+    with_request(conversation_id, "AddMCPServersRequest", body, fn hex, request ->
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, _entry ->
+          servers = Model.get(request, "mcp_servers") || %ActorBox.PyJSON.Object{}
+          answer(Run.add_mcp_servers(dir, hex, cipher, servers))
+        end,
+        @not_found
+      )
+    end)
+  end
+
   # FastAPI's request validation of a whole-body model: the path's errors,
   # then the body's.
   defp with_request(conversation_id, model, body, fun) do
