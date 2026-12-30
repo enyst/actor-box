@@ -53,13 +53,14 @@ defmodule ActorBox.LLM.Metrics do
     model = Object.get(llm, "model")
 
     metrics = Object.get(usage_map, usage_id) || zero(model)
+    # The records' label: the session's current model, given by the caller.
+    model = Map.get(info, :label_model) || model
 
     model_name = Object.get(metrics, "model_name") || model
     response_id = response.id || ""
 
-    # Each record names the model that made the call (the session's
-    # telemetry follows the LLM using it); the running total keeps the
-    # ledger's own name.
+    # Each record names the session's current model (`:label_model`, by
+    # default the calling LLM's); the running total keeps the ledger's name.
     metrics =
       metrics
       |> append(

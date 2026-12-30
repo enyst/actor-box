@@ -1748,10 +1748,24 @@ defmodule ActorBox.Conversations.Run do
     features = Features.for_llm(call.llm)
     stats = entry.state |> Model.get("stats") |> Model.dump(:plaintext)
     usage_id = Object.get(call.llm, "usage_id") || "default"
-    # A call is something the LLM object remembers (see `install_llm/4`).
-    entry = Map.update(entry, :called_ids, MapSet.new([usage_id]), &MapSet.put(&1, usage_id))
+    registered = Map.get(Map.get(entry, :llm_registry, %{}), usage_id)
 
-    info = Map.put(info, :max_input_tokens, Features.get(features, "max_input_tokens"))
+    # A call is something the LLM object remembers (see `install_llm/4`):
+    # only the one still registered, not one a switch replaced mid-call.
+    entry =
+      if registered == nil or Lifecycle.py_equal(registered, call.llm),
+        do: Map.update(entry, :called_ids, MapSet.new([usage_id]), &MapSet.put(&1, usage_id)),
+        else: entry
+
+    # The records name the model of the LLM holding the usage id's session
+    # when the call ends (its telemetry follows the latest LLM registered).
+    label =
+      if registered, do: Object.get(registered, "model"), else: Object.get(call.llm, "model")
+
+    info =
+      info
+      |> Map.put(:max_input_tokens, Features.get(features, "max_input_tokens"))
+      |> Map.put(:label_model, label)
 
     {entry, stats} =
       if MapSet.member?(Map.get(entry, :unmetered, MapSet.new()), usage_id) do

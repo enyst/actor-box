@@ -254,6 +254,8 @@ NAMES = [
     "switchrun",
     "switchplain",
     "switchsame",
+    "switchmid",
+    "switchlate",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3315,6 +3317,45 @@ SWITCH_SCENARIOS = [
             http("a message, run", A + "/{switchsame}/events", "POST", message("Third."), async_=True),
             wait("switchsame"),
             http("each call under its model", A + "/{switchsame}"),
+        ],
+    },
+    {
+        "name": "switching to another model under its usage id while a turn is in flight",
+        "llm": [
+            gated(tool_reply([call("call_sm_1", "think", {"thought": "Considering."})], 1)),
+            completion("From B.", 2),
+            completion("B again.", 3),
+        ],
+        "steps": [
+            create("create with a first message", "switchmid", "Think first.", tools=["think"]),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("model B during the call", A + "/{switchmid}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}, async_=True),
+            {"op": "sleep", "name": "a moment", "seconds": 0.5, "async": True},
+            {"op": "release", "name": "the first answer comes", "async": True},
+            wait("switchmid"),
+            http("after the run", A + "/{switchmid}"),
+            http("model B again", A + "/{switchmid}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}),
+            http("its state updates", A + "/{switchmid}/events/search?kind=ConversationStateUpdateEvent"),
+            http("a message, run", A + "/{switchmid}/events", "POST", message("Again."), async_=True),
+            wait("switchmid"),
+            http("after the second run", A + "/{switchmid}"),
+        ],
+    },
+    {
+        "name": "reposting a model switched in mid-call before its first call",
+        "llm": [gated(completion("From A.", 1)), completion("From B.", 2)],
+        "steps": [
+            create("create with a first message", "switchlate", "A question."),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("model B during the call", A + "/{switchlate}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}, async_=True),
+            {"op": "sleep", "name": "a moment", "seconds": 0.5, "async": True},
+            {"op": "release", "name": "A answers", "async": True},
+            wait("switchlate"),
+            http("model B again", A + "/{switchlate}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}),
+            http("its state updates", A + "/{switchlate}/events/search?kind=ConversationStateUpdateEvent"),
+            http("a message, run", A + "/{switchlate}/events", "POST", message("Again."), async_=True),
+            wait("switchlate"),
+            http("after the second run", A + "/{switchlate}"),
         ],
     },
 ]
