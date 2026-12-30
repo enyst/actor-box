@@ -1406,8 +1406,11 @@ What the replay pins down, as the SDK's `LocalConversation` does it:
 
 ## The intelligent interface (experimental `intelligent_ui`)
 
-Two scenarios recorded from the Python server (`gen_agent_run_http.py`):
-"suggested replies from the helper model" and "a failing helper model".
+Three scenarios recorded from the Python server (`gen_agent_run_http.py`):
+"suggested replies from the helper model", "a message while the helper
+model works" (Send answers while the helper call is held open; both the
+recorder and the replay check that it overlaps) and "a failing helper
+model".
 
 - `GET`/`PATCH /api/settings/intelligent-ui`, `POST
   /api/settings/intelligent-ui/test` and `POST
@@ -1425,6 +1428,10 @@ Two scenarios recorded from the Python server (`gen_agent_run_http.py`):
 - Suggested replies read the log newest first (400 events at most), answer
   nothing while the user spoke last, and are kept per agent message (256 at
   most, oldest dropped first), so asking again makes no call.
+- Deliberate difference: overlapping requests for the same agent message
+  share one helper call and one charge (Python makes one call per request).
+  If the asking request dies, a waiting one asks in its place. Requests for
+  other agent messages, and ordinary Send, never wait on it.
 - Not ported: board summaries (`summarize_turn`, waiting on projects). A
   model's typical cost is known only for models in the recorded features
   table (Python reads LiteLLM's whole price list), else `null`.

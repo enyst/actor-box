@@ -60,24 +60,113 @@ defmodule ActorBox.IntelligentUI do
 
   @doc false
   def start_link(_opts),
-    do: Agent.start_link(fn -> %{replies: %{}, order: :queue.new()} end, name: __MODULE__)
+    do:
+      Agent.start_link(fn -> %{replies: %{}, order: :queue.new(), flights: %{}} end,
+        name: __MODULE__
+      )
 
-  defp cached(key), do: Agent.get(__MODULE__, &Map.get(&1.replies, key))
+  # The cached replies for `key`, or the right to ask the helper for them
+  # (`:ask`), or `{:wait, ref}` when another request is asking already: it
+  # sends `{ref, replies_or_nil}` when done. (Python asks once per request;
+  # sharing the call spends the helper once per agent message.)
+  defp claim(key) do
+    ref = make_ref()
+    me = self()
 
-  # An OrderedDict of 256: a new key goes last, the oldest goes first.
-  defp cache(key, replies) do
-    Agent.update(__MODULE__, fn %{replies: map, order: order} ->
-      order = if Map.has_key?(map, key), do: order, else: :queue.in(key, order)
-      evict(Map.put(map, key, replies), order)
+    Agent.get_and_update(__MODULE__, fn state ->
+      cond do
+        Map.has_key?(state.replies, key) ->
+          {{:cached, Map.fetch!(state.replies, key)}, state}
+
+        Map.has_key?(state.flights, key) ->
+          {asker, waiters} = state.flights[key]
+          {{:wait, ref, asker}, put_in(state.flights[key], {asker, [{me, ref} | waiters]})}
+
+        true ->
+          {:ask, put_in(state.flights[key], {me, []})}
+      end
     end)
   end
 
-  defp evict(map, order) do
+  # The asking request is done: cache what it got (nothing when the helper
+  # gave nothing) and hand it to the requests that waited.
+  defp land(key, replies) do
+    waiters =
+      Agent.get_and_update(__MODULE__, fn state ->
+        {{_asker, waiters}, flights} = Map.pop(state.flights, key, {nil, []})
+        state = %{state | flights: flights}
+
+        state =
+          if replies == nil do
+            state
+          else
+            order =
+              if Map.has_key?(state.replies, key),
+                do: state.order,
+                else: :queue.in(key, state.order)
+
+            evict(Map.put(state.replies, key, replies), order, state)
+          end
+
+        {waiters, state}
+      end)
+
+    for {pid, ref} <- waiters, do: send(pid, {ref, replies})
+    :ok
+  end
+
+  # The asking request died (its client went away): its flight is dropped,
+  # so a waiter can ask in its place.
+  defp drop_flight(key, asker) do
+    Agent.update(__MODULE__, fn state ->
+      case state.flights do
+        %{^key => {^asker, _}} -> %{state | flights: Map.delete(state.flights, key)}
+        _ -> state
+      end
+    end)
+  end
+
+  @doc false
+  def shared_replies(key, compute) do
+    case claim(key) do
+      {:cached, replies} ->
+        replies
+
+      {:wait, ref, asker} ->
+        monitor = Process.monitor(asker)
+
+        receive do
+          {^ref, replies} ->
+            Process.demonitor(monitor, [:flush])
+            replies
+
+          {:DOWN, ^monitor, :process, _, _} ->
+            drop_flight(key, asker)
+            shared_replies(key, compute)
+        end
+
+      :ask ->
+        replies =
+          try do
+            compute.()
+          rescue
+            error ->
+              land(key, nil)
+              reraise error, __STACKTRACE__
+          end
+
+        land(key, replies)
+        replies
+    end
+  end
+
+  # An OrderedDict of 256: a new key goes last, the oldest goes first.
+  defp evict(map, order, state) do
     if map_size(map) > @cache_size do
       {{:value, oldest}, order} = :queue.out(order)
-      evict(Map.delete(map, oldest), order)
+      evict(Map.delete(map, oldest), order, state)
     else
-      %{replies: map, order: order}
+      %{state | replies: map, order: order}
     end
   end
 
@@ -662,28 +751,19 @@ defmodule ActorBox.IntelligentUI do
         key = {ConvStore.dashed(hex), event_id}
 
         replies =
-          case cached(key) do
-            nil ->
-              user = "The agent's latest reply:\n#{last_chars(reply, 4000)}"
+          shared_replies(key, fn ->
+            user = "The agent's latest reply:\n#{last_chars(reply, 4000)}"
 
-              user =
-                if request,
-                  do: "The user's request:\n#{last_chars(request, 2000)}\n\n#{user}",
-                  else: user
+            user =
+              if request,
+                do: "The user's request:\n#{last_chars(request, 2000)}\n\n#{user}",
+                else: user
 
-              case ask("replies", @replies_system, user) do
-                nil ->
-                  nil
-
-                text ->
-                  replies = parse_replies(text)
-                  cache(key, replies)
-                  replies
-              end
-
-            replies ->
-              replies
-          end
+            case ask("replies", @replies_system, user) do
+              nil -> nil
+              text -> parse_replies(text)
+            end
+          end)
 
         if replies == nil do
           {:json, 200, replies_answer([], event_id, nil)}

@@ -113699,9 +113699,9 @@
      }
     },
     {
-     "op": "sleep",
+     "op": "llm_requests",
      "name": "the helper call is in flight",
-     "seconds": 1.0,
+     "count": 2,
      "async": true
     },
     {

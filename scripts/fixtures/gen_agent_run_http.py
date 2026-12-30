@@ -1084,6 +1084,7 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
     if True:
         client = clients[0]
         before = files(root)
+        background = []
         for step in scenario["steps"]:
             out = dict(step)
             kind = step["op"]
@@ -1104,13 +1105,27 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 if "body" in step:
                     kwargs["content"] = resolve(json.dumps(step["body"], ensure_ascii=False), root, fake.url).encode()
                     kwargs["headers"]["Content-Type"] = "application/json"
-                started = time.monotonic()
-                response = client.request(step.get("method", "GET"), path, **kwargs)
-                if step.get("quick") and time.monotonic() - started > QUICK:
-                    raise SystemExit(f"{scenario['name']}: {step['name']} took over {QUICK} s")
-                out["status"] = response.status_code
-                out["content_type"] = response.headers.get("content-type")
-                out["response"] = body_json(response.text, norm)
+                def send(step=step, out=out, path=path, kwargs=kwargs, client=client):
+                    started = time.monotonic()
+                    response = client.request(step.get("method", "GET"), path, **kwargs)
+                    if step.get("quick") and time.monotonic() - started > QUICK:
+                        raise SystemExit(f"{scenario['name']}: {step['name']} took over {QUICK} s")
+                    out["status"] = response.status_code
+                    out["content_type"] = response.headers.get("content-type")
+                    out["response"] = body_json(response.text, norm)
+
+                if step.get("background"):
+                    # Sent while the later steps run; its answer is
+                    # waited for at the end of the scenario.
+                    thread = threading.Thread(target=send, daemon=True)
+                    thread.start()
+                    background.append((step, thread))
+                else:
+                    send()
+                    if step.get("quick") and background and not all(t.is_alive() for _, t in background):
+                        # A quick step after a background one claims to
+                        # overlap it: the background answer must still wait.
+                        raise SystemExit(f"{scenario['name']}: {step['name']} ran after the background step answered")
             elif kind == "wait":
                 wait_run(client, resolve("{" + step["conv"] + "}", root, fake.url))
             elif kind == "event_gets":
@@ -1132,6 +1147,13 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 time.sleep(step.get("sleep", 0.5))
             elif kind == "sleep":
                 time.sleep(step["seconds"])
+            elif kind == "llm_requests":
+                # Until the fake model has received this many requests.
+                deadline = time.monotonic() + 10
+                while len(fake.requests) < step["count"]:
+                    if time.monotonic() > deadline:
+                        raise SystemExit(f"{scenario['name']}: {step['name']}: never received")
+                    time.sleep(0.02)
             elif kind == "ws_open":
                 ws = client.websocket_connect(resolve(step["path"], root, fake.url))
                 ws.__enter__()
@@ -1162,6 +1184,10 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 out["changes"] = changes(before, after, norm)
                 before = after
             steps.append(out)
+        for step, thread in background:
+            thread.join(60)
+            if thread.is_alive():
+                raise SystemExit(f"{scenario['name']}: {step['name']} never answered")
         for ws in sockets.values():
             try:
                 ws.__exit__(None, None, None)
@@ -3915,7 +3941,7 @@ INTELLIGENT_UI_SCENARIOS = [
             create("create", "third", "Paint it."),
             wait("third"),
             {**http("suggested replies", A + "/{third}/suggested-replies", "POST", async_=True), "background": True},
-            {"op": "sleep", "name": "the helper call is in flight", "seconds": 1.0, "async": True},
+            {"op": "llm_requests", "name": "the helper call is in flight", "count": 2, "async": True},
             http("a message meanwhile", A + "/{third}/events", "POST", message("Actually, red.", run=False), quick=True),
             {"op": "release", "name": "the helper answers", "async": True},
             {"op": "sleep", "name": "the replies come", "seconds": 1.0, "async": True},

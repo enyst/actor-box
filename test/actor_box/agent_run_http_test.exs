@@ -306,7 +306,18 @@ defmodule ActorBox.AgentRunHTTPTest do
           task = Task.async(fn -> http_step(step, ctx) end)
           Map.update(ctx, :background, [task], &[task | &1])
         else
-          http_step(step, ctx)
+          ctx = http_step(step, ctx)
+
+          # A quick step after a background one claims to overlap it, as
+          # the recorder checks: the background answer must still wait.
+          if Object.get(step, "quick") do
+            for task <- Map.get(ctx, :background, []) do
+              assert Task.yield(task, 0) == nil,
+                     "#{name}: ran after the background step answered"
+            end
+          end
+
+          ctx
         end
 
       # A quick step must not wait for a running step (the recorder's QUICK).
@@ -363,6 +374,19 @@ defmodule ActorBox.AgentRunHTTPTest do
 
       "sleep" ->
         Process.sleep(round(Object.get(step, "seconds") * 1000))
+        ctx
+
+      "llm_requests" ->
+        count = Object.get(step, "count")
+        deadline = System.monotonic_time(:millisecond) + 10_000
+
+        Stream.repeatedly(fn -> length(FakeLLM.requests(ctx.fake)) end)
+        |> Enum.find(fn n ->
+          n >= count or
+            (System.monotonic_time(:millisecond) > deadline and flunk("#{name}: never received")) or
+            (Process.sleep(20) && false)
+        end)
+
         ctx
 
       "ws_open" ->
