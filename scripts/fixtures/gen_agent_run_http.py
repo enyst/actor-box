@@ -4143,6 +4143,31 @@ GOAL_SCENARIOS = [
         ],
     },
     {
+        # Two stopped loops' judges still out when the conversation closes:
+        # neither answer is metered afterwards.
+        "name": "two stopped judges out at a restart",
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [
+            completion("Done.", 1),
+            gated(verdict(0.2, False, "More.", 2)),
+            completion("Resumed.", 3),
+            gated(verdict(0.3, False, "More.", 4)),
+        ],
+        "steps": [
+            create("create", "first"),
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Finish."}, async_=True),
+            {"op": "llm_requests", "name": "the first judge is asked", "count": 2, "async": True},
+            http("stop it", A + "/{first}/goal/stop", "POST", async_=True),
+            http("resume", A + "/{first}/goal/resume", "POST", async_=True),
+            {"op": "llm_requests", "name": "the second judge is asked", "count": 4, "async": True},
+            http("stop again", A + "/{first}/goal/stop", "POST", async_=True),
+            {"op": "restart", "name": "a restart", "async": True},
+            {"op": "release", "name": "both judges answer", "async": True},
+            {"op": "sleep", "name": "a late stats update would land", "seconds": 1.0, "async": True},
+            http("its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
         "name": "a goal stopped by the stop route",
         "llm": [
             gated(completion("Working.", 1)),

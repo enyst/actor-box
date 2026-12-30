@@ -30,14 +30,33 @@ defmodule ActorBox.LLM.HTTP do
     http_opts = [timeout: timeout, connect_timeout: min(timeout, 30_000), ssl: ssl_opts(req.url)]
     body = IO.iodata_to_binary(req.body)
 
-    case :httpc.request(:post, {url, headers, content_type, body}, http_opts,
-           sync: false,
-           stream: :self,
-           body_format: :binary
+    case :httpc.request(
+           :post,
+           {url, headers, content_type, body},
+           http_opts,
+           [sync: false, stream: :self, body_format: :binary],
+           profile()
          ) do
       {:ok, ref} -> receive_response(ref, req.stream, timeout, on_event)
       {:error, reason} -> {:error, reason}
     end
+  end
+
+  # The LLM calls' own `:httpc` profile. A kept-alive connection takes a
+  # new call only while it is idle (`max_keep_alive_length: 0`): by default
+  # httpc queues a call behind one still waiting for its answer on the same
+  # host, so a slow call (a held judge, a long completion) would hold up
+  # every other conversation's call to that provider.
+  defp profile do
+    case :inets.start(:httpc, profile: :actor_box_llm) do
+      {:ok, _pid} ->
+        :ok = :httpc.set_options([max_keep_alive_length: 0, max_sessions: 64], :actor_box_llm)
+
+      {:error, {:already_started, _}} ->
+        :ok
+    end
+
+    :actor_box_llm
   end
 
   defp receive_response(ref, stream?, timeout, on_event) do
@@ -53,7 +72,7 @@ defmodule ActorBox.LLM.HTTP do
         {:error, reason}
     after
       timeout ->
-        :httpc.cancel_request(ref)
+        :httpc.cancel_request(ref, :actor_box_llm)
         {:error, :timeout}
     end
   end
@@ -74,7 +93,7 @@ defmodule ActorBox.LLM.HTTP do
         {:error, reason}
     after
       timeout ->
-        :httpc.cancel_request(ref)
+        :httpc.cancel_request(ref, :actor_box_llm)
         {:error, :timeout}
     end
   end

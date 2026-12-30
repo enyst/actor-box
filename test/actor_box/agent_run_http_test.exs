@@ -388,7 +388,8 @@ defmodule ActorBox.AgentRunHTTPTest do
         Stream.repeatedly(fn -> length(FakeLLM.requests(ctx.fake)) end)
         |> Enum.find(fn n ->
           n >= count or
-            (System.monotonic_time(:millisecond) > deadline and flunk("#{name}: never received")) or
+            (System.monotonic_time(:millisecond) > deadline and
+               flunk("#{name}: never received (#{length(FakeLLM.requests(ctx.fake))} so far)")) or
             (Process.sleep(20) && false)
         end)
 
