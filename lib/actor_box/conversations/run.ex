@@ -833,8 +833,9 @@ defmodule ActorBox.Conversations.Run do
       {:condense, plan, call, last_user_message_id} ->
         # prepare_llm_messages: the condenser's Condensation ends the step;
         # a soft requirement it cannot meet goes on with the view as it is.
-        case condense(hex, plan) do
-          :condensed -> loop(hex, iteration + 1)
+        case condense(hex, plan, last_user_message_id, iteration + 1) do
+          :continue -> loop(hex, iteration + 1)
+          :condensed -> :ok
           :uncondensed -> agent_call(hex, call, last_user_message_id, iteration)
           :stop -> :ok
         end
@@ -925,39 +926,61 @@ defmodule ActorBox.Conversations.Run do
   # fails under a hard requirement): `:condensed` with the Condensation
   # (and the summary call's stats) saved, `:uncondensed` (a soft
   # requirement that could not be met), or `:stop` (the run failed).
-  defp condense(hex, %{requirement: requirement} = plan) do
+  # A condensation ends the step: the end-of-step check (`next/6`, the
+  # iteration limit) decides whether another runs (`:continue`) or not
+  # (`:condensed`).
+  defp condense(hex, %{requirement: requirement} = plan, last_user_message_id, iteration) do
     attempt =
       case plan.range do
         {forgotten, offset} -> summarize(hex, plan.condenser, forgotten, offset, nil)
-        nil -> {:error, "no range"}
+        nil -> {:error, "no range", []}
       end
 
     attempt =
       case {attempt, requirement} do
         {{:ok, _} = ok, _} -> ok
-        {{:error, _}, :soft} -> :uncondensed
-        {{:error, _} = error, _} -> hard_reset(hex, plan, error)
+        {{:error, _, answered}, :soft} -> {:uncondensed, answered}
+        {{:error, _, _} = error, _} -> hard_reset(hex, plan, error)
       end
 
     case attempt do
-      :uncondensed ->
-        :uncondensed
+      {:uncondensed, answered} ->
+        section(hex, fn dir, cipher, entry ->
+          entry = record_summary_stats(Path.join(dir, hex), entry, answered, cipher)
+          Loaded.put(dir, hex, entry)
+          :uncondensed
+        end)
 
-      {:ok, {condensation, call, response, info}} ->
+      {:ok, {condensation, answered}} ->
         section(hex, fn dir, cipher, entry ->
           conv_dir = Path.join(dir, hex)
           {entry, _} = append(conv_dir, entry, condensation, cipher)
-          entry = record_stats(conv_dir, entry, call, response, info, cipher)
+          entry = Loaded.put(dir, hex, entry)
+          # The limit check comes first: at the limit, the summary's stats
+          # land after the run's failure, as in Python.
+          outcome = next(dir, hex, cipher, entry, last_user_message_id, iteration)
+          entry = record_summary_stats(conv_dir, Loaded.get(dir, hex), answered, cipher)
           Loaded.put(dir, hex, entry)
-          :condensed
+          if outcome == :continue, do: :continue, else: :condensed
         end)
 
-      {:error, message} ->
+      {:error, message, answered} ->
         section(hex, fn dir, cipher, entry ->
+          entry = record_summary_stats(Path.join(dir, hex), entry, answered, cipher)
+          entry = Loaded.put(dir, hex, entry)
           fail(dir, hex, cipher, entry, "NoCondensationAvailableException", message)
           :stop
         end)
     end
+  end
+
+  # Telemetry.on_response for every answered summary attempt, retried and
+  # failed ones included (`{call, {response, info}}` in order): one stats
+  # update each.
+  defp record_summary_stats(conv_dir, entry, answered, cipher) do
+    Enum.reduce(answered, entry, fn {call, {response, info}}, entry ->
+      record_stats(conv_dir, entry, call, response, info, cipher)
+    end)
   end
 
   @doc """
@@ -1009,29 +1032,35 @@ defmodule ActorBox.Conversations.Run do
           attempt =
             case plan.range do
               {forgotten, offset} -> summarize(hex, condenser, forgotten, offset, nil, true)
-              nil -> {:error, "no range"}
+              nil -> {:error, "no range", []}
             end
 
-          attempt = with {:error, _} = error <- attempt, do: hard_reset(hex, plan, error, true)
+          attempt = with {:error, _, _} = error <- attempt, do: hard_reset(hex, plan, error, true)
 
           case attempt do
-            {:ok, {condensation, call, response, info}} ->
+            {:ok, {condensation, answered}} ->
               entry = Loaded.get(dir, hex)
               {entry, _} = append(conv_dir, entry, condensation, cipher)
-              usage = Object.get(call.llm, "usage_id") || "default"
-
-              entry =
-                if Map.has_key?(Map.get(entry, :llm_registry, %{}), usage),
-                  do: record_stats(conv_dir, entry, call, response, info, cipher),
-                  else: entry
-
+              entry = record_summary_stats(conv_dir, entry, registered(entry, answered), cipher)
               Loaded.put(dir, hex, entry)
               :ok
 
-            {:error, message} ->
+            {:error, message, answered} ->
+              entry = Loaded.get(dir, hex)
+              entry = record_summary_stats(conv_dir, entry, registered(entry, answered), cipher)
+              Loaded.put(dir, hex, entry)
               {:error, message}
           end
       end
+    end)
+  end
+
+  # Only the attempts of an LLM registered in this process are metered.
+  defp registered(entry, answered) do
+    registry = Map.get(entry, :llm_registry, %{})
+
+    Enum.filter(answered, fn {call, _} ->
+      Map.has_key?(registry, Object.get(call.llm, "usage_id") || "default")
     end)
   end
 
@@ -1063,6 +1092,8 @@ defmodule ActorBox.Conversations.Run do
     tries = Object.get(plan.condenser, "hard_context_reset_max_retries") || 5
     scaling = Object.get(plan.condenser, "hard_context_reset_context_scaling") || 0.8
 
+    {:error, _, first_answered} = first_error
+
     if forgotten == [] do
       first_error
     else
@@ -1071,18 +1102,21 @@ defmodule ActorBox.Conversations.Run do
         |> Enum.map(&ActorBox.Tools.FileEditor.cp_length(event_string(&1)))
         |> Enum.max()
 
-      Enum.reduce_while(1..tries, {nil, first_error}, fn _, {max_length, _} ->
+      Enum.reduce_while(1..tries, {nil, first_error, first_answered}, fn _,
+                                                                         {max_length, _, before} ->
         case summarize(hex, plan.condenser, forgotten, offset, max_length, sync) do
-          {:ok, _} = ok ->
-            {:halt, ok}
+          {:ok, {condensation, answered}} ->
+            {:halt, {:ok, {condensation, before ++ answered}}}
 
-          {:error, _} = error ->
-            {:cont, {trunc((max_length || longest) * scaling), error}}
+          {:error, message, answered} ->
+            {:cont,
+             {trunc((max_length || longest) * scaling), {:error, message, nil},
+              before ++ answered}}
         end
       end)
       |> case do
         {:ok, _} = ok -> ok
-        {_, {:error, message}} -> {:error, message}
+        {_, {:error, message, _}, answered} -> {:error, message, answered}
       end
     end
   end
@@ -1102,14 +1136,16 @@ defmodule ActorBox.Conversations.Run do
     }
 
     case Client.generate(call) do
-      {:ok, response, info, _metered} ->
+      {:ok, response, _info, metered} ->
         summary = if is_binary(response.content), do: response.content
 
         {:ok,
-         {Condenser.condensation(forgotten, summary, offset, response.id), call, response, info}}
+         {Condenser.condensation(forgotten, summary, offset, response.id),
+          Enum.map(metered, &{call, &1})}}
 
       {:error, %Error{} = error} ->
-        {:error, "Summarization LLM call failed: #{error.message}"}
+        {:error, "Summarization LLM call failed: #{error.message}",
+         Enum.map(error.answered || [], &{call, &1})}
     end
   end
 

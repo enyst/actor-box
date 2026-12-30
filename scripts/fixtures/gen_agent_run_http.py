@@ -268,6 +268,8 @@ NAMES = [
     "nocond",
     "noopcond",
     "overflow",
+    "condlimit",
+    "condretry",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -896,7 +898,17 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False):
                 # the Condensation; an overflowing call before the request.
                 # The condenser's LLM, registered as the run starts, writes
                 # its zero usage right after the running status.
-                condensed = before.get("kind") == "Condensation" or after.get("kind") == "CondensationRequest"
+                # At the iteration limit the summary's stats land after the
+                # run's failure (the error status and event that follow the
+                # Condensation).
+                condensed = (
+                    before.get("kind") == "Condensation"
+                    or (after.get("kind") == "CondensationRequest" and before.get("value") != "finished")
+                    or (before.get("kind") == "ConversationErrorEvent" and i >= 3 and log[i - 3].get("kind") == "Condensation")
+                    # A retried summary call: one update per attempt, in a
+                    # row after the Condensation.
+                    or (retried and before.get("key") == "stats" and i >= 2 and log[i - 2].get("kind") == "Condensation")
+                )
                 registered = (
                     before.get("key") == "execution_status"
                     and before.get("value") == "running"
@@ -3599,13 +3611,14 @@ MCP_ADD_SCENARIOS = [
 ]
 
 
-def cond_agent(conv, condenser, message=None):
+def cond_agent(conv, condenser, message=None, **extra):
     """A create with an agent body (its condenser smaller than the settings allow)."""
     body = {
         "conversation_id": "{dashed:" + conv + "}",
         "workspace": {"working_dir": "{root}/ws/" + conv},
         "agent": {"kind": "Agent", "llm": llm(), "tools": [], "condenser": condenser},
         "autotitle": False,
+        **extra,
     }
     if message is not None:
         body["initial_message"] = {"role": "user", "content": [{"type": "text", "text": message}]}
@@ -3701,6 +3714,51 @@ CONDENSER_SCENARIOS = [
             http("a message, run", A + "/{overflow}/events", "POST", message("Third."), async_=True),
             wait("overflow"),
             http("its events", A + "/{overflow}/events/search?limit=100"),
+        ],
+    },
+    {
+        # max_iterations 1: the fourth turn's step is the condensation, and
+        # the run ends there (MaxIterationsReached), without a model call.
+        "name": "a condensation at the iteration limit",
+        "llm": [
+            completion("One.", 1),
+            completion("Two.", 2),
+            completion("Three.", 3),
+            completion("Summary at the limit.", 4),
+            completion("Four.", 5),
+        ],
+        "steps": [
+            cond_agent("condlimit", SUMMARIZING, "First.", max_iterations=1),
+            wait("condlimit"),
+            http("a message, run", A + "/{condlimit}/events", "POST", message("Second."), async_=True),
+            wait("condlimit"),
+            http("a message, run", A + "/{condlimit}/events", "POST", message("Third."), async_=True),
+            wait("condlimit"),
+            http("a message, run", A + "/{condlimit}/events", "POST", message("Fourth."), async_=True),
+            wait("condlimit"),
+            http("its events", A + "/{condlimit}/events/search?limit=100"),
+            http("the conversation", A + "/{condlimit}"),
+        ],
+    },
+    {
+        # The summary call's first answer has no choices and is retried:
+        # both attempts are billed to the condenser.
+        "name": "compacting after an empty summary answer",
+        "retried": True,
+        "llm": [
+            completion("One.", 1),
+            completion("Two.", 2),
+            completion("", 3, 83, 2, choices=False),
+            completion("A summary after a retry.", 4, 97, 9),
+        ],
+        "steps": [
+            cond_agent("condretry", {**SUMMARIZING, "max_size": 240}, "First."),
+            wait("condretry"),
+            http("a message, run", A + "/{condretry}/events", "POST", message("Second."), async_=True),
+            wait("condretry"),
+            http("condense", A + "/{condretry}/condense", "POST", {}),
+            http("its events", A + "/{condretry}/events/search?limit=100"),
+            http("the conversation", A + "/{condretry}"),
         ],
     },
 ]
