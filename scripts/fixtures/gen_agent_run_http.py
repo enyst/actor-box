@@ -3830,6 +3830,27 @@ CONDENSER_SCENARIOS = [
             http("its events", A + "/{condfail}/events/search?limit=100"),
         ],
     },
+    {
+        # The same rate limit as a top-level `detail` (no error message):
+        # still LiteLLM's RateLimitError, retried; the condenser is not asked.
+        "name": "a rate limit in a top-level detail",
+        "retried": True,
+        "llm": [
+            completion("One.", 1),
+            completion("Two.", 2),
+            {"status": 400, "json": {"detail": "Rate limit exceeded for tokens per minute. Please reduce the length of your request or retry later."}},
+            completion("After the rate limit.", 3),
+        ],
+        "steps": [
+            cond_agent("condretry", {**SUMMARIZING, "max_size": 240}, "First."),
+            wait("condretry"),
+            http("a message, run", A + "/{condretry}/events", "POST", message("Second."), async_=True),
+            wait("condretry"),
+            http("a message, run", A + "/{condretry}/events", "POST", message("Third."), async_=True),
+            wait("condretry"),
+            http("its events", A + "/{condretry}/events/search?limit=100"),
+        ],
+    },
 ]
 
 
