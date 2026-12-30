@@ -375,6 +375,7 @@ defmodule ActorBox.AgentRunHTTPTest do
       "release" ->
         FakeLLM.release(ctx.fake)
         Process.sleep(round((Object.get(step, "sleep") || 0.5) * 1000))
+        await_markers(step, ctx)
         ctx
 
       "sleep" ->
@@ -875,6 +876,25 @@ defmodule ActorBox.AgentRunHTTPTest do
   # The conversations directory, once no event append is half done (up to
   # 3 s), as the recorder's `files` waits: each events directory has one
   # length marker naming its event count (none when it has no events).
+  # The event logs a step's recording reached (their length markers): the
+  # replay waits for them (up to 10 s) before comparing, so a slower answer
+  # is not read as a difference.
+  defp await_markers(step, ctx) do
+    deadline = System.monotonic_time(:millisecond) + 10_000
+
+    for {name, _} <- (Object.get(step, "changes") || %Object{}).pairs,
+        Regex.match?(@marker, name) do
+      await_file(Path.join([ctx.root, "conversations", name]), deadline)
+    end
+  end
+
+  defp await_file(path, deadline) do
+    unless File.exists?(path) or System.monotonic_time(:millisecond) > deadline do
+      Process.sleep(50)
+      await_file(path, deadline)
+    end
+  end
+
   defp files(root, deadline \\ System.monotonic_time(:millisecond) + 3000) do
     snapshot = snapshot(root)
 

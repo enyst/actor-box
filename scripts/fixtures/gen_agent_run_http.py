@@ -852,7 +852,7 @@ def _refused_call(log, error):
     )
 
 
-def ordered(root, retried=False, paused_in_wait=False, titled=False, goal=False):
+def ordered(root, retried=False, paused_in_wait=False, titled=False, judge_turns=frozenset()):
     """Whether every stats update comes right before the agent's reply (or a failed call's error status).
 
     For a reply that calls tools Python writes the action events first (and
@@ -934,7 +934,14 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False, goal=False)
                 # after the run has finished, before the goal's status.
                 # A judge whose loop was stopped meanwhile lands after the
                 # interrupted status.
-                judged = goal and (
+                # Told from an ordinary turn's late stats by the call's size
+                # (`per_turn_token`): a judge's verdict reply has its own.
+                per_turn = (
+                    ((event.get("value") or {}).get("usage_to_metrics") or {}).get("default", {})
+                    .get("accumulated_token_usage", {})
+                    .get("per_turn_token")
+                )
+                judged = per_turn in judge_turns and (
                     (before.get("key") == "execution_status" and before.get("value") == "finished")
                     or (before.get("key") == "goal" and (before.get("value") or {}).get("status") == "interrupted")
                 )
@@ -953,10 +960,27 @@ def run_ordered(fake, scenario):
             scenario.get("retried", False),
             scenario.get("paused_in_wait", False),
             "title_llm" in scenario,
-            scenario in GOAL_SCENARIOS,
+            judge_turns(scenario) if scenario in GOAL_SCENARIOS else frozenset(),
         ):
             return result
     raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")
+
+
+# A judge's reply is recorded with this usage (`verdict`, and the judge
+# answers that are not a verdict), which no ordinary turn of a goal
+# scenario has: its stats update is told from a late ordinary turn's by
+# the call's size.
+JUDGE_USAGE = (500, 30)
+
+
+def judge_turns(scenario):
+    """The call sizes (total tokens) of a goal scenario's judge replies."""
+    sizes = set()
+    for reply in scenario.get("llm", []):
+        usage = (reply.get("json") or {}).get("usage", {})
+        if (usage.get("prompt_tokens"), usage.get("completion_tokens")) == JUDGE_USAGE:
+            sizes.add(usage.get("total_tokens"))
+    return frozenset(sizes)
 
 
 def fresh_root():
