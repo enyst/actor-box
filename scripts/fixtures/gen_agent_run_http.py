@@ -249,6 +249,13 @@ NAMES = [
     "analyzer",
     "actfirst",
     "actsecond",
+    "switch",
+    "switchearly",
+    "switchrun",
+    "switchplain",
+    "switchsame",
+    "switchmid",
+    "switchlate",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3174,6 +3181,186 @@ GATE_SCENARIOS = [
 ]
 
 
+# F09: switching a conversation's model. switch_llm with a new usage id, a
+# saved profile (and the same profile after an edit), the reasoning effort,
+# and the refusals; a switch before the first run and one while a turn is
+# in flight.
+def plain_create():
+    """A conversation whose agent has no condenser."""
+    step = create("create with a first message", "switchplain", "A question.")
+    step["body"]["agent_settings"]["condenser"] = {"enabled": False}
+    return step
+
+
+SWITCH_SCENARIOS = [
+    {
+        "name": "switching the model of a conversation",
+        "files": {
+            "{root}/persist/profiles/broken.json": {"text": "{not json"},
+        },
+        "llm": [
+            completion("First answer.", 1),
+            completion("Second answer.", 2),
+            completion("From the profile.", 3),
+            completion("From the edited profile.", 4),
+            completion("With effort.", 5),
+        ],
+        "steps": [
+            create("create with a first message", "switch", "First question."),
+            wait("switch"),
+            http("switch_llm, a new usage id", A + "/{switch}/switch_llm", "POST", {"llm": llm(usage_id="alt", temperature=0.3)}),
+            http("the conversation", A + "/{switch}"),
+            http("the state update", A + "/{switch}/events/search?kind=ConversationStateUpdateEvent"),
+            http("a message, run", A + "/{switch}/events", "POST", message("Second question."), async_=True),
+            wait("switch"),
+            http("after the second turn", A + "/{switch}"),
+            http("no llm", A + "/{switch}/switch_llm", "POST", {}),
+            http("no model", A + "/{switch}/switch_llm", "POST", {"llm": {"usage_id": "x"}}),
+            http("a dangling connection", A + "/{switch}/switch_llm", "POST", {"llm": {"model": MODEL, "provider_connection_id": "nope"}}),
+            http("an unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/switch_llm", "POST", {"llm": llm()}),
+            http("a bad id", A + "/nope/switch_llm", "POST", {"llm": 3}),
+            http("still the switched LLM", A + "/{switch}"),
+            http("an LLM profile", "/api/profiles/qa-switch", "POST", {"llm": llm(temperature=0.5), "include_secrets": True}),
+            http("switch_profile", A + "/{switch}/switch_profile", "POST", {"profile_name": "qa-switch"}),
+            http("on the profile", A + "/{switch}"),
+            http("a message, run", A + "/{switch}/events", "POST", message("Third question."), async_=True),
+            wait("switch"),
+            http("the profile edited", "/api/profiles/qa-switch", "POST", {"llm": llm(temperature=0.7), "include_secrets": True}),
+            http("switch_profile again", A + "/{switch}/switch_profile", "POST", {"profile_name": "qa-switch"}),
+            http("on the edited profile", A + "/{switch}"),
+            http("a message, run", A + "/{switch}/events", "POST", message("Fourth question."), async_=True),
+            wait("switch"),
+            http("an unknown profile", A + "/{switch}/switch_profile", "POST", {"profile_name": "nope"}),
+            http("an invalid name", A + "/{switch}/switch_profile", "POST", {"profile_name": "../x"}),
+            http("a corrupted profile", A + "/{switch}/switch_profile", "POST", {"profile_name": "broken"}),
+            http("no profile_name", A + "/{switch}/switch_profile", "POST", {}),
+            http("switch_profile, unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/switch_profile", "POST", {"profile_name": "qa-switch"}),
+            http("effort, not supported", A + "/{switch}/switch_reasoning_effort", "POST", {"effort": "high"}),
+            http("an LLM that has efforts", A + "/{switch}/switch_llm", "POST", {"llm": llm(usage_id="effort", capability_overrides={"supports_reasoning_effort": True})}),
+            http("effort high", A + "/{switch}/switch_reasoning_effort", "POST", {"effort": "high"}),
+            http("with the effort", A + "/{switch}"),
+            http("an unknown effort", A + "/{switch}/switch_reasoning_effort", "POST", {"effort": "extreme"}),
+            http("effort cleared", A + "/{switch}/switch_reasoning_effort", "POST", {"effort": None}),
+            http("cleared", A + "/{switch}"),
+            http("effort low", A + "/{switch}/switch_reasoning_effort", "POST", {"effort": "low"}),
+            http("a message, run", A + "/{switch}/events", "POST", message("Fifth question."), async_=True),
+            wait("switch"),
+            http("effort, unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/switch_reasoning_effort", "POST", {"effort": "low"}),
+            http("its events", A + "/{switch}/events/search"),
+            {"op": "restart", "name": "a restart"},
+            http("after a restart", A + "/{switch}"),
+        ],
+    },
+    {
+        "name": "switching the model before the first run",
+        "llm": [completion("Early answer.", 1), completion("Later answer.", 2)],
+        "steps": [
+            create("create, no message", "switchearly", None),
+            http("switch_llm", A + "/{switchearly}/switch_llm", "POST", {"llm": llm(usage_id="early", temperature=0.2)}),
+            http("switched", A + "/{switchearly}"),
+            http("a message, run", A + "/{switchearly}/events", "POST", message("A question."), async_=True),
+            wait("switchearly"),
+            http("after the run", A + "/{switchearly}"),
+            http("the same LLM again", A + "/{switchearly}/switch_llm", "POST", {"llm": llm(usage_id="early", temperature=0.2)}),
+            http("no new state update", A + "/{switchearly}/events/search?kind=ConversationStateUpdateEvent"),
+            http("the early usage id, another config", A + "/{switchearly}/switch_llm", "POST", {"llm": llm(usage_id="early", temperature=0.6)}),
+            http("its usage shows", A + "/{switchearly}"),
+            http("a message, run", A + "/{switchearly}/events", "POST", message("Another question."), async_=True),
+            wait("switchearly"),
+            http("after the second run", A + "/{switchearly}"),
+            http("a null llm", A + "/{switchearly}/switch_llm", "POST", {"llm": None}),
+            http("a null profile_name", A + "/{switchearly}/switch_profile", "POST", {"profile_name": None}),
+            http("its events", A + "/{switchearly}/events/search"),
+        ],
+    },
+    {
+        "name": "switching the model while a turn is in flight",
+        "llm": [
+            gated(tool_reply([call("call_sw_1", "think", {"thought": "Considering."})], 1)),
+            completion("After the switch.", 2),
+        ],
+        "steps": [
+            create("create with a first message", "switchrun", "Think first.", tools=["think"]),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("switch_llm during the call", A + "/{switchrun}/switch_llm", "POST", {"llm": llm(usage_id="mid", temperature=0.4)}, async_=True),
+            {"op": "sleep", "name": "a moment", "seconds": 0.5, "async": True},
+            {"op": "release", "name": "the first answer comes", "async": True},
+            wait("switchrun"),
+            http("after the run", A + "/{switchrun}"),
+            http("its events", A + "/{switchrun}/events/search"),
+        ],
+    },
+    {
+        "name": "reposting the model of a conversation without a condenser",
+        "llm": [completion("An answer.", 1)],
+        "steps": [
+            plain_create(),
+            wait("switchplain"),
+            http("the same LLM", A + "/{switchplain}/switch_llm", "POST", {"llm": llm()}),
+            http("no state update", A + "/{switchplain}/events/search?kind=ConversationStateUpdateEvent"),
+            http("unchanged", A + "/{switchplain}"),
+        ],
+    },
+    {
+        "name": "reposting the model between turns, then another model under its usage id",
+        "llm": [completion("One.", 1), completion("Two.", 2), completion("Three.", 3)],
+        "steps": [
+            create("create with a first message", "switchsame", "First."),
+            wait("switchsame"),
+            http("the same LLM after a turn", A + "/{switchsame}/switch_llm", "POST", {"llm": llm()}),
+            http("one state update", A + "/{switchsame}/events/search?kind=ConversationStateUpdateEvent"),
+            http("a message, run", A + "/{switchsame}/events", "POST", message("Second."), async_=True),
+            wait("switchsame"),
+            http("the same LLM after another turn", A + "/{switchsame}/switch_llm", "POST", {"llm": llm()}),
+            http("no further agent update", A + "/{switchsame}/events/search?kind=ConversationStateUpdateEvent"),
+            http("another model, the same usage id", A + "/{switchsame}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}),
+            http("a message, run", A + "/{switchsame}/events", "POST", message("Third."), async_=True),
+            wait("switchsame"),
+            http("each call under its model", A + "/{switchsame}"),
+        ],
+    },
+    {
+        "name": "switching to another model under its usage id while a turn is in flight",
+        "llm": [
+            gated(tool_reply([call("call_sm_1", "think", {"thought": "Considering."})], 1)),
+            completion("From B.", 2),
+            completion("B again.", 3),
+        ],
+        "steps": [
+            create("create with a first message", "switchmid", "Think first.", tools=["think"]),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("model B during the call", A + "/{switchmid}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}, async_=True),
+            {"op": "sleep", "name": "a moment", "seconds": 0.5, "async": True},
+            {"op": "release", "name": "the first answer comes", "async": True},
+            wait("switchmid"),
+            http("after the run", A + "/{switchmid}"),
+            http("model B again", A + "/{switchmid}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}),
+            http("its state updates", A + "/{switchmid}/events/search?kind=ConversationStateUpdateEvent"),
+            http("a message, run", A + "/{switchmid}/events", "POST", message("Again."), async_=True),
+            wait("switchmid"),
+            http("after the second run", A + "/{switchmid}"),
+        ],
+    },
+    {
+        "name": "reposting a model switched in mid-call before its first call",
+        "llm": [gated(completion("From A.", 1)), completion("From B.", 2)],
+        "steps": [
+            create("create with a first message", "switchlate", "A question."),
+            {"op": "sleep", "name": "the call is in flight", "seconds": 1.0, "async": True},
+            http("model B during the call", A + "/{switchlate}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}, async_=True),
+            {"op": "sleep", "name": "a moment", "seconds": 0.5, "async": True},
+            {"op": "release", "name": "A answers", "async": True},
+            wait("switchlate"),
+            http("model B again", A + "/{switchlate}/switch_llm", "POST", {"llm": llm(model="openai/fake-model-b")}),
+            http("its state updates", A + "/{switchlate}/events/search?kind=ConversationStateUpdateEvent"),
+            http("a message, run", A + "/{switchlate}/events", "POST", message("Again."), async_=True),
+            wait("switchlate"),
+            http("after the second run", A + "/{switchlate}"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -3191,7 +3378,7 @@ def main():
         "session_key": SESSION_KEY,
         "ids": IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

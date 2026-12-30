@@ -77,6 +77,10 @@ defmodule ActorBox.Router do
       :respond_to_confirmation,
     {"POST", "/api/conversations/{conversation_id}/confirmation_policy"} => :confirmation_policy,
     {"POST", "/api/conversations/{conversation_id}/security_analyzer"} => :security_analyzer,
+    {"POST", "/api/conversations/{conversation_id}/switch_llm"} => :switch_llm,
+    {"POST", "/api/conversations/{conversation_id}/switch_profile"} => :switch_profile,
+    {"POST", "/api/conversations/{conversation_id}/switch_reasoning_effort"} =>
+      :switch_reasoning_effort,
     {"POST", "/api/conversations/{conversation_id}/pause"} => :conversation_pause,
     {"POST", "/api/conversations/{conversation_id}/interrupt"} => :conversation_interrupt,
     {"POST", "/api/auth/workspace-session"} => :workspace_session_mint,
@@ -558,6 +562,19 @@ defmodule ActorBox.Router do
       render(
         conn,
         ActorBox.Conversations.RunRoutes.respond_to_confirmation(id, conn.private[:body])
+      )
+
+  defp apply_handler(:switch_llm, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.SwitchRoutes.switch_llm(id, conn.private[:body]))
+
+  defp apply_handler(:switch_profile, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.SwitchRoutes.switch_profile(id, conn.private[:body]))
+
+  defp apply_handler(:switch_reasoning_effort, conn, %{"conversation_id" => id}),
+    do:
+      render(
+        conn,
+        ActorBox.Conversations.SwitchRoutes.switch_reasoning_effort(id, conn.private[:body])
       )
 
   defp apply_handler(:security_analyzer, conn, %{"conversation_id" => id}),

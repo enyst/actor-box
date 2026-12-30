@@ -101,7 +101,7 @@ defmodule ActorBox.Agent.Tools do
 
       tools =
         (from_specs ++ from_defaults)
-        |> Enum.map(&localize(&1, working_dir, vision))
+        |> Enum.map(&localize(&1, working_dir, vision, opts[:profiles]))
         |> Kernel.++(from_mcp)
 
       names = Enum.map(tools, & &1.name)
@@ -330,7 +330,7 @@ defmodule ActorBox.Agent.Tools do
 
   defp reason(name), do: Object.get(@unsupported, name) || "not recorded"
 
-  defp localize(entry, working_dir, vision) do
+  defp localize(entry, working_dir, vision, profiles) do
     marker = Data.working_dir_marker()
     entry = replace(entry, marker, working_dir)
 
@@ -343,7 +343,7 @@ defmodule ActorBox.Agent.Tools do
 
     entry =
       if Object.get(entry, "name") == "switch_llm",
-        do: replace(entry, "{profiles}", format_profiles(profile_names())),
+        do: replace(entry, "{profiles}", format_profiles(profiles || profile_names())),
         else: entry
 
     %Tool{
@@ -371,7 +371,8 @@ defmodule ActorBox.Agent.Tools do
   defp replace(text, from, to) when is_binary(text), do: String.replace(text, from, to)
   defp replace(other, _from, _to), do: other
 
-  defp profile_names do
+  @doc "The saved LLM profiles' names (`get_llm_profile_names`)."
+  def profile_names do
     case LLMStore.list_summaries(LLMStore.new(SettingsStore.default_dir())) do
       {:ok, summaries} -> Enum.map(summaries, &summary_name/1)
       _ -> []

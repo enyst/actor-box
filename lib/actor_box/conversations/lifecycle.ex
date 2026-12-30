@@ -932,11 +932,12 @@ defmodule ActorBox.Conversations.Lifecycle do
   # ConversationState.__setattr__: a changed field saves the state and logs
   # a ConversationStateUpdateEvent.
   @doc false
-  def set_field(conv_dir, entry, field, value, cipher) do
-    if py_equal(
-         Model.dump(Model.get(entry.state, field), :plaintext),
-         Model.dump(value, :plaintext)
-       ) do
+  def set_field(conv_dir, entry, field, value, cipher, opts \\ []) do
+    if not Keyword.get(opts, :force, false) and
+         py_equal(
+           Model.dump(Model.get(entry.state, field), :plaintext),
+           Model.dump(value, :plaintext)
+         ) do
       entry
     else
       state = Model.put(entry.state, field, value)
@@ -966,7 +967,8 @@ defmodule ActorBox.Conversations.Lifecycle do
 
   # Python's `==` on dumped values: dicts compare by key and value, in any
   # order (reordered tags are no change).
-  defp py_equal(a, b), do: unordered(a) == unordered(b)
+  @doc false
+  def py_equal(a, b), do: unordered(a) == unordered(b)
 
   defp unordered(%PyJSON.Object{pairs: pairs}),
     do: {:dict, Map.new(pairs, fn {k, v} -> {k, unordered(v)} end)}

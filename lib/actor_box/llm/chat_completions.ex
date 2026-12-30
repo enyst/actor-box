@@ -50,6 +50,7 @@ defmodule ActorBox.LLM.ChatCompletions do
           [model: wire_model(model), messages: Enum.map(call.messages, &message(&1, features))] ++
             params(llm, features) ++
             tools(call.tools) ++
+            allowed_params(llm, features) ++
             cache_params(call, llm, features) ++
             if(stream,
               do: [stream: true, stream_options: PyJSON.object(include_usage: true)],
@@ -134,7 +135,7 @@ defmodule ActorBox.LLM.ChatCompletions do
       end
 
     effort =
-      case {reasoning, Object.get(llm, "reasoning_effort")} do
+      case {reasoning and not explicit_reasoning?(llm), Object.get(llm, "reasoning_effort")} do
         {true, effort} when effort != nil -> [{"reasoning_effort", effort}]
         _ -> []
       end
@@ -157,6 +158,25 @@ defmodule ActorBox.LLM.ChatCompletions do
   defp tools([]), do: []
 
   defp tools(tools), do: [{"tools", Enum.map(tools, & &1.openai)}]
+
+  # A reasoning effort the caller declared supported (capability_overrides)
+  # goes in `allowed_openai_params`: LiteLLM passes it through after the
+  # parameters it maps itself.
+  defp allowed_params(llm, features) do
+    effort = Object.get(llm, "reasoning_effort")
+
+    if explicit_reasoning?(llm) and Features.get(features, "supports_reasoning_effort") == true and
+         effort != nil,
+       do: [{"reasoning_effort", effort}],
+       else: []
+  end
+
+  defp explicit_reasoning?(llm) do
+    case Object.get(llm, "capability_overrides") do
+      %Object{} = overrides -> is_boolean(Object.get(overrides, "supports_reasoning_effort"))
+      _ -> false
+    end
+  end
 
   defp cache_params(call, llm, features) do
     key =

@@ -31,7 +31,9 @@ defmodule ActorBox.Settings.Model do
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.{Migrations, Validators}
 
-  defstruct [:name, fields: [], extra: [], computed: %{}]
+  # `explicit_null`: fields set to None explicitly (in `model_fields_set`),
+  # which LLM's serializer keeps for `reasoning_effort` under exclude_none.
+  defstruct [:name, fields: [], extra: [], computed: %{}, explicit_null: []]
 
   @type t :: %__MODULE__{
           name: String.t(),
@@ -1087,6 +1089,7 @@ defmodule ActorBox.Settings.Model do
       {:ok, _, []} ->
         instance = %__MODULE__{
           name: name,
+          explicit_null: for({k, nil} <- data.pairs, MapSet.member?(known, k), do: k),
           fields: Enum.map(fields, fn {f, {_, v, _}} -> {f, v} end),
           extra:
             if(meta.extra == "allow",
@@ -1409,6 +1412,14 @@ defmodule ActorBox.Settings.Model do
 
     pairs = fields ++ extra ++ computed
 
+    # LLM._serialize_explicit_null_reasoning_effort: under exclude_none, a
+    # reasoning_effort set to None explicitly is written last, as null.
+    pairs =
+      if exclude_none and name == "LLM" and get(model, "reasoning_effort") == nil and
+           "reasoning_effort" in model.explicit_null,
+         do: pairs ++ [{"reasoning_effort", nil}],
+         else: pairs
+
     pairs =
       if meta.compact,
         do: Enum.reject(pairs, fn {_, v} -> v == nil or v == %Object{} end),
@@ -1573,6 +1584,9 @@ defmodule ActorBox.Settings.Model do
   def get(%__MODULE__{fields: fields}, field), do: fields |> List.keyfind(field, 0) |> elem(1)
 
   @doc "The model with a field replaced (`model_copy(update=...)`, no validation)."
-  def put(%__MODULE__{fields: fields} = model, field, value),
-    do: %{model | fields: List.keyreplace(fields, field, 0, {field, value})}
+  def put(%__MODULE__{fields: fields} = model, field, value) do
+    explicit = List.delete(model.explicit_null, field)
+    explicit = if value == nil, do: [field | explicit], else: explicit
+    %{model | fields: List.keyreplace(fields, field, 0, {field, value}), explicit_null: explicit}
+  end
 end
