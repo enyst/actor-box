@@ -57,6 +57,9 @@ defmodule ActorBox.Conversations.Loaded do
           true ->
             activity = EventLog.activity(conv_dir)
             GenServer.call(__MODULE__, {:drop, {dir, id}})
+            # Closed as the sweep closes it: its MCP servers and judges go.
+            ActorBox.MCP.Sessions.close(id)
+            ActorBox.Conversations.Goal.drop(conv_dir)
             save_activity(dir, id, activity)
             nil
         end

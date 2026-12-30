@@ -66,7 +66,7 @@ defmodule ActorBox.LLM.HTTP do
                profile
              ) do
           {:ok, ref} ->
-            HTTPProfile.out(ref)
+            HTTPProfile.out(ref, caller, self())
             send(caller, {:llm_request, self(), {:ok, ref}})
 
             receive do

@@ -631,11 +631,16 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
     {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
 
+    # A goal judge still out (a stopped loop's) goes with the close.
+    judge = spawn(fn -> Process.sleep(:infinity) end)
+    :ets.insert(ActorBox.Conversations.Goal, {{:judge, Path.expand(Path.join(dir, hex)), judge}})
+
     :sys.replace_state(ActorBox.Conversations.Loaded, fn st ->
       Map.new(st, fn {k, e} -> {k, %{e | touched: e.touched - 1_300_000}} end)
     end)
 
     assert ActorBox.Conversations.Loaded.get(dir, hex) == nil
+    refute Process.alive?(judge)
     {:ok, closed} = PyJSON.decode(File.read!(meta))
     assert Object.get(closed, "updated_at") == Object.get(info, "updated_at")
   end

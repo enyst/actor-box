@@ -38,13 +38,19 @@ defmodule ActorBox.LLM.HTTPOwnerTest do
     assert_receive :closed, 5_000
   end
 
-  test "stopping the profile's owner closes its calls" do
+  test "stopping the profile's owner closes its calls and answers their callers" do
     {sock, port} = listen()
     held_server(sock, self())
-    spawn(fn -> HTTP.request(req(port), 60_000) end)
+    test = self()
+    caller = spawn(fn -> send(test, {:answer, HTTP.request(req(port), 60_000)}) end)
     assert_receive :asked, 5_000
+    [{_ref, ^caller, owner}] = :ets.tab2list(HTTPProfile)
     :ok = Supervisor.terminate_child(ActorBox.Supervisor, HTTPProfile)
     assert_receive :closed, 5_000
+    # The caller is answered at once, and the call's owner retires.
+    assert_receive {:answer, {:error, :shutdown}}, 1_000
+    Process.sleep(50)
+    refute Process.alive?(owner)
     refute HTTPProfile.profile() in Enum.map(:inets.services(), &elem(&1, 1))
     {:ok, _} = Supervisor.restart_child(ActorBox.Supervisor, HTTPProfile)
   end

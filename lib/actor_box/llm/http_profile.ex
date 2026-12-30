@@ -15,11 +15,16 @@ defmodule ActorBox.LLM.HTTPProfile do
 
   def profile, do: @profile
 
-  @doc "Lists a call that is out, so a stop cancels it."
-  def out(ref), do: :ets.insert(__MODULE__, {ref})
+  @doc "Lists a call that is out (its caller and owner), so a stop cancels it."
+  def out(ref, caller, owner), do: :ets.insert(__MODULE__, {ref, caller, owner})
 
   @doc "Unlists a call that ended."
-  def ended(ref), do: :ets.delete(__MODULE__, ref)
+  def ended(ref) do
+    :ets.delete(__MODULE__, ref)
+  rescue
+    # The profile stopped (and its table with it) meanwhile.
+    ArgumentError -> true
+  end
 
   def start_link(_), do: GenServer.start_link(__MODULE__, nil, name: __MODULE__)
 
@@ -40,7 +45,14 @@ defmodule ActorBox.LLM.HTTPProfile do
   def terminate(_reason, _state) do
     # httpc's connection handlers outlive a stopped profile; the calls out
     # are cancelled first, which closes theirs.
-    for {ref} <- :ets.tab2list(__MODULE__), do: :httpc.cancel_request(ref, @profile)
+    # The caller is told (as an error answer, which ends its wait), and the
+    # call's owner retires.
+    for {ref, caller, owner} <- :ets.tab2list(__MODULE__) do
+      :httpc.cancel_request(ref, @profile)
+      send(caller, {:http, {ref, {:error, :shutdown}}})
+      send(owner, :done)
+    end
+
     _ = :inets.stop(:httpc, @profile)
     :ok
   end
