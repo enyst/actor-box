@@ -179,6 +179,32 @@ defmodule ActorBox.Conversations.SwitchRoutes do
     end)
   end
 
+  @doc "POST /api/conversations/{id}/condense (`condense_conversation`)."
+  def condense(conversation_id) do
+    case API.uuid(conversation_id, ["path", "conversation_id"]) do
+      {:ok, hex} ->
+        Lifecycle.with_woken(
+          hex,
+          fn dir, cipher, _entry ->
+            case Run.condense_now(dir, hex, cipher) do
+              :ok ->
+                success()
+
+              {:conflict, message} ->
+                {:json, 409, PyJSON.object(detail: message)}
+
+              {:error, message} ->
+                {:json, 500, PyJSON.object(detail: "Internal Server Error", exception: message)}
+            end
+          end,
+          {:json, 404, PyJSON.object(detail: "Conversation not found")}
+        )
+
+      {:error, errors} ->
+        Requests.unprocessable(errors)
+    end
+  end
+
   # FastAPI's request validation of a whole-body model: the path's errors,
   # then the body's.
   defp with_request(conversation_id, model, body, fun) do

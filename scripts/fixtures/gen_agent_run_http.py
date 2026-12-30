@@ -263,6 +263,11 @@ NAMES = [
     "mcpadd",
     "mcppre",
     "mcpdup",
+    "condense",
+    "compact",
+    "nocond",
+    "noopcond",
+    "overflow",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -329,6 +334,16 @@ DEFAULT_MODE = "{0o666-umask}"
 FERNET = re.compile(r"gAAAAA[A-Za-z0-9_\-]+=*")
 
 
+FORGOTTEN = re.compile(r'("forgotten_event_ids":\s*\[)([^\]]*)(\])')
+
+
+def _sorted_ids(m):
+    inner = m.group(2)
+    sep = ", " if ", " in inner else ","
+    items = sorted(x.strip() for x in inner.split(",")) if inner.strip() else []
+    return m.group(1) + sep.join(items) + m.group(3)
+
+
 class Norm:
     def __init__(self, root, llm_url):
         self.root = str(root)
@@ -346,7 +361,9 @@ class Norm:
         text = TIME.sub("{time}", text)
         text = HOSTNAME.sub(r"\1{hostname}\2", text)
         text = USERNAME.sub(r"\1{username}\2", text)
-        return LATENCY.sub(lambda m: m.group(0).split(":")[0] + ': "{' + m.group(1) + '}"', text)
+        text = LATENCY.sub(lambda m: m.group(0).split(":")[0] + ': "{' + m.group(1) + '}"', text)
+        # A Condensation's forgotten ids are a set, written in hash order.
+        return FORGOTTEN.sub(_sorted_ids, text)
 
     def _uuid(self, m):
         value = m.group(0)
@@ -875,7 +892,17 @@ def ordered(root, retried=False, paused_in_wait=False, titled=False):
                 # A reply whose every call was refused runs nothing: the
                 # stats land as the step ends, before the next step.
                 refused = calls and before.get("kind") == "AgentErrorEvent"
-                if not (reply or actions or failed or again or paused or title or analysis or waited or refused):
+                # A condenser's summary call lands its stats right after
+                # the Condensation; an overflowing call before the request.
+                # The condenser's LLM, registered as the run starts, writes
+                # its zero usage right after the running status.
+                condensed = before.get("kind") == "Condensation" or after.get("kind") == "CondensationRequest"
+                registered = (
+                    before.get("key") == "execution_status"
+                    and before.get("value") == "running"
+                    and "condenser" in json.dumps(event.get("value", {}).get("usage_to_metrics", {}))
+                )
+                if not (reply or actions or failed or again or paused or title or analysis or waited or refused or condensed or registered):
                     if os.environ.get("QA_DEBUG"):
                         print("unordered:", [(e.get("kind"), e.get("key") or e.get("tool_name")) for e in log[max(0, i - 2) : i + 2]], file=sys.stderr)
                     return False
@@ -3572,6 +3599,113 @@ MCP_ADD_SCENARIOS = [
 ]
 
 
+def cond_agent(conv, condenser, message=None):
+    """A create with an agent body (its condenser smaller than the settings allow)."""
+    body = {
+        "conversation_id": "{dashed:" + conv + "}",
+        "workspace": {"working_dir": "{root}/ws/" + conv},
+        "agent": {"kind": "Agent", "llm": llm(), "tools": [], "condenser": condenser},
+        "autotitle": False,
+    }
+    if message is not None:
+        body["initial_message"] = {"role": "user", "content": [{"type": "text", "text": message}]}
+    return http("create " + conv, A, "POST", body, async_=message is not None)
+
+
+SUMMARIZING = {"kind": "LLMSummarizingCondenser", "llm": llm(usage_id="condenser"), "max_size": 6, "keep_first": 1}
+OVERFLOW = {
+    "status": 400,
+    "json": {
+        "error": {
+            "message": "This model's maximum context length is 8192 tokens. However, your messages resulted in 9100 tokens. Please reduce the length of the messages.",
+            "type": "invalid_request_error",
+            "param": "messages",
+            "code": "context_length_exceeded",
+        }
+    },
+}
+CONDENSER_SCENARIOS = [
+    {
+        "name": "a condenser summarizing the oldest turns",
+        "llm": [
+            completion("One.", 1),
+            completion("Two.", 2),
+            completion("Three.", 3),
+            completion("Summary of the first turns.", 4),
+            completion("Four.", 5),
+            completion("Five.", 6),
+        ],
+        "steps": [
+            cond_agent("condense", SUMMARIZING, "First."),
+            wait("condense"),
+            http("a message, run", A + "/{condense}/events", "POST", message("Second."), async_=True),
+            wait("condense"),
+            http("a message, run", A + "/{condense}/events", "POST", message("Third."), async_=True),
+            wait("condense"),
+            http("a message, run", A + "/{condense}/events", "POST", message("Fourth."), async_=True),
+            wait("condense"),
+            http("a message, run", A + "/{condense}/events", "POST", message("Fifth."), async_=True),
+            wait("condense"),
+            http("its events", A + "/{condense}/events/search?limit=100"),
+            http("the conversation", A + "/{condense}"),
+        ],
+    },
+    {
+        "name": "compacting a conversation on request",
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [
+            completion("One.", 1),
+            completion("Two.", 2),
+            completion("Three.", 3),
+            completion("A summary on request.", 4),
+            completion("Four.", 5),
+            completion("A summary after the restart.", 6),
+        ],
+        "steps": [
+            cond_agent("compact", {**SUMMARIZING, "max_size": 240}, "First."),
+            wait("compact"),
+            http("a message, run", A + "/{compact}/events", "POST", message("Second."), async_=True),
+            wait("compact"),
+            http("a message, run", A + "/{compact}/events", "POST", message("Third."), async_=True),
+            wait("compact"),
+            http("condense", A + "/{compact}/condense", "POST", {}),
+            http("its events", A + "/{compact}/events/search?limit=100"),
+            http("a message, run", A + "/{compact}/events", "POST", message("Fourth."), async_=True),
+            wait("compact"),
+            http("its events after the turn", A + "/{compact}/events/search?limit=100&sort_order=TIMESTAMP_DESC"),
+            cond_agent("nocond", None),
+            http("no condenser", A + "/{nocond}/condense", "POST", {}),
+            cond_agent("noopcond", {"kind": "NoOpCondenser"}),
+            http("a no-op condenser", A + "/{noopcond}/condense", "POST", {}),
+            http("unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/condense", "POST", {}),
+            http("a bad id", A + "/nope/condense", "POST", {}),
+            {"op": "restart", "name": "a restart"},
+            http("condense after a restart", A + "/{compact}/condense", "POST", {}),
+            http("its events after the restart", A + "/{compact}/events/search?limit=100&sort_order=TIMESTAMP_DESC"),
+        ],
+    },
+    {
+        "name": "a condensation after the context window overflows",
+        "llm": [
+            completion("One.", 1),
+            completion("Two.", 2),
+            OVERFLOW,
+            completion("A summary after the overflow.", 3),
+            completion("Three.", 4),
+        ],
+        "steps": [
+            cond_agent("overflow", {**SUMMARIZING, "max_size": 240}, "First."),
+            wait("overflow"),
+            http("a message, run", A + "/{overflow}/events", "POST", message("Second."), async_=True),
+            wait("overflow"),
+            http("a message, run", A + "/{overflow}/events", "POST", message("Third."), async_=True),
+            wait("overflow"),
+            http("its events", A + "/{overflow}/events/search?limit=100"),
+        ],
+    },
+]
+
+
 def main():
     os.umask(UMASK)
     only = sys.argv[1:] or None
@@ -3589,7 +3723,7 @@ def main():
         "session_key": SESSION_KEY,
         "ids": IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

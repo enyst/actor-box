@@ -240,6 +240,15 @@ defmodule ActorBox.LLM.Client do
 
     kind =
       cond do
+        # map_provider_exception: a context window exceeded first (LiteLLM's
+        # ContextWindowExceededError or the SDK's own patterns), then a
+        # malformed history; both send the agent to its condenser.
+        kind in [:bad_request, :api_error, :server] and context_window?(message, body) ->
+          :context_window
+
+        kind in [:bad_request, :api_error, :server] and malformed_history?(message) ->
+          :malformed_history
+
         kind == :bad_request and auth_text?(message) ->
           :auth
 
@@ -254,6 +263,51 @@ defmodule ActorBox.LLM.Client do
       end
 
     %Error{kind: kind, status: status, message: message, quota: quota?(status, message, body)}
+  end
+
+  # LiteLLM's ContextWindowExceededError (exception_mapping_utils) and the
+  # SDK's LONG_PROMPT_PATTERNS.
+  @context_window_patterns [
+    "this model's maximum context length is",
+    "longer than the model's maximum context length",
+    "requested token count exceeds the model's maximum context length",
+    "contextwindowexceedederror",
+    "prompt is too long",
+    "input length and `max_tokens` exceed context limit",
+    "please reduce the length of",
+    "exceeds the available context size",
+    "context length exceeded",
+    "input exceeds the context window",
+    "context window exceeds limit"
+  ]
+
+  defp context_window?(message, body) do
+    text = String.downcase(message)
+
+    Enum.any?(@context_window_patterns, &String.contains?(text, &1)) or
+      Regex.match?(
+        ~r/\\?["']code\\?["']\s*:\s*\\?["']context_length_exceeded\\?["']/,
+        to_string(body)
+      )
+  end
+
+  # MALFORMED_HISTORY_PATTERNS.
+  @malformed_history_patterns [
+    "tool_use ids were found without `tool_result` blocks immediately after",
+    "`tool_use` ids were found without `tool_result` blocks immediately after",
+    "each `tool_use` block must have a corresponding `tool_result` block in the next message",
+    "each tool_use must have a single result",
+    "found multiple `tool_result` blocks with id:",
+    "unexpected `tool_use_id` found in `tool_result` blocks",
+    "each `tool_result` block must have a corresponding `tool_use` block in the previous message",
+    "must be followed by tool messages responding to each 'tool_call_id'",
+    "messages with role 'tool' must be a response to a preceding message with 'tool_calls'",
+    "failed to parse tool call arguments as json"
+  ]
+
+  defp malformed_history?(message) do
+    text = String.downcase(message)
+    Enum.any?(@malformed_history_patterns, &String.contains?(text, &1))
   end
 
   @content_policy_patterns [

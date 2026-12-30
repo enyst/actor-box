@@ -794,9 +794,9 @@ Not matched:
   retried classes or a 408, 409, 429 or 5xx status, never an exhausted
   quota (`insufficient_quota`, `usage_limit_reached`, a spent budget). The
   text is LiteLLM's when the error body carries a message, else
-  `HTTP <status>: <body>`. Context-window errors
-  are not told apart (no condensation), and stuck detection, budgets
-  (`max_budget_per_run`), hooks and the condenser do not act.
+  `HTTP <status>: <body>`. Context-window and malformed-history errors
+  are told apart and handed to the condenser (see "the condenser" below);
+  stuck detection, budgets (`max_budget_per_run`) and hooks do not act.
 - Only what the recording shows is checked byte for byte: an
   `openai/` model on a custom `base_url`. Reasoning effort, prompt caching
   (`cache_control` markers, which `caching_prompt` adds for Anthropic
@@ -1403,6 +1403,34 @@ What the replay pins down, as the SDK's `LocalConversation` does it:
 - A switch during a turn applies to the next LLM call. The call in flight
   keeps the usage id of the LLM that made it; its detail records take the
   label of the model registered under that id when it ends.
+
+## F06, the condenser
+
+Three scenarios recorded from the Python server (`gen_agent_run_http.py`):
+"a condenser summarizing the oldest turns", "compacting a conversation on
+request" and "a condensation after the context window overflows".
+
+- The LLM's view applies each `Condensation` (forgotten events dropped, a
+  `CondensationSummaryEvent` with id `{id}-summary` placed at the summary
+  offset) and notes a trailing `CondensationRequest`.
+- `LLMSummarizingCondenser` acts before a step: softly when the view holds
+  more than `max_size` events, hard after a request. It keeps `keep_first`
+  events and the newest half, cut only where the SDK's manipulation indices
+  allow (not inside a batch of tool calls, between a call and its result, or
+  inside a tool loop that starts with thinking blocks), and asks its LLM
+  with the SDK's `summarizing_prompt` (`priv/python/summarizing_system.txt`).
+  A soft condensation that cannot be made is skipped; a hard one falls back
+  to the SDK's hard context reset, then `NoCondensationAvailableException`.
+- A context-window error from the model (`LLMContextWindowExceedError`) or a
+  malformed-history error appends a `CondensationRequest` and continues when
+  the condenser handles requests; otherwise the run fails with the error.
+- `POST /api/conversations/{id}/condense`: 404 "Conversation not found",
+  409 for no condenser or one that does not handle requests (the event
+  service's wording), else a request and a condensation over the history
+  before any action still waiting for its result, made at once under the
+  state lock. A failed summary is a 500.
+- Not ported: the condenser's token limit (`max_tokens`), and other
+  condenser kinds acting (`NoOpCondenser` and pipelines are kept as data).
 
 ## F19, MCP servers added to a conversation
 
