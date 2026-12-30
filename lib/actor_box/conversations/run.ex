@@ -2318,7 +2318,16 @@ defmodule ActorBox.Conversations.Run do
         locked(conv_dir, fn ->
           with {:ok, _, _} <- mcp_unclaimed(dir, hex, servers),
                :ok <-
-                 if(added, do: MCP.Sessions.install(hex, added, Object.keys(servers)), else: :ok) do
+                 if(added,
+                   do:
+                     MCP.Sessions.install(
+                       hex,
+                       added,
+                       Object.keys(servers),
+                       agent_tool_names(dir, hex)
+                     ),
+                   else: :ok
+                 ) do
             entry = Loaded.get(dir, hex)
             agent = Model.get(entry.state, "agent")
             config = Model.get(agent, "mcp_config") || %Object{}
@@ -2352,6 +2361,16 @@ defmodule ActorBox.Conversations.Run do
       if result != :ok and added, do: MCP.Sessions.discard(added)
       if result == :ok, do: publish_state(dir, hex)
       result
+    end
+  end
+
+  # The names of the tools the agent has now (`AgentBase._tools`).
+  defp agent_tool_names(dir, hex) do
+    entry = Loaded.get(dir, hex)
+
+    case prepare(entry.state, Map.get(entry, :launched, false), Map.get(entry, :tool_profiles)) do
+      {:ok, ready} -> Enum.map(ready.tools, & &1.name)
+      _ -> []
     end
   end
 

@@ -107,28 +107,34 @@ defmodule ActorBox.MCP.Sessions do
   end
 
   @doc """
-  Add what `start_added/3` started to conversation `key`'s tools:
-  `:ok`, or `{:error, message}` when a tool's name is taken (the
-  servers are then closed).
+  Add what `start_added/3` started to conversation `key`'s tools
+  (`add_runtime_tools`): `:ok`, or `{:error, message}` when two of the new
+  tools share a name or one takes the name of a tool the agent has
+  (`agent_tools`, its MCP tools among them); the servers are then closed.
   """
-  def install(key, {clients, tools}, names) do
+  def install(key, {clients, tools}, names, agent_tools \\ []) do
     :global.trans({__MODULE__, key}, fn ->
       current =
         with [{_, tools}] <- :ets.lookup(@table, {:tools, key}), do: tools, else: (_ -> [])
 
-      taken = MapSet.new(current, & &1.name)
+      taken = MapSet.new(Enum.map(current, & &1.name) ++ agent_tools)
+      new = Enum.map(tools, & &1.name)
 
-      case Enum.filter(tools, &MapSet.member?(taken, &1.name)) do
-        [] ->
+      case {new -- Enum.uniq(new), Enum.filter(new, &MapSet.member?(taken, &1))} do
+        {[_ | _] = twice, _} ->
+          for {_, pid} <- clients, do: Client.close(pid)
+          {:error, "Duplicate runtime tool names found: " <> py_set(twice)}
+
+        {[], []} ->
           for {name, pid} <- clients, do: :ets.insert(@table, {{:client, key, name}, pid})
 
           for name <- names, do: :ets.delete(@table, {:failed, key, name})
           :ets.insert(@table, {{:tools, key}, current ++ tools})
           :ok
 
-        conflicts ->
+        {[], conflicts} ->
           for {_, pid} <- clients, do: Client.close(pid)
-          {:error, "Duplicate tool names found: " <> py_set(Enum.map(conflicts, & &1.name))}
+          {:error, "Duplicate tool names found: " <> py_set(conflicts)}
       end
     end)
   end

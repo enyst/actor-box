@@ -1427,6 +1427,12 @@ message") with the test MCP server, and replayed. What it pins down
   it), for `transport: "sse"`, and for an `ACPAgent`; 422 for a server
   without `command` or `url`, an unknown field, or a non-UUID id; 404 for
   an unknown conversation. A disabled server is stored, not started.
+- An added server whose tool would take the name of one the agent has
+  (a client tool, a built-in, another server's) is a 400 `Duplicate tool
+  names found: {'x'}` (scenario "an added MCP server whose tool name is
+  taken"), and two new tools sharing a name a 400 `Duplicate runtime tool
+  names found: {'x'}` (`test/actor_box/mcp/sessions_test.exs`); nothing is
+  added.
 - The agent's `mcp_config` gains the servers (a state update), and once
   the conversation has events their names join `runtime_mcp_servers`.
   When it is reopened, those servers' tools stay prefixed, and only the

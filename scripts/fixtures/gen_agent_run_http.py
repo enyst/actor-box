@@ -262,6 +262,7 @@ NAMES = [
     "composer2",
     "mcpadd",
     "mcppre",
+    "mcpdup",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3518,6 +3519,25 @@ MCP_ADD_SCENARIOS = [
             http("a message after the restart", A + "/{mcpadd}/events", "POST", message("Echo again."), async_=True),
             wait("mcpadd"),
             http("its events after the restart", A + "/{mcpadd}/events/search?limit=100&sort_order=TIMESTAMP_DESC"),
+        ],
+    },
+    {
+        "name": "an added MCP server whose tool name is taken",
+        "files": MCP_SERVER,
+        "llm": [completion("Hello.", 1), completion("Still here.", 2)],
+        "steps": [
+            create(
+                "create with a client tool",
+                "mcpdup",
+                "First.",
+                client_tools=[{"name": "qa-dup_echo", "description": "Echo on the client."}],
+            ),
+            wait("mcpdup"),
+            http("a server with that tool", A + "/{mcpdup}/mcp", "POST", {"mcp_servers": {"qa-dup": MCP_TST}}),
+            http("the conversation", A + "/{mcpdup}"),
+            http("a message, run", A + "/{mcpdup}/events", "POST", message("Again."), async_=True),
+            wait("mcpdup"),
+            http("its events", A + "/{mcpdup}/events/search?limit=100"),
         ],
     },
     {
