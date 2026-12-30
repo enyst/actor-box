@@ -198,6 +198,9 @@ defmodule ActorBox.Conversations.Loaded do
       conv_dir = Path.join(dir, id)
       activity = EventLog.activity(conv_dir)
       EventLog.forget(conv_dir)
+      # The conversation's close: its MCP servers stop (a reopen starts them
+      # again, which also makes its agent ready again).
+      ActorBox.MCP.Sessions.close(id)
       {dir, id, activity}
     end
   end

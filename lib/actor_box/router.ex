@@ -83,6 +83,7 @@ defmodule ActorBox.Router do
       :switch_reasoning_effort,
     {"GET", "/api/conversations/{conversation_id}/model_router"} => :model_router_get,
     {"POST", "/api/conversations/{conversation_id}/secrets"} => :conversation_secrets,
+    {"POST", "/api/conversations/{conversation_id}/mcp"} => :conversation_mcp,
     {"PATCH", "/api/conversations/{conversation_id}/model_router"} => :model_router_update,
     {"POST", "/api/conversations/{conversation_id}/model_router/routes"} => :model_router_route,
     {"POST", "/api/conversations/{conversation_id}/pause"} => :conversation_pause,
@@ -574,6 +575,9 @@ defmodule ActorBox.Router do
   defp apply_handler(:switch_profile, conn, %{"conversation_id" => id}),
     do: render(conn, ActorBox.Conversations.SwitchRoutes.switch_profile(id, conn.private[:body]))
 
+  defp apply_handler(:conversation_mcp, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.SwitchRoutes.add_mcp_servers(id, conn.private[:body]))
+
   defp apply_handler(:conversation_secrets, conn, %{"conversation_id" => id}),
     do: render(conn, ActorBox.Conversations.SwitchRoutes.update_secrets(id, conn.private[:body]))
 
@@ -1058,7 +1062,8 @@ defmodule ActorBox.Router do
       # decide which routes to call.
       capabilities: [
         "conversation_configuration_additions_v1",
-        "conversation_model_router_routes_v1"
+        "conversation_model_router_routes_v1",
+        "conversation_mcp_install_v1"
       ],
       app_backend_ingress_url: nil,
       max_foreground_terminal_timeout_seconds: nil,

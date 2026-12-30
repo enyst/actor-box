@@ -60,6 +60,7 @@ defmodule ActorBox.Conversations.Run do
   require Logger
 
   alias ActorBox.LLM.Router
+  alias ActorBox.MCP
   alias ActorBox.Agent.{Confirmation, Prompt, ToolCalls, Tools}
 
   alias ActorBox.Conversations.{
@@ -233,7 +234,11 @@ defmodule ActorBox.Conversations.Run do
 
     with :ok <- agent_kind(agent),
          {:ok, tools} <-
-           Tools.resolve(agent, working_dir, mcp: mcp_key(state), profiles: profiles),
+           Tools.resolve(agent, working_dir,
+             mcp: mcp_key(state),
+             runtime_mcp: Model.get(state, "runtime_mcp_servers") || [],
+             profiles: profiles
+           ),
          {:ok, {static, dynamic}} <-
            Prompt.build(agent, tools, registry,
              datetime_text: datetime,
@@ -2269,6 +2274,126 @@ defmodule ActorBox.Conversations.Run do
       Loaded.put(dir, hex, entry)
       :ok
     end)
+  end
+
+  @doc """
+  `LocalConversation.add_mcp_servers` on a loaded conversation, `servers`
+  an `Object` of name to `MCPServer` (decrypted with `cipher` first, as
+  the route does): `:ok` or `{:error, message}` (400). A conversation
+  whose servers have started starts the new ones before it answers,
+  their tools named `{server}_{tool}`; before that they are only
+  recorded and start with the others. Once the conversation has events
+  the names join the state's `runtime_mcp_servers`, which keeps their
+  tools prefixed when it is reopened. `${VAR}` references in the servers
+  are not expanded (`expand_mcp_servers` is not ported).
+  """
+  def add_mcp_servers(dir, hex, cipher, %Object{} = servers) do
+    conv_dir = Path.join(dir, hex)
+
+    servers = %Object{
+      pairs: for({name, server} <- servers.pairs, do: {name, decrypted(server, cipher)})
+    }
+
+    dumps = for {name, server} <- servers.pairs, do: {name, Model.dump(server, :plaintext)}
+
+    sse = Enum.find(dumps, fn {_, dump} -> Object.get(dump, "transport") == "sse" end)
+
+    with :ok <-
+           if(acp?(Loaded.get(dir, hex)),
+             do: {:error, "Runtime MCP additions require an OpenHands agent"},
+             else: :ok
+           ),
+         :ok <-
+           if(sse,
+             do: {:error, "Runtime MCP additions do not support SSE transport: #{elem(sse, 0)}"},
+             else: :ok
+           ),
+         {:ok, ready, started} <- locked(conv_dir, fn -> mcp_unclaimed(dir, hex, servers) end),
+         {:ok, added} <-
+           if(ready,
+             do: MCP.Sessions.start_added(hex, dumps, mcp_mask(dir, hex)),
+             else: {:ok, nil}
+           ) do
+      result =
+        locked(conv_dir, fn ->
+          with {:ok, _, _} <- mcp_unclaimed(dir, hex, servers),
+               :ok <-
+                 if(added, do: MCP.Sessions.install(hex, added, Object.keys(servers)), else: :ok) do
+            entry = Loaded.get(dir, hex)
+            agent = Model.get(entry.state, "agent")
+            config = Model.get(agent, "mcp_config") || %Object{}
+
+            config =
+              Enum.reduce(servers.pairs, config, fn {k, v}, acc -> Object.put(acc, k, v) end)
+
+            entry =
+              Lifecycle.set_field(
+                conv_dir,
+                entry,
+                "agent",
+                Model.put(agent, "mcp_config", config),
+                cipher
+              )
+
+            entry =
+              if started do
+                current = Model.get(entry.state, "runtime_mcp_servers") || []
+                names = current ++ Enum.reject(Object.keys(servers), &(&1 in current))
+                Lifecycle.set_field(conv_dir, entry, "runtime_mcp_servers", names, cipher)
+              else
+                entry
+              end
+
+            Loaded.put(dir, hex, entry)
+            :ok
+          end
+        end)
+
+      if result != :ok and added, do: MCP.Sessions.discard(added)
+      if result == :ok, do: publish_state(dir, hex)
+      result
+    end
+  end
+
+  defp decrypted(server, nil), do: server
+
+  defp decrypted(server, cipher) do
+    {:ok, server} = Model.validate("MCPServer", Model.dump(server, :plaintext), %{cipher: cipher})
+    server
+  end
+
+  # The names not taken by a server that is running or starting (a
+  # configured one whose startup failed can be added again):
+  # `{:ok, agent_ready, started}`.
+  defp mcp_unclaimed(dir, hex, servers) do
+    entry = Loaded.get(dir, hex)
+    config = entry.state |> Model.get("agent") |> Model.get("mcp_config")
+    configured = if match?(%Object{}, config), do: Object.keys(config), else: []
+    running = configured -- MCP.Sessions.failed(hex)
+
+    case Enum.sort(Enum.filter(Object.keys(servers), &(&1 in running))) do
+      [] ->
+        ready = MCP.Sessions.ready?(hex)
+        {:ok, ready, ready or EventLog.read(Path.join(dir, hex)) != []}
+
+      taken ->
+        {:error,
+         "MCP server already exists: [" <> Enum.map_join(taken, ", ", &("'" <> &1 <> "'")) <> "]"}
+    end
+  end
+
+  # `_mcp_start_failure_reason`'s masking: the conversation's secret
+  # values, then `redact_text_secrets`.
+  defp mcp_mask(dir, hex) do
+    entry = Loaded.get(dir, hex)
+
+    values =
+      SecretRegistry.resolve_uncached(
+        Path.expand(Path.join(dir, hex)),
+        SecretRegistry.sources(entry.state)
+      )
+
+    fn text -> text |> ActorBox.Tools.Terminal.mask(values) |> ActorBox.Redact.text_secrets() end
   end
 
   @doc "`_model_router_status` of a loaded conversation's agent LLM."

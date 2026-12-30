@@ -80,7 +80,7 @@ defmodule ActorBox.Agent.Tools do
 
     with {:ok, from_specs} <- collect(specs, &spec_tools(&1, parent_tools(specs, defaults))),
          {:ok, from_defaults} <- collect(defaults, &builtin_tools/1),
-         {:ok, from_mcp} <- mcp_tools(agent, opts[:mcp]) do
+         {:ok, from_mcp} <- mcp_tools(agent, opts[:mcp], opts[:runtime_mcp] || []) do
       from_specs =
         if is_binary(regex) do
           {:ok, pattern} = Regex.compile("\\A(?:" <> regex <> ")")
@@ -129,13 +129,15 @@ defmodule ActorBox.Agent.Tools do
       else: defaults
   end
 
-  defp mcp_tools(agent, key) do
+  defp mcp_tools(agent, nil, _runtime_added) do
     case Object.get(agent, "mcp_config") do
-      %Object{pairs: [_ | _]} = config when key != nil -> ActorBox.MCP.Sessions.tools(key, config)
       %Object{pairs: [_ | _]} -> {:error, "Not implemented in actor-box yet: MCP tools"}
       _ -> {:ok, []}
     end
   end
+
+  defp mcp_tools(agent, key, runtime_added),
+    do: ActorBox.MCP.Sessions.tools(key, Object.get(agent, "mcp_config"), runtime_added)
 
   defp collect(items, fun) do
     Enum.reduce_while(items, {:ok, []}, fn item, {:ok, acc} ->
