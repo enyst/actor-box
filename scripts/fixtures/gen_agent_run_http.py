@@ -3901,6 +3901,28 @@ INTELLIGENT_UI_SCENARIOS = [
         ],
     },
     {
+        # A slow helper call holds no lock: a message to the same
+        # conversation is answered at once while the helper works.
+        "name": "a message while the helper model works",
+        "llm": [
+            completion("Which colour?", 1),
+            gated(completion("Blue please\nGreen please", 2, 100, 6)),
+        ],
+        "steps": [
+            http("turn the feature on", "/api/settings/experimental/intelligent_ui", "PATCH", {"enabled": True}),
+            http("a helper LLM profile", "/api/profiles/qa-helper", "POST", {"llm": llm(), "include_secrets": True}),
+            http("pick the helper", IUI, "PATCH", {"helper_profile": "qa-helper"}),
+            create("create", "third", "Paint it."),
+            wait("third"),
+            {**http("suggested replies", A + "/{third}/suggested-replies", "POST", async_=True), "background": True},
+            {"op": "sleep", "name": "the helper call is in flight", "seconds": 1.0, "async": True},
+            http("a message meanwhile", A + "/{third}/events", "POST", message("Actually, red.", run=False), quick=True),
+            {"op": "release", "name": "the helper answers", "async": True},
+            {"op": "sleep", "name": "the replies come", "seconds": 1.0, "async": True},
+            http("its events", A + "/{third}/events/search?limit=100"),
+        ],
+    },
+    {
         "name": "a failing helper model",
         "llm": [
             completion("Which file should I open?", 1),

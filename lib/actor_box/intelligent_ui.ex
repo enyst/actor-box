@@ -115,13 +115,19 @@ defmodule ActorBox.IntelligentUI do
     gated(fn ->
       case API.uuid(conversation_id, ["path", "conversation_id"]) do
         {:ok, hex} ->
-          Lifecycle.with_service(
-            hex,
-            principal,
-            fn _entry -> replies_for(hex) end,
-            {:json, 404,
-             PyJSON.object(detail: "Conversation not found: #{ConvStore.dashed(hex)}")}
-          )
+          # get_event_service: the conversation is found (woken) under its
+          # lock; the log is read and the helper asked after, outside it, so
+          # a slow helper never holds up the conversation.
+          found =
+            Lifecycle.with_service(
+              hex,
+              principal,
+              fn _entry -> :found end,
+              {:json, 404,
+               PyJSON.object(detail: "Conversation not found: #{ConvStore.dashed(hex)}")}
+            )
+
+          if found == :found, do: replies_for(hex), else: found
 
         {:error, errors} ->
           Requests.unprocessable(errors)
@@ -647,9 +653,7 @@ defmodule ActorBox.IntelligentUI do
   ## Suggested replies
 
   defp replies_for(hex) do
-    events = EventLog.read(Path.join(ConvStore.dir(), hex))
-
-    case last_exchange(Enum.reverse(events)) do
+    case hex |> newest_first() |> last_exchange() do
       nil ->
         {:json, 200, replies_answer([], nil, nil)}
 
@@ -693,6 +697,22 @@ defmodule ActorBox.IntelligentUI do
     end
   end
 
+  # scan_events: the log newest first, each file read only when reached;
+  # unreadable files skipped.
+  defp newest_first(hex) do
+    Path.join(ConvStore.dir(), hex)
+    |> EventLog.files()
+    |> Enum.reverse()
+    |> Stream.flat_map(fn {_idx, _id, path} ->
+      with {:ok, raw} <- File.read(path),
+           {:ok, %Object{} = event} <- PyJSON.decode(raw) do
+        [event]
+      else
+        _ -> []
+      end
+    end)
+  end
+
   defp replies_answer(replies, event_id, helper) do
     helper = helper || %Object{}
 
@@ -717,7 +737,7 @@ defmodule ActorBox.IntelligentUI do
   """
   def last_exchange(newest_first) do
     newest_first
-    |> Enum.take(@events_read)
+    |> Stream.take(@events_read)
     |> Enum.reduce_while(nil, fn event, reply ->
       cond do
         reply == nil and starts_turn?(event) ->
