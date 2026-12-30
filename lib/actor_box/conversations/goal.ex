@@ -110,24 +110,66 @@ defmodule ActorBox.Conversations.Goal do
   reached (at most one short of its cap), with the resume prompt.
   """
   def resume(dir, hex) do
+    resume_last(dir, hex)
+  catch
+    # A saved count int() refuses (ValueError): a 400 with its words.
+    {:invalid, _} = invalid -> invalid
+  end
+
+  defp resume_last(dir, hex) do
     case last_status(Path.join(dir, hex)) do
       %Object{} = last ->
         if Object.get(last, "status") in ["complete", "capped"] do
           {:invalid, "no_resumable_goal"}
         else
-          cap = Object.get(last, "max_iterations")
-
-          controller = %{
-            objective: Object.get(last, "objective"),
-            max_iterations: cap,
-            iteration: min(Object.get(last, "iteration"), cap - 1)
-          }
-
-          schedule(dir, hex, controller, true)
+          with {:ok, controller} <- resumed(last),
+               do: schedule(dir, hex, controller, true)
         end
 
       _ ->
         {:invalid, "no_resumable_goal"}
+    end
+  end
+
+  @doc """
+  The loop `resume_goal_loop` rebuilds from the last status: the saved
+  counts read with `int()`, the round kept at least one short of the cap.
+  `{:ok, controller}` or `{:invalid, reason}` (Python's ValueError).
+  """
+  def resumed(%Object{} = last) do
+    cap = py_int(Object.get(last, "max_iterations"))
+
+    if cap < 1 do
+      {:invalid, "max_iterations must be >= 1."}
+    else
+      {:ok,
+       %{
+         objective: Object.get(last, "objective"),
+         max_iterations: cap,
+         iteration: min(py_int(Object.get(last, "iteration")), cap - 1)
+       }}
+    end
+  catch
+    {:invalid, _} = invalid -> invalid
+  end
+
+  # Python's int() of a saved JSON count: an integer, a float cut toward
+  # zero, or a string of an integer.
+  defp py_int(value) when is_integer(value), do: value
+  defp py_int(value) when is_float(value), do: trunc(value)
+  defp py_int(true), do: 1
+  defp py_int(false), do: 0
+
+  defp py_int(value) when is_binary(value) do
+    case value |> String.trim() |> String.replace("_", "") |> Integer.parse() do
+      {n, ""} ->
+        n
+
+      _ ->
+        throw(
+          {:invalid,
+           "invalid literal for int() with base 10: #{ActorBox.Settings.Validators.py_repr(value)}"}
+        )
     end
   end
 
@@ -378,6 +420,12 @@ defmodule ActorBox.Conversations.Goal do
   defp judge(dir, hex, objective) do
     entry = Loaded.get(dir, hex) || raise "the conversation closed"
     llm = entry.state |> Model.get("agent") |> Model.dump(:plaintext) |> Object.get("llm")
+    # A model router judges with the route it selects (RouterLLM.completion).
+    llm =
+      if ActorBox.LLM.Router.router?(llm),
+        do: elem(ActorBox.LLM.Router.select(llm), 1),
+        else: llm
+
     events = EventLog.read(Path.join(dir, hex))
 
     call = %Call{

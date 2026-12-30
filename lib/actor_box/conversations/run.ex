@@ -2090,6 +2090,13 @@ defmodule ActorBox.Conversations.Run do
   # Only an LLM the conversation registered (its usage id in the stats) is
   # metered; a title profile with a usage id of its own is not.
   defp registered?(entry, llm) do
+    # An LLM in the conversation's registry (a router's route, say) has its
+    # stats callback too, even when its usage is not in the stats yet.
+    Map.has_key?(Map.get(entry, :llm_registry, %{}), Object.get(llm, "usage_id") || "default") or
+      in_stats?(entry, llm)
+  end
+
+  defp in_stats?(entry, llm) do
     usage =
       entry.state
       |> Model.get("stats")

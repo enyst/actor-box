@@ -4082,6 +4082,44 @@ GOAL_SCENARIOS = [
         ],
     },
     {
+        # A message on a socket is a user's message too: it ends the loop.
+        "name": "a goal stopped by a socket message",
+        "llm": [
+            gated(completion("Working.", 1)),
+            completion("Blue it is.", 2),
+        ],
+        "steps": [
+            create("create", "first"),
+            {"op": "ws_open", "name": "events socket", "socket": "events", "path": "/sockets/events/{first}"},
+            {"op": "ws_recv", "name": "snapshot", "socket": "events"},
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Paint the fence."}, async_=True),
+            {"op": "llm_requests", "name": "the round runs", "count": 1, "async": True},
+            {"op": "ws_send", "name": "a socket message", "socket": "events", "text": json.dumps({"role": "user", "content": [{"type": "text", "text": "Use blue."}]}), "async": True},
+            {"op": "sleep", "name": "the message lands", "seconds": 0.5, "async": True},
+            {"op": "release", "name": "the round answers", "async": True},
+            wait_goal_step("first"),
+            {"op": "ws_close", "name": "close events", "socket": "events", "async": True},
+            http("its events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A model router judges with the route it has selected.
+        "name": "a goal judged on a pinned route",
+        "llm": [
+            completion("Done.", 1),
+            verdict(1.0, True, "", 2),
+        ],
+        "steps": [
+            create("create", "router"),
+            http("a route profile", "/api/profiles/qa-route", "POST", {"llm": llm(model="openai/fake-model-b", temperature=0.5), "include_secrets": True}),
+            http("add the profile as a route", A + "/{router}/model_router/routes", "POST", {"profile_name": "qa-route"}),
+            http("pin the route", A + "/{router}/model_router", "PATCH", {"selection": {"mode": "manual", "manual_route_name": "qa-route"}}),
+            http("a goal", A + "/{router}/goal", "POST", {"objective": "Finish."}, async_=True),
+            wait_goal_step("router"),
+            http("its events", A + "/{router}/events/search?limit=100"),
+        ],
+    },
+    {
         "name": "a goal stopped by the stop route",
         "llm": [
             gated(completion("Working.", 1)),

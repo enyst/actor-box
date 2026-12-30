@@ -415,6 +415,9 @@ defmodule ActorBox.Sockets.ConversationSocket do
   # reads it (the run asked for meets the one going), so the socket reads
   # on instead of waiting for the step.
   defp park_or_send(conv_dir, message, author) do
+    # A user's message ends a /goal loop going (EventService.send_message).
+    ActorBox.Conversations.Goal.stop(Path.dirname(conv_dir), Path.basename(conv_dir))
+
     if Run.running?(conv_dir) and Run.park_message(conv_dir, message, nil, author) == :parked,
       do: :ok,
       else: send_and_run(Path.basename(conv_dir), message, author)
