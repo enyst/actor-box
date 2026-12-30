@@ -2243,6 +2243,34 @@ defmodule ActorBox.Conversations.Run do
     end)
   end
 
+  @doc """
+  `EventService.update_secrets` then `LocalConversation.update_secrets`:
+  the sources added to the state's secret registry in place (no state
+  update, nothing written until the next change). A launched agent
+  profile's `secret_refs` gains the new names (meta.json).
+  """
+  def update_secrets(dir, hex, cipher, %Object{} = secrets) do
+    conv_dir = Path.join(dir, hex)
+
+    locked(conv_dir, fn ->
+      entry = Loaded.get(dir, hex)
+      registry = Model.get(entry.state, "secret_registry")
+
+      sources =
+        Enum.reduce(secrets.pairs, Model.get(registry, "secret_sources"), fn {k, v}, acc ->
+          Object.put(acc, k, v)
+        end)
+
+      state =
+        Model.put(entry.state, "secret_registry", Model.put(registry, "secret_sources", sources))
+
+      entry = %{entry | state: state}
+      entry = Lifecycle.add_secret_refs(conv_dir, entry, Object.keys(secrets), cipher)
+      Loaded.put(dir, hex, entry)
+      :ok
+    end)
+  end
+
   @doc "`_model_router_status` of a loaded conversation's agent LLM."
   def router_status(entry),
     do:

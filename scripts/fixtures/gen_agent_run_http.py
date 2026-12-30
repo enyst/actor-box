@@ -258,6 +258,8 @@ NAMES = [
     "switchlate",
     "router",
     "routerread",
+    "composer",
+    "composer2",
 ]
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
@@ -3438,6 +3440,38 @@ ROUTER_SCENARIOS = [
             http("a message, run", A + "/{routerread}/events", "POST", message("A question."), async_=True),
             wait("routerread"),
             http("after the run", A + "/{routerread}"),
+        ],
+    },
+    {
+        # Canvas's composer: "Add LLM Profile" saves a profile, adds it as a
+        # route and pins it; "Add secret" posts LookupSecrets by name.
+        "name": "adding a profile and secrets from the composer",
+        "llm": [completion("First answer.", 1), completion("From the added profile.", 2)],
+        "steps": [
+            create("create with a first message", "composer", "First question."),
+            wait("composer"),
+            http("save a profile", "/api/profiles/qa-composer", "POST", {"llm": llm(model="openai/fake-model-b"), "include_secrets": True}),
+            http("the router", A + "/{composer}/model_router"),
+            http("add it as a route", A + "/{composer}/model_router/routes", "POST", {"profile_name": "qa-composer", "route_name": "qa-composer"}),
+            http("pin it", A + "/{composer}/model_router", "PATCH", {"selection": {"mode": "manual", "manual_route_name": "qa-composer"}}),
+            http("a saved secret", "/api/settings/secrets", "PUT", {"name": "QA_TOKEN", "value": "qa-token-value", "description": "A QA token"}),
+            http("add secrets", A + "/{composer}/secrets", "POST", {"secrets": {
+                "QA_TOKEN": {"kind": "LookupSecret", "url": "/api/settings/secrets/QA_TOKEN", "description": "A QA token"},
+                "PLAIN": "plain-value",
+                "WRAPPED": {"value": "wrapped-value"},
+            }}),
+            http("the conversation", A + "/{composer}"),
+            http("its state updates", A + "/{composer}/events/search?kind=ConversationStateUpdateEvent"),
+            http("a message, run", A + "/{composer}/events", "POST", message("Second question."), async_=True),
+            wait("composer"),
+            http("after the turn", A + "/{composer}"),
+            http("secrets not an object", A + "/{composer}/secrets", "POST", {"secrets": 3}),
+            http("a bad secret", A + "/{composer}/secrets", "POST", {"secrets": {"X": 3}}),
+            http("no secrets", A + "/{composer}/secrets", "POST", {}),
+            http("secrets, unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/secrets", "POST", {"secrets": {}}),
+            http("an empty router table", A, "POST", {"conversation_id": "{dashed:composer2}", "workspace": {"working_dir": "{root}/ws/composer2"}, "agent": {"kind": "Agent", "llm": {"router_name": "base_router", "llms_for_routing": {}}}}),
+            {"op": "restart", "name": "a restart"},
+            http("after a restart", A + "/{composer}"),
         ],
     },
 ]

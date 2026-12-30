@@ -8322,6 +8322,21 @@
    "compact": false,
    "by_name": false
   },
+  "UpdateSecretsRequest": {
+   "fields": [
+    "secrets"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "UserRejectObservation": {
    "fields": [
     "id",
@@ -17125,6 +17140,20 @@
       "default": null
      }
     },
+    "type": "object"
+   },
+   "UpdateSecretsRequest": {
+    "properties": {
+     "secrets": {
+      "additionalProperties": {
+       "$ref": "#/$defs/SecretSource"
+      },
+      "type": "object"
+     }
+    },
+    "required": [
+     "secrets"
+    ],
     "type": "object"
    },
    "ACPToolCallEvent": {

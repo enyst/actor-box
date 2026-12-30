@@ -1411,8 +1411,16 @@ of a conversation" and "the model router when switching the model") and
 replayed against the same fake model; the reader cases (not loaded 409,
 archived 410, unknown 404, loaded 200) are in
 `conversations_lifecycle_http.json`. Canvas's picker adds a saved profile
-as a route, then pins it (`switchProfile`); actor-box now advertises
-`conversation_model_router_routes_v1`, which Canvas checks first.
+as a route, then pins it (`switchProfile`). Its composer offers "Add LLM
+Profile" and "Add secret" only with both `conversation_configuration_additions_v1`
+and `conversation_model_router_routes_v1`, which actor-box now advertises;
+the additions capability's other route, `POST
+/api/conversations/{id}/secrets`, is ported too (scenario "adding a profile
+and secrets from the composer"): the sources join the state's secret
+registry in place, so nothing is written (and `GET` does not show them)
+until the next change, as in Python; a launched profile's `secret_refs`
+gains the names. MCP additions stay behind `conversation_mcp_install_v1`,
+not advertised.
 
 What the replay pins down (`ActorBox.LLM.Router`, the SDK's base
 `RouterLLM`):
@@ -1421,7 +1429,8 @@ What the replay pins down (`ActorBox.LLM.Router`, the SDK's base
   (`AgentBase._validate_system_prompt_fields`), with its coercions
   (`model` defaults to `router`, the legacy `routing_mode`) and checks
   (no empty route table, known route names, the selection's
-  mode/route pairing). Another `router_name` is refused.
+  mode/route pairing), errors at the agent's location as pydantic gives a
+  ValidationError raised in a validator. Another `router_name` is refused.
 - Adding a route wraps a plain LLM under `base_route_name`; the profile
   is cached under `profile:<name>` like `switch_profile`'s. The route
   name defaults to the profile name when empty, as `or` does.

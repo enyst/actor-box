@@ -54,7 +54,10 @@ defmodule ActorBox.RouterTest do
       assert {200,
               %{
                 "implementation" => "actor-box",
-                "capabilities" => ["conversation_model_router_routes_v1"]
+                "capabilities" => [
+                  "conversation_configuration_additions_v1",
+                  "conversation_model_router_routes_v1"
+                ]
               }, _} =
                call(:get, "/server_info")
 

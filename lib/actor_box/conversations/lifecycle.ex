@@ -1039,6 +1039,25 @@ defmodule ActorBox.Conversations.Lifecycle do
     :ok
   end
 
+  @doc """
+  EventService.update_secrets: a launched agent profile's `secret_refs`
+  (when a list) gains the names it lacks, and meta.json is saved.
+  """
+  def add_secret_refs(conv_dir, entry, names, cipher) do
+    with %Model{} = profile <- Model.get(entry.stored, "launched_agent_profile"),
+         refs when is_list(refs) <- Model.get(profile, "secret_refs"),
+         new when new != refs <- Enum.uniq(refs ++ names),
+         true <- names != [] do
+      stored =
+        Model.put(entry.stored, "launched_agent_profile", Model.put(profile, "secret_refs", new))
+
+      write_meta(conv_dir, stored, cipher)
+      %{entry | stored: stored}
+    else
+      _ -> entry
+    end
+  end
+
   defp write_meta(conv_dir, stored, cipher) do
     data = Model.dump(stored, mode(cipher))
 

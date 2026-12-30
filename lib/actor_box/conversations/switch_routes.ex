@@ -151,6 +151,20 @@ defmodule ActorBox.Conversations.SwitchRoutes do
     end)
   end
 
+  @doc "`update_conversation_secrets`."
+  def update_secrets(conversation_id, body) do
+    with_request(conversation_id, "UpdateSecretsRequest", body, fn hex, request ->
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, _entry ->
+          :ok = Run.update_secrets(dir, hex, cipher, Model.get(request, "secrets"))
+          success()
+        end,
+        @not_found
+      )
+    end)
+  end
+
   # FastAPI's request validation of a whole-body model: the path's errors,
   # then the body's.
   defp with_request(conversation_id, model, body, fun) do

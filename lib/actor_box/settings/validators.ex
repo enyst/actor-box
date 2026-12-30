@@ -734,6 +734,28 @@ defmodule ActorBox.Settings.Validators do
   @doc false
   # Tool.validate_params (mode="before"): None becomes {}.
   def before_field("Tool", "params", nil, _loc), do: {:ok, %Object{}}
+
+  # UpdateSecretsRequest.convert_string_secrets: a plain string, or a dict
+  # with `value` and no `kind`, becomes a StaticSecret.
+  def before_field("UpdateSecretsRequest", "secrets", %Object{pairs: pairs}, _loc) do
+    {:ok,
+     %Object{
+       pairs:
+         Enum.map(pairs, fn
+           {k, v} when is_binary(v) ->
+             {k, PyJSON.object(kind: "StaticSecret", value: v)}
+
+           {k, %Object{} = v} ->
+             if Object.has_key?(v, "value") and not Object.has_key?(v, "kind"),
+               do: {k, PyJSON.object(kind: "StaticSecret", value: Object.get(v, "value"))},
+               else: {k, v}
+
+           other ->
+             other
+         end)
+     }}
+  end
+
   # ConversationTags: _validate_tags (`ConversationTags | None` keeps None).
   def before_field("UpdateConversationRequest", "tags", nil, _loc), do: {:ok, nil}
   def before_field(model, "tags", nil, _loc) when model in @tagged, do: {:ok, %Object{}}
@@ -1173,7 +1195,9 @@ defmodule ActorBox.Settings.Validators do
         if Object.has_key?(llm, "llms_for_routing") do
           case Object.get(llm, "router_name") do
             "base_router" ->
-              with {:ok, router, _} <- Model.nested("RouterLLM", llm, loc ++ ["llm"], ctx) do
+              # A ValidationError raised in the validator: its errors at
+              # the agent's location, as pydantic reports them.
+              with {:ok, router, _} <- Model.nested("RouterLLM", llm, loc, ctx) do
                 {:ok, Object.put(data, "llm", router)}
               end
 
