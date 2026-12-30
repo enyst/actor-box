@@ -1117,7 +1117,13 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 if step.get("background"):
                     # Sent while the later steps run; its answer is
                     # waited for at the end of the scenario.
-                    thread = threading.Thread(target=send, daemon=True)
+                    def guarded(send=send, out=out):
+                        try:
+                            send()
+                        except BaseException as error:  # reported at join
+                            out["_error"] = error
+
+                    thread = threading.Thread(target=guarded, daemon=True)
                     thread.start()
                     background.append((step, thread))
                 else:
@@ -1188,6 +1194,9 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
             thread.join(60)
             if thread.is_alive():
                 raise SystemExit(f"{scenario['name']}: {step['name']} never answered")
+        for out in steps:
+            if "_error" in out:
+                raise SystemExit(f"{scenario['name']}: {out['name']} failed: {out.pop('_error')!r}")
         for ws in sockets.values():
             try:
                 ws.__exit__(None, None, None)
