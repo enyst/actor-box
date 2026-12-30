@@ -645,6 +645,57 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert Object.get(closed, "updated_at") == Object.get(info, "updated_at")
   end
 
+  # A judge's answer as the first access after the idle TTL: the close is
+  # finished (activity saved, hold given back) and the answer dropped, and
+  # the judge is not killed in the middle of it.
+  test "a judge answer that meets the idle close finishes the close and is dropped" do
+    root = start(PyJSON.object(session_key: true))
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", [], true))
+    dir = Path.join(root, "conversations")
+    hex = String.replace(@ids["plain"], "-", "")
+    conv_dir = Path.join(dir, hex)
+    meta = Path.join(conv_dir, "meta.json")
+    Process.sleep(20)
+
+    message =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "text", text: "A note.")],
+        run: false
+      )
+
+    assert {200, _} = send_json(:post, "/api/conversations/#{hex}/events", message)
+    {200, info} = send_json(:get, "/api/conversations/#{hex}", nil)
+    test = self()
+
+    # Two judges out; the first answers first.
+    other = spawn(fn -> Process.sleep(:infinity) end)
+
+    judge =
+      spawn(fn ->
+        receive do
+          :answer ->
+            :ok = ActorBox.Conversations.Goal.meter_judge(dir, hex, nil, nil, nil)
+            send(test, :metered)
+        end
+      end)
+
+    for pid <- [judge, other],
+        do: :ets.insert(ActorBox.Conversations.Goal, {{:judge, Path.expand(conv_dir), pid}})
+
+    :sys.replace_state(ActorBox.Conversations.Loaded, fn st ->
+      Map.new(st, fn {k, e} -> {k, %{e | touched: e.touched - 1_300_000}} end)
+    end)
+
+    send(judge, :answer)
+    assert_receive :metered, 5_000
+    refute Process.alive?(other)
+    refute ActorBox.Conversations.Loaded.loaded?(dir, hex)
+    assert ActorBox.Conversations.EventLog.held() == []
+    {:ok, closed} = PyJSON.decode(File.read!(meta))
+    assert Object.get(closed, "updated_at") == Object.get(info, "updated_at")
+  end
+
   # Python and actor-box act on one directory in turn, each reading what
   # the other wrote: actor-box creates and patches, Python patches, archives
   # and answers; actor-box reads Python's events and deletes. Runs when

@@ -246,9 +246,12 @@ defmodule ActorBox.Conversations.Goal do
     # A judge call still out belongs to the closed conversation: its answer
     # is not metered into the next one.
     # Every one still out (a stopped loop's, then a resumed one's).
+    # A judge whose own answer met the close (its access found the
+    # conversation idle) is not killed in the middle of the close's
+    # bookkeeping: it is unlisted, and drops its answer (`meter_judge/5`).
     for {{:judge, _, pid} = key} <-
           :ets.match_object(@table, {{:judge, Path.expand(conv_dir), :_}}) do
-      Process.exit(pid, :kill)
+      if pid != self(), do: Process.exit(pid, :kill)
       :ets.delete(@table, key)
     end
 
@@ -448,10 +451,7 @@ defmodule ActorBox.Conversations.Goal do
       sync: true
     }
 
-    on_answer = fn response, info ->
-      Run.record_answer(dir, hex, call, response, info)
-      :ok
-    end
+    on_answer = fn response, info -> meter_judge(dir, hex, call, response, info) end
 
     # Its own process, not linked: a loop stopped while the judge works
     # leaves the call to finish and be metered, as Python's judge thread is.
@@ -488,6 +488,16 @@ defmodule ActorBox.Conversations.Goal do
       {:ok, response, _info, _metered} -> parse_verdict(to_string(response.content || ""))
       {:error, error} -> raise "the judge failed: #{Exception.message(error)}"
     end
+  end
+
+  @doc """
+  A judge's answer, metered while its conversation is still loaded. Every
+  close drops the conversation's judges, so one that finds it closed (its
+  own access closing it, idle) drops the answer rather than reopen it.
+  """
+  def meter_judge(dir, hex, call, response, info) do
+    if Loaded.get(dir, hex), do: Run.record_answer(dir, hex, call, response, info)
+    :ok
   end
 
   defp part(text), do: %{type: "text", text: text, cache_prompt: false}
