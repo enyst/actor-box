@@ -109,6 +109,68 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.ls!(Path.join(root, "conversations")) == []
   end
 
+  test "a coordinator whose first note cannot be delivered leaves no project" do
+    root = start(PyJSON.object(session_key: true))
+    persist = Path.join(root, "persist")
+    File.mkdir_p!(Path.join(persist, "profiles"))
+    File.mkdir_p!(Path.join(persist, "agent-profiles"))
+
+    File.write!(
+      Path.join([persist, "profiles", "qa-run.json"]),
+      PyJSON.encode!(
+        PyJSON.object(
+          model: "openai/fake-model",
+          api_key: "sk",
+          base_url: "http://127.0.0.1:9/v1"
+        )
+      )
+    )
+
+    # A terminal with parameters launches, but the agent cannot get ready
+    # here (actor-box answers 501 when the note is delivered).
+    id = "ffffffff-ffff-4fff-bfff-ffffffffffff"
+
+    File.write!(
+      Path.join([persist, "agent-profiles", "qa-sub.json"]),
+      PyJSON.encode!(
+        PyJSON.object(
+          schema_version: 4,
+          id: id,
+          name: "qa-sub",
+          llm_profile_ref: "qa-run",
+          tools: [
+            PyJSON.object(name: "terminal", params: PyJSON.object(terminal_type: "subprocess"))
+          ]
+        )
+      )
+    )
+
+    assert {200, _} =
+             send_json(
+               :patch,
+               "/api/settings/experimental/projects",
+               PyJSON.object(enabled: true)
+             )
+
+    assert {201, _} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+
+    body =
+      PyJSON.object(
+        name: "Alpha",
+        coordinator:
+          PyJSON.object(
+            agent_profile_id: id,
+            title: "Alpha",
+            source_conversation_id: @ids["plain"]
+          )
+      )
+
+    assert {501, _} = send_json(:post, "/api/projects", body)
+    assert {200, answer} = send_json(:get, "/api/projects", nil)
+    assert Object.get(answer, "projects") == []
+    assert File.ls!(Path.join(root, "workspace/projects")) == []
+  end
+
   test "a profile with several LLM routes and a worktree in a repository with commits answer 501" do
     root = start(PyJSON.object(session_key: true))
     persist = Path.join(root, "persist")
@@ -956,7 +1018,10 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     File.write!(root <> "-config.json", JSON.encode!(%{session_api_keys: keys}))
 
     env =
-      %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")}
+      %{
+        "OH_CONVERSATIONS_PATH" => Path.join(root, "conversations"),
+        "OH_WORKSPACE_PATH" => Path.join(root, "workspace")
+      }
       |> Map.merge(
         if Object.get(config, "secret_key") || jwt?,
           do: %{"OH_SECRET_KEY" => @secret_key},

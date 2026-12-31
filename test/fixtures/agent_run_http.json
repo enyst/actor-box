@@ -99,6 +99,7 @@
   "pcanvas": "c0ffee91-0000-4000-8000-000000000091",
   "coord": "c00d0001-0000-4000-8000-000000000001",
   "pcoord": "babe0001-0000-4000-8000-000000000001",
+  "coord2": "c00d0002-0000-4000-8000-000000000002",
   "delegate": "c0ffee92-0000-4000-8000-000000000092",
   "pdelegate": "c0ffee93-0000-4000-8000-000000000093",
   "skills": "c0ffee94-0000-4000-8000-000000000094",
@@ -143274,7 +143275,8 @@
    "name": "projects: a coordinator",
    "config": {
     "coordinator_ids": [
-     "coord"
+     "coord",
+     "coord2"
     ],
     "profile_ids": [
      "pcoord"
@@ -143607,6 +143609,52 @@
        "mode": "0o600"
       }
      }
+    },
+    {
+     "op": "http",
+     "name": "a profile whose LLM profile is missing",
+     "method": "POST",
+     "path": "/api/projects",
+     "body": {
+      "name": "Gamma",
+      "coordinator": {
+       "agent_profile_id": "{dashed:pdelegate}"
+      }
+     },
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Cannot start the coordinator from agent profile c0ffee93-0000-4000-8000-000000000093: LLM profile 'missing-ordinary-model' not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "only the started project is kept",
+     "method": "GET",
+     "path": "/api/projects",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "projects": [
+        {
+         "id": "{hex:1}",
+         "name": "  Beta \n release ",
+         "description": " Ship the beta. ",
+         "coordinator_conversation_id": "c00d0001000040008000000000000001",
+         "worker_agent_profile_id": null,
+         "own_working_dir": "{root}/workspace/projects/{hex:1}",
+         "archived_at": null,
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        }
+       ]
+      }
+     },
+     "changes": {}
     },
     {
      "op": "http",
@@ -144600,6 +144648,9 @@
    "files": {
     "{root}/persist/agent-profiles/qa-canvas.json": {
      "text": "{\"schema_version\": 4, \"agent_kind\": \"openhands\", \"id\": \"c0ffee91-0000-4000-8000-000000000091\", \"name\": \"qa-canvas\", \"revision\": 3, \"llm_profile_ref\": \"qa-run\", \"persona\": \"A terse helper.\", \"tools\": [{\"name\": \"terminal\"}, {\"name\": \"file_editor\"}, {\"name\": \"task_tracker\"}, {\"name\": \"start_child_conversation\"}]}"
+    },
+    "{root}/persist/agent-profiles/qa-missing.json": {
+     "text": "{\"schema_version\": 4, \"agent_kind\": \"openhands\", \"id\": \"c0ffee93-0000-4000-8000-000000000093\", \"name\": \"qa-missing\", \"revision\": 1, \"llm_profile_ref\": \"missing-ordinary-model\"}"
     }
    }
   }

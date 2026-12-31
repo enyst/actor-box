@@ -293,6 +293,7 @@ PROJECT_IDS = [f"facade{i:02d}-0000-4000-8000-{i:012d}" for i in range(1, 10)]
 # The same with delegation: the profile's task tool is scoped to its tools.
 # A project's coordinator, and the predefined coordinator profile.
 IDS.update(coord="c00d0001-0000-4000-8000-000000000001", pcoord="babe0001-0000-4000-8000-000000000001")
+IDS.update(coord2="c00d0002-0000-4000-8000-000000000002")
 IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
 # Skills: a profile launch's catalog, the workspace's, keywords, invoke_skill.
 IDS.update(skills="c0ffee94-0000-4000-8000-000000000094", pskills="c0ffee95-0000-4000-8000-000000000095")
@@ -4999,14 +5000,20 @@ PROJECT_SCENARIOS = [
         # coordinator's prompt preset, its <PROJECT> block and the project
         # tools in its first LLM request.
         "name": "projects: a coordinator",
-        "config": {"coordinator_ids": ["coord"], "profile_ids": ["pcoord"]},
+        "config": {"coordinator_ids": ["coord", "coord2"], "profile_ids": ["pcoord"]},
         "files": {
             "{root}/persist/agent-profiles/qa-canvas.json": {
                 "text": json.dumps(
                     {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pcanvas"], "name": "qa-canvas", "revision": 3, "llm_profile_ref": "qa-run", "persona": "A terse helper.",
                      "tools": [{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tracker"}, {"name": "start_child_conversation"}]}
                 )
-            }
+            },
+            # Names an LLM profile that was never saved: its launch fails.
+            "{root}/persist/agent-profiles/qa-missing.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pdelegate"], "name": "qa-missing", "revision": 1, "llm_profile_ref": "missing-ordinary-model"}
+                )
+            },
         },
         "llm": [streamed(["I coordinate ", "this project."], 1)],
         "steps": [
@@ -5029,6 +5036,8 @@ PROJECT_SCENARIOS = [
                     "coordinator": {"title": "Beta", "tags": {"clientsource": "canvas"}, "confirmation_policy": {"kind": "NeverConfirm"}, "max_iterations": 50},
                 },
             ),
+            http("a profile whose LLM profile is missing", P, "POST", {"name": "Gamma", "coordinator": {"agent_profile_id": "{dashed:pdelegate}"}}),
+            http("only the started project is kept", P),
             http("the predefined profile", "/api/agent-profiles/project-coordinator"),
             http("the coordinator", A + "/{coord}"),
             http("the board", P + "/" + P2 + "/conversations"),

@@ -80,10 +80,9 @@ defmodule ActorBox.Projects.Coordinator do
 
     case Lifecycle.start_in_project(body, role) do
       {:json, 201, info} ->
-        with :ok <- titled(id, title) do
-          if first_note, do: send_note(id, first_note)
-          {:ok, info}
-        end
+        with :ok <- titled(id, title),
+             :ok <- send_note(id, first_note),
+             do: {:ok, info}
 
       {:launch_failure, response} ->
         {:value_error,
@@ -133,26 +132,33 @@ defmodule ActorBox.Projects.Coordinator do
     end
   end
 
+  # The note sent and run; a failure is the caller's to roll back, as
+  # Python's send_message raising out of start_coordinator.
+  defp send_note(_id, nil), do: :ok
+
   defp send_note(id, text) do
     hex = String.replace(id, "-", "")
     message = PyJSON.object(role: "user", content: [PyJSON.object(type: "text", text: text)])
     {:ok, message} = Run.message(message)
 
-    {:ok, _entry} =
-      Lifecycle.with_woken(hex, fn dir, cipher, entry ->
-        with {:ok, entry} <-
-               Run.deliver(dir, hex, cipher, entry, message, nil, nil, @system_sender) do
-          Run.start(dir, hex)
-          {:ok, entry}
-        end
-      end)
-
-    :ok
+    Lifecycle.with_woken(hex, fn dir, cipher, entry ->
+      with {:ok, _entry} <-
+             Run.deliver(dir, hex, cipher, entry, message, nil, nil, @system_sender) do
+        Run.start(dir, hex)
+        :ok
+      end
+    end)
+    |> case do
+      :ok -> :ok
+      {:error, response} -> {:error, response}
+      response -> {:error, response}
+    end
   end
 
+  # str(exc) of the LaunchFailure: a structured detail's `message`.
   defp detail({:json, _status, body}) do
     case body do
-      %{detail: text} when is_binary(text) -> text
+      %{detail: text} -> to_text(text)
       %Object{} -> to_text(Object.get(body, "detail"))
       _ -> to_text(body)
     end
@@ -162,6 +168,14 @@ defmodule ActorBox.Projects.Coordinator do
   defp detail(other), do: inspect(other)
 
   defp to_text(text) when is_binary(text), do: text
+
+  defp to_text(%Object{} = detail) do
+    case Object.get(detail, "message") do
+      message when is_binary(message) -> message
+      _ -> PyJSON.encode!(detail)
+    end
+  end
+
   defp to_text(value), do: PyJSON.encode!(value)
 
   defp settings do
