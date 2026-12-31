@@ -577,6 +577,7 @@ defmodule ActorBox.Conversations.EventLog do
       remember_none(conv_dir, event)
       remember_activity(conv_dir, event)
       Subscribers.publish(conv_dir, next_idx, event)
+      ActorBox.Inbox.Outcome.observe(conv_dir, event)
       event
     end)
   end

@@ -208,7 +208,9 @@ defmodule ActorBox.AgentRunHTTPTest do
         Enum.reduce(Object.get(scenario, "steps"), {ctx, files(root)}, fn step, {ctx, before} ->
           ctx = run_step(step, ctx)
 
-          if Object.get(step, "async") do
+          # A scenario recorded without files (the inbox's tag writes race
+          # with its runs) compares none.
+          if Object.get(step, "async") || Object.get(scenario, "no_files") do
             {ctx, before}
           else
             after_ = files(root)
@@ -367,6 +369,39 @@ defmodule ActorBox.AgentRunHTTPTest do
                "#{name}: responses differ\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
 
         Map.put(ctx, :saved_ids, ids)
+
+      "tag_history" ->
+        # Every `tags` state update, in order.
+        path =
+          "/api/conversations/{" <>
+            Object.get(step, "conv") <>
+            "}/events/search?limit=100&kind=ConversationStateUpdateEvent"
+
+        {:ok, page} =
+          PyJSON.decode(request(PyJSON.object(method: "GET", path: path), ctx).resp_body)
+
+        got =
+          for item <- Object.get(page, "items"),
+              Object.get(item, "key") == "tags",
+              do: Object.get(item, "value")
+
+        want = Object.get(step, "tags")
+
+        assert got == want,
+               "#{name}: tags differ\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
+
+        ctx
+
+      "http_next_page" ->
+        # The page after `path`'s, by the next_page_id a fresh GET gives.
+        path = Object.get(step, "path")
+
+        {:ok, first} =
+          PyJSON.decode(request(PyJSON.object(method: "GET", path: path), ctx).resp_body)
+
+        next = path <> "&page_id=" <> URI.encode_www_form(Object.get(first, "next_page_id"))
+        step = Object.put(step, "path", next)
+        http_step(Object.put(step, "method", "GET"), ctx)
 
       "wait_title" ->
         wait_title(resolve("{" <> Object.get(step, "conv") <> "}", ctx))

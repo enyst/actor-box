@@ -60,6 +60,7 @@ defmodule ActorBox.Conversations.Loaded do
             # Closed as the sweep closes it: its MCP servers and judges go.
             ActorBox.MCP.Sessions.close(id)
             ActorBox.Conversations.Goal.drop(conv_dir)
+            ActorBox.Inbox.Outcome.drop(conv_dir)
             save_activity(dir, id, activity)
             nil
         end
@@ -71,9 +72,17 @@ defmodule ActorBox.Conversations.Loaded do
     # Its lease held while it is loaded (taken under the write that loads it).
     EventLog.hold(Path.join(dir, id))
     entry = Map.put(entry, :touched, now())
-    GenServer.call(__MODULE__, {:put, {dir, id}, entry})
+    fresh = GenServer.call(__MODULE__, {:put, {dir, id}, entry})
+    # A conversation going live: the inbox follows it (AttentionService.watch).
+    if fresh, do: ActorBox.Inbox.Outcome.watch(dir, id)
     entry
   end
+
+  @doc "The entry of `id` in `dir` as it is held, or nil; no access counted, nothing closed."
+  def peek(dir, id), do: GenServer.call(__MODULE__, {:get, {dir, id}})
+
+  @doc "The `{dir, id}` of every loaded conversation."
+  def keys, do: GenServer.call(__MODULE__, :keys)
 
   @doc """
   Count an access to `id` as activity (`EventService.touch`), without
@@ -84,6 +93,7 @@ defmodule ActorBox.Conversations.Loaded do
   @doc "Forget `id` (closed: archived, deleted or evicted). Returns nil."
   def drop(dir, id) do
     GenServer.call(__MODULE__, {:drop, {dir, id}})
+    ActorBox.Inbox.Outcome.drop(Path.join(dir, id))
     EventLog.release_hold(Path.join(dir, id))
     nil
   end
@@ -117,7 +127,11 @@ defmodule ActorBox.Conversations.Loaded do
 
   @impl true
   def handle_call({:get, key}, _from, state), do: {:reply, Map.get(state, key), state}
-  def handle_call({:put, key, entry}, _from, state), do: {:reply, :ok, Map.put(state, key, entry)}
+
+  def handle_call({:put, key, entry}, _from, state),
+    do: {:reply, not Map.has_key?(state, key), Map.put(state, key, entry)}
+
+  def handle_call(:keys, _from, state), do: {:reply, Map.keys(state), state}
 
   def handle_call({:drop, {dir, id} = key}, _from, state) do
     ActorBox.Conversations.EventLog.forget(Path.join(dir, id))
@@ -207,6 +221,7 @@ defmodule ActorBox.Conversations.Loaded do
       # again, which also makes its agent ready again).
       ActorBox.MCP.Sessions.close(id)
       ActorBox.Conversations.Goal.drop(conv_dir)
+      ActorBox.Inbox.Outcome.drop(conv_dir)
       {dir, id, activity}
     end
   end

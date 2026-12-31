@@ -1,0 +1,242 @@
+{
+ "generated_from": {
+  "openhands-sdk": "1.67.0",
+  "openhands-agent-server": "1.67.0"
+ },
+ "verdicts": [
+  {
+   "judgments": {},
+   "probability": 0.0,
+   "owed": "unfinished",
+   "note": "0.00 unfinished",
+   "needs_user": false,
+   "resolved": false
+  },
+  {
+   "judgments": {
+    "handled": 0.95,
+    "task_done": 0.92
+   },
+   "probability": 0.92,
+   "owed": "nothing",
+   "note": "0.92 nothing",
+   "needs_user": false,
+   "resolved": true
+  },
+  {
+   "judgments": {
+    "handled": 0.95,
+    "task_done": 0.92,
+    "asks_user": 0.19
+   },
+   "probability": 0.81,
+   "owed": "nothing",
+   "note": "0.81 nothing",
+   "needs_user": false,
+   "resolved": true
+  },
+  {
+   "judgments": {
+    "handled": 0.95,
+    "task_done": 0.92,
+    "asks_user": 0.2
+   },
+   "probability": 0.8,
+   "owed": "unclear",
+   "note": "0.80 unclear",
+   "needs_user": false,
+   "resolved": false
+  },
+  {
+   "judgments": {
+    "handled": 0.95,
+    "task_done": 0.92,
+    "reports_problem": 0.6
+   },
+   "probability": 0.4,
+   "owed": "check",
+   "note": "0.40 check",
+   "needs_user": false,
+   "resolved": false
+  },
+  {
+   "judgments": {
+    "handled": 0.6,
+    "task_done": 0.3,
+    "asks_user": 0.9,
+    "offers_choice": 0.7
+   },
+   "probability": 0.09999999999999998,
+   "owed": "answer",
+   "note": "0.10 answer",
+   "needs_user": true,
+   "resolved": false
+  },
+  {
+   "judgments": {
+    "handled": 0.9,
+    "task_done": 0.9,
+    "hands_off_review": 0.5,
+    "asks_to_check": 0.5
+   },
+   "probability": 0.5,
+   "owed": "review",
+   "note": "0.50 review",
+   "needs_user": true,
+   "resolved": false
+  },
+  {
+   "judgments": {
+    "handled": 0.9,
+    "task_done": 0.5
+   },
+   "probability": 0.5,
+   "owed": "unfinished",
+   "note": "0.50 unfinished",
+   "needs_user": false,
+   "resolved": false
+  },
+  {
+   "judgments": {
+    "handled": 1.0,
+    "task_done": 1.0,
+    "offers_choice": 0.49
+   },
+   "probability": 0.51,
+   "owed": "unclear",
+   "note": "0.51 unclear",
+   "needs_user": false,
+   "resolved": false
+  },
+  {
+   "judgments": {
+    "handled": 0.855,
+    "task_done": 0.86
+   },
+   "probability": 0.855,
+   "owed": "nothing",
+   "note": "0.85 nothing",
+   "needs_user": false,
+   "resolved": true
+  },
+  {
+   "judgments": {
+    "handled": 0.125,
+    "task_done": 0.135
+   },
+   "probability": 0.125,
+   "owed": "unfinished",
+   "note": "0.12 unfinished",
+   "needs_user": false,
+   "resolved": false
+  }
+ ],
+ "ask_lines": [
+  {
+   "text": null,
+   "line": null
+  },
+  {
+   "text": "",
+   "line": null
+  },
+  {
+   "text": "   \n\n  ",
+   "line": null
+  },
+  {
+   "text": "One line.",
+   "line": "One line."
+  },
+  {
+   "text": "First paragraph.\n\nSecond   paragraph\nwith a break.",
+   "line": "Second paragraph with a break."
+  },
+  {
+   "text": "Para one.\n\n\n\nPara two.\n\n   \n\n",
+   "line": "Para two."
+  },
+  {
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "line": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "line": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   "line": "…word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word"
+  },
+  {
+   "text": "Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 ",
+   "line": "…Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀 Ünïcödé 🚀"
+  }
+ ],
+ "replies": [
+  {
+   "text": "",
+   "error": "ValueError"
+  },
+  {
+   "text": "no json here",
+   "error": "ValueError"
+  },
+  {
+   "text": "{\"handled\": {\"probability\": 0.9}}",
+   "judgments": {
+    "handled": 0.9,
+    "task_done": 0.0,
+    "asks_user": 0.0,
+    "hands_off_review": 0.0,
+    "offers_choice": 0.0,
+    "asks_to_check": 0.0,
+    "reports_problem": 0.0
+   }
+  },
+  {
+   "text": "Sure:\n```json\n{\"handled\": {\"probability\": \"0.7\"}, \"task_done\": {\"probability\": true}}\n```\nDone {x}",
+   "error": "JSONDecodeError"
+  },
+  {
+   "text": "{\"handled\": {\"probability\": 1.5}, \"task_done\": {\"probability\": -2}, \"asks_user\": 0.9}",
+   "judgments": {
+    "handled": 1.0,
+    "task_done": 0.0,
+    "asks_user": 0.0,
+    "hands_off_review": 0.0,
+    "offers_choice": 0.0,
+    "asks_to_check": 0.0,
+    "reports_problem": 0.0
+   }
+  },
+  {
+   "text": "{\"handled\": {\"probability\": \"nope\"}, \"asks_user\": {\"probability\": null}, \"offers_choice\": {\"probability\": \" 0.25 \"}}",
+   "judgments": {
+    "handled": 0.0,
+    "task_done": 0.0,
+    "asks_user": 0.0,
+    "hands_off_review": 0.0,
+    "offers_choice": 0.25,
+    "asks_to_check": 0.0,
+    "reports_problem": 0.0
+   }
+  },
+  {
+   "text": "{\"handled\": {\"probability\": 0.9},}",
+   "error": "JSONDecodeError"
+  },
+  {
+   "text": "{\"handled\": {\"probability\": 1}, \"task_done\": {\"probability\": 0}, \"reports_problem\": {\"probability\": 0.5, \"why\": {\"a\": 1}}}",
+   "judgments": {
+    "handled": 1.0,
+    "task_done": 0.0,
+    "asks_user": 0.0,
+    "hands_off_review": 0.0,
+    "offers_choice": 0.0,
+    "asks_to_check": 0.0,
+    "reports_problem": 0.5
+   }
+  }
+ ]
+}

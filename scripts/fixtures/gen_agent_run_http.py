@@ -103,6 +103,7 @@ Run with the agent-server's venv:
 import base64
 import hashlib
 import json
+import urllib.parse
 import os
 import re
 import stat
@@ -1228,6 +1229,21 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                         # A quick step after a background one claims to
                         # overlap it: the background answer must still wait.
                         raise SystemExit(f"{scenario['name']}: {step['name']} ran after the background step answered")
+            elif kind == "tag_history":
+                # Every `tags` state update, in order: one chain writes them,
+                # though they interleave with a run's events.
+                base = A + "/" + resolve("{" + step["conv"] + "}", root, fake.url) + "/events"
+                items = client.get(base + "/search?limit=100&kind=ConversationStateUpdateEvent", headers=headers).json()["items"]
+                out["tags"] = [item.get("value") for item in items if item.get("key") == "tags"]
+            elif kind == "http_next_page":
+                # The page after `path`'s: its next_page_id (a timestamp,
+                # normalized in a recorded answer) read from a fresh GET.
+                path = resolve(step["path"], root, fake.url)
+                first = client.get(path, headers=step_headers(step, headers)).json()
+                response = client.get(path + "&page_id=" + urllib.parse.quote(first["next_page_id"]), headers=step_headers(step, headers))
+                out["status"] = response.status_code
+                out["content_type"] = response.headers.get("content-type")
+                out["response"] = body_json(response.text, norm)
             elif kind == "wait":
                 wait_run(client, resolve("{" + step["conv"] + "}", root, fake.url))
             elif kind == "wait_goal":
@@ -1283,7 +1299,9 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                     pass
             # A step that starts a run races with it: its files are
             # recorded with the next step that waits.
-            if not step.get("async"):
+            # A scenario whose background tag writes race with its runs
+            # (the inbox) records no files: their order is not fixed.
+            if not step.get("async") and not scenario.get("no_files"):
                 after = files(root)
                 out["changes"] = changes(before, after, norm)
                 before = after
@@ -1324,6 +1342,8 @@ def _scenario_out(scenario, fake, steps, norm):
         out["files"] = scenario["files"]
     if "gate_mint" in scenario:
         out["gate_mint"] = scenario["gate_mint"]
+    if scenario.get("no_files"):
+        out["no_files"] = True
     return out
 
 
@@ -4348,6 +4368,141 @@ INTELLIGENT_UI_SCENARIOS = [
 ]
 
 
+
+# The inbox (experimental `inbox`): after each turn the resolution judge (the
+# saved `resolution_judge` profile, a copy of the agent's LLM made on first
+# use) answers seven yes/no judgments in JSON, and the server tags the
+# conversation (`turn`, `ask`, `resolved`, `resolvenote`). The conversations
+# reuse names (NAMES ids stop below c0ffee90).
+INBOX = "/api/inbox"
+
+
+def judged(n, **probabilities):
+    """The judge's reply: every judgment at 0.05 unless given."""
+    names = ["handled", "task_done", "asks_user", "hands_off_review", "offers_choice", "asks_to_check", "reports_problem"]
+    return completion(json.dumps({k: {"probability": probabilities.get(k, 0.05)} for k in names}), n, 600, 60)
+
+
+DONE = {"handled": 0.95, "task_done": 0.92}
+
+
+def judged_step(count):
+    # The judge answers after the run's `finished`; its tags land just after.
+    return [
+        {"op": "llm_requests", "name": f"the judge was asked ({count})", "count": count},
+        {"op": "sleep", "name": "its tags land", "seconds": 1.0},
+    ]
+
+
+INBOX_SCENARIOS = [
+    {
+        "name": "the inbox: judged turns, resolve and reopen",
+        "no_files": True,
+        "llm": [
+            completion("Fixed the typo in README.md.", 1),
+            judged(2, **DONE),
+            completion("Which branch should I push to?\n\nMain or a new one?", 3),
+            judged(4, handled=0.6, task_done=0.3, asks_user=0.9, offers_choice=0.7),
+            completion("Pushed to main.", 5),
+            judged(6, handled=0.9, task_done=0.5),
+        ],
+        "steps": [
+            http("the inbox while it is off", INBOX),
+            http("resolve while it is off", INBOX + "/{first}/resolve", "POST"),
+            http("turn the inbox on", "/api/settings/experimental/inbox", "PATCH", {"enabled": True}),
+            http("an empty inbox", INBOX),
+            create("create", "first", "Fix the typo."),
+            wait("first"),
+            *judged_step(2),
+            http("counts", INBOX),
+            http("the resolved group", INBOX + "?group=resolved"),
+            http("the judge's profile", "/api/profiles"),
+            http("a message reopens it", A + "/{first}/events", "POST", message("Now push it."), async_=True),
+            wait("first"),
+            *judged_step(4),
+            http("it asks the user", INBOX + "?group=needs_you"),
+            http("the conversation", A + "/{first}"),
+            http("resolve it", INBOX + "/{first}/resolve", "POST"),
+            http("resolved by the user", INBOX + "?group=resolved"),
+            http("resolve again", INBOX + "/{first}/resolve", "POST"),
+            http("reopen it", INBOX + "/{first}/reopen", "POST"),
+            http("reopened: asking again", INBOX + "?group=needs_you"),
+            http("the answer", A + "/{first}/events", "POST", message("Main."), async_=True),
+            wait("first"),
+            *judged_step(6),
+            http("unfinished: idle", INBOX + "?group=idle"),
+            http("the conversation after", A + "/{first}"),
+            http("an unknown group", INBOX + "?group=nope"),
+            http("a zero limit", INBOX + "?limit=0"),
+            http("a limit over 100", INBOX + "?limit=101"),
+            http("a bad page id", INBOX + "?group=idle&page_id=nope"),
+            http("an unknown conversation", INBOX + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/resolve", "POST"),
+            http("a bad id", INBOX + "/nope/reopen", "POST"),
+            http("a client's attention tag", A + "/{first}", "PATCH", {"tags": {"turn": "finished"}}),
+            {"op": "tag_history", "name": "every tag change", "conv": "first"},
+            http("turn the inbox off", "/api/settings/experimental/inbox", "PATCH", {"enabled": False}),
+            http("off again", INBOX),
+        ],
+    },
+    {
+        "name": "the inbox: a failing judge and pages",
+        "no_files": True,
+        "llm": [
+            completion("I looked at it.\n\nThe config is fine.", 1),
+            completion("I cannot judge that.", 2, 600, 10),
+            completion("Done.", 3),
+            {"status": 400, "json": {"error": {"message": "The judge refused.", "type": "invalid_request_error"}}},
+            completion("All set.", 5),
+            judged(6, **DONE),
+        ],
+        "steps": [
+            http("turn the inbox on", "/api/settings/experimental/inbox", "PATCH", {"enabled": True}),
+            create("create", "second", "Check the config."),
+            wait("second"),
+            *judged_step(2),
+            create("create another", "third", "Clean up."),
+            wait("third"),
+            *judged_step(4),
+            create("and a third", "fourth", "Tidy the docs."),
+            wait("fourth"),
+            *judged_step(6),
+            http("counts", INBOX),
+            http("not JSON: it waits on the user", INBOX + "?group=needs_you"),
+            http("a page of one", INBOX + "?group=needs_you&limit=1"),
+            {"op": "http_next_page", "name": "the next page", "path": INBOX + "?group=needs_you&limit=1"},
+            http("resolved", INBOX + "?group=resolved"),
+            http("a conversation with no run", A, "POST", {"conversation_id": "{dashed:fifth}", "workspace": {"working_dir": "{root}/ws/fifth"}, "agent_settings": {"llm": llm()}, "autotitle": False}),
+            http("idle", INBOX + "?group=idle"),
+        ],
+    },
+    {
+        # The judge still reads the first reply when the user writes again:
+        # its verdict is dropped, the turn shown finished, then reopened.
+        "name": "the inbox: a new message cancels the judge",
+        "no_files": True,
+        "llm": [
+            completion("Wrote the docs.", 1),
+            gated(judged(2, **DONE)),
+            completion("Added the changelog too.", 3),
+            judged(4, **DONE),
+        ],
+        "steps": [
+            http("turn the inbox on", "/api/settings/experimental/inbox", "PATCH", {"enabled": True}),
+            create("create", "sixth", "Write the docs."),
+            wait("sixth"),
+            {"op": "llm_requests", "name": "the judge is reading", "count": 2},
+            {"op": "sleep", "name": "the turn shows finished", "seconds": 0.5},
+            http("a message meanwhile", A + "/{sixth}/events", "POST", message("Also the changelog."), async_=True),
+            wait("sixth"),
+            *judged_step(4),
+            {"op": "release", "name": "the first judge answers, too late"},
+            http("resolved by the second verdict", INBOX + "?group=resolved"),
+            {"op": "tag_history", "name": "every tag change", "conv": "sixth"},
+        ],
+    },
+]
+
+
 def main():
     _ordering_cases()
     os.umask(UMASK)
@@ -4366,7 +4521,7 @@ def main():
         "session_key": SESSION_KEY,
         "ids": IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

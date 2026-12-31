@@ -286,6 +286,16 @@ defmodule ActorBox.Conversations.API do
   # _refresh_execution_statuses: re-read the status of each state whose
   # signature changed (or was never verified); a changed state also drops
   # its cached ConversationInfo.
+  @doc """
+  `list_cataloged_conversations`: the catalog with refreshed execution
+  statuses (as the status-filtered search reads it), as `{dir, cipher,
+  catalog}`.
+  """
+  def cataloged do
+    {dir, cipher, catalog} = catalog()
+    {dir, cipher, refresh_statuses(dir, catalog)}
+  end
+
   defp refresh_statuses(dir, catalog) do
     records =
       Map.new(catalog.records, fn {id, record} ->
@@ -354,7 +364,8 @@ defmodule ActorBox.Conversations.API do
     |> Enum.map(fn {k, v} -> {String.replace_invalid(k), String.replace_invalid(v)} end)
   end
 
-  defp last(query, name) do
+  @doc false
+  def last(query, name) do
     Enum.reduce(query, nil, fn {k, v}, found -> if k == name, do: v, else: found end)
   end
 
@@ -375,7 +386,8 @@ defmodule ActorBox.Conversations.API do
   end
 
   # `int` with gt=0, le=100.
-  defp int_param(query, name, default) do
+  @doc false
+  def int_param(query, name, default) do
     case last(query, name) do
       nil ->
         {:ok, default}
@@ -417,7 +429,8 @@ defmodule ActorBox.Conversations.API do
     end
   end
 
-  defp enum_param(query, name, values, default) do
+  @doc false
+  def enum_param(query, name, values, default) do
     case last(query, name) do
       nil ->
         {:ok, default}
