@@ -51,6 +51,11 @@ defmodule ActorBox.Contract do
       media: "application/json",
       schema: "ResolveConversationRequest",
       required: false
+    },
+    {"PUT", "/api/projects/{project_id}/memory/{name}"} => %{
+      media: "application/json",
+      schema: "WriteMemoryRequest",
+      required: true
     }
   }
 

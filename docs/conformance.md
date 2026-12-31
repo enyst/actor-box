@@ -2169,9 +2169,31 @@ Python draws a project's id before it checks the worker profile, so a
 refused create uses up an id; actor-box does the same.
 
 Not ported yet: a coordinator started with the project (`coordinator` in
-the create request answers 501), the transcript route, artifacts, comments,
-channels and memory. A member's `PATCH` keeps its reserved tags in a fixed
+the create request answers 501), artifacts, comments and channels. A
+member's `PATCH` keeps its reserved tags in a fixed
 order where Python walks a frozenset (hash-seeded).
+
+### Project memory and a member's transcript
+
+`Projects.Memory` and `Projects.MemoryAPI` port `ProjectMemoryStore` and
+its routes: `GET .../memory` (the index first, then topic files by name),
+and `GET`, `PUT` and `DELETE .../memory/{name}`. Names are `MEMORY.md` or
+lowercase topic names (`memory.md` is refused: 400). A revision is the
+first 16 hex digits of the SHA-256 of the file's bytes; a write or delete
+whose revision is stale answers 409 with the current file. Files are at
+most 64 KiB (413). Writes and deletes need an open project and take the
+project's files lock (`projects/.locks/<hex>.lock`, `Projects.Files`),
+the same `flock` as Python's `project_files_lock`. One difference: a
+file's `updated_at` comes from its mtime in whole seconds, since Erlang's
+`File.stat` has no finer mtime; Python gives microseconds.
+
+`GET .../conversations/{conversation_id}/messages` is a member's
+transcript: the user's, the agent's and other conversations' messages and
+the agent's `finish`, on the active branch, oldest first, each cut at 4000
+code points. An archived member stays readable; a reader does not wake a
+conversation (409 when it is not loaded, as for other reads).
+
+Recorded: "projects: memory" and "projects: a member's transcript".
 
 ## Workspace-session cookie
 

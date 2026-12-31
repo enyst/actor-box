@@ -8947,6 +8947,22 @@
    "compact": false,
    "by_name": false
   },
+  "WriteMemoryRequest": {
+   "fields": [
+    "content",
+    "base_revision"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "_RemoteMCPServerSpec": {
    "fields": [
     "type",
@@ -17693,6 +17709,28 @@
       "type": "string"
      }
     },
+    "type": "object"
+   },
+   "WriteMemoryRequest": {
+    "properties": {
+     "content": {
+      "type": "string"
+     },
+     "base_revision": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "content"
+    ],
     "type": "object"
    },
    "ACPToolCallEvent": {
