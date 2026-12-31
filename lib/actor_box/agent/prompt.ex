@@ -15,10 +15,11 @@ defmodule ActorBox.Agent.Prompt do
   `SOUL.md`, memory in both variants, the security policy, the risk tiers
   with `cli_mode`, tool guidance, the model-specific `<IMPORTANT>`), an
   inline `system_prompt`, and the dynamic repository context and available
-  skills (`AgentContext._partition_skills`, `_resolve_dynamic_data`), custom
-  suffix, secrets (flat and by scope) and date. What needs the parts not
-  ported yet answers `{:error, reason}`: a memory or project context, a custom template or security policy file,
-  and the project presets.
+  skills (`AgentContext._partition_skills`, `_resolve_dynamic_data`), the
+  `<PROJECT>` block, custom suffix, secrets (flat and by scope) and date;
+  the `project_coordinator` and `project_worker` presets too. What needs the
+  parts not ported yet answers `{:error, reason}`: a memory context, the
+  planning preset, a custom template or security policy file.
   """
 
   alias ActorBox.Agent.Data
@@ -29,6 +30,7 @@ defmodule ActorBox.Agent.Prompt do
   @spec_data Data.get("model_prompt_spec")
   @default_filename "system_prompt.j2"
   @default_policy "security_policy.j2"
+  @presets Object.get(@prompt, "presets")
 
   @doc """
   `{:ok, {static, dynamic | nil}}` for an agent (its plaintext dump, an
@@ -48,19 +50,30 @@ defmodule ActorBox.Agent.Prompt do
     policy = Object.get(agent, "security_policy_filename")
 
     cond do
-      Object.get(agent, "system_prompt") == nil and filename != @default_filename ->
+      Object.get(agent, "system_prompt") == nil and preset(filename) == nil ->
         unsupported("a system prompt template other than #{@default_filename}")
 
       policy not in [nil, "", @default_policy] ->
         unsupported("a custom security policy file")
 
-      match?(%Object{}, context) and
-          (present?(Object.get(context, "memory_context")) or
-             present?(Object.get(context, "project_context"))) ->
-        unsupported("a memory or project context")
+      match?(%Object{}, context) and present?(Object.get(context, "memory_context")) ->
+        unsupported("a memory context")
 
       true ->
         :ok
+    end
+  end
+
+  # AgentBase._prompt_preset: the static sections of a built-in prompt
+  # filename (the planning preset is not ported).
+  defp preset(@default_filename), do: Object.get(@prompt, "static")
+
+  defp preset(filename) do
+    by_filename = Object.get(@presets, "by_filename")
+
+    case Object.get(by_filename, filename) do
+      name when is_binary(name) -> Object.get(Object.get(@presets, "static"), name)
+      _ -> nil
     end
   end
 
@@ -81,14 +94,19 @@ defmodule ActorBox.Agent.Prompt do
         kwargs = template_kwargs(agent)
         persona = persona(kwargs)
 
-        @prompt
-        |> Object.get("static")
+        (Object.get(agent, "system_prompt_filename") || @default_filename)
+        |> preset()
         |> Enum.flat_map(fn entry ->
           name = Object.get(entry, "name")
 
-          if Object.get(entry, "replaced_by_persona") and persona != nil,
-            do: [],
-            else: List.wrap(render(name, Object.get(entry, "body"), kwargs, guidance, persona))
+          if Object.get(entry, "replaced_by_persona") and persona != nil do
+            []
+          else
+            name
+            |> render(Object.get(entry, "body"), kwargs, guidance, persona)
+            |> insert(Object.get(entry, "insert"))
+            |> List.wrap()
+          end
         end)
         |> join()
     end
@@ -101,12 +119,34 @@ defmodule ActorBox.Agent.Prompt do
     |> Enum.join("\n\n")
   end
 
+  # project._insert_before_close: the project's lines last inside the block.
+  defp insert(nil, _), do: nil
+  defp insert(block, nil), do: block
+
+  defp insert(block, [tag, text]) do
+    close = "</#{tag}>"
+
+    case :binary.matches(block, close) do
+      [] ->
+        String.trim_trailing(block) <> "\n" <> text
+
+      matches ->
+        {at, len} = List.last(matches)
+        head = binary_part(block, 0, at)
+        tail = binary_part(block, at + len, byte_size(block) - at - len)
+        String.trim_trailing(head) <> "\n" <> text <> "\n" <> close <> tail
+    end
+  end
+
   defp render("persona", _body, _kwargs, _guidance, persona), do: persona
 
   defp render("soul", _body, kwargs, _g, _p) do
     soul = truthy_text(Object.get(kwargs, "soul_content")) || Object.get(@prompt, "default_soul")
     "<SOUL>\n#{soul}\n</SOUL>"
   end
+
+  # The coordinator's <MEMORY> is fixed text.
+  defp render("memory", body, _kwargs, _g, _p) when is_binary(body), do: body
 
   defp render("memory", _body, kwargs, _g, _p) do
     guidance =
@@ -323,6 +363,7 @@ defmodule ActorBox.Agent.Prompt do
         texts =
           [
             if(repo != [], do: repo_context(repo)),
+            project_context(context),
             if(available != [], do: available_skills(Catalog.to_prompt(available))),
             if(is_binary(suffix) and String.trim(suffix) != "", do: suffix),
             if(secrets != [], do: secrets_section(secrets)),
@@ -387,6 +428,19 @@ defmodule ActorBox.Agent.Prompt do
       repo
     end
   end
+
+  # ProjectContextSection.
+  defp project_context(%Object{} = context) do
+    case Object.get(context, "project_context") do
+      text when is_binary(text) ->
+        if String.trim(text) != "", do: "<PROJECT>\n#{String.trim(text)}\n</PROJECT>"
+
+      _ ->
+        nil
+    end
+  end
+
+  defp project_context(_), do: nil
 
   defp repo_context(repo) do
     blocks =

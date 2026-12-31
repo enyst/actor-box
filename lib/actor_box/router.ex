@@ -1313,7 +1313,10 @@ defmodule ActorBox.Router do
       capabilities: [
         "conversation_configuration_additions_v1",
         "conversation_model_router_routes_v1",
-        "conversation_mcp_install_v1"
+        "conversation_mcp_install_v1",
+        # Projects can be archived, and a project created without a
+        # working_dir gets a folder the server makes and removes with it.
+        "projects_archive_v1"
       ],
       app_backend_ingress_url: nil,
       max_foreground_terminal_timeout_seconds: nil,

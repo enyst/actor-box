@@ -85,6 +85,8 @@ defmodule ActorBox.AgentRunHTTPTest do
 
       Application.delete_env(:actor_box, :project_ids)
       Application.delete_env(:actor_box, :comment_ids)
+      Application.delete_env(:actor_box, :coordinator_ids)
+      Application.delete_env(:actor_box, :project_profile_ids)
       ActorBox.Conversations.Catalog.reset()
       ActorBox.Conversations.Loaded.reset()
       ActorBox.Tools.Terminal.Sessions.close_all()
@@ -953,7 +955,23 @@ defmodule ActorBox.AgentRunHTTPTest do
       "beef" <> n <> String.duplicate("0", 24)
     end)
 
-    env = %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")}
+    # A coordinator's id and a predefined project profile's, as the
+    # recorder fixes them: the scenario's names, in order.
+    for {key, field} <- [coordinator_ids: "coordinator_ids", project_profile_ids: "profile_ids"] do
+      names = Object.get(config, field) || []
+      taken = :counters.new(1, [])
+
+      Application.put_env(:actor_box, key, fn ->
+        :counters.add(taken, 1, 1)
+        Map.fetch!(@ids, Enum.at(names, :counters.get(taken, 1) - 1))
+      end)
+    end
+
+    env = %{
+      "OH_CONVERSATIONS_PATH" => Path.join(root, "conversations"),
+      "OH_WORKSPACE_PATH" => Path.join(root, "workspace")
+    }
+
     ActorBox.Config.put(ActorBox.Config.load(env, Path.join(root, "config.json")))
     ActorBox.Conversations.Catalog.reset()
     ActorBox.Conversations.Loaded.reset()

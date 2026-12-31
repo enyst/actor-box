@@ -131,6 +131,8 @@ import openhands.sdk.skills.skill as skill_module
 from openhands.agent_server.api import create_app
 import openhands.agent_server.projects_router as projects_router
 import openhands.agent_server.project_comments as project_comments
+import openhands.agent_server.project_profiles as project_profiles
+import openhands.agent_server.project_service as project_service
 from openhands.agent_server.config import Config
 
 SESSION_KEY = "qa-run-session-key"
@@ -289,6 +291,9 @@ IDS.update(canvas="c0ffee90-0000-4000-8000-000000000090", pcanvas="c0ffee91-0000
 FOREIGN_LEASE = {"owner_instance_id": "another-server", "generation": 7, "expires_at": 4102444800.0}
 PROJECT_IDS = [f"facade{i:02d}-0000-4000-8000-{i:012d}" for i in range(1, 10)]
 # The same with delegation: the profile's task tool is scoped to its tools.
+# A project's coordinator, and the predefined coordinator profile.
+IDS.update(coord="c00d0001-0000-4000-8000-000000000001", pcoord="babe0001-0000-4000-8000-000000000001")
+IDS.update(coord2="c00d0002-0000-4000-8000-000000000002")
 IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
 # Skills: a profile launch's catalog, the workspace's, keywords, invoke_skill.
 IDS.update(skills="c0ffee94-0000-4000-8000-000000000094", pskills="c0ffee95-0000-4000-8000-000000000095")
@@ -652,6 +657,8 @@ def make_config(root, config):
     return Config(
         session_api_keys=[SESSION_KEY],
         conversations_path=root / "conversations",
+        # A project's own coordinator folder goes under it.
+        workspace_path=root / "workspace",
         preload_tools=False,
         enable_browser=config.get("enable_browser", False),
         auth_public_keys=auth_public_keys() if config.get("auth") else [],
@@ -1059,6 +1066,13 @@ def run(fake, scenario):
     # Comment ids (and the comments file's temporary names) in order.
     comment_ids = (uuid.UUID(f"beef{n:04d}" + "0" * 24) for n in itertools.count(1))
     project_comments.uuid = types.SimpleNamespace(uuid4=lambda: next(comment_ids))
+    # A coordinator's id and a predefined project profile's: the scenario's
+    # `coordinator_ids` and `profile_ids` (names in IDS), in order.
+    config = scenario.get("config", {})
+    coordinators = iter(config.get("coordinator_ids", []))
+    profiles = iter(config.get("profile_ids", []))
+    project_service.uuid4 = lambda: uuid.UUID(IDS[next(coordinators)])
+    project_profiles.uuid4 = lambda: uuid.UUID(IDS[next(profiles)])
     os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
     # A profile launch adds the skill catalog; keep the public one out.
     os.environ["OH_PUBLIC_SKILLS_ENABLED"] = "false"
@@ -4978,6 +4992,60 @@ PROJECT_SCENARIOS = [
             http("archived", P + "/" + P1 + "/archive", "POST"),
             http("no comments on an archived project", AR + "/plan.md/comments", "POST", {"body": "late"}),
             http("but readable", CM),
+        ],
+    },
+    {
+        # A project started with its coordinator, as Canvas creates one: the
+        # predefined coordinator profile made from the active profile, the
+        # coordinator's prompt preset, its <PROJECT> block and the project
+        # tools in its first LLM request.
+        "name": "projects: a coordinator",
+        "config": {"coordinator_ids": ["coord", "coord2"], "profile_ids": ["pcoord"]},
+        "files": {
+            "{root}/persist/agent-profiles/qa-canvas.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pcanvas"], "name": "qa-canvas", "revision": 3, "llm_profile_ref": "qa-run", "persona": "A terse helper.",
+                     "tools": [{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tracker"}, {"name": "start_child_conversation"}]}
+                )
+            },
+            # Names an LLM profile that was never saved: its launch fails.
+            "{root}/persist/agent-profiles/qa-missing.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pdelegate"], "name": "qa-missing", "revision": 1, "llm_profile_ref": "missing-ordinary-model"}
+                )
+            },
+        },
+        "llm": [streamed(["I coordinate ", "this project."], 1)],
+        "steps": [
+            PROJECTS_ON,
+            http("an LLM profile", "/api/profiles/qa-run", "POST", {"llm": llm(), "include_secrets": True}),
+            http("an unknown coordinator profile", P, "POST", {"name": "Alpha", "coordinator": {"agent_profile_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"}}),
+            http("an unknown source conversation", P, "POST", {"name": "Alpha", "coordinator": {"source_conversation_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"}}),
+            http("a blank working dir", P, "POST", {"name": "Alpha", "coordinator": {"working_dir": ""}}),
+            http("another runtime", P, "POST", {"name": "Alpha", "coordinator": {"conversation_runtime": "docker"}}),
+            http("no profile to run", P, "POST", {"name": "Alpha", "coordinator": {"title": "Alpha"}}),
+            http("nothing was kept", P),
+            http("the profile is active", "/api/agent-profiles/{dashed:pcanvas}/activate", "POST"),
+            http(
+                "the project with its coordinator",
+                P,
+                "POST",
+                {
+                    "name": "  Beta \n release ",
+                    "description": " Ship the beta. ",
+                    "coordinator": {"title": "Beta", "tags": {"clientsource": "canvas"}, "confirmation_policy": {"kind": "NeverConfirm"}, "max_iterations": 50},
+                },
+            ),
+            http("a profile whose LLM profile is missing", P, "POST", {"name": "Gamma", "coordinator": {"agent_profile_id": "{dashed:pdelegate}"}}),
+            http("only the started project is kept", P),
+            http("the predefined profile", "/api/agent-profiles/project-coordinator"),
+            http("the coordinator", A + "/{coord}"),
+            http("the board", P + "/" + P2 + "/conversations"),
+            http("a member's tags stay", A + "/{coord}", "PATCH", {"tags": {"clientsource": "other"}}),
+            http("asked", A + "/{coord}/events", "POST", message("What is this project?"), async_=True),
+            wait("coord"),
+            http("its events", A + "/{coord}/events/search"),
+            http("archived with its folder", P + "/" + P2 + "/archive", "POST"),
         ],
     },
 ]

@@ -2168,9 +2168,41 @@ not yet made (an ordinary tag), since the recorder fixes the router's
 Python draws a project's id before it checks the worker profile, so a
 refused create uses up an id; actor-box does the same.
 
-Not ported yet: a coordinator started with the project (`coordinator` in
-the create request answers 501). A member's `PATCH` keeps its reserved tags in a fixed
-order where Python walks a frozenset (hash-seeded).
+A member's `PATCH` keeps its reserved tags in a fixed order where Python
+walks a frozenset (hash-seeded).
+
+### A project's coordinator
+
+`POST /api/projects` with `coordinator` starts the coordinator
+(`ActorBox.Projects.Coordinator`, `ProjectService.start_coordinator`): the
+given agent profile, else the predefined `project-coordinator` profile
+(`ActorBox.Projects.Profiles`, made once from the active OpenHands profile
+with the terminal, file editor and task tracker, no persona, and the
+active LLM profile when the base names an unsaved one), else the active
+profile. The launch adds the coordinator's role (`finalize`'s
+`project_role`): the `project_coordinator` prompt preset, the `<PROJECT>`
+block (name, goal, its own id, `MEMORY.md` cut at 6000 characters; checked
+against Python's text on `test/fixtures/project_prompt_cases.json`) and the
+project tools (`ask_user` for conversations when that feature is on).
+Without a `working_dir` the coordinator works in
+`workspace_path/projects/<id>`, which archiving removes. A failed start
+drops the record and that folder (422 for a launch failure or no profile),
+and a first note that cannot be delivered also deletes the coordinator it
+started (Python leaves that conversation behind). A terminal with
+parameters (`terminal_type: "subprocess"` and the like) is not ported, so
+a profile with one fails here where Python starts it.
+`source_conversation_id` starts it on the server's note (sender `system`).
+The prompt presets (`project_coordinator`, `project_worker`) are recorded
+from the SDK by `gen_agent_data.py`. The coordinator's turns are tagged as
+they end, never judged. `server_info` advertises `projects_archive_v1`.
+
+Recorded: "projects: a coordinator" (refusals, the rollback, the profile
+made, the first LLM request with the role's prompt and tools, the board).
+The recorder fixes `project_service.uuid4` and `project_profiles.uuid4`
+(the scenario's `coordinator_ids` and `profile_ids`). Not ported yet: the
+project tools run (each call answers that the tool has no executor), the
+coordinator's updates when a member finishes (`project_wake`), and the
+workers a coordinator starts.
 
 ### Project memory and a member's transcript
 

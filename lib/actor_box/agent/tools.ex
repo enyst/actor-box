@@ -42,6 +42,7 @@ defmodule ActorBox.Agent.Tools do
   @builtins Object.get(@tools, "builtins")
   @unsupported Object.get(@tools, "unsupported")
   @scoped Object.get(@tools, "scoped")
+  @with_params Object.get(@tools, "with_params")
   @scoped_definitions Object.get(@scoped, "definitions")
   @scoped_variants Object.get(@scoped, "variants")
   # The SDK's meta fields as every tool declares them (the terminal's).
@@ -162,6 +163,9 @@ defmodule ActorBox.Agent.Tools do
           do: scoped_tools(name, parent),
           else: spec_tools(Object.delete(spec, "params"), parent)
 
+      params.pairs != [] and param_variant(name, params) != nil ->
+        {:ok, param_variant(name, params)}
+
       params.pairs != [] ->
         {:error, "Not implemented in actor-box yet: tool parameters (#{name})"}
 
@@ -171,6 +175,14 @@ defmodule ActorBox.Agent.Tools do
       true ->
         {:error, "Not implemented in actor-box yet: the #{name} tool (#{reason(name)})"}
     end
+  end
+
+  # A spec the server itself starts with parameters, recorded with them.
+  defp param_variant(name, params) do
+    (Object.get(@with_params, name) || [])
+    |> Enum.find_value(fn variant ->
+      if Object.get(variant, "params") == params, do: Object.get(variant, "entries")
+    end)
   end
 
   # The canonical names of the agent's own tools (`_tool_names`).

@@ -49,14 +49,14 @@ defmodule ActorBox.Conversations.Launch do
   without a profile), or `{:error, response}`. `settings` is the server's
   `PersistedSettings` (or nil).
   """
-  def launch(request, cipher, settings) do
+  def launch(request, cipher, settings, project_role \\ nil) do
     additions = Model.get(request, "agent_launch_additions")
 
     with {:ok, agent, launched} <- source(request, cipher, settings),
          {:ok, client_tools} <-
            ClientTools.register(Model.get(request, "client_tools"), Map.keys(@tool_modules)),
          :ok <- worktree(request) do
-      {:ok, finalize(agent, additions, settings, client_tools), launched}
+      {:ok, finalize(agent, additions, settings, client_tools, project_role), launched}
     end
   end
 
@@ -453,7 +453,7 @@ defmodule ActorBox.Conversations.Launch do
 
   ## finalize
 
-  defp finalize(agent, additions, settings, client_tools) do
+  defp finalize(agent, additions, settings, client_tools, project_role) do
     agent = with_current_datetime(agent)
     agent = if load_memory?(settings), do: update_context(agent, "load_memory", true), else: agent
 
@@ -466,6 +466,8 @@ defmodule ActorBox.Conversations.Launch do
           agent
       end
 
+    agent = if project_role, do: with_project_role(agent, project_role), else: agent
+
     agent =
       case additions && Model.get(additions, "skills") do
         [_ | _] = skills -> with_launch_skills(agent, skills)
@@ -473,6 +475,29 @@ defmodule ActorBox.Conversations.Launch do
       end
 
     agent |> with_tools(client_tools) |> with_tools(experimental_tools(settings))
+  end
+
+  # _with_project_role: the role's prompt (unless the agent has an inline
+  # system_prompt), its project context and its tools. `role` is
+  # `%{prompt_filename, context, tools}`, the tools as `{name, params}`.
+  defp with_project_role(agent, role) do
+    agent =
+      if Model.get(agent, "system_prompt") == nil,
+        do: Model.put(agent, "system_prompt_filename", role.prompt_filename),
+        else: agent
+
+    agent =
+      case role.context do
+        text when is_binary(text) ->
+          if String.trim(text) == "",
+            do: agent,
+            else: update_context(agent, "project_context", String.trim(text))
+
+        _ ->
+          agent
+      end
+
+    with_tools(agent, Enum.map(role.tools, fn {name, params} -> tool(name, params) end))
   end
 
   defp context(agent) do

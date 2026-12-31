@@ -233,37 +233,56 @@ defmodule ActorBox.Inbox.Outcome do
     %{turn: turn, ask: ask, text: text} = ended
     tags = current(dir, hex)
 
-    if question_open?(tags) do
-      # The user has not answered the last question: it stays theirs.
-      {turn, ask} =
-        if turn != "asking", do: {"asking", Object.get(tags, "ask")}, else: {turn, ask}
+    cond do
+      question_open?(tags) ->
+        # The user has not answered the last question: it stays theirs.
+        {turn, ask} =
+          if turn != "asking", do: {"asking", Object.get(tags, "ask")}, else: {turn, ask}
 
-      set_turn(dir, hex, turn, ask)
-    else
-      {verdict, failed, shown} =
-        if ended.judged != nil and not Object.has_key?(tags, "resolved") do
-          # The board shows the turn finished while the judge reads it.
-          set_turn(dir, hex, turn, ask)
+        set_turn(dir, hex, turn, ask)
 
-          case judge(dir, hex, ended.judged, server) do
-            {:ok, verdict} ->
-              {verdict, false, true}
+      coordinator?(tags, hex) ->
+        # The coordinator's turns show as they ended; nothing judges or
+        # resolves the conversation the user steers the project from.
+        set_turn(dir, hex, turn, ask)
 
-            :cancelled ->
-              {nil, false, true}
+      true ->
+        judge_and_conclude(ended, dir, hex, server, tags, turn, ask, text)
+    end
+  end
 
-            {:error, message} ->
-              Logger.warning("Resolution judge failed for conversation #{hex}: #{message}")
-              {nil, true, true}
-          end
-        else
-          {nil, false, false}
+  # ProjectService._is_coordinator.
+  defp coordinator?(tags, hex) do
+    case ActorBox.Projects.member_of(tags) do
+      nil -> false
+      project -> Object.get(project, "coordinator_conversation_id") == hex
+    end
+  end
+
+  defp judge_and_conclude(ended, dir, hex, server, tags, turn, ask, text) do
+    {verdict, failed, shown} =
+      if ended.judged != nil and not Object.has_key?(tags, "resolved") do
+        # The board shows the turn finished while the judge reads it.
+        set_turn(dir, hex, turn, ask)
+
+        case judge(dir, hex, ended.judged, server) do
+          {:ok, verdict} ->
+            {verdict, false, true}
+
+          :cancelled ->
+            {nil, false, true}
+
+          {:error, message} ->
+            Logger.warning("Resolution judge failed for conversation #{hex}: #{message}")
+            {nil, true, true}
         end
-
-      # Stopped being tracked meanwhile: the verdict goes nowhere.
-      if not shown or tracked?(dir, hex) do
-        conclude(dir, hex, ended, turn, ask, text, verdict, failed, shown)
+      else
+        {nil, false, false}
       end
+
+    # Stopped being tracked meanwhile: the verdict goes nowhere.
+    if not shown or tracked?(dir, hex) do
+      conclude(dir, hex, ended, turn, ask, text, verdict, failed, shown)
     end
   end
 

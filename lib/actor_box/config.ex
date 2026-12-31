@@ -44,6 +44,7 @@ defmodule ActorBox.Config do
     bash_events_dir: :string,
     conversation_worktree_root: :string,
     workspace_root: :string,
+    workspace_path: :string,
     static_files_path: {:optional, :string},
     enable_browser: :boolean,
     enable_vscode: :boolean,
@@ -61,6 +62,7 @@ defmodule ActorBox.Config do
     :bash_events_dir,
     :conversation_worktree_root,
     :workspace_root,
+    :workspace_path,
     :static_files_path
   ]
 
