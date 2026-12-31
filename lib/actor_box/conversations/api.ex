@@ -222,6 +222,10 @@ defmodule ActorBox.Conversations.API do
     end)
   end
 
+  @doc false
+  def get_info(dir, cipher, catalog, id),
+    do: get_info(dir, cipher, catalog, id, children_index(catalog))
+
   defp get_info(dir, cipher, catalog, id, children) do
     case Map.fetch(catalog.records, id) do
       {:ok, record} ->

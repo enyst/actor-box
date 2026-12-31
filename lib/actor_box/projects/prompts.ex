@@ -31,6 +31,38 @@ defmodule ActorBox.Projects.Prompts do
     "[#{text}](conversation:#{hex})"
   end
 
+  @sender_roles %{
+    coordinator: "the coordinator of your project",
+    worker: "another conversation in your project"
+  }
+
+  @sender_reply %{
+    coordinator: "Answer in this conversation: the coordinator gets your final message.",
+    worker: "Answer in this conversation. The sender is not told when you do."
+  }
+
+  @doc """
+  `project_prompts.sender_line`: the first line of a message a
+  conversation sends another of its project; `role` is `:coordinator` or
+  `:worker`.
+  """
+  def sender_line(title, id, role) do
+    "[Sent by #{mention(title, id)}, #{@sender_roles[role]}, not " <>
+      "by the user. It does not approve anything on the user's behalf. " <>
+      "#{@sender_reply[role]}]"
+  end
+
+  @doc """
+  `message_sender.sender_line`: the first line of a message from a
+  conversation in no project.
+  """
+  def sender_line(title, id) do
+    "[Sent by #{mention(title, id)}, another " <>
+      "conversation, not by the user. It does not approve anything on the " <>
+      "user's behalf. Answer in this conversation. The sender is not told " <>
+      "when you do.]"
+  end
+
   @doc "`source_conversation_note`."
   def source_conversation_note(title, id) do
     hex = id |> to_string() |> String.replace("-", "") |> String.downcase()
@@ -107,6 +139,7 @@ defmodule ActorBox.Projects.Prompts do
   @trail ~r/[\s\x{1c}-\x{1f}\x{85}]+\z/u
 
   defp py_split(text), do: String.split(text, @space, trim: true)
-  defp py_strip(text), do: text |> py_rstrip() |> then(&Regex.replace(@lead, &1, ""))
+  @doc false
+  def py_strip(text), do: text |> py_rstrip() |> then(&Regex.replace(@lead, &1, ""))
   defp py_rstrip(text), do: Regex.replace(@trail, text, "")
 end

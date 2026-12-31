@@ -278,8 +278,11 @@ defmodule ActorBox.Conversations.Run do
   @doc """
   Check a message (a `Message` or `SendMessageRequest` dump) for what is
   ported: `{:ok, message}` (a plaintext `Message` dump) or `{:error, answer}`.
+  `sender_line`, the line a message another conversation sent opens with
+  (`ActorBox.Conversations.Sender`), goes first; such a request comes
+  without its `sender_conversation_id`.
   """
-  def message(%Object{} = request) do
+  def message(%Object{} = request, sender_line \\ nil) do
     content = Object.get(request, "content") || []
 
     cond do
@@ -296,6 +299,11 @@ defmodule ActorBox.Conversations.Run do
           PyJSON.object(detail: "Not implemented in actor-box yet: image content in a message")}}
 
       true ->
+        content =
+          if sender_line,
+            do: [PyJSON.object(type: "text", text: sender_line) | content],
+            else: content
+
         input = PyJSON.object(role: Object.get(request, "role") || "user", content: content)
         {:ok, model} = Model.validate("Message", input)
         {:ok, Model.dump(model, :plaintext, exclude_none: true)}
@@ -1688,8 +1696,8 @@ defmodule ActorBox.Conversations.Run do
   # _drain_inbox: the messages parked during the step saved in arrival
   # order (one already saved under its message_id is not saved again).
   defp drain_inbox(dir, hex, cipher, entry, inbox) do
-    Enum.reduce(inbox, entry, fn {message, message_id, author}, entry ->
-      case deliver(dir, hex, cipher, entry, message, message_id, author) do
+    Enum.reduce(inbox, entry, fn {message, message_id, author, sender}, entry ->
+      case deliver(dir, hex, cipher, entry, message, message_id, author, sender) do
         {:ok, entry} -> entry
         {:error, _} -> entry
       end
@@ -1702,12 +1710,15 @@ defmodule ActorBox.Conversations.Run do
   plaintext `Message` dump) is parked for the step to save when it ends
   (`:parked`); `:not_held` otherwise.
   """
-  def park_message(conv_dir, %Object{} = message, message_id, author \\ nil),
+  def park_message(conv_dir, %Object{} = message, message_id, author \\ nil, sender \\ nil),
     do:
       GenServer.call(
         __MODULE__,
-        {:park_message, Path.expand(conv_dir), {message, message_id, author}}
+        {:park_message, Path.expand(conv_dir), {message, message_id, author, sender}}
       )
+
+  defp tags_object(%Model{} = tags), do: Model.dump(tags, :plaintext)
+  defp tags_object(tags), do: tags
 
   # _aexecute_actions: the batch cut after a finish, each action run in
   # order and its result appended; a finish ends the run.
@@ -1724,6 +1735,8 @@ defmodule ActorBox.Conversations.Run do
     context = %{
       conv_dir: conv_dir,
       working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir"),
+      # The project tools read the project from the tags (conv_state.tags).
+      tags: tags_object(Model.get(entry.stored, "tags")),
       sources: sources,
       skills: context_skills(entry.state)
     }

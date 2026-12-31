@@ -133,6 +133,8 @@ import openhands.agent_server.projects_router as projects_router
 import openhands.agent_server.project_comments as project_comments
 import openhands.agent_server.project_profiles as project_profiles
 import openhands.agent_server.project_service as project_service
+import httpx
+import openhands.tools.project.impl as project_impl
 from openhands.agent_server.config import Config
 
 SESSION_KEY = "qa-run-session-key"
@@ -1194,11 +1196,44 @@ def without_terminal_executor():
     return lambda: registry._REG.__setitem__("terminal", original)
 
 
+# The project tools call the server they run in (OH_INTERNAL_SERVER_URL,
+# by default http://127.0.0.1:8000) with httpx; here that server is the
+# scenario's TestClient, so their client is it. Its answers are rebuilt as
+# httpx responses: the TestClient's are another package's (httpx2), whose
+# errors the tools would not catch.
+APP_CLIENT = []
+
+
+class _AppClient:
+    def __init__(self, timeout=None, transport=None):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def request(self, method, url, **kwargs):
+        answer = APP_CLIENT[0].request(method, url, **kwargs)
+        return httpx.Response(
+            answer.status_code,
+            headers=list(answer.headers.multi_items()),
+            content=answer.content,
+            request=httpx.Request(method, url),
+        )
+
+
+project_impl.httpx = types.SimpleNamespace(**{n: getattr(httpx, n) for n in dir(httpx) if not n.startswith("_")})
+project_impl.httpx.Client = _AppClient
+
+
 def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
     # A list so that a "restart" step can swap in a fresh server process
     # state (a new app over the same files: conversations wake cold).
     clients = [TestClient(create_app(make_config(root, config)), raise_server_exceptions=False)]
     clients[0].__enter__()
+    APP_CLIENT[:] = [clients[0]]
     try:
         _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
     finally:
@@ -1224,6 +1259,7 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 clients[0].__exit__(None, None, None)
                 clients[0] = TestClient(create_app(make_config(root, config)), raise_server_exceptions=False)
                 clients[0].__enter__()
+                APP_CLIENT[:] = [clients[0]]
                 client = clients[0]
             elif kind == "http":
                 path = resolve(step["path"], root, fake.url)
@@ -5046,6 +5082,86 @@ PROJECT_SCENARIOS = [
             wait("coord"),
             http("its events", A + "/{coord}/events/search"),
             http("archived with its folder", P + "/" + P2 + "/archive", "POST"),
+        ],
+    },
+    {
+        # The coordinator's project tools: each calls the server's own
+        # project routes (internal credential, acting conversation header).
+        # message_worker's delivery wakes the coordinator when the worker's
+        # turn ends (project_wake, not ported yet), so only its refusals run
+        # here; a message sent by another conversation is posted directly.
+        "name": "projects: the coordinator's tools",
+        "config": {"coordinator_ids": ["coord"], "profile_ids": ["pcoord"]},
+        "files": {
+            "{root}/persist/agent-profiles/qa-canvas.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pcanvas"], "name": "qa-canvas", "revision": 3, "llm_profile_ref": "qa-run",
+                     "tools": [{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tracker"}]}
+                )
+            },
+        },
+        "llm": [
+            streamed_tool_calls(
+                [
+                    [{"index": i, **c}]
+                    for i, c in enumerate(
+                        [
+                            call("t01", "list_workers", {}),
+                            call("t02", "read_project_memory", {"name": "notes.md"}),
+                            call("t03", "update_project_memory", {"name": "notes.md", "content": "# Notes\n\nShip on Friday.\n"}),
+                            call("t04", "read_project_memory", {"name": "notes.md"}),
+                            call("t05", "update_project_memory", {"name": "notes.md", "content": "stale", "base_revision": "0000000000000000"}),
+                            call("t06", "update_project_memory", {"name": "..", "content": "x"}),
+                            call("t07", "list_channels", {}),
+                            call("t08", "list_artifacts", {}),
+                            call("t09", "read_artifact", {"name": "plan.md"}),
+                            call("t10", "reply_artifact_comment", {"name": "plan.md", "comment_id": "beef00010000", "body": "Shortened."}),
+                            call("t11", "resolve_artifact_comment", {"name": "plan.md", "comment_id": "beef00010000"}),
+                            call("t12", "resolve_artifact_comment", {"name": "plan.md", "comment_id": "nope"}),
+                            editor("t13", "create", "{root}/workspace/projects/" + P1 + "/report.md", file_text="# Report\n\nAll good.\n"),
+                            call("t14", "write_artifact", {"path": "report.md"}),
+                            call("t15", "write_artifact", {"path": "report.md", "base_version": 7}),
+                            call("t16", "write_artifact", {"path": "report.md", "name": "second.md", "channel": "nope"}),
+                            call("t17", "write_artifact", {"path": "../outside.txt"}),
+                            call("t18", "read_artifact", {"name": "report.md", "path": "copies/report.md"}),
+                            call("t19", "read_artifact", {"name": "report.md"}),
+                            call("t20", "read_artifact", {"name": "missing.md"}),
+                            call("t21", "list_artifacts", {}),
+                            call("t22", "read_worker", {"conversation_id": IDS["first"], "limit": 5}),
+                            call("t23", "read_worker", {"conversation_id": IDS["coord"]}),
+                            call("t24", "read_worker", {"conversation_id": "nope"}),
+                            call("t25", "message_worker", {"conversation_id": "nope", "message": "Hi."}),
+                            call("t26", "message_worker", {"conversation_id": IDS["third"], "message": "Hi."}),
+                        ]
+                    )
+                ],
+                1,
+            ),
+            streamed(["All checked."], 2),
+        ],
+        "steps": [
+            PROJECTS_ON,
+            http("an LLM profile", "/api/profiles/qa-run", "POST", {"llm": llm(), "include_secrets": True}),
+            http("the profile is active", "/api/agent-profiles/{dashed:pcanvas}/activate", "POST"),
+            create("a worker", "first", tags={"project": P1}, title="Draft the notes"),
+            create("another worker", "second", tags={"project": P1}),
+            create("one outside", "third", title="Elsewhere"),
+            http("the project", P, "POST", {"name": "Alpha", "coordinator": {"title": "Alpha"}}),
+            upload("an artifact", AR, "plan.md", "# Plan\n\nShip it.\n"),
+            http("a comment on it", AR + "/plan.md/comments", "POST", {"body": "Please shorten."}),
+            http("from the coordinator", A + "/{first}/events", "POST", {**message("Start with the outline.", run=False), "sender_conversation_id": "{dashed:coord}"}),
+            http("from another worker", A + "/{first}/events", "POST", {**message("I have the data.", run=False), "sender_conversation_id": "{dashed:second}"}),
+            http("from outside the project", A + "/{first}/events", "POST", {**message("Hello.", run=False), "sender_conversation_id": "{dashed:third}"}),
+            http("to outside the project", A + "/{third}/events", "POST", {**message("Hello.", run=False), "sender_conversation_id": "{dashed:coord}"}),
+            http("to itself", A + "/{first}/events", "POST", {**message("Hello.", run=False), "sender_conversation_id": "{dashed:first}"}),
+            http("from nobody", A + "/{first}/events", "POST", {**message("Hello.", run=False), "sender_conversation_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"}),
+            http("the worker's events", A + "/{first}/events/search"),
+            http("asked", A + "/{coord}/events", "POST", message("Check the project."), async_=True),
+            wait("coord"),
+            http("its events", A + "/{coord}/events/search"),
+            http("the artifacts", AR),
+            http("the comments", AR + "/plan.md/comments"),
+            http("the memory", P + "/" + P1 + "/memory"),
         ],
     },
 ]

@@ -2200,9 +2200,44 @@ Recorded: "projects: a coordinator" (refusals, the rollback, the profile
 made, the first LLM request with the role's prompt and tools, the board).
 The recorder fixes `project_service.uuid4` and `project_profiles.uuid4`
 (the scenario's `coordinator_ids` and `profile_ids`). Not ported yet: the
-project tools run (each call answers that the tool has no executor), the
 coordinator's updates when a member finishes (`project_wake`), and the
 workers a coordinator starts.
+
+### The project tools
+
+`ActorBox.Tools.Project` runs `list_workers`, `read_worker`,
+`message_worker`, `write_artifact`, `read_artifact`, `list_artifacts`,
+`resolve_conversation`, `read_project_memory`, `update_project_memory`,
+`reply_artifact_comment`, `resolve_artifact_comment` and `list_channels`
+(openhands-tools `project/impl.py`). As in Python, each calls the server's
+own routes, with the process's internal credential
+(`ActorBox.InternalCredential`, drawn at start, kept in memory, accepted
+wherever a session key is, as an `internal` principal) and the calling
+conversation's id in `X-OpenHands-Conversation`. Python sends them over
+HTTP to `OH_INTERNAL_SERVER_URL`; actor-box calls `ActorBox.Router` in
+process, in a process of its own so that the 30 s (message: 300 s) limit
+holds. The texts, the refusals (`{method} {path} failed ({status}):
+{detail}`, Projects off, not in a project, a stale save, an unknown
+channel, a memory conflict) and the observations (unset fields left out)
+are Python's.
+
+`POST .../events` takes `sender_conversation_id`
+(`ActorBox.Conversations.Sender`): the sender must exist and not be the
+target (422), a project member may only message its own project's
+conversations (422), and the message opens with the sender line (the
+project's coordinator, another conversation of the project, or the
+generic line) and records `sender: "conversation:<hex>"`. A message
+parked during a step keeps its sender. `save_conversation_artifact` reads
+a loaded conversation's record without its state lock, as Python does, so
+a conversation's own `write_artifact` (its step holds the lock) does not
+wait on itself.
+
+Recorded: "projects: the coordinator's tools" (each tool, its refusals,
+and messages sent by other conversations; the recorder hands the tools
+the scenario's `TestClient`, its answers rebuilt as `httpx` responses).
+`message_worker` is recorded only refusing: a delivered message makes the
+worker's turn end wake the coordinator (`project_wake`), which is the next
+slice.
 
 ### Project memory and a member's transcript
 
