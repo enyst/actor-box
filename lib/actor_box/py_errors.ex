@@ -70,12 +70,27 @@ defmodule ActorBox.PyErrors do
 
   defp minor_version(version), do: version |> String.split(".") |> Enum.take(2) |> Enum.join(".")
 
-  # pydantic-core shortens a long input repr to its first 25 and last 24
-  # characters.
+  # pydantic-core shortens an input repr over 50 bytes (UTF-8) to its
+  # first 25 and last 24 bytes, each cut back to a whole character.
   defp truncate(repr) do
-    if String.length(repr) > 50,
-      do: String.slice(repr, 0, 25) <> "..." <> String.slice(repr, -24, 24),
-      else: repr
+    if byte_size(repr) > 50 do
+      chars = String.codepoints(repr)
+      head = take_bytes(chars, 25)
+      tail = chars |> Enum.reverse() |> take_bytes(24) |> Enum.reverse()
+      Enum.join(head) <> "..." <> Enum.join(tail)
+    else
+      repr
+    end
+  end
+
+  defp take_bytes(chars, limit) do
+    chars
+    |> Enum.reduce_while({[], 0}, fn char, {kept, size} ->
+      size = size + byte_size(char)
+      if size > limit, do: {:halt, {kept, size}}, else: {:cont, {[char | kept], size}}
+    end)
+    |> elem(0)
+    |> Enum.reverse()
   end
 
   defp type_name(value) when is_binary(value), do: "str"

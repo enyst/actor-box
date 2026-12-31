@@ -202,8 +202,7 @@ Not matched:
   again (its cached state is dropped when `base_state.json` changed).
 - 501 instead of Python's answer: an `initial_message` for an agent the
   run cannot drive yet (see F05: MCP servers with OAuth, tool parameters, a
-  model with no recorded features and no `base_url`, images, a message
-  from another conversation), ACP agents (and ACP agent profiles),
+  model with no recorded features and no `base_url`, images), ACP agents (and ACP agent profiles),
   subscription LLMs, a worktree in a repository with commits (one with
   none, or a workspace outside a repository, gets no worktree, as in
   Python). `OH_RUNTIME_LAUNCHED_PROFILE`, plugins, hooks and credential
@@ -809,8 +808,9 @@ Not matched:
   at run time; a provider other than `openai` needs a `base_url`.
 - Streaming is read whole: no `progress` frames on the session socket and
   no token callbacks; the reply arrives as one event, as in Python.
-- A message's image content, a message from another conversation
-  (`sender_conversation_id`), MCP servers with OAuth and tools
+- A message's image content, a message from another conversation sent
+  over a socket (`sender_conversation_id`; `POST .../events` and a create's
+  `initial_message` take it), MCP servers with OAuth and tools
   with parameters answer 501 (or a `NotImplementedError` frame on a socket) before
   anything is logged. A signed-in member's `author` is not recorded on the
   message.
@@ -2200,8 +2200,44 @@ they end, never judged. `server_info` advertises `projects_archive_v1`.
 Recorded: "projects: a coordinator" (refusals, the rollback, the profile
 made, the first LLM request with the role's prompt and tools, the board).
 The recorder fixes `project_service.uuid4` and `project_profiles.uuid4`
-(the scenario's `coordinator_ids` and `profile_ids`). Not ported yet: the
-workers a coordinator starts.
+(the scenario's `coordinator_ids` and `profile_ids`).
+
+### The workers a coordinator starts
+
+`ActorBox.Projects.Worker` ports `POST /api/conversations/{id}/children`
+for a parent that is a project's member (`ProjectService.start_worker`),
+and `ActorBox.Tools.Project` the `start_child_conversation` tool that
+calls it (openhands-tools `child_conversation/impl.py`: its refusals,
+the 300 s limit, the summary with the answer as `json.dumps(indent=2)`).
+Only the project's coordinator starts a worker (409). A worker runs the
+project's `worker_agent_profile_id`, else the predefined worker profile,
+else the active agent profile (an ACP profile does not count; none is a
+422). It copies the coordinator's stored configuration (workspace,
+policies, secrets, budget), takes only the `project` tag, no client
+tools or launch additions, the worker prompt preset with a `<PROJECT>`
+block naming its starter, and `PROJECT_WORKER_TOOLS`; the task arrives
+from the coordinator, with its sender line. A worker's id comes from the
+same seam as a coordinator's (`project_service.uuid4`). A loaded parent
+is read without its state lock, since the caller is the coordinator's own
+step. A create's `initial_message` now takes `sender_conversation_id`
+too, checked as on `POST .../events` (422).
+
+Two deliberate differences: a worker's `title` is checked before the
+worker starts (422 with Python's `str(ValidationError)` detail), while
+Python saves it after the launch and leaves the refused worker running;
+and an existing predefined `project-worker` profile counts only when it
+can run in a project (an ACP profile under that name falls through to the
+active profile), where Python takes it by name and fails the launch.
+
+Recorded: "projects: the coordinator starts a worker" (a missing task, an
+unknown parent, the tool's empty-task refusal, a worker started and its
+answer, a worker refused, the worker's run and its update to the
+coordinator, the board). The worker's profile points at the fake model's
+worker lane.
+
+Not ported: an ordinary child conversation (a parent outside a project:
+501), `find_conversations`, and a worker in a worktree (a workspace that
+is a repository with commits answers 501, as every worktree start does).
 
 ### The project tools
 
