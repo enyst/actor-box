@@ -81,8 +81,15 @@ defmodule ActorBox.Projects.Coordinator do
     case Lifecycle.start_in_project(body, role) do
       {:json, 201, info} ->
         with :ok <- titled(id, title),
-             :ok <- send_note(id, first_note),
-             do: {:ok, info}
+             :ok <- send_note(id, first_note) do
+          {:ok, info}
+        else
+          error ->
+            # Nothing this request made outlives it: the caller drops the
+            # record and its folder, this the conversation.
+            Lifecycle.delete(id)
+            error
+        end
 
       {:launch_failure, response} ->
         {:value_error,

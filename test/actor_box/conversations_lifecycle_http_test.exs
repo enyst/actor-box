@@ -169,6 +169,10 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert {200, answer} = send_json(:get, "/api/projects", nil)
     assert Object.get(answer, "projects") == []
     assert File.ls!(Path.join(root, "workspace/projects")) == []
+    # The coordinator it started is gone too: only the source is left.
+    assert {200, found} = send_json(:get, "/api/conversations/search", nil)
+    assert Enum.map(Object.get(found, "items"), &Object.get(&1, "id")) == [@ids["plain"]]
+    assert File.ls!(Path.join(root, "conversations")) == [String.replace(@ids["plain"], "-", "")]
   end
 
   test "a profile with several LLM routes and a worktree in a repository with commits answer 501" do

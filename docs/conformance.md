@@ -2186,7 +2186,11 @@ against Python's text on `test/fixtures/project_prompt_cases.json`) and the
 project tools (`ask_user` for conversations when that feature is on).
 Without a `working_dir` the coordinator works in
 `workspace_path/projects/<id>`, which archiving removes. A failed start
-drops the record and that folder (422 for a launch failure or no profile).
+drops the record and that folder (422 for a launch failure or no profile),
+and a first note that cannot be delivered also deletes the coordinator it
+started (Python leaves that conversation behind). A terminal with
+parameters (`terminal_type: "subprocess"` and the like) is not ported, so
+a profile with one fails here where Python starts it.
 `source_conversation_id` starts it on the server's note (sender `system`).
 The prompt presets (`project_coordinator`, `project_worker`) are recorded
 from the SDK by `gen_agent_data.py`. The coordinator's turns are tagged as
