@@ -2252,6 +2252,10 @@ their own, after the member's tags are written:
 - A member the coordinator started stops on the user. Waiting for
   confirmation, an error or stuck wake the coordinator (the action, the
   error or the last message follows); a pause is saved without a run.
+  The `stuck` notice is ported, but actor-box's run loop has no stuck
+  detector yet (the SDK's `StuckDetector`: Python stops a worker after
+  four identical actions), so a worker never reaches that status and
+  only confirmation and errors wake the coordinator end to end.
 - The user writes to a member: a copy is saved in the coordinator without
   a run. Awareness notes (these copies, and others like them) never start
   a turn of their own (`TurnTracker`'s check).

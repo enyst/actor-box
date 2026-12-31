@@ -235,12 +235,15 @@ defmodule ActorBox.Inbox.Judge do
       )
 
   # Keep the end of a long text: a reply says there how the turn ended.
+  # Python counts code points, not graphemes (a decomposed accent is two).
   defp clip(nil, _limit), do: nil
 
   defp clip(text, limit) do
-    if String.length(text) <= limit,
+    chars = String.codepoints(text)
+
+    if length(chars) <= limit,
       do: text,
-      else: "…" <> String.slice(text, -(limit - 1), limit - 1)
+      else: IO.iodata_to_binary(["…" | Enum.take(chars, -(limit - 1))])
   end
 
   # json.dumps(value, ensure_ascii=False, indent=indent): `indent` nil is
