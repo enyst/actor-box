@@ -76,7 +76,7 @@ defmodule ActorBox.LLM.ChatCompletions do
   # max tokens, reasoning effort, cache key), for LiteLLM's Responses
   # bridge, which maps them onto a Responses request.
   def bridge_params(%Call{llm: llm, features: features} = call) do
-    params(llm, features) ++ allowed_params(llm, features) ++ cache_params(call, llm, features)
+    {params(llm, features) ++ allowed_params(llm, features), cache_params(call, llm, features)}
   end
 
   @doc false

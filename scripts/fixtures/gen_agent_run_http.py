@@ -4569,6 +4569,63 @@ INBOX_SCENARIOS = [
             http("resolved", INBOX + "?group=resolved"),
         ],
     },
+    {
+        "name": "the inbox: a Responses-only judge named without its provider",
+        "no_files": True,
+        "llm": [
+            gated(completion("Renamed the module.", 1)),
+            judged_responses(2, **DONE),
+        ],
+        "steps": [
+            http("turn the inbox on", "/api/settings/experimental/inbox", "PATCH", {"enabled": True}),
+            create("create", "seventh"),
+            http("a message", A + "/{seventh}/events", "POST", message("Rename the module."), async_=True),
+            {"op": "llm_requests", "name": "the agent's call is out", "count": 1, "async": True},
+            http("the judge's profile", "/api/profiles/resolution_judge", "POST", {"llm": llm(model="gpt-5.3-codex"), "include_secrets": True}),
+            {"op": "release", "name": "the agent answers"},
+            wait("seventh"),
+            *judged_step(2),
+            http("resolved", INBOX + "?group=resolved"),
+        ],
+    },
+    {
+        "name": "the inbox: a Responses-only judge with a seed and an extra body",
+        "no_files": True,
+        "llm": [
+            gated(completion("Renamed the module.", 1)),
+            judged_responses(2, **DONE),
+        ],
+        "steps": [
+            http("turn the inbox on", "/api/settings/experimental/inbox", "PATCH", {"enabled": True}),
+            create("create", "seventh"),
+            http("a message", A + "/{seventh}/events", "POST", message("Rename the module."), async_=True),
+            {"op": "llm_requests", "name": "the agent's call is out", "count": 1, "async": True},
+            http("the judge's profile", "/api/profiles/resolution_judge", "POST", {"llm": {**llm(model="openai/gpt-5.3-codex"), "seed": 42, "litellm_extra_body": {"store": False}}, "include_secrets": True}),
+            {"op": "release", "name": "the agent answers"},
+            wait("seventh"),
+            *judged_step(2),
+            http("resolved", INBOX + "?group=resolved"),
+        ],
+    },
+    {
+        "name": "the inbox: a Pro judge",
+        "no_files": True,
+        "llm": [
+            gated(completion("Renamed the module.", 1)),
+            judged_responses(2, **DONE),
+        ],
+        "steps": [
+            http("turn the inbox on", "/api/settings/experimental/inbox", "PATCH", {"enabled": True}),
+            create("create", "seventh"),
+            http("a message", A + "/{seventh}/events", "POST", message("Rename the module."), async_=True),
+            {"op": "llm_requests", "name": "the agent's call is out", "count": 1, "async": True},
+            http("the judge's profile", "/api/profiles/resolution_judge", "POST", {"llm": llm(model="openai/gpt-5.4-pro"), "include_secrets": True}),
+            {"op": "release", "name": "the agent answers"},
+            wait("seventh"),
+            *judged_step(2),
+            http("resolved", INBOX + "?group=resolved"),
+        ],
+    },
 ]
 
 

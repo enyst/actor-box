@@ -296,6 +296,20 @@ def features(model):
 
 
 def model_features(catalog_path):
+    out = catalog_features(catalog_path)
+    # The models LiteLLM's completion bridges to /responses, with and
+    # without their provider: a saved judge profile may name any of them.
+    for name in responses_bridge():
+        for model in (f"openai/{name}", name):
+            if model not in out:
+                try:
+                    out[model] = features(model)
+                except Exception as exc:
+                    print(f"skipped {model}: {exc}", file=sys.stderr)
+    return out
+
+
+def catalog_features(catalog_path):
     catalog = json.loads(Path(catalog_path).read_text())
     # The credential gate's only model (egress.py) is called without a
     # catalog entry; it is priced from LiteLLM's table (`prices`), which
