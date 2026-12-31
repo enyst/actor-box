@@ -17,7 +17,8 @@ defmodule ActorBox.VSCode do
   Stopping sends SIGTERM to the group, waits up to 5 s for it to exit and
   release the port, then SIGKILL.
   """
-  use GenServer
+  # Room at shutdown for the 5 s grace period, then SIGKILL and its exit.
+  use GenServer, shutdown: 15_000
 
   require Logger
 
@@ -85,7 +86,8 @@ defmodule ActorBox.VSCode do
   # The `:vscode_startup_ms` setting shortens the wait (tests).
   defp startup_ms, do: Application.get_env(:actor_box, :vscode_startup_ms, @startup_ms)
 
-  defp idle, do: %{port: nil, os_pid: nil, token: nil, tcp_port: nil, base_path: nil}
+  defp idle,
+    do: %{port: nil, os_pid: nil, token: nil, tcp_port: nil, base_path: nil, exited: false}
 
   defp alive?(%{port: nil}), do: false
   defp alive?(%{port: port}), do: Port.info(port) != nil
@@ -208,7 +210,7 @@ defmodule ActorBox.VSCode do
           else: await_ready(state, deadline)
 
       {^port, {:exit_status, _}} ->
-        raise StartFailed, state: state
+        raise StartFailed, state: %{state | exited: true}
     after
       wait -> raise StartFailed, state: state
     end
@@ -233,16 +235,18 @@ defmodule ActorBox.VSCode do
     :ok
   end
 
-  defp stop(%{port: port, os_pid: os_pid, tcp_port: tcp_port}) do
+  defp stop(%{port: port, os_pid: os_pid, tcp_port: tcp_port} = state) do
     # One deadline for the exit and the port's release (`_wait_for_exit`
     # under `wait_for(..., 5)`), then SIGKILL and wait for the exit.
     deadline = System.monotonic_time(:millisecond) + @stop_ms
     signal(os_pid, "TERM")
+    # An exit already seen is not waited for again.
+    exited = state.exited or exited?(port, deadline)
 
-    unless exited?(port, deadline) and await_port(tcp_port, deadline) do
+    unless exited and await_port(tcp_port, deadline) do
       Logger.warning("VSCode server did not stop gracefully, killing process")
       signal(os_pid, "KILL")
-      exited?(port, System.monotonic_time(:millisecond) + @stop_ms)
+      exited or exited?(port, System.monotonic_time(:millisecond) + @stop_ms)
     end
 
     if Port.info(port), do: Port.close(port)

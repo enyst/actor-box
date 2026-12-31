@@ -56,6 +56,14 @@ defmodule ActorBox.Config do
     registered_marketplaces: {:list, {:model, [name: :string, source: :string]}}
   ]
 
+  @path_fields [
+    :conversations_path,
+    :bash_events_dir,
+    :conversation_worktree_root,
+    :workspace_root,
+    :static_files_path
+  ]
+
   defstruct session_api_keys: [],
             auth_public_keys: [],
             auth_token_max_lifetime_seconds: 3600,
@@ -171,8 +179,9 @@ defmodule ActorBox.Config do
 
   # pydantic validates these as `Path`, so "" becomes "." and "a//b/" "a/b".
   defp normalize_paths(extra) do
-    # `vscode_base_path` is a plain `str`.
-    Enum.reduce(Keyword.keys(@env_extra) -- [:vscode_base_path], extra, fn field, acc ->
+    # Only the `Path` fields: the others keep their text for their own
+    # casts (`vscode_port: "47815/"` is not a port).
+    Enum.reduce(@path_fields, extra, fn field, acc ->
       key = to_string(field)
 
       case acc do

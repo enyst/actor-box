@@ -109,11 +109,29 @@ defmodule ActorBox.VSCodeHTTPTest do
     File.rm_rf!(root)
   end
 
+  test "an adapter that exits before it is ready fails at once" do
+    {time, {root, _}} =
+      :timer.tc(fn ->
+        start(%Object{}, true, """
+        #!/bin/sh
+        exit 3
+        """)
+      end)
+
+    refute ActorBox.VSCode.running?()
+    assert time < 3_000_000
+    File.rm_rf!(root)
+  end
+
+  test "the application gives the server time to stop" do
+    assert ActorBox.VSCode.child_spec(nil).shutdown > 10_000
+  end
+
   test "VS Code settings are read as pydantic reads them" do
     {root, _} = start(PyJSON.object(enable_vscode: "off"), false)
     refute ActorBox.VSCode.enabled?()
 
-    for bad <- [0, 65_536, "x"] do
+    for bad <- [0, 65_536, "x", "47815/"] do
       path = Path.join(root, "bad.json")
       File.write!(path, JSON.encode!(%{"vscode_port" => bad}))
       assert_raise ArgumentError, fn -> ActorBox.Config.load(%{}, path) end
