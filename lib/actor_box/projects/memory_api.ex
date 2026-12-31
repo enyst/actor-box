@@ -180,13 +180,10 @@ defmodule ActorBox.Projects.MemoryAPI do
   end
 
   defp answer(conv_dir, id, leaf_event_id, head_is_empty, limit) do
-    events = EventLog.read(conv_dir)
-    leaf = EventLog.active_leaf(events, leaf_event_id, head_is_empty)
-
+    # The walk reads back from the end only until it has `limit` messages.
     messages =
-      events
-      |> EventLog.active_branch(leaf)
-      |> Enum.reverse()
+      conv_dir
+      |> EventLog.walk_back(leaf_event_id, head_is_empty)
       |> Stream.map(&message/1)
       |> Stream.reject(&is_nil/1)
       |> Enum.take(limit)

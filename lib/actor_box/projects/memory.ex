@@ -98,8 +98,17 @@ defmodule ActorBox.Projects.Memory do
           {:conflict, current}
 
         _ ->
-          File.rm(path)
-          :ok
+          # path.unlink(missing_ok=True): any other failure is the route's 500.
+          case File.rm(path) do
+            :ok ->
+              :ok
+
+            {:error, :enoent} ->
+              :ok
+
+            {:error, reason} ->
+              raise File.Error, reason: reason, action: "remove file", path: path
+          end
       end
     end)
   end

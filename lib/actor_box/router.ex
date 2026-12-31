@@ -521,6 +521,8 @@ defmodule ActorBox.Router do
           error in ActorBox.FileLock.Busy -> server_error(conn, 503, error.message)
           # The lock file's OSError, which no route catches.
           error in ActorBox.FileLock.OpenError -> render(conn, {:unhandled, error.message})
+          # An OSError a Python route does not catch (an unlink that fails).
+          error in File.Error -> render(conn, {:unhandled, Exception.message(error)})
         end
 
       :error ->
