@@ -103,6 +103,7 @@ Run with the agent-server's venv:
 import base64
 import hashlib
 import json
+import uuid
 import urllib.parse
 import os
 import re
@@ -126,6 +127,7 @@ from fastapi.testclient import TestClient
 import openhands.sdk.llm.llm_profile_store as llm_profile_store
 import openhands.sdk.skills.skill as skill_module
 from openhands.agent_server.api import create_app
+import openhands.agent_server.projects_router as projects_router
 from openhands.agent_server.config import Config
 
 SESSION_KEY = "qa-run-session-key"
@@ -278,6 +280,11 @@ NAMES = [
 IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(NAMES, 1)}
 # A conversation launched from an agent profile, and the profile.
 IDS.update(canvas="c0ffee90-0000-4000-8000-000000000090", pcanvas="c0ffee91-0000-4000-8000-000000000091")
+# The projects router's uuid4, fixed: each scenario's projects get these ids
+# in order.
+# hold_lease: another (live, never expiring) server's lease.
+FOREIGN_LEASE = {"owner_instance_id": "another-server", "generation": 7, "expires_at": 4102444800.0}
+PROJECT_IDS = [f"facade{i:02d}-0000-4000-8000-{i:012d}" for i in range(1, 10)]
 # The same with delegation: the profile's task tool is scoped to its tools.
 IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
 # Skills: a profile launch's catalog, the workspace's, keywords, invoke_skill.
@@ -1044,6 +1051,8 @@ def fresh_root():
 
 def run(fake, scenario):
     root = fresh_root()
+    project_ids = iter(PROJECT_IDS)
+    projects_router.uuid4 = lambda: uuid.UUID(next(project_ids))
     os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
     # A profile launch adds the skill catalog; keep the public one out.
     os.environ["OH_PUBLIC_SKILLS_ENABLED"] = "false"
@@ -1267,6 +1276,14 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 time.sleep(step.get("sleep", 0.5))
             elif kind == "sleep":
                 time.sleep(step["seconds"])
+            elif kind == "hold_lease":
+                # Another server's live lease on a conversation (not loaded
+                # here), or none.
+                lease = root / "conversations" / IDS[step["conv"]].replace("-", "") / "owner_lease.json"
+                if step.get("held", True):
+                    lease.write_text(json.dumps(FOREIGN_LEASE))
+                else:
+                    lease.unlink(missing_ok=True)
             elif kind == "llm_requests":
                 # Until the fake model has received this many requests.
                 deadline = time.monotonic() + 10
@@ -4629,6 +4646,129 @@ INBOX_SCENARIOS = [
 ]
 
 
+
+## Projects (records and board)
+
+P = "/api/projects"
+P1 = PROJECT_IDS[0].replace("-", "")
+P2 = PROJECT_IDS[1].replace("-", "")
+# The second project of "records" gets the third id: the refused create
+# before it drew the second.
+P3 = PROJECT_IDS[2].replace("-", "")
+PROJECTS_ON = http("turn projects on", "/api/settings/experimental/projects", "PATCH", {"enabled": True})
+
+PROJECT_SCENARIOS = [
+    {
+        "name": "projects: records",
+        "llm": [],
+        "steps": [
+            http("off", P),
+            PROJECTS_ON,
+            http("none yet", P),
+            http("no summaries", P + "/summaries"),
+            http("a project", P, "POST", {"name": "Alpha", "description": "The first one."}),
+            http("a blank name", P, "POST", {"name": ""}),
+            http("an unknown worker profile", P, "POST", {"name": "Beta", "worker_agent_profile_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"}),
+            http("a second project", P, "POST", {"name": "Beta"}),
+            http("listed, oldest first", P),
+            http("one", P + "/" + P1),
+            http("an unknown one", P + "/" + PROJECT_IDS[5]),
+            http("a bad id", P + "/nope"),
+            http("renamed", P + "/" + P1, "PATCH", {"name": "Alpha prime"}),
+            http("an unknown worker profile set", P + "/" + P1, "PATCH", {"worker_agent_profile_id": "ffffffff-ffff-ffff-ffff-ffffffffffff"}),
+            http("a too long description", P + "/" + P1, "PATCH", {"description": "x" * 4097}),
+            http("summaries", P + "/summaries"),
+            http("its board", P + "/" + P1 + "/conversations"),
+            http("its usage", P + "/" + P1 + "/usage"),
+            http("archived", P + "/" + P1 + "/archive", "POST"),
+            http("archived again", P + "/" + P1 + "/archive", "POST"),
+            http("read-only", P + "/" + P1, "PATCH", {"name": "Gamma"}),
+            http("a delete not confirmed", P + "/" + P3, "DELETE"),
+            http("a bad confirmation", P + "/" + P3 + "?with_conversations=maybe", "DELETE"),
+            http("deleted", P + "/" + P3 + "?with_conversations=true", "DELETE"),
+            http("deleted twice", P + "/" + P3 + "?with_conversations=true", "DELETE"),
+            http("what is left", P),
+            {"op": "http", "name": "turn projects off", "method": "PATCH", "path": "/api/settings/experimental/projects", "body": {"enabled": False}},
+            http("off again", P + "/" + P1),
+        ],
+    },
+    {
+        # A `project` tag that names no project is an ordinary tag: these
+        # conversations become members when the project with that id is made.
+        "name": "projects: members on the board",
+        # The agent's resolve is written after its 202 answer; the GETs show
+        # every tag change instead.
+        "no_files": True,
+        "llm": [],
+        "steps": [
+            PROJECTS_ON,
+            create("a conversation for the project to come", "first", tags={"project": P1, "team": "red"}),
+            create("another", "second", tags={"project": P1}),
+            create("one outside it", "third"),
+            http("the project", P, "POST", {"name": "Alpha"}),
+            create("a client cannot start a member", "fourth", tags={"project": P1}),
+            http("a client cannot join one", A + "/{third}", "PATCH", {"tags": {"project": P1}}),
+            http("a member's own tags change, the project's stay", A + "/{first}", "PATCH", {"tags": {"team": "blue"}}),
+            http("its tags", A + "/{first}"),
+            http("the board", P + "/" + P1 + "/conversations"),
+            http("resolved by the user", P + "/" + P1 + "/conversations/{first}/resolve", "POST"),
+            http("resolved by its agent", P + "/" + P1 + "/conversations/{second}/resolve", "POST", {"by": "agent"}),
+            {"op": "sleep", "name": "the agent's resolve lands", "seconds": 1.0},
+            http("a bad resolver", P + "/" + P1 + "/conversations/{second}/resolve", "POST", {"by": "someone"}),
+            http("not a member", P + "/" + P1 + "/conversations/{third}/resolve", "POST"),
+            http("the board, resolved", P + "/" + P1 + "/conversations"),
+            http("summaries", P + "/summaries"),
+            http("reopened", P + "/" + P1 + "/conversations/{first}/reopen", "POST"),
+            http("the usage", P + "/" + P1 + "/usage"),
+            http("removed from the project", P + "/" + P1 + "/conversations/{second}", "DELETE"),
+            http("removed twice", P + "/" + P1 + "/conversations/{second}", "DELETE"),
+            http("its tags after", A + "/{second}"),
+            http("the board after", P + "/" + P1 + "/conversations"),
+            http("the project archived with its members", P + "/" + P1 + "/archive", "POST"),
+            http("an archived member", A + "/{first}"),
+            http("the project deleted with its members", P + "/" + P1 + "?with_conversations=true", "DELETE"),
+            http("the member is gone", A + "/{first}"),
+            http("the removed one stays", A + "/{second}"),
+        ],
+    },
+    {
+        "name": "projects: usage of members that ran",
+        "no_files": True,
+        "llm": [completion("Done.", 1), completion("Done too.", 2, prompt=2000, completion_tokens=50)],
+        "steps": [
+            PROJECTS_ON,
+            create("a member that runs", "first", message="Do it.", tags={"project": P1}),
+            wait("first"),
+            create("another", "second", message="Do that.", tags={"project": P1}),
+            wait("second"),
+            http("the project", P, "POST", {"name": "Alpha"}),
+            http("the usage", P + "/" + P1 + "/usage"),
+            http("the board", P + "/" + P1 + "/conversations"),
+            http("summaries", P + "/summaries"),
+        ],
+    },
+    {
+        # A member another server owns cannot be archived: the project's
+        # archive fails and leaves it open, to retry.
+        "name": "projects: an archive a member refuses",
+        "no_files": True,
+        "llm": [],
+        "steps": [
+            PROJECTS_ON,
+            create("a member", "first", tags={"project": P1}),
+            http("the project", P, "POST", {"name": "Alpha"}),
+            {"op": "restart", "name": "the member is not loaded"},
+            {"op": "hold_lease", "name": "another server owns it", "conv": "first"},
+            http("the archive fails", P + "/" + P1 + "/archive", "POST"),
+            http("the project is still open", P + "/" + P1),
+            http("the member is not archived", A + "/{first}"),
+            {"op": "hold_lease", "name": "the other server is gone", "conv": "first", "held": False},
+            http("the archive, retried", P + "/" + P1 + "/archive", "POST"),
+            http("the member is archived", A + "/{first}"),
+        ],
+    }
+]
+
 def main():
     _ordering_cases()
     os.umask(UMASK)
@@ -4646,8 +4786,9 @@ def main():
         },
         "session_key": SESSION_KEY,
         "ids": IDS,
+        "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

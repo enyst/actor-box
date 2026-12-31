@@ -35,6 +35,22 @@ defmodule ActorBox.Contract do
       media: "application/json",
       schema: "IntelligentUIUpdate",
       required: true
+    },
+    # The experimental Projects routes (include_in_schema=False).
+    {"POST", "/api/projects"} => %{
+      media: "application/json",
+      schema: "CreateProjectRequest",
+      required: true
+    },
+    {"PATCH", "/api/projects/{project_id}"} => %{
+      media: "application/json",
+      schema: "UpdateProjectRequest",
+      required: true
+    },
+    {"POST", "/api/projects/{project_id}/conversations/{conversation_id}/resolve"} => %{
+      media: "application/json",
+      schema: "ResolveConversationRequest",
+      required: false
     }
   }
 
