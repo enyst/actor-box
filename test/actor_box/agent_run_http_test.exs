@@ -174,6 +174,26 @@ defmodule ActorBox.AgentRunHTTPTest do
           )
       )
 
+    # pydantic-core's excerpt of a long input counts UTF-8 bytes.
+    accented =
+      PyJSON.object(
+        op: "http",
+        name: "an accented title too long",
+        method: "POST",
+        path: "/api/conversations/{coord}/children",
+        body: PyJSON.object(task: "Draft.", title: String.duplicate("Résumé ", 30)),
+        status: 422,
+        content_type: "application/json",
+        response:
+          PyJSON.object(
+            json:
+              PyJSON.object(
+                detail:
+                  "1 validation error for UpdateConversationRequest\ntitle\n  String should have at most 200 characters [type=string_too_long, input_value='Résumé Résumé Résum...umé Résumé Résumé ', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long"
+              )
+          )
+      )
+
     board =
       PyJSON.object(
         op: "http",
@@ -211,7 +231,7 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     scenario =
       scenario
-      |> Object.put("steps", setup ++ [blank, board])
+      |> Object.put("steps", setup ++ [blank, accented, board])
       |> Object.put("llm_requests", [])
       |> Object.put("worker_requests", [])
 
