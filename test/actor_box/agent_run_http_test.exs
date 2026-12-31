@@ -142,6 +142,82 @@ defmodule ActorBox.AgentRunHTTPTest do
     replay(Object.put(scenario, "steps", steps ++ [restart, again]), port)
   end
 
+  # A blank title is refused before the worker starts (Python saves the
+  # title after the launch, so its refusal leaves a worker running that a
+  # retry would double); the detail is Python's str(ValidationError).
+  test "a worker's blank title is refused before it starts", %{port: port} do
+    scenario =
+      Enum.find(
+        @scenarios,
+        &(Object.get(&1, "name") == "projects: the coordinator starts a worker")
+      )
+
+    steps = Object.get(scenario, "steps")
+    {setup, _} = Enum.split_while(steps, &(Object.get(&1, "name") != "no task"))
+
+    blank =
+      PyJSON.object(
+        op: "http",
+        name: "a blank title",
+        method: "POST",
+        path: "/api/conversations/{coord}/children",
+        body: PyJSON.object(task: "Draft.", title: " "),
+        status: 422,
+        content_type: "application/json",
+        response:
+          PyJSON.object(
+            json:
+              PyJSON.object(
+                detail:
+                  "1 validation error for UpdateConversationRequest\ntitle\n  Value error, title must not be blank [type=value_error, input_value=' ', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/value_error"
+              )
+          )
+      )
+
+    board =
+      PyJSON.object(
+        op: "http",
+        name: "no worker on the board",
+        method: "GET",
+        path: "/api/projects/facade01000040008000000000000001/conversations",
+        status: 200,
+        content_type: "application/json",
+        response:
+          PyJSON.object(
+            json:
+              PyJSON.object(
+                project_id: "{hex:1}",
+                coordinator:
+                  PyJSON.object(
+                    conversation_id: "c00d0001000040008000000000000001",
+                    title: "Alpha",
+                    execution_status: "idle",
+                    attention: "idle",
+                    resolved: nil,
+                    resolve_note: nil,
+                    turn: nil,
+                    ask: nil,
+                    pull_requests: [],
+                    summary: nil,
+                    automation_id: nil,
+                    parent_conversation_id: nil,
+                    created_at: "{time}Z",
+                    updated_at: "{time}Z"
+                  ),
+                conversations: []
+              )
+          )
+      )
+
+    scenario =
+      scenario
+      |> Object.put("steps", setup ++ [blank, board])
+      |> Object.put("llm_requests", [])
+      |> Object.put("worker_requests", [])
+
+    replay(scenario, port)
+  end
+
   @tag :python
   @tag timeout: 1_200_000
   test "live: Python and actor-box run the same turns against the same fake model", %{

@@ -2222,6 +2222,13 @@ is read without its state lock, since the caller is the coordinator's own
 step. A create's `initial_message` now takes `sender_conversation_id`
 too, checked as on `POST .../events` (422).
 
+Two deliberate differences: a worker's `title` is checked before the
+worker starts (422 with Python's `str(ValidationError)` detail), while
+Python saves it after the launch and leaves the refused worker running;
+and an existing predefined `project-worker` profile counts only when it
+can run in a project (an ACP profile under that name falls through to the
+active profile), where Python takes it by name and fails the launch.
+
 Recorded: "projects: the coordinator starts a worker" (a missing task, an
 unknown parent, the tool's empty-task refusal, a worker started and its
 answer, a worker refused, the worker's run and its update to the

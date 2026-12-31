@@ -55,7 +55,12 @@ defmodule ActorBox.Projects.Worker do
             )
 
           profile_id ->
-            launch(project, coordinator_id, entry, request, profile_id)
+            # The title is checked before anything starts: Python saves it
+            # after the launch, so a refused title leaves a running worker
+            # behind that a retry would double.
+            with :ok <- check_title(Model.get(request, "title")) do
+              launch(project, coordinator_id, entry, request, profile_id)
+            end
         end
     end
   end
@@ -139,6 +144,23 @@ defmodule ActorBox.Projects.Worker do
   # Path.resolve(): the absolute path with every link followed.
   defp resolved(path), do: path |> Path.expand() |> ActorBox.Static.realpath()
 
+  # UpdateConversationRequest(title=...), as `_titled` builds it: the
+  # refusal is str(ValidationError), Python's 422 detail.
+  defp check_title(nil), do: :ok
+
+  defp check_title(title) do
+    case Model.validate("UpdateConversationRequest", PyJSON.object(title: title)) do
+      {:ok, _} ->
+        :ok
+
+      {:error, {:validation, errors}} ->
+        detail(422, ActorBox.PyErrors.validation_error("UpdateConversationRequest", errors))
+
+      {:error, {:exception, _type, message}} ->
+        detail(422, message)
+    end
+  end
+
   defp titled(_id, nil), do: :ok
 
   defp titled(id, title) do
@@ -161,7 +183,9 @@ defmodule ActorBox.Projects.Worker do
 
       case Object.get(project, "worker_agent_profile_id") do
         nil ->
-          Profiles.ensure(:worker, settings) ||
+          # The predefined profile counts only when it can run in a project
+          # (one renamed from an ACP profile cannot); else the active one.
+          project_profile(Profiles.ensure(:worker, settings)) ||
             project_profile(settings && Model.get(settings, "active_agent_profile_id"))
 
         id ->
