@@ -105,6 +105,7 @@
    "ClassifyAndSwitchLLMTool"
   ],
   "workspaces_schema_version": 1,
+  "projects_schema_version": 1,
   "kind_bases": {
    "Action": "openhands.sdk.tool.schema.Action",
    "AgentBase": "openhands.sdk.agent.base.AgentBase",
@@ -2964,6 +2965,24 @@
    "compact": false,
    "by_name": false
   },
+  "CreateProjectRequest": {
+   "fields": [
+    "name",
+    "description",
+    "coordinator",
+    "worker_agent_profile_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "CriticBase": {
    "fields": [
     "mode",
@@ -5454,6 +5473,32 @@
    "compact": false,
    "by_name": false
   },
+  "NewProjectCoordinator": {
+   "fields": [
+    "working_dir",
+    "agent_profile_id",
+    "title",
+    "tags",
+    "conversation_runtime",
+    "agent_launch_additions",
+    "confirmation_policy",
+    "security_analyzer",
+    "max_iterations",
+    "source_conversation_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "tags": {}
+   },
+   "compact": false,
+   "by_name": false
+  },
   "NoOpCondenser": {
    "fields": [],
    "aliases": {},
@@ -5787,6 +5832,24 @@
    "compact": false,
    "by_name": false
   },
+  "PersistedProjects": {
+   "fields": [
+    "schema_version",
+    "projects"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "projects": []
+   },
+   "compact": false,
+   "by_name": false
+  },
   "PersistedProviderConnections": {
    "fields": [
     "schema_version",
@@ -6041,6 +6104,39 @@
    "extra": "ignore",
    "secrets": {},
    "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ProjectItem": {
+   "fields": [
+    "id",
+    "name",
+    "description",
+    "coordinator_conversation_id",
+    "worker_agent_profile_id",
+    "own_working_dir",
+    "archived_at",
+    "created_at",
+    "updated_at"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {
+    "id": {
+     "$factory": "uuid4"
+    },
+    "created_at": {
+     "$factory": "utcnow"
+    },
+    "updated_at": {
+     "$factory": "utcnow"
+    }
+   },
    "compact": false,
    "by_name": false
   },
@@ -6819,6 +6915,21 @@
    "factories": {
     "content": []
    },
+   "compact": false,
+   "by_name": false
+  },
+  "ResolveConversationRequest": {
+   "fields": [
+    "by"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false,
    "by_name": false
   },
@@ -8365,6 +8476,23 @@
     "kind",
     "title"
    ],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "UpdateProjectRequest": {
+   "fields": [
+    "name",
+    "description",
+    "worker_agent_profile_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
    "extra": "ignore",
    "secrets": {},
    "factories": {},
@@ -17258,6 +17386,313 @@
     "required": [
      "objective"
     ],
+    "type": "object"
+   },
+   "ProjectItem": {
+    "properties": {
+     "id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "default": "",
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "coordinator_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "worker_agent_profile_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "own_working_dir": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "archived_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "PersistedProjects": {
+    "properties": {
+     "schema_version": {
+      "default": 1,
+      "type": "integer"
+     },
+     "projects": {
+      "items": {
+       "$ref": "#/$defs/ProjectItem"
+      },
+      "type": "array"
+     }
+    },
+    "type": "object"
+   },
+   "NewProjectCoordinator": {
+    "properties": {
+     "working_dir": {
+      "anyOf": [
+       {
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent_profile_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "additionalProperties": {
+       "type": "string"
+      },
+      "type": "object"
+     },
+     "conversation_runtime": {
+      "anyOf": [
+       {
+        "enum": [
+         "local",
+         "docker"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "agent_launch_additions": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/AgentLaunchAdditions"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "confirmation_policy": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/ConfirmationPolicyBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "security_analyzer": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/SecurityAnalyzerBase"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "max_iterations": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "source_conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "CreateProjectRequest": {
+    "properties": {
+     "name": {
+      "maxLength": 256,
+      "minLength": 1,
+      "type": "string"
+     },
+     "description": {
+      "default": "",
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "coordinator": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/NewProjectCoordinator"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "worker_agent_profile_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "UpdateProjectRequest": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "description": {
+      "anyOf": [
+       {
+        "maxLength": 4096,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "worker_agent_profile_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "type": "object"
+   },
+   "ResolveConversationRequest": {
+    "properties": {
+     "by": {
+      "default": "user",
+      "enum": [
+       "user",
+       "agent"
+      ],
+      "type": "string"
+     }
+    },
     "type": "object"
    },
    "ACPToolCallEvent": {

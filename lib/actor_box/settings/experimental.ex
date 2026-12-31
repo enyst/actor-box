@@ -36,6 +36,25 @@ defmodule ActorBox.Settings.Experimental do
   ]
 
   @doc """
+  `feature_enabled_now`: whether the user has `key` on right now (the
+  host's switches in a runtime). An unreadable settings file counts as off.
+  """
+  def enabled_now?(key) do
+    case host_features() do
+      %{} = host ->
+        Map.get(host, key, false) == true
+
+      nil ->
+        case Store.experimental_features(
+               Store.new(Store.default_dir(), ActorBox.Conversations.Store.cipher())
+             ) do
+          %{} = switches -> Map.get(switches, key) == true
+          _ -> false
+        end
+    end
+  end
+
+  @doc """
   `host_experimental_features`: the host's switches in a runtime
   (`OH_RUNTIME_EXPERIMENTAL_FEATURES`, a JSON object; known keys with
   boolean values), or nil when the variable is unset.

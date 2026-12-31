@@ -50,9 +50,12 @@ defmodule ActorBox.Inbox.Outcome do
 
   defp via(conv_dir), do: {:via, Registry, {@registry, Path.expand(conv_dir)}}
 
-  @doc "Follow `hex`'s events, if the inbox is on and nothing follows them yet."
+  # AttentionService.tracks: the inbox is on, or it is a project's member.
+  defp tracked?(dir, hex), do: ActorBox.Projects.tracks?(current(dir, hex))
+
+  @doc "Follow `hex`'s events, if they are tracked and nothing follows them yet."
   def watch(dir, hex) do
-    if Process.whereis(@supervisor) && whereis(Path.join(dir, hex)) == nil && Inbox.enabled?() do
+    if Process.whereis(@supervisor) && whereis(Path.join(dir, hex)) == nil && tracked?(dir, hex) do
       case DynamicSupervisor.start_child(@supervisor, {__MODULE__, {dir, hex}}) do
         {:ok, _} -> :ok
         {:error, {:already_started, _}} -> :ok
@@ -207,7 +210,7 @@ defmodule ActorBox.Inbox.Outcome do
   ## The steps (run in the worker)
 
   defp run({:reopen, keep_question}, dir, hex, _server) do
-    if Inbox.enabled?() do
+    if tracked?(dir, hex) do
       keys = Inbox.board_tags()
 
       # Another conversation's message does not answer the user's question.
@@ -223,7 +226,7 @@ defmodule ActorBox.Inbox.Outcome do
   end
 
   defp run({:record, ended}, dir, hex, server) do
-    if Inbox.enabled?(), do: record(ended, dir, hex, server)
+    if tracked?(dir, hex), do: record(ended, dir, hex, server)
   end
 
   defp record(ended, dir, hex, server) do
@@ -258,7 +261,7 @@ defmodule ActorBox.Inbox.Outcome do
         end
 
       # Stopped being tracked meanwhile: the verdict goes nowhere.
-      if not shown or Inbox.enabled?() do
+      if not shown or tracked?(dir, hex) do
         conclude(dir, hex, ended, turn, ask, text, verdict, failed, shown)
       end
     end

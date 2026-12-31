@@ -2137,6 +2137,40 @@ Not ported yet: the project-only parts of the outcome subscriber (the
 coordinator's relays, pull requests, summaries), `ask_user` cards and the
 critic score (actor-box has no critic, so only the judge resolves).
 
+## Projects (records and board)
+
+`ActorBox.Projects`, `Projects.Store` and `Projects.API` port the records
+and board routes of `projects_router.py`: `GET /api/projects` and
+`/summaries`, `POST /api/projects`, `GET`/`PATCH`/`DELETE
+/api/projects/{id}`, `POST .../archive`, `GET .../conversations`, `GET
+.../usage`, and a member's `DELETE`, `resolve` and `reopen`. All of them
+answer 404 "Projects are turned off" while the `projects` feature is off.
+`projects.json` is read and written as `FileProjectsStore` does
+(`.projects.lock`, `model_dump(mode="json")`, `indent=2`).
+
+Membership follows `ProjectService.member_of`: a `project` tag that names
+an existing project, with Projects on. A client cannot start a member (422)
+or make a conversation join one through `PATCH` (422), and a member's
+reserved tags (`project`, `prs` and the attention tags) keep their values
+on a client's tag `PATCH`. A member's attention tags are the server's even
+with the inbox off (`tracks?`). Deleting a project moves its members'
+history into `.project-deletions/<id>` and removes it, then the project's
+files folder; archiving archives every member twice (a worker started
+meanwhile), then marks the project.
+
+Recorded against the Python server (`agent_run_http.json`): "projects:
+records", "projects: members on the board" and "projects: usage of
+members that ran". Members are made with a `project` tag naming a project
+not yet made (an ordinary tag), since the recorder fixes the router's
+`uuid4` (`project_ids`; the replay sets `:project_ids` the same way).
+Python draws a project's id before it checks the worker profile, so a
+refused create uses up an id; actor-box does the same.
+
+Not ported yet: a coordinator started with the project (`coordinator` in
+the create request answers 501), the transcript route, artifacts, comments,
+channels and memory. A member's `PATCH` keeps its reserved tags in a fixed
+order where Python walks a frozenset (hash-seeded).
+
 ## Workspace-session cookie
 
 A Python server and actor-box, both launched by the harness, were sent the

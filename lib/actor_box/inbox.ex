@@ -20,7 +20,7 @@ defmodule ActorBox.Inbox do
   alias ActorBox.Conversations.{API, Lifecycle}
   alias ActorBox.{PyDatetime, PyJSON, Requests}
   alias ActorBox.PyJSON.Object
-  alias ActorBox.Settings.{Experimental, Model, Store, Validators}
+  alias ActorBox.Settings.{Experimental, Model, Validators}
 
   @off "The inbox is off; turn on the 'inbox' experimental feature"
   @groups ~w(needs_you working idle resolved)
@@ -43,20 +43,7 @@ defmodule ActorBox.Inbox do
   `feature_enabled_now("inbox", ...)`: the host's switch in a runtime, else
   the saved one; a settings file that cannot be read counts as off.
   """
-  def enabled? do
-    case Experimental.host_features() do
-      %{} = host ->
-        Map.get(host, "inbox", false) == true
-
-      nil ->
-        case Store.experimental_features(
-               Store.new(Store.default_dir(), ActorBox.Conversations.Store.cipher())
-             ) do
-          %{} = switches -> Map.get(switches, "inbox") == true
-          _ -> false
-        end
-    end
-  end
+  def enabled?, do: Experimental.enabled_now?("inbox")
 
   ## Attention (conversation_attention.py)
 

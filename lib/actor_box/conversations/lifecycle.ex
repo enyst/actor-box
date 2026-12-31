@@ -96,9 +96,24 @@ defmodule ActorBox.Conversations.Lifecycle do
       else: detail(422, "This server only runs local conversations")
   end
 
+  # _refuse_server_owned_tags: only a project's coordinator starts its
+  # conversations; with the inbox on the attention tags are the server's.
+  defp refuse_server_owned_tags(nil), do: :ok
+
   defp refuse_server_owned_tags(tags) do
     owned = tags |> Object.keys() |> Enum.filter(&(&1 in @board_tags)) |> Enum.sort()
 
+    if Object.keys(tags) != [] and ActorBox.Projects.member_of(tags) != nil do
+      detail(
+        422,
+        "A project's conversations are started by its coordinator; leave out the 'project' tag"
+      )
+    else
+      refuse_board_tags(owned)
+    end
+  end
+
+  defp refuse_board_tags(owned) do
     if owned != [] and inbox_enabled?() do
       detail(
         422,
@@ -495,51 +510,77 @@ defmodule ActorBox.Conversations.Lifecycle do
 
   defp do_update(hex, request, budget_sent) do
     with_woken(hex, fn dir, cipher, entry ->
-      conv_dir = Path.join(dir, hex)
-      title = Model.get(request, "title")
-      tags = client_tags(Model.get(entry.stored, "tags"), Model.get(request, "tags"))
+      current = Model.get(entry.stored, "tags") || %Object{}
+      requested = Model.get(request, "tags")
 
-      stored =
-        entry.stored
-        |> Model.put("updated_at", utc_now())
-        |> then(&if(title, do: Model.put(&1, "title", String.trim(title)), else: &1))
-        |> then(&if(tags, do: Model.put(&1, "tags", tags), else: &1))
-
-      write_meta(conv_dir, stored, cipher)
-      entry = %{entry | stored: stored}
-      entry = if tags, do: set_field(conv_dir, entry, "tags", tags, cipher), else: entry
-
-      entry =
-        if budget_sent,
-          do:
-            set_field(
-              conv_dir,
-              entry,
-              "max_budget_per_run",
-              Model.get(request, "max_budget_per_run"),
-              cipher
-            ),
-          else: entry
-
-      Loaded.put(dir, hex, entry)
-      Catalog.put(dir, record(hex, stored))
-      {:json, 200, PyJSON.object(success: true)}
+      if requested != nil and ActorBox.Projects.member_of(current) == nil and
+           ActorBox.Projects.member_of(requested) != nil do
+        detail(
+          422,
+          "A conversation joins a project only when the project's coordinator starts it"
+        )
+      else
+        save_update(
+          dir,
+          cipher,
+          entry,
+          hex,
+          request,
+          client_tags(current, requested),
+          budget_sent
+        )
+      end
     end)
   end
 
-  # _client_tags: with the inbox on, the attention tags keep their values.
+  defp save_update(dir, cipher, entry, hex, request, tags, budget_sent) do
+    conv_dir = Path.join(dir, hex)
+    title = Model.get(request, "title")
+
+    stored =
+      entry.stored
+      |> Model.put("updated_at", utc_now())
+      |> then(&if(title, do: Model.put(&1, "title", String.trim(title)), else: &1))
+      |> then(&if(tags, do: Model.put(&1, "tags", tags), else: &1))
+
+    write_meta(conv_dir, stored, cipher)
+    entry = %{entry | stored: stored}
+    entry = if tags, do: set_field(conv_dir, entry, "tags", tags, cipher), else: entry
+
+    entry =
+      if budget_sent,
+        do:
+          set_field(
+            conv_dir,
+            entry,
+            "max_budget_per_run",
+            Model.get(request, "max_budget_per_run"),
+            cipher
+          ),
+        else: entry
+
+    Loaded.put(dir, hex, entry)
+    Catalog.put(dir, record(hex, stored))
+    {:json, 200, PyJSON.object(success: true)}
+  end
+
   defp client_tags(_current, nil), do: nil
 
+  # _client_tags: the keys the server owns on this conversation keep their
+  # current values (Python walks a frozenset there: the order of more than
+  # one kept key is hash-seeded; actor-box keeps a fixed one).
   defp client_tags(current, requested) do
-    if inbox_enabled?() do
-      kept = Enum.reject(requested.pairs, fn {k, _} -> k in @board_tags end)
+    case ActorBox.Projects.server_owned(current) do
+      [] ->
+        requested
 
-      owned =
-        for key <- @board_tags, Object.has_key?(current, key), do: {key, Object.get(current, key)}
+      owned ->
+        kept = Enum.reject(requested.pairs, fn {k, _} -> k in owned end)
 
-      %Object{pairs: kept ++ owned}
-    else
-      requested
+        owned =
+          for key <- owned, Object.has_key?(current, key), do: {key, Object.get(current, key)}
+
+        %Object{pairs: kept ++ owned}
     end
   end
 
@@ -613,6 +654,71 @@ defmodule ActorBox.Conversations.Lifecycle do
           Subscribers.close(conv_dir, 4004, "Conversation deleted")
           {:json, 200, PyJSON.object(success: true)}
         end)
+      end
+    end
+  end
+
+  @doc """
+  `delete_conversation(id, project_id=...)`: delete a member of project
+  `project_hex`, moving its history into `pending` (the project's
+  `.project-deletions` folder) for the caller to remove. Returns whether
+  it was deleted: false when it is not that project's member, is busy or
+  is owned by another server.
+  """
+  def delete_member(hex, project_hex, pending) do
+    {dir, cipher, catalog} = API.catalog()
+    record = catalog.records[hex]
+    conv_dir = Path.join(dir, hex)
+    tags = if record, do: Model.get(record.stored, "tags") || %Object{}, else: %Object{}
+
+    cond do
+      record == nil or Object.get(tags, "project") != project_hex ->
+        false
+
+      Loaded.get(dir, hex) == nil and inactive_history?(dir, cipher, catalog, hex, record) ->
+        if move_history(conv_dir, pending) do
+          Catalog.remove(dir, hex)
+          Subscribers.close(conv_dir, 4004, "Conversation deleted")
+          true
+        else
+          false
+        end
+
+      true ->
+        result =
+          with_woken(hex, fn dir, _cipher, _entry ->
+            Run.stop(conv_dir)
+            ActorBox.Tools.Terminal.close(conv_dir)
+            ActorBox.MCP.Sessions.close(Path.basename(conv_dir))
+            ActorBox.Secrets.Registry.forget(Path.expand(conv_dir))
+            Loaded.drop(dir, hex)
+            Subscribers.close(conv_dir, 4004, "Conversation deleted")
+
+            if move_history(conv_dir, pending) do
+              Catalog.remove(dir, hex)
+              :deleted
+            else
+              :kept
+            end
+          end)
+
+        result == :deleted
+    end
+  end
+
+  # _remove_history with a project: under the lease, renamed into the
+  # project's pending folder.
+  defp move_history(conv_dir, pending) do
+    if not File.dir?(conv_dir) or symlink?(conv_dir) do
+      false
+    else
+      case Lease.with_lease(conv_dir, fn ->
+             File.mkdir_p!(pending)
+             File.rename!(conv_dir, Path.join(pending, Path.basename(conv_dir)))
+           end) do
+        {:ok, {:ok, _}} -> true
+        {:ok, :ok} -> true
+        _ -> false
       end
     end
   end

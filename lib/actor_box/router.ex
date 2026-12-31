@@ -19,6 +19,7 @@ defmodule ActorBox.Router do
   alias ActorBox.Files.API, as: FilesAPI
   alias ActorBox.Files.Form
   alias ActorBox.LLM.{ConnectionsAPI, Subscription}
+  alias ActorBox.Projects.API, as: ProjectsAPI
   alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
   alias ActorBox.Settings.API, as: SettingsAPI
@@ -104,6 +105,21 @@ defmodule ActorBox.Router do
     {"POST", "/api/mcp/test"} => :mcp_test,
     {"GET", "/api/git/changes"} => :git_changes,
     {"GET", "/api/inbox"} => :inbox,
+    {"GET", "/api/projects"} => :projects_list,
+    {"GET", "/api/projects/summaries"} => :projects_summaries,
+    {"POST", "/api/projects"} => :projects_create,
+    {"GET", "/api/projects/{project_id}"} => :project_get,
+    {"PATCH", "/api/projects/{project_id}"} => :project_patch,
+    {"DELETE", "/api/projects/{project_id}"} => :project_delete,
+    {"POST", "/api/projects/{project_id}/archive"} => :project_archive,
+    {"GET", "/api/projects/{project_id}/conversations"} => :project_conversations,
+    {"GET", "/api/projects/{project_id}/usage"} => :project_usage,
+    {"DELETE", "/api/projects/{project_id}/conversations/{conversation_id}"} =>
+      :project_remove_member,
+    {"POST", "/api/projects/{project_id}/conversations/{conversation_id}/resolve"} =>
+      :project_resolve,
+    {"POST", "/api/projects/{project_id}/conversations/{conversation_id}/reopen"} =>
+      :project_reopen,
     {"POST", "/api/inbox/{conversation_id}/resolve"} => :inbox_resolve,
     {"POST", "/api/inbox/{conversation_id}/reopen"} => :inbox_reopen,
     {"GET", "/api/vscode/url"} => :vscode_url,
@@ -710,6 +726,41 @@ defmodule ActorBox.Router do
       )
     )
   end
+
+  defp apply_handler(:projects_list, conn, _params), do: render(conn, ProjectsAPI.list())
+
+  defp apply_handler(:projects_summaries, conn, _params),
+    do: render(conn, ProjectsAPI.summaries())
+
+  defp apply_handler(:projects_create, conn, _params),
+    do: render(conn, ProjectsAPI.create(conn.private[:body]))
+
+  defp apply_handler(:project_get, conn, %{"project_id" => id}),
+    do: render(conn, ProjectsAPI.get(id))
+
+  defp apply_handler(:project_patch, conn, %{"project_id" => id}),
+    do: render(conn, ProjectsAPI.patch(id, conn.private[:body]))
+
+  defp apply_handler(:project_delete, conn, %{"project_id" => id}),
+    do: render(conn, ProjectsAPI.delete(id, conn.query_string))
+
+  defp apply_handler(:project_archive, conn, %{"project_id" => id}),
+    do: render(conn, ProjectsAPI.archive(id))
+
+  defp apply_handler(:project_conversations, conn, %{"project_id" => id}),
+    do: render(conn, ProjectsAPI.conversations(id))
+
+  defp apply_handler(:project_usage, conn, %{"project_id" => id}),
+    do: render(conn, ProjectsAPI.usage(id))
+
+  defp apply_handler(:project_remove_member, conn, %{"project_id" => p, "conversation_id" => c}),
+    do: render(conn, ProjectsAPI.remove_member(p, c))
+
+  defp apply_handler(:project_resolve, conn, %{"project_id" => p, "conversation_id" => c}),
+    do: render(conn, ProjectsAPI.set_resolved(p, c, conn.private[:body], true))
+
+  defp apply_handler(:project_reopen, conn, %{"project_id" => p, "conversation_id" => c}),
+    do: render(conn, ProjectsAPI.set_resolved(p, c, nil, false))
 
   defp apply_handler(:inbox, conn, _params),
     do: render(conn, ActorBox.Inbox.get(conn.query_string))

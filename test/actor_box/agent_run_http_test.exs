@@ -34,6 +34,7 @@ defmodule ActorBox.AgentRunHTTPTest do
             |> TokenSigner.from_jwk("qa-run")
   @ids fixture |> Object.get("ids") |> Map.get(:pairs) |> Map.new()
   @scenarios Object.get(fixture, "scenarios")
+  @project_ids fixture |> Object.get("project_ids") |> List.wrap()
   @unknown "ffffffff-ffff-ffff-ffff-ffffffffffff"
   @fixed [@unknown | Map.values(@ids)]
   # The repr of LiteLLM's ModelResponse in an LLMNoResponseError's detail.
@@ -82,6 +83,7 @@ defmodule ActorBox.AgentRunHTTPTest do
         :error -> Application.delete_env(:actor_box, :terminal_executor)
       end
 
+      Application.delete_env(:actor_box, :project_ids)
       ActorBox.Conversations.Catalog.reset()
       ActorBox.Conversations.Loaded.reset()
       ActorBox.Tools.Terminal.Sessions.close_all()
@@ -901,6 +903,15 @@ defmodule ActorBox.AgentRunHTTPTest do
       :terminal_executor,
       Object.get(config, "terminal_without_executor") != true
     )
+
+    # The recorder fixes the projects router's uuid4: the same ids, in order.
+    ids = Enum.map(@project_ids, &String.replace(&1, "-", ""))
+    next = :counters.new(1, [])
+
+    Application.put_env(:actor_box, :project_ids, fn ->
+      :counters.add(next, 1, 1)
+      Enum.at(ids, :counters.get(next, 1) - 1) || ActorBox.Wire.uuid_hex()
+    end)
 
     env = %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")}
     ActorBox.Config.put(ActorBox.Config.load(env, Path.join(root, "config.json")))

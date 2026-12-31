@@ -76,6 +76,8 @@ from openhands.sdk.conversation.request import StartConversationRequest
 from openhands.agent_server.models import ConfirmationResponseRequest, SetConfirmationPolicyRequest, SetSecurityAnalyzerRequest
 from openhands.agent_server.models import AddMCPServersRequest, AddModelRouterRouteRequest, StartGoalRequest, UpdateSecretsRequest
 from openhands.agent_server.intelligent_ui_router import IntelligentUIUpdate
+from openhands.agent_server.persistence.models import PersistedProjects
+from openhands.agent_server.projects_router import CreateProjectRequest, ResolveConversationRequest, UpdateProjectRequest
 from openhands.sdk.llm.router import RouterLLM
 from openhands.sdk.llm.router.state import ModelRouterStatus, ModelRouterUpdateRequest
 from openhands.sdk.conversation.state import ConversationState
@@ -187,6 +189,11 @@ EXTRA_ROOTS = (
     IntelligentUIUpdate,
     # POST /api/conversations/{id}/goal.
     StartGoalRequest,
+    # The Projects routes and projects.json.
+    PersistedProjects,
+    CreateProjectRequest,
+    UpdateProjectRequest,
+    ResolveConversationRequest,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)
@@ -430,6 +437,7 @@ constants = {
     "agent_profile_schema_version": AGENT_PROFILE_SCHEMA_VERSION,
     "builtin_tools_with_params": sorted(BUILT_IN_TOOLS_WITH_PARAMS),
     "workspaces_schema_version": persisted.WORKSPACES_SCHEMA_VERSION,
+    "projects_schema_version": persisted.PROJECTS_SCHEMA_VERSION,
     "kind_bases": dict(sorted(kind_bases.items())),
     # The kinds as an unknown kind's error lists them: sorted by module and
     # qualified name (`get_known_concrete_subclasses`).
