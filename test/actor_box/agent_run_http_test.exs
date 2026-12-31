@@ -419,6 +419,20 @@ defmodule ActorBox.AgentRunHTTPTest do
         Process.sleep(round(Object.get(step, "seconds") * 1000))
         ctx
 
+      "hold_lease" ->
+        hex = @ids |> Map.fetch!(Object.get(step, "conv")) |> String.replace("-", "")
+        lease = Path.join([ctx.root, "conversations", hex, "owner_lease.json"])
+
+        if Object.get(step, "held", true),
+          do:
+            File.write!(
+              lease,
+              ~s({"owner_instance_id": "another-server", "generation": 7, "expires_at": 4102444800.0})
+            ),
+          else: File.rm(lease)
+
+        ctx
+
       "llm_requests" ->
         count = Object.get(step, "count")
         deadline = System.monotonic_time(:millisecond) + 10_000

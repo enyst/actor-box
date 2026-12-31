@@ -137432,6 +137432,867 @@
     }
    ],
    "no_files": true
+  },
+  {
+   "name": "projects: an archive a member refuses",
+   "config": {},
+   "llm": [],
+   "steps": [
+    {
+     "op": "http",
+     "name": "turn projects on",
+     "method": "PATCH",
+     "path": "/api/settings/experimental/projects",
+     "body": {
+      "enabled": true
+     },
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "key": "projects",
+       "label": "Projects",
+       "description": "Group conversations into projects: a coordinator conversation hands work to other conversations, hears back from them, and keeps project files and memory. Turned off, the projects API is unavailable and project tools refuse to run; existing projects are kept.",
+       "enabled": true
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "a member",
+     "method": "POST",
+     "path": "/api/conversations",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "workspace": {
+       "working_dir": "{root}/ws/first"
+      },
+      "agent_settings": {
+       "llm": {
+        "model": "openai/fake-model",
+        "base_url": "{llm}/v1",
+        "api_key": "sk-fake-key"
+       }
+      },
+      "autotitle": false,
+      "tags": {
+       "project": "facade01000040008000000000000001"
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "c0ffee01-0000-4000-8000-000000000001",
+       "workspace": {
+        "working_dir": "{root}/ws/first",
+        "kind": "LocalWorkspace"
+       },
+       "persistence_dir": "{root}/conversations/c0ffee01000040008000000000000001",
+       "max_iterations": 500,
+       "max_budget_per_run": null,
+       "stuck_detection": true,
+       "execution_status": "idle",
+       "confirmation_policy": {
+        "kind": "NeverConfirm"
+       },
+       "security_analyzer": null,
+       "activated_knowledge_skills": [],
+       "invoked_skills": [],
+       "blocked_actions": {},
+       "blocked_messages": {},
+       "last_user_message_id": null,
+       "leaf_event_id": null,
+       "stats": {
+        "usage_to_metrics": {}
+       },
+       "secret_registry": {
+        "secret_sources": {}
+       },
+       "agent_state": {},
+       "hook_config": null,
+       "title": null,
+       "metrics": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z",
+       "forked_from_conversation_id": null,
+       "forked_from_event_id": null,
+       "parent_conversation_id": null,
+       "sub_conversation_ids": [],
+       "tags": {
+        "project": "{hex:1}"
+       },
+       "current_model_id": null,
+       "available_models": [],
+       "current_effort": null,
+       "available_efforts": [],
+       "supports_runtime_model_switch": false,
+       "launched_agent_profile": null,
+       "agent": {
+        "llm": {
+         "model": "openai/fake-model",
+         "api_key": null,
+         "provider_connection_id": null,
+         "auth_type": "api_key",
+         "subscription_vendor": null,
+         "base_url": "{llm}/v1",
+         "api_version": null,
+         "aws_access_key_id": null,
+         "aws_secret_access_key": null,
+         "aws_session_token": null,
+         "aws_region_name": null,
+         "aws_profile_name": null,
+         "aws_role_name": null,
+         "aws_session_name": null,
+         "aws_bedrock_runtime_endpoint": null,
+         "openrouter_site_url": "https://docs.all-hands.dev/",
+         "openrouter_app_name": "OpenHands",
+         "num_retries": 5,
+         "retry_multiplier": 8.0,
+         "retry_min_wait": 8,
+         "retry_max_wait": 64,
+         "timeout": 300,
+         "stream_idle_timeout": 300.0,
+         "max_message_chars": 30000,
+         "temperature": null,
+         "top_p": null,
+         "top_k": null,
+         "max_input_tokens": null,
+         "max_output_tokens": null,
+         "model_canonical_name": null,
+         "api_mode": "auto",
+         "capability_overrides": {},
+         "extra_headers": null,
+         "input_cost_per_token": null,
+         "output_cost_per_token": null,
+         "ollama_base_url": null,
+         "stream": false,
+         "drop_params": true,
+         "disable_vision": null,
+         "disable_stop_word": false,
+         "caching_prompt": true,
+         "log_completions_to_file": false,
+         "log_completions": false,
+         "log_completions_folder": "logs/completions",
+         "custom_tokenizer": null,
+         "native_tool_calling": true,
+         "force_string_serializer": null,
+         "inline_image_urls": null,
+         "reasoning_effort": "high",
+         "reasoning_summary": null,
+         "enable_encrypted_reasoning": true,
+         "prompt_cache_retention": "24h",
+         "extended_thinking_budget": 200000,
+         "seed": null,
+         "usage_id": "default",
+         "litellm_extra_body": {},
+         "is_subscription": false
+        },
+        "tools": [
+         {
+          "name": "terminal",
+          "params": {}
+         },
+         {
+          "name": "file_editor",
+          "params": {}
+         },
+         {
+          "name": "task_tracker",
+          "params": {}
+         }
+        ],
+        "mcp_config": {},
+        "filter_tools_regex": null,
+        "include_default_tools": [
+         "FinishTool",
+         "SwitchLLMTool"
+        ],
+        "agent_context": {
+         "skills": [],
+         "system_message_suffix": null,
+         "user_message_suffix": null,
+         "load_user_skills": false,
+         "load_public_skills": false,
+         "marketplace_path": "marketplaces/default.json",
+         "registered_marketplaces": [],
+         "load_project_skills": false,
+         "load_memory": false,
+         "project_context": null,
+         "disabled_skills": [],
+         "secrets": null,
+         "current_datetime": "{time}Z"
+        },
+        "system_prompt": null,
+        "system_prompt_filename": "system_prompt.j2",
+        "security_policy_filename": "security_policy.j2",
+        "system_prompt_kwargs": {
+         "llm_security_analyzer": true
+        },
+        "condenser": {
+         "llm": {
+          "model": "openai/fake-model",
+          "api_key": null,
+          "provider_connection_id": null,
+          "auth_type": "api_key",
+          "subscription_vendor": null,
+          "base_url": "{llm}/v1",
+          "api_version": null,
+          "aws_access_key_id": null,
+          "aws_secret_access_key": null,
+          "aws_session_token": null,
+          "aws_region_name": null,
+          "aws_profile_name": null,
+          "aws_role_name": null,
+          "aws_session_name": null,
+          "aws_bedrock_runtime_endpoint": null,
+          "openrouter_site_url": "https://docs.all-hands.dev/",
+          "openrouter_app_name": "OpenHands",
+          "num_retries": 5,
+          "retry_multiplier": 8.0,
+          "retry_min_wait": 8,
+          "retry_max_wait": 64,
+          "timeout": 300,
+          "stream_idle_timeout": 300.0,
+          "max_message_chars": 30000,
+          "temperature": null,
+          "top_p": null,
+          "top_k": null,
+          "max_input_tokens": null,
+          "max_output_tokens": null,
+          "model_canonical_name": null,
+          "api_mode": "auto",
+          "capability_overrides": {},
+          "extra_headers": null,
+          "input_cost_per_token": null,
+          "output_cost_per_token": null,
+          "ollama_base_url": null,
+          "stream": false,
+          "drop_params": true,
+          "disable_vision": null,
+          "disable_stop_word": false,
+          "caching_prompt": true,
+          "log_completions_to_file": false,
+          "log_completions": false,
+          "log_completions_folder": "logs/completions",
+          "custom_tokenizer": null,
+          "native_tool_calling": true,
+          "force_string_serializer": null,
+          "inline_image_urls": null,
+          "reasoning_effort": "high",
+          "reasoning_summary": null,
+          "enable_encrypted_reasoning": true,
+          "prompt_cache_retention": "24h",
+          "extended_thinking_budget": 200000,
+          "seed": null,
+          "usage_id": "condenser",
+          "litellm_extra_body": {},
+          "is_subscription": false
+         },
+         "max_size": 240,
+         "max_tokens": null,
+         "keep_first": 2,
+         "minimum_progress": 0.1,
+         "hard_context_reset_max_retries": 5,
+         "hard_context_reset_context_scaling": 0.8,
+         "kind": "LLMSummarizingCondenser"
+        },
+        "critic": null,
+        "tool_concurrency_limit": 1,
+        "persona": null,
+        "kind": "Agent"
+       },
+       "client_tools": [],
+       "tool_module_qualnames": {
+        "terminal": "openhands.tools.terminal.definition",
+        "file_editor": "openhands.tools.file_editor.definition",
+        "task_tracker": "openhands.tools.task_tracker.definition"
+       },
+       "runtime_info": null
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "the project",
+     "method": "POST",
+     "path": "/api/projects",
+     "body": {
+      "name": "Alpha"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "{hex:1}",
+       "name": "Alpha",
+       "description": "",
+       "coordinator_conversation_id": null,
+       "worker_agent_profile_id": null,
+       "own_working_dir": null,
+       "archived_at": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     }
+    },
+    {
+     "op": "restart",
+     "name": "the member is not loaded"
+    },
+    {
+     "op": "hold_lease",
+     "name": "another server owns it",
+     "conv": "first"
+    },
+    {
+     "op": "http",
+     "name": "the archive fails",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/archive",
+     "status": 409,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Another server owns this conversation"
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "the project is still open",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "{hex:1}",
+       "name": "Alpha",
+       "description": "",
+       "coordinator_conversation_id": null,
+       "worker_agent_profile_id": null,
+       "own_working_dir": null,
+       "archived_at": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "the member is not archived",
+     "method": "GET",
+     "path": "/api/conversations/{first}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "c0ffee01-0000-4000-8000-000000000001",
+       "workspace": {
+        "working_dir": "{root}/ws/first",
+        "kind": "LocalWorkspace"
+       },
+       "persistence_dir": "{root}/conversations/c0ffee01000040008000000000000001",
+       "max_iterations": 500,
+       "max_budget_per_run": null,
+       "stuck_detection": true,
+       "execution_status": "idle",
+       "confirmation_policy": {
+        "kind": "NeverConfirm"
+       },
+       "security_analyzer": null,
+       "activated_knowledge_skills": [],
+       "invoked_skills": [],
+       "blocked_actions": {},
+       "blocked_messages": {},
+       "last_user_message_id": null,
+       "leaf_event_id": null,
+       "stats": {
+        "usage_to_metrics": {}
+       },
+       "secret_registry": {
+        "secret_sources": {}
+       },
+       "agent_state": {},
+       "hook_config": null,
+       "title": null,
+       "metrics": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z",
+       "forked_from_conversation_id": null,
+       "forked_from_event_id": null,
+       "parent_conversation_id": null,
+       "sub_conversation_ids": [],
+       "tags": {
+        "project": "{hex:1}"
+       },
+       "current_model_id": null,
+       "available_models": [],
+       "current_effort": null,
+       "available_efforts": [],
+       "supports_runtime_model_switch": false,
+       "launched_agent_profile": null,
+       "agent": {
+        "llm": {
+         "model": "openai/fake-model",
+         "api_key": null,
+         "provider_connection_id": null,
+         "auth_type": "api_key",
+         "subscription_vendor": null,
+         "base_url": "{llm}/v1",
+         "api_version": null,
+         "aws_access_key_id": null,
+         "aws_secret_access_key": null,
+         "aws_session_token": null,
+         "aws_region_name": null,
+         "aws_profile_name": null,
+         "aws_role_name": null,
+         "aws_session_name": null,
+         "aws_bedrock_runtime_endpoint": null,
+         "openrouter_site_url": "https://docs.all-hands.dev/",
+         "openrouter_app_name": "OpenHands",
+         "num_retries": 5,
+         "retry_multiplier": 8.0,
+         "retry_min_wait": 8,
+         "retry_max_wait": 64,
+         "timeout": 300,
+         "stream_idle_timeout": 300.0,
+         "max_message_chars": 30000,
+         "temperature": null,
+         "top_p": null,
+         "top_k": null,
+         "max_input_tokens": null,
+         "max_output_tokens": null,
+         "model_canonical_name": null,
+         "api_mode": "auto",
+         "capability_overrides": {},
+         "extra_headers": null,
+         "input_cost_per_token": null,
+         "output_cost_per_token": null,
+         "ollama_base_url": null,
+         "stream": false,
+         "drop_params": true,
+         "disable_vision": null,
+         "disable_stop_word": false,
+         "caching_prompt": true,
+         "log_completions_to_file": false,
+         "log_completions": false,
+         "log_completions_folder": "logs/completions",
+         "custom_tokenizer": null,
+         "native_tool_calling": true,
+         "force_string_serializer": null,
+         "inline_image_urls": null,
+         "reasoning_effort": "high",
+         "reasoning_summary": null,
+         "enable_encrypted_reasoning": true,
+         "prompt_cache_retention": "24h",
+         "extended_thinking_budget": 200000,
+         "seed": null,
+         "usage_id": "default",
+         "litellm_extra_body": {},
+         "is_subscription": false
+        },
+        "tools": [
+         {
+          "name": "terminal",
+          "params": {}
+         },
+         {
+          "name": "file_editor",
+          "params": {}
+         },
+         {
+          "name": "task_tracker",
+          "params": {}
+         }
+        ],
+        "mcp_config": {},
+        "filter_tools_regex": null,
+        "include_default_tools": [
+         "FinishTool",
+         "SwitchLLMTool"
+        ],
+        "agent_context": {
+         "skills": [],
+         "system_message_suffix": null,
+         "user_message_suffix": null,
+         "load_user_skills": false,
+         "load_public_skills": false,
+         "marketplace_path": "marketplaces/default.json",
+         "registered_marketplaces": [],
+         "load_project_skills": false,
+         "load_memory": false,
+         "project_context": null,
+         "disabled_skills": [],
+         "secrets": null,
+         "current_datetime": "{time}Z"
+        },
+        "system_prompt": null,
+        "system_prompt_filename": "system_prompt.j2",
+        "security_policy_filename": "security_policy.j2",
+        "system_prompt_kwargs": {
+         "llm_security_analyzer": true
+        },
+        "condenser": {
+         "llm": {
+          "model": "openai/fake-model",
+          "api_key": null,
+          "provider_connection_id": null,
+          "auth_type": "api_key",
+          "subscription_vendor": null,
+          "base_url": "{llm}/v1",
+          "api_version": null,
+          "aws_access_key_id": null,
+          "aws_secret_access_key": null,
+          "aws_session_token": null,
+          "aws_region_name": null,
+          "aws_profile_name": null,
+          "aws_role_name": null,
+          "aws_session_name": null,
+          "aws_bedrock_runtime_endpoint": null,
+          "openrouter_site_url": "https://docs.all-hands.dev/",
+          "openrouter_app_name": "OpenHands",
+          "num_retries": 5,
+          "retry_multiplier": 8.0,
+          "retry_min_wait": 8,
+          "retry_max_wait": 64,
+          "timeout": 300,
+          "stream_idle_timeout": 300.0,
+          "max_message_chars": 30000,
+          "temperature": null,
+          "top_p": null,
+          "top_k": null,
+          "max_input_tokens": null,
+          "max_output_tokens": null,
+          "model_canonical_name": null,
+          "api_mode": "auto",
+          "capability_overrides": {},
+          "extra_headers": null,
+          "input_cost_per_token": null,
+          "output_cost_per_token": null,
+          "ollama_base_url": null,
+          "stream": false,
+          "drop_params": true,
+          "disable_vision": null,
+          "disable_stop_word": false,
+          "caching_prompt": true,
+          "log_completions_to_file": false,
+          "log_completions": false,
+          "log_completions_folder": "logs/completions",
+          "custom_tokenizer": null,
+          "native_tool_calling": true,
+          "force_string_serializer": null,
+          "inline_image_urls": null,
+          "reasoning_effort": "high",
+          "reasoning_summary": null,
+          "enable_encrypted_reasoning": true,
+          "prompt_cache_retention": "24h",
+          "extended_thinking_budget": 200000,
+          "seed": null,
+          "usage_id": "condenser",
+          "litellm_extra_body": {},
+          "is_subscription": false
+         },
+         "max_size": 240,
+         "max_tokens": null,
+         "keep_first": 2,
+         "minimum_progress": 0.1,
+         "hard_context_reset_max_retries": 5,
+         "hard_context_reset_context_scaling": 0.8,
+         "kind": "LLMSummarizingCondenser"
+        },
+        "critic": null,
+        "tool_concurrency_limit": 1,
+        "persona": null,
+        "kind": "Agent"
+       },
+       "client_tools": [],
+       "tool_module_qualnames": {
+        "terminal": "openhands.tools.terminal.definition",
+        "file_editor": "openhands.tools.file_editor.definition",
+        "task_tracker": "openhands.tools.task_tracker.definition"
+       },
+       "runtime_info": {
+        "runtime_status": "available",
+        "can_resume": true,
+        "runtime_error": null
+       }
+      }
+     }
+    },
+    {
+     "op": "hold_lease",
+     "name": "the other server is gone",
+     "conv": "first",
+     "held": false
+    },
+    {
+     "op": "http",
+     "name": "the archive, retried",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/archive",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "{hex:1}",
+       "name": "Alpha",
+       "description": "",
+       "coordinator_conversation_id": null,
+       "worker_agent_profile_id": null,
+       "own_working_dir": null,
+       "archived_at": "{time}Z",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "the member is archived",
+     "method": "GET",
+     "path": "/api/conversations/{first}",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "c0ffee01-0000-4000-8000-000000000001",
+       "workspace": {
+        "working_dir": "{root}/ws/first",
+        "kind": "LocalWorkspace"
+       },
+       "persistence_dir": "{root}/conversations/c0ffee01000040008000000000000001",
+       "max_iterations": 500,
+       "max_budget_per_run": null,
+       "stuck_detection": true,
+       "execution_status": "idle",
+       "confirmation_policy": {
+        "kind": "NeverConfirm"
+       },
+       "security_analyzer": null,
+       "activated_knowledge_skills": [],
+       "invoked_skills": [],
+       "blocked_actions": {},
+       "blocked_messages": {},
+       "last_user_message_id": null,
+       "leaf_event_id": null,
+       "stats": {
+        "usage_to_metrics": {}
+       },
+       "secret_registry": {
+        "secret_sources": {}
+       },
+       "agent_state": {},
+       "hook_config": null,
+       "title": null,
+       "metrics": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z",
+       "forked_from_conversation_id": null,
+       "forked_from_event_id": null,
+       "parent_conversation_id": null,
+       "sub_conversation_ids": [],
+       "tags": {
+        "project": "{hex:1}"
+       },
+       "current_model_id": null,
+       "available_models": [],
+       "current_effort": null,
+       "available_efforts": [],
+       "supports_runtime_model_switch": false,
+       "launched_agent_profile": null,
+       "agent": {
+        "llm": {
+         "model": "openai/fake-model",
+         "api_key": null,
+         "provider_connection_id": null,
+         "auth_type": "api_key",
+         "subscription_vendor": null,
+         "base_url": "{llm}/v1",
+         "api_version": null,
+         "aws_access_key_id": null,
+         "aws_secret_access_key": null,
+         "aws_session_token": null,
+         "aws_region_name": null,
+         "aws_profile_name": null,
+         "aws_role_name": null,
+         "aws_session_name": null,
+         "aws_bedrock_runtime_endpoint": null,
+         "openrouter_site_url": "https://docs.all-hands.dev/",
+         "openrouter_app_name": "OpenHands",
+         "num_retries": 5,
+         "retry_multiplier": 8.0,
+         "retry_min_wait": 8,
+         "retry_max_wait": 64,
+         "timeout": 300,
+         "stream_idle_timeout": 300.0,
+         "max_message_chars": 30000,
+         "temperature": null,
+         "top_p": null,
+         "top_k": null,
+         "max_input_tokens": null,
+         "max_output_tokens": null,
+         "model_canonical_name": null,
+         "api_mode": "auto",
+         "capability_overrides": {},
+         "extra_headers": null,
+         "input_cost_per_token": null,
+         "output_cost_per_token": null,
+         "ollama_base_url": null,
+         "stream": false,
+         "drop_params": true,
+         "disable_vision": null,
+         "disable_stop_word": false,
+         "caching_prompt": true,
+         "log_completions_to_file": false,
+         "log_completions": false,
+         "log_completions_folder": "logs/completions",
+         "custom_tokenizer": null,
+         "native_tool_calling": true,
+         "force_string_serializer": null,
+         "inline_image_urls": null,
+         "reasoning_effort": "high",
+         "reasoning_summary": null,
+         "enable_encrypted_reasoning": true,
+         "prompt_cache_retention": "24h",
+         "extended_thinking_budget": 200000,
+         "seed": null,
+         "usage_id": "default",
+         "litellm_extra_body": {},
+         "is_subscription": false
+        },
+        "tools": [
+         {
+          "name": "terminal",
+          "params": {}
+         },
+         {
+          "name": "file_editor",
+          "params": {}
+         },
+         {
+          "name": "task_tracker",
+          "params": {}
+         }
+        ],
+        "mcp_config": {},
+        "filter_tools_regex": null,
+        "include_default_tools": [
+         "FinishTool",
+         "SwitchLLMTool"
+        ],
+        "agent_context": {
+         "skills": [],
+         "system_message_suffix": null,
+         "user_message_suffix": null,
+         "load_user_skills": false,
+         "load_public_skills": false,
+         "marketplace_path": "marketplaces/default.json",
+         "registered_marketplaces": [],
+         "load_project_skills": false,
+         "load_memory": false,
+         "project_context": null,
+         "disabled_skills": [],
+         "secrets": null,
+         "current_datetime": "{time}Z"
+        },
+        "system_prompt": null,
+        "system_prompt_filename": "system_prompt.j2",
+        "security_policy_filename": "security_policy.j2",
+        "system_prompt_kwargs": {
+         "llm_security_analyzer": true
+        },
+        "condenser": {
+         "llm": {
+          "model": "openai/fake-model",
+          "api_key": null,
+          "provider_connection_id": null,
+          "auth_type": "api_key",
+          "subscription_vendor": null,
+          "base_url": "{llm}/v1",
+          "api_version": null,
+          "aws_access_key_id": null,
+          "aws_secret_access_key": null,
+          "aws_session_token": null,
+          "aws_region_name": null,
+          "aws_profile_name": null,
+          "aws_role_name": null,
+          "aws_session_name": null,
+          "aws_bedrock_runtime_endpoint": null,
+          "openrouter_site_url": "https://docs.all-hands.dev/",
+          "openrouter_app_name": "OpenHands",
+          "num_retries": 5,
+          "retry_multiplier": 8.0,
+          "retry_min_wait": 8,
+          "retry_max_wait": 64,
+          "timeout": 300,
+          "stream_idle_timeout": 300.0,
+          "max_message_chars": 30000,
+          "temperature": null,
+          "top_p": null,
+          "top_k": null,
+          "max_input_tokens": null,
+          "max_output_tokens": null,
+          "model_canonical_name": null,
+          "api_mode": "auto",
+          "capability_overrides": {},
+          "extra_headers": null,
+          "input_cost_per_token": null,
+          "output_cost_per_token": null,
+          "ollama_base_url": null,
+          "stream": false,
+          "drop_params": true,
+          "disable_vision": null,
+          "disable_stop_word": false,
+          "caching_prompt": true,
+          "log_completions_to_file": false,
+          "log_completions": false,
+          "log_completions_folder": "logs/completions",
+          "custom_tokenizer": null,
+          "native_tool_calling": true,
+          "force_string_serializer": null,
+          "inline_image_urls": null,
+          "reasoning_effort": "high",
+          "reasoning_summary": null,
+          "enable_encrypted_reasoning": true,
+          "prompt_cache_retention": "24h",
+          "extended_thinking_budget": 200000,
+          "seed": null,
+          "usage_id": "condenser",
+          "litellm_extra_body": {},
+          "is_subscription": false
+         },
+         "max_size": 240,
+         "max_tokens": null,
+         "keep_first": 2,
+         "minimum_progress": 0.1,
+         "hard_context_reset_max_retries": 5,
+         "hard_context_reset_context_scaling": 0.8,
+         "kind": "LLMSummarizingCondenser"
+        },
+        "critic": null,
+        "tool_concurrency_limit": 1,
+        "persona": null,
+        "kind": "Agent"
+       },
+       "client_tools": [],
+       "tool_module_qualnames": {
+        "terminal": "openhands.tools.terminal.definition",
+        "file_editor": "openhands.tools.file_editor.definition",
+        "task_tracker": "openhands.tools.task_tracker.definition"
+       },
+       "runtime_info": {
+        "runtime_status": "missing",
+        "can_resume": false,
+        "runtime_error": null
+       }
+      }
+     }
+    }
+   ],
+   "llm_requests": [],
+   "no_files": true
   }
  ]
 }

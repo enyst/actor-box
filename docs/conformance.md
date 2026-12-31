@@ -2159,8 +2159,10 @@ files folder; archiving archives every member twice (a worker started
 meanwhile), then marks the project.
 
 Recorded against the Python server (`agent_run_http.json`): "projects:
-records", "projects: members on the board" and "projects: usage of
-members that ran". Members are made with a `project` tag naming a project
+records", "projects: members on the board", "projects: usage of members
+that ran" and "projects: an archive a member refuses" (another server's
+lease on a member: the archive answers its 409 and the project stays open;
+the recorder's `hold_lease` op). Members are made with a `project` tag naming a project
 not yet made (an ordinary tag), since the recorder fixes the router's
 `uuid4` (`project_ids`; the replay sets `:project_ids` the same way).
 Python draws a project's id before it checks the worker profile, so a

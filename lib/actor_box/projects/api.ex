@@ -450,10 +450,11 @@ defmodule ActorBox.Projects.API do
          {:ok, %{id: hex}} <- paths(id: path_uuid(raw_id, "project_id")),
          {:ok, projects} <- load(),
          {:ok, project} <- find(projects, hex) do
-      archive_members(hex)
-      archive_members(hex)
-
-      with :ok <- remove_own_working_dir(project) do
+      # A member that cannot be archived (another server owns it: 409)
+      # fails the archive, which leaves the project open for a retry.
+      with :ok <- archive_members(hex),
+           :ok <- archive_members(hex),
+           :ok <- remove_own_working_dir(project) do
         flag = {__MODULE__, :archived}
         Process.put(flag, nil)
 
@@ -488,9 +489,15 @@ defmodule ActorBox.Projects.API do
     end
   end
 
+  # archive_conversation answers False (here 404) for a conversation gone
+  # meanwhile, which is skipped; any other failure is the archive's.
   defp archive_members(hex) do
-    for {stored, _status, _tags} <- tagged(hex),
-        do: Lifecycle.archive(hex(Model.get(stored, "id")))
+    Enum.reduce_while(tagged(hex), :ok, fn {stored, _status, _tags}, :ok ->
+      case Lifecycle.archive(hex(Model.get(stored, "id"))) do
+        {:json, status, _} when status in [200, 404] -> {:cont, :ok}
+        response -> {:halt, response}
+      end
+    end)
   end
 
   ## GET /api/projects/{project_id}/conversations

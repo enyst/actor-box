@@ -282,6 +282,8 @@ IDS = {name: f"c0ffee{i:02d}-0000-4000-8000-{i:012d}" for i, name in enumerate(N
 IDS.update(canvas="c0ffee90-0000-4000-8000-000000000090", pcanvas="c0ffee91-0000-4000-8000-000000000091")
 # The projects router's uuid4, fixed: each scenario's projects get these ids
 # in order.
+# hold_lease: another (live, never expiring) server's lease.
+FOREIGN_LEASE = {"owner_instance_id": "another-server", "generation": 7, "expires_at": 4102444800.0}
 PROJECT_IDS = [f"facade{i:02d}-0000-4000-8000-{i:012d}" for i in range(1, 10)]
 # The same with delegation: the profile's task tool is scoped to its tools.
 IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
@@ -1274,6 +1276,14 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 time.sleep(step.get("sleep", 0.5))
             elif kind == "sleep":
                 time.sleep(step["seconds"])
+            elif kind == "hold_lease":
+                # Another server's live lease on a conversation (not loaded
+                # here), or none.
+                lease = root / "conversations" / IDS[step["conv"]].replace("-", "") / "owner_lease.json"
+                if step.get("held", True):
+                    lease.write_text(json.dumps(FOREIGN_LEASE))
+                else:
+                    lease.unlink(missing_ok=True)
             elif kind == "llm_requests":
                 # Until the fake model has received this many requests.
                 deadline = time.monotonic() + 10
@@ -4735,6 +4745,26 @@ PROJECT_SCENARIOS = [
             http("the usage", P + "/" + P1 + "/usage"),
             http("the board", P + "/" + P1 + "/conversations"),
             http("summaries", P + "/summaries"),
+        ],
+    },
+    {
+        # A member another server owns cannot be archived: the project's
+        # archive fails and leaves it open, to retry.
+        "name": "projects: an archive a member refuses",
+        "no_files": True,
+        "llm": [],
+        "steps": [
+            PROJECTS_ON,
+            create("a member", "first", tags={"project": P1}),
+            http("the project", P, "POST", {"name": "Alpha"}),
+            {"op": "restart", "name": "the member is not loaded"},
+            {"op": "hold_lease", "name": "another server owns it", "conv": "first"},
+            http("the archive fails", P + "/" + P1 + "/archive", "POST"),
+            http("the project is still open", P + "/" + P1),
+            http("the member is not archived", A + "/{first}"),
+            {"op": "hold_lease", "name": "the other server is gone", "conv": "first", "held": False},
+            http("the archive, retried", P + "/" + P1 + "/archive", "POST"),
+            http("the member is archived", A + "/{first}"),
         ],
     }
 ]
