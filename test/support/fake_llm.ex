@@ -14,7 +14,9 @@ defmodule ActorBox.Test.FakeLLM do
   Title requests (the automatic title's, told apart by their system
   prompt) are answered from a script of their own (`start/2`) and listed
   apart (`title_requests/1`); a reply with `"after_agent": true` is held
-  until the first agent request has come.
+  until the first agent request has come. Requests under `/worker/` (a
+  worker's base URL `{llm}/worker/v1`) have a script of their own too
+  (`worker_requests/1`).
   """
 
   alias ActorBox.PyJSON
@@ -27,7 +29,7 @@ defmodule ActorBox.Test.FakeLLM do
   Start a server with `script` (a list of reply objects) and the title
   requests' `title_script`: `%{url:, agent:, pid:}`.
   """
-  def start(script, title_script \\ []) do
+  def start(script, title_script \\ [], worker_script \\ []) do
     {:ok, agent} =
       Agent.start(fn ->
         %{
@@ -35,6 +37,8 @@ defmodule ActorBox.Test.FakeLLM do
           requests: [],
           title_script: title_script,
           title_requests: [],
+          worker_script: worker_script,
+          worker_requests: [],
           open: false
         }
       end)
@@ -96,6 +100,9 @@ defmodule ActorBox.Test.FakeLLM do
 
   @doc "The title requests so far, in order, as `requests/1` lists them."
   def title_requests(%{agent: agent}), do: Agent.get(agent, &Enum.reverse(&1.title_requests))
+
+  @doc "The worker lane's requests (paths under `/worker/`), as `requests/1` lists them."
+  def worker_requests(%{agent: agent}), do: Agent.get(agent, &Enum.reverse(&1.worker_requests))
 
   @doc false
   def headers, do: @headers
@@ -199,9 +206,11 @@ defmodule ActorBox.Test.FakeLLM do
       request = %{method: conn.method, path: conn.request_path, headers: headers, body: body}
 
       {script, requests} =
-        if String.contains?(body, FakeLLM.title_mark()),
-          do: {:title_script, :title_requests},
-          else: {:script, :requests}
+        cond do
+          String.contains?(body, FakeLLM.title_mark()) -> {:title_script, :title_requests}
+          String.starts_with?(conn.request_path, "/worker/") -> {:worker_script, :worker_requests}
+          true -> {:script, :requests}
+        end
 
       reply =
         Agent.get_and_update(agent, fn state ->

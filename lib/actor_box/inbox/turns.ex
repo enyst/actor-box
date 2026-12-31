@@ -10,11 +10,13 @@ defmodule ActorBox.Inbox.Turns do
       false when another conversation sent it);
     * `{:turn_ended, ended}`: a run the tracker saw finished; `ended` holds
       `turn` ("finished"), `ask`, `score`, `text`, `sender` and `judged`
-      (what the resolution judge reads).
+      (what the resolution judge reads);
+    * `{:user_wrote, text}`: the user (not another conversation) wrote;
+    * `{:turn_stopped, stopped}`: a run stopped on the user (`status` one
+      of the held statuses, `text` what it waits on, `sender`,
+      `sender_known`), told once per stop.
 
-  The project-only signals (a user's message, reaction or card answer
-  relayed to a coordinator, a stop on the user, pull requests opened) and
-  `ask_user` cards come with Projects.
+  Reactions, `ask_user` cards and pull requests opened are not ported.
   """
 
   alias ActorBox.Conversations.AutoTitle
@@ -25,13 +27,32 @@ defmodule ActorBox.Inbox.Turns do
   @action_summary_max 300
   @ask_max 200
 
+  # HELD_FOR_USER_STATUSES
+  @held ~w(waiting_for_confirmation paused error stuck)
+
+  # ANSWER_HEADER_PREFIX
+  @answer_header "[Answer to your question"
+
+  # project_prompts.AWARENESS_PREFIXES: copies a coordinator gets for its
+  # awareness, which start no turn.
+  @awareness [
+    "[Message from the user in ",
+    "[Reaction from the user in ",
+    "[Reply in ",
+    "[Paused by the user: "
+  ]
+
   defstruct request: nil,
             actions: [],
             last_text: nil,
             last_score: nil,
             seen_agent_output: false,
             sender: nil,
-            known: false
+            known: false,
+            open: false,
+            reported_hold: nil,
+            last_action: nil,
+            last_error: nil
 
   def new, do: %__MODULE__{}
 
@@ -53,10 +74,33 @@ defmodule ActorBox.Inbox.Turns do
     end
   end
 
-  @doc "`starts_turn`: a user message that is not a `/goal` nudge."
+  @doc "The statuses in which a conversation waits on the user."
+  def held_statuses, do: @held
+
+  @doc """
+  `starts_turn`: a user message that is not a `/goal` nudge nor a copy
+  saved for a coordinator's awareness.
+  """
   def starts_turn?(%Object{} = event) do
     Object.get(event, "kind") == "MessageEvent" and Object.get(event, "source") == "user" and
-      Object.get(event, "sender") != Goal.sender()
+      Object.get(event, "sender") != Goal.sender() and not awareness_note?(event)
+  end
+
+  defp awareness_note?(event) do
+    sender = Object.get(event, "sender")
+
+    if is_binary(sender) and String.starts_with?(sender, "conversation:") do
+      case event |> Object.get("llm_message") |> Object.get("content") do
+        [%Object{} = first | _] ->
+          Object.get(first, "type") == "text" and
+            String.starts_with?(Object.get(first, "text") || "", @awareness)
+
+        _ ->
+          false
+      end
+    else
+      false
+    end
   end
 
   @doc "`extract_message_text` of a message event."
@@ -68,6 +112,7 @@ defmodule ActorBox.Inbox.Turns do
       "MessageEvent" -> message(t, event)
       "ActionEvent" -> {[], action(t, event)}
       "ConversationStateUpdateEvent" -> state(t, event)
+      "ConversationErrorEvent" -> {[], error(t, event)}
       _ -> {[], t}
     end
   end
@@ -87,16 +132,28 @@ defmodule ActorBox.Inbox.Turns do
 
       true ->
         sender = Object.get(event, "sender")
+        text = text(event) || ""
 
         t = %{
           reset(t)
           | sender: sender,
             known: true,
             request: text(event),
-            actions: []
+            actions: [],
+            open: true,
+            reported_hold: nil,
+            last_action: nil,
+            last_error: nil
         }
 
-        {[{:turn_started, sender == nil}], t}
+        # The user's answer passed on by the coordinator answers the user's
+        # question; anything else another conversation says does not.
+        by_user = sender == nil or String.starts_with?(text, @answer_header)
+
+        wrote =
+          if sender == nil and text != "", do: [{:user_wrote, text}], else: []
+
+        {[{:turn_started, by_user} | wrote], t}
     end
   end
 
@@ -111,16 +168,60 @@ defmodule ActorBox.Inbox.Turns do
         agent_output(t, Object.get(action, "message"), event)
 
       true ->
-        summary = String.trim(Object.get(event, "summary") || "")
-        tool = Object.get(event, "tool_name")
-        line = if summary != "", do: "#{tool}: #{summary}", else: tool
-        line = String.slice(line, 0, @action_summary_max)
-        %{t | actions: Enum.take(t.actions ++ [line], -@actions_kept)}
+        line = describe(event)
+
+        %{
+          t
+          | actions: Enum.take(t.actions ++ [line], -@actions_kept),
+            open: true,
+            last_action: line
+        }
     end
   end
 
+  @doc "`describe_action`: the tool and its summary, at most 300 characters."
+  def describe(event) do
+    summary = String.trim(Object.get(event, "summary") || "")
+    tool = Object.get(event, "tool_name")
+    line = if summary != "", do: "#{tool}: #{summary}", else: tool
+    String.slice(line, 0, @action_summary_max)
+  end
+
+  defp error(t, event) do
+    line = "#{Object.get(event, "code")}: #{Object.get(event, "detail")}"
+    %{t | last_error: String.slice(line, 0, @action_summary_max)}
+  end
+
   defp state(t, event) do
-    if status(event) == "finished" and t.seen_agent_output do
+    status = status(event)
+
+    cond do
+      # Resumed: a later stop in the same turn is news again.
+      status == "running" -> {[], %{t | reported_hold: nil}}
+      status in @held -> stopped(t, status)
+      true -> finished(t, status)
+    end
+  end
+
+  # Told once per stop, and only for a turn that may stop.
+  defp stopped(t, status) do
+    if not t.open or t.reported_hold == status do
+      {[], t}
+    else
+      text =
+        case status do
+          "waiting_for_confirmation" -> t.last_action
+          "error" -> t.last_error || t.last_text
+          _ -> t.last_text
+        end
+
+      stopped = %{status: status, text: text, sender: t.sender, sender_known: t.known}
+      {[{:turn_stopped, stopped}], %{t | reported_hold: status}}
+    end
+  end
+
+  defp finished(t, status) do
+    if status == "finished" and t.seen_agent_output do
       ended = %{
         turn: "finished",
         ask: nil,
@@ -131,7 +232,7 @@ defmodule ActorBox.Inbox.Turns do
         judged: %{request: t.request, reply: t.last_text, actions: t.actions}
       }
 
-      {[{:turn_ended, ended}], reset(t)}
+      {[{:turn_ended, ended}], %{reset(t) | open: false, reported_hold: nil}}
     else
       {[], t}
     end
@@ -160,6 +261,7 @@ defmodule ActorBox.Inbox.Turns do
     %{
       t
       | seen_agent_output: true,
+        open: true,
         last_text: if(text not in [nil, ""], do: text, else: t.last_text),
         last_score: score
     }

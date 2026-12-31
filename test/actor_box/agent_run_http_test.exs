@@ -186,7 +186,12 @@ defmodule ActorBox.AgentRunHTTPTest do
         String.replace(PyJSON.encode!(Object.get(scenario, "title_llm") || []), "{root}", root)
       )
 
-    fake = FakeLLM.start(script, title_script)
+    {:ok, worker_script} =
+      PyJSON.decode(
+        String.replace(PyJSON.encode!(Object.get(scenario, "worker_llm") || []), "{root}", root)
+      )
+
+    fake = FakeLLM.start(script, title_script, worker_script)
     config = Object.get(scenario, "config")
 
     # The recorder's FakeGate, on the same socket path, and the server's
@@ -241,6 +246,14 @@ defmodule ActorBox.AgentRunHTTPTest do
           check_requests(
             Object.get(scenario, "title_requests"),
             FakeLLM.title_requests(fake),
+            ctx
+          )
+
+      if Object.has_key?(scenario, "worker_requests"),
+        do:
+          check_requests(
+            Object.get(scenario, "worker_requests"),
+            FakeLLM.worker_requests(fake),
             ctx
           )
 

@@ -63,6 +63,93 @@ defmodule ActorBox.Projects.Prompts do
       "when you do.]"
   end
 
+  @update_text_max 4000
+
+  @doc "`update_line`: the first line of a member's update to its coordinator."
+  def update_line(title, id, asked) do
+    if asked do
+      "[Update from #{mention(title, id)}, a conversation in " <>
+        "your project, not from the user. It finished its turn with a " <>
+        "question for the user; its final message follows. The question " <>
+        "waits for the user on their board until they answer it. Ask the " <>
+        "user with ask_user, giving this conversation's id as " <>
+        "for_conversation: their answer then reaches it. Do not answer it " <>
+        "yourself, and do not tell that conversation it is finished while " <>
+        "the question is open.]"
+    else
+      "[Update from #{mention(title, id)}, a conversation in your " <>
+        "project, not from the user. It finished its turn; its final message follows. " <>
+        "Pass on to the user what they need to know, send that conversation " <>
+        "a follow-up only if the work needs one (it already has what the " <>
+        "user told it), or read more of it with read_worker. " <>
+        "If nothing needs doing, end your turn.]"
+    end
+  end
+
+  @stops %{
+    "waiting_for_confirmation" =>
+      "It stopped to wait for the user to approve or reject an action; the " <>
+        "pending action follows. Your messages cannot approve it and it will not " <>
+        "run for them. Tell the user what it waits on",
+    "error" =>
+      "It stopped on an error; the error follows. It will not run for your " <>
+        "messages until the user deals with it. Tell the user what failed",
+    "stuck" =>
+      "It got stuck and stopped; its last message follows. It will not run " <>
+        "for your messages until the user restarts it. Tell the user"
+  }
+
+  @doc "`stop_line`: a member the coordinator started stopped on the user."
+  def stop_line(title, id, status) do
+    "[Update from #{mention(title, id)}, a conversation in your " <>
+      "project, not from the user. #{Map.fetch!(@stops, status)}, or read more of it with " <>
+      "read_worker. If nothing needs doing, end your turn.]"
+  end
+
+  @doc "`user_message_line`: the coordinator's copy of the user's message to a member."
+  def user_message_line(title, id) do
+    "[Message from the user in #{mention(title, id)}, a " <>
+      "conversation in your project. For your awareness: that conversation " <>
+      "already has it and works on it, so do not forward or repeat it. The " <>
+      "user's words follow.]"
+  end
+
+  @doc "`user_turn_line`: a member's final message on a turn the user started."
+  def user_turn_line(title, id, asked) do
+    outcome = if asked, do: "with a question for the user", else: "of a turn"
+
+    "[Reply in #{mention(title, id)}, a conversation in your " <>
+      "project, to the user, who talks to it directly: its final message " <>
+      "#{outcome} follows. For your awareness; the user has already seen " <>
+      "it.]"
+  end
+
+  @doc "`paused_line`: the user paused a member working for the coordinator."
+  def paused_line(title, id) do
+    "[Paused by the user: #{mention(title, id)}, a conversation in " <>
+      "your project that was working on your request. For your awareness: it " <>
+      "will not run for your messages until the user resumes it. Its last " <>
+      "message follows.]"
+  end
+
+  @doc "`update_text`: the member's final message, cut to 4000 characters."
+  def update_text(text) do
+    text = py_strip(text || "")
+    chars = String.codepoints(text)
+
+    cond do
+      text == "" ->
+        "(It ended without a final message.)"
+
+      length(chars) <= @update_text_max ->
+        text
+
+      true ->
+        (chars |> Enum.take(@update_text_max) |> Enum.join() |> py_rstrip()) <>
+          "\n\n[... cut; read the conversation for the rest]"
+    end
+  end
+
   @doc "`source_conversation_note`."
   def source_conversation_note(title, id) do
     hex = id |> to_string() |> String.replace("-", "") |> String.downcase()
