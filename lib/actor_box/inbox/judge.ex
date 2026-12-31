@@ -8,8 +8,8 @@ defmodule ActorBox.Inbox.Judge do
   JSON object, and code combines them into a verdict (`verdict/1`). It runs
   on the saved `resolution_judge` LLM profile, which is created on first use
   as a copy of the conversation's own LLM (`model/2`), with its own timeout
-  (60 s) and one retry of a transient failure; the profile's retries would
-  nest inside it.
+  (60 s) and one attempt, through chat completions (`LLM.acompletion`) for
+  any model.
 
   A state is `%{request:, reply:, actions:, task:, earlier:}` (`ResolutionState`).
   """
@@ -128,6 +128,7 @@ defmodule ActorBox.Inbox.Judge do
           %{role: "user", content: [%{type: "text", text: prompt(state), cache_prompt: false}]}
         ],
         tools: [],
+        completion: true,
         context: %{session_id: id, prompt_cache_key: id}
       }
 
@@ -162,12 +163,9 @@ defmodule ActorBox.Inbox.Judge do
        model
        |> Object.put("usage_id", @profile)
        |> Object.put("timeout", @timeout)
-       # DecisionModel(num_retries=1): one retry of a transient failure,
-       # after tenacity's wait (8 s, up to 64).
-       |> Object.put("num_retries", 1)
-       |> Object.put("retry_multiplier", 8)
-       |> Object.put("retry_min_wait", 8)
-       |> Object.put("retry_max_wait", 64)
+       # The LLM's own retries off; the decision model's retry is for its
+       # own errors, which the LLM path never raises: one attempt.
+       |> Object.put("num_retries", 0)
        # LLM.acompletion streams only with a token callback.
        |> Object.put("stream", false)}
     end

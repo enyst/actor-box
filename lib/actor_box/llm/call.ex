@@ -9,6 +9,9 @@ defmodule ActorBox.LLM.Call do
   - `tools`: the declared tools (`ActorBox.Agent.Tools.Tool`);
   - `sync`: made as `LLM.completion` makes it (the title) rather than
     on the agent's async path (LiteLLM words some errors differently);
+  - `completion`: made as `LLM.completion`/`acompletion` makes it, through
+    LiteLLM's chat completions, never the Responses API (the resolution
+    judge);
   - `context`: the call context (`session_id` and `prompt_cache_key`, the
     conversation id, as `LLMCallContext.for_conversation` makes them).
   """
@@ -21,7 +24,8 @@ defmodule ActorBox.LLM.Call do
     messages: [],
     tools: [],
     context: %{},
-    sync: false
+    sync: false,
+    completion: false
   ]
 
   @type t :: %__MODULE__{}

@@ -343,14 +343,18 @@ defmodule ActorBox.Inbox.Outcome do
   end
 
   # conversation_context: the first message and the requests between it
-  # and the current turn, oldest first.
+  # and the current turn, oldest first. Each scan stops once it has them,
+  # as Python's do: the first from the oldest event, the latest six turn
+  # starts from the newest.
   defp context(conv_dir) do
-    starts = conv_dir |> EventLog.read() |> Enum.filter(&Turns.starts_turn?/1)
-    task_event = List.first(starts)
+    files = EventLog.files(conv_dir)
+    task_event = files |> Stream.map(&event/1) |> Enum.find(&start?/1)
 
     earlier =
-      starts
+      files
       |> Enum.reverse()
+      |> Stream.map(&event/1)
+      |> Stream.filter(&start?/1)
       |> Enum.take(Judge.earlier_kept() + 1)
       |> Enum.drop(1)
       |> Enum.reverse()
@@ -363,6 +367,18 @@ defmodule ActorBox.Inbox.Outcome do
     earlier = if task_event == nil, do: [], else: earlier
     {if(task_event, do: Turns.text(task_event)), earlier}
   end
+
+  defp event({_idx, _id, path}) do
+    with {:ok, raw} <- File.read(path),
+         {:ok, %Object{} = event} <- ActorBox.PyJSON.decode(raw) do
+      event
+    else
+      _ -> nil
+    end
+  end
+
+  defp start?(nil), do: false
+  defp start?(event), do: Turns.starts_turn?(event)
 
   defp question_open?(tags),
     do: Object.get(tags, "turn") == "asking" and not Object.has_key?(tags, "resolved")

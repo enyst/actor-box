@@ -185,18 +185,26 @@ defmodule ActorBox.LLM.ChatCompletions do
          do: [{"prompt_cache_key", call.context[:prompt_cache_key]}],
          else: []
 
+    # LLM.acompletion's chat request for a Responses model (the
+    # resolution judge's) goes without it: LiteLLM drops it there.
     retention =
-      case Object.get(llm, "prompt_cache_retention") do
-        value when is_binary(value) ->
-          if Features.get(features, "supports_prompt_cache_retention") == true,
-            do: [{"prompt_cache_retention", value}],
-            else: []
-
-        _ ->
-          []
-      end
+      if call.completion and Features.get(features, "uses_responses_api") == true,
+        do: [],
+        else: retention(llm, features)
 
     key ++ retention
+  end
+
+  defp retention(llm, features) do
+    case Object.get(llm, "prompt_cache_retention") do
+      value when is_binary(value) ->
+        if Features.get(features, "supports_prompt_cache_retention") == true,
+          do: [{"prompt_cache_retention", value}],
+          else: []
+
+      _ ->
+        []
+    end
   end
 
   defp extra_body(body, %Object{pairs: pairs}) when pairs != [] do

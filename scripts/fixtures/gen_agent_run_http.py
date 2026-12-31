@@ -4500,6 +4500,30 @@ INBOX_SCENARIOS = [
             {"op": "tag_history", "name": "every tag change", "conv": "sixth"},
         ],
     },
+    {
+        # A saved judge profile on another model: the judge asks it through
+        # chat completions (LLM.acompletion), even for a Responses model.
+        "name": "the inbox: a judge on its own model",
+        "no_files": True,
+        "llm": [
+            gated(completion("Renamed the module.", 1)),
+            judged(2, **DONE),
+        ],
+        "steps": [
+            http("turn the inbox on", "/api/settings/experimental/inbox", "PATCH", {"enabled": True}),
+            # Saved once the agent's call is out: a vision profile would add
+            # a tool to the agent's next call, which is not under test here.
+            create("create", "seventh"),
+            http("a message", A + "/{seventh}/events", "POST", message("Rename the module."), async_=True),
+            {"op": "llm_requests", "name": "the agent's call is out", "count": 1, "async": True},
+            http("the judge's profile", "/api/profiles/resolution_judge", "POST", {"llm": llm(model="openai/gpt-5.6"), "include_secrets": True}),
+            {"op": "release", "name": "the agent answers"},
+            wait("seventh"),
+            *judged_step(2),
+            http("resolved", INBOX + "?group=resolved"),
+            http("the profile kept", "/api/profiles"),
+        ],
+    },
 ]
 
 

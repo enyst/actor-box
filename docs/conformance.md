@@ -2121,7 +2121,9 @@ writes after each turn, replayed from three scenarios of
 `gen_agent_run_http.py` ("the inbox: ..."): judged turns that resolve, ask
 the user and stay unfinished; the user's resolve and reopen; a judge
 answering without JSON and one refused (both leave the turn asking); pages of
-one; and a new message cancelling a judge still reading the last reply. The
+one; a new message cancelling a judge still reading the last reply; and a
+judge on a saved profile of its own (a Responses model, asked through chat
+completions, as `LLM.acompletion` asks it). The
 judge's requests (prompt and call context) are compared byte for byte, and
 every `tags` state update in order. These scenarios record no files: the
 tag writes race with the run's own events on both servers, so their order
