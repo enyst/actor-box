@@ -1223,6 +1223,31 @@
    "compact": false,
    "by_name": false
   },
+  "ArtifactComment": {
+   "fields": [
+    "id",
+    "parent_id",
+    "version",
+    "anchor",
+    "body",
+    "by",
+    "by_name",
+    "created_at",
+    "resolved_at",
+    "resolved_by",
+    "resolved_by_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "AskOracleAction": {
    "fields": [
     "question",
@@ -2331,6 +2356,23 @@
    "compact": false,
    "by_name": false
   },
+  "CommentAnchor": {
+   "fields": [
+    "quote",
+    "prefix",
+    "suffix"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "Condensation": {
    "fields": [
     "id",
@@ -2962,6 +3004,21 @@
      "$factory": "time"
     }
    },
+   "compact": false,
+   "by_name": false
+  },
+  "CreateChannelRequest": {
+   "fields": [
+    "name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false,
    "by_name": false
   },
@@ -5473,6 +5530,24 @@
    "compact": false,
    "by_name": false
   },
+  "NewCommentRequest": {
+   "fields": [
+    "body",
+    "version",
+    "anchor",
+    "parent_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "NewProjectCoordinator": {
    "fields": [
     "working_dir",
@@ -6071,6 +6146,31 @@
     "max_refinement_iterations",
     "critic_server_url",
     "critic_model_name"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "ProjectArtifact": {
+   "fields": [
+    "name",
+    "size",
+    "source",
+    "conversation_id",
+    "version",
+    "by",
+    "by_name",
+    "channel",
+    "sha256",
+    "created_at",
+    "updated_at"
    ],
    "aliases": {},
    "exclude": [],
@@ -7102,6 +7202,25 @@
    "compact": false,
    "by_name": false
   },
+  "SaveConversationArtifactRequest": {
+   "fields": [
+    "conversation_id",
+    "path",
+    "name",
+    "base_version",
+    "channel"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "SaveProfileRequest": {
    "fields": [
     "llm",
@@ -7295,6 +7414,21 @@
      "$factory": "now_isoformat"
     }
    },
+   "compact": false,
+   "by_name": false
+  },
+  "SetArtifactChannelRequest": {
+   "fields": [
+    "channel"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
    "compact": false,
    "by_name": false
   },
@@ -17730,6 +17864,351 @@
     },
     "required": [
      "content"
+    ],
+    "type": "object"
+   },
+   "ProjectArtifact": {
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "size": {
+      "type": "integer"
+     },
+     "source": {
+      "enum": [
+       "user",
+       "agent"
+      ],
+      "type": "string"
+     },
+     "conversation_id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "version": {
+      "default": 1,
+      "type": "integer"
+     },
+     "by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "channel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "sha256": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "updated_at": {
+      "format": "date-time",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "size",
+     "source",
+     "created_at",
+     "updated_at"
+    ],
+    "type": "object"
+   },
+   "SaveConversationArtifactRequest": {
+    "properties": {
+     "conversation_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "path": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "base_version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "channel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "conversation_id",
+     "path"
+    ],
+    "type": "object"
+   },
+   "SetArtifactChannelRequest": {
+    "properties": {
+     "channel": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "required": [
+     "channel"
+    ],
+    "type": "object"
+   },
+   "CreateChannelRequest": {
+    "properties": {
+     "name": {
+      "maxLength": 48,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "CommentAnchor": {
+    "properties": {
+     "quote": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "prefix": {
+      "default": "",
+      "maxLength": 32,
+      "type": "string"
+     },
+     "suffix": {
+      "default": "",
+      "maxLength": 32,
+      "type": "string"
+     }
+    },
+    "required": [
+     "quote"
+    ],
+    "type": "object"
+   },
+   "NewCommentRequest": {
+    "properties": {
+     "body": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "anchor": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/CommentAnchor"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "body"
+    ],
+    "type": "object"
+   },
+   "ArtifactComment": {
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "parent_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "version": {
+      "type": "integer"
+     },
+     "anchor": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/CommentAnchor"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "body": {
+      "type": "string"
+     },
+     "by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "created_at": {
+      "format": "date-time",
+      "type": "string"
+     },
+     "resolved_at": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "resolved_by": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "resolved_by_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "id",
+     "version",
+     "body",
+     "created_at"
     ],
     "type": "object"
    },

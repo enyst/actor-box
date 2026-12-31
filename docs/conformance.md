@@ -2169,8 +2169,7 @@ Python draws a project's id before it checks the worker profile, so a
 refused create uses up an id; actor-box does the same.
 
 Not ported yet: a coordinator started with the project (`coordinator` in
-the create request answers 501), artifacts, comments and channels. A
-member's `PATCH` keeps its reserved tags in a fixed
+the create request answers 501). A member's `PATCH` keeps its reserved tags in a fixed
 order where Python walks a frozenset (hash-seeded).
 
 ### Project memory and a member's transcript
@@ -2194,6 +2193,32 @@ code points. An archived member stays readable; a reader does not wake a
 conversation (409 when it is not loaded, as for other reads).
 
 Recorded: "projects: memory" and "projects: a member's transcript".
+
+### Artifacts, channels and comments
+
+`Projects.Artifacts`, `Projects.Channels`, `Projects.Comments`,
+`Projects.ArtifactsAPI` and `Projects.ChannelsAPI` port
+`ProjectArtifactStore`, `ChannelStore`, `ProjectCommentStore` and their
+routes: artifact list, multipart upload (`file`, optional `name` and
+`base_version`), `from-conversation` (a member's workspace file, resolved
+inside its working directory), download, versions, one version's download,
+`PUT .../channel` and delete; `/api/channels` (list with counts, create,
+delete, a channel's artifacts across projects); and comment threads on
+Markdown artifacts (list with `outdated` threads, add, resolve, reopen).
+The on-disk layout is Python's: the current file, its record in
+`artifacts/.meta/<name>.json`, every version in `artifacts/.versions/<name>/`
+(the new bytes hard-linked to their numbered copy), comments in
+`comments/<name>.json`, channel names in `channels.json`, all records
+written as `model_dump_json()`. Downloads are attachments with
+`Content-Security-Policy: sandbox`, `X-Content-Type-Options: nosniff` and
+`X-Artifact-Version`. `plain_text` (the text a quote is looked for in) is
+checked against Python's on `test/fixtures/plain_text_cases.json`.
+
+Recorded: "projects: artifacts and channels" and "projects: artifact
+comments". The recorder fixes `project_comments.uuid` (`beef0001…`, which
+the replay sets as `:comment_ids`), since a comment id is the start of a
+`uuid4`; the replay's forms are built by hand with a fixed boundary, and
+`resp_headers` steps compare the named response headers.
 
 ## Workspace-session cookie
 

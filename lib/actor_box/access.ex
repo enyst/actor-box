@@ -46,7 +46,8 @@ defmodule ActorBox.Access do
   # acting_conversation: the conversation a caller without a subject (a
   # project tool on the internal credential) says it acts for, cut to 64
   # characters; only for attribution.
-  defp acting_conversation(%Principal{subject: nil}, headers) do
+  @doc false
+  def acting_conversation(%Principal{subject: nil}, headers) do
     case List.keyfind(headers, "x-openhands-conversation", 0) do
       {_, value} ->
         value = value |> String.trim() |> String.slice(0, 64)
@@ -57,7 +58,7 @@ defmodule ActorBox.Access do
     end
   end
 
-  defp acting_conversation(_principal, _headers), do: nil
+  def acting_conversation(_principal, _headers), do: nil
 
   @doc "Where writes are logged."
   def auth_log_path do

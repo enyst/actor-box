@@ -139989,6 +139989,3284 @@
     }
    ],
    "no_files": true
+  },
+  {
+   "name": "projects: artifacts and channels",
+   "config": {},
+   "llm": [],
+   "steps": [
+    {
+     "op": "http",
+     "name": "turn projects on",
+     "method": "PATCH",
+     "path": "/api/settings/experimental/projects",
+     "body": {
+      "enabled": true
+     },
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "key": "projects",
+       "label": "Projects",
+       "description": "Group conversations into projects: a coordinator conversation hands work to other conversations, hears back from them, and keeps project files and memory. Turned off, the projects API is unavailable and project tools refuse to run; existing projects are kept.",
+       "enabled": true
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a member",
+     "method": "POST",
+     "path": "/api/conversations",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "workspace": {
+       "working_dir": "{root}/ws/first"
+      },
+      "agent_settings": {
+       "llm": {
+        "model": "openai/fake-model",
+        "base_url": "{llm}/v1",
+        "api_key": "sk-fake-key"
+       }
+      },
+      "autotitle": false,
+      "tags": {
+       "project": "facade01000040008000000000000001"
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "c0ffee01-0000-4000-8000-000000000001",
+       "workspace": {
+        "working_dir": "{root}/ws/first",
+        "kind": "LocalWorkspace"
+       },
+       "persistence_dir": "{root}/conversations/c0ffee01000040008000000000000001",
+       "max_iterations": 500,
+       "max_budget_per_run": null,
+       "stuck_detection": true,
+       "execution_status": "idle",
+       "confirmation_policy": {
+        "kind": "NeverConfirm"
+       },
+       "security_analyzer": null,
+       "activated_knowledge_skills": [],
+       "invoked_skills": [],
+       "blocked_actions": {},
+       "blocked_messages": {},
+       "last_user_message_id": null,
+       "leaf_event_id": null,
+       "stats": {
+        "usage_to_metrics": {}
+       },
+       "secret_registry": {
+        "secret_sources": {}
+       },
+       "agent_state": {},
+       "hook_config": null,
+       "title": null,
+       "metrics": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z",
+       "forked_from_conversation_id": null,
+       "forked_from_event_id": null,
+       "parent_conversation_id": null,
+       "sub_conversation_ids": [],
+       "tags": {
+        "project": "{hex:1}"
+       },
+       "current_model_id": null,
+       "available_models": [],
+       "current_effort": null,
+       "available_efforts": [],
+       "supports_runtime_model_switch": false,
+       "launched_agent_profile": null,
+       "agent": {
+        "llm": {
+         "model": "openai/fake-model",
+         "api_key": null,
+         "provider_connection_id": null,
+         "auth_type": "api_key",
+         "subscription_vendor": null,
+         "base_url": "{llm}/v1",
+         "api_version": null,
+         "aws_access_key_id": null,
+         "aws_secret_access_key": null,
+         "aws_session_token": null,
+         "aws_region_name": null,
+         "aws_profile_name": null,
+         "aws_role_name": null,
+         "aws_session_name": null,
+         "aws_bedrock_runtime_endpoint": null,
+         "openrouter_site_url": "https://docs.all-hands.dev/",
+         "openrouter_app_name": "OpenHands",
+         "num_retries": 5,
+         "retry_multiplier": 8.0,
+         "retry_min_wait": 8,
+         "retry_max_wait": 64,
+         "timeout": 300,
+         "stream_idle_timeout": 300.0,
+         "max_message_chars": 30000,
+         "temperature": null,
+         "top_p": null,
+         "top_k": null,
+         "max_input_tokens": null,
+         "max_output_tokens": null,
+         "model_canonical_name": null,
+         "api_mode": "auto",
+         "capability_overrides": {},
+         "extra_headers": null,
+         "input_cost_per_token": null,
+         "output_cost_per_token": null,
+         "ollama_base_url": null,
+         "stream": false,
+         "drop_params": true,
+         "disable_vision": null,
+         "disable_stop_word": false,
+         "caching_prompt": true,
+         "log_completions_to_file": false,
+         "log_completions": false,
+         "log_completions_folder": "logs/completions",
+         "custom_tokenizer": null,
+         "native_tool_calling": true,
+         "force_string_serializer": null,
+         "inline_image_urls": null,
+         "reasoning_effort": "high",
+         "reasoning_summary": null,
+         "enable_encrypted_reasoning": true,
+         "prompt_cache_retention": "24h",
+         "extended_thinking_budget": 200000,
+         "seed": null,
+         "usage_id": "default",
+         "litellm_extra_body": {},
+         "is_subscription": false
+        },
+        "tools": [
+         {
+          "name": "terminal",
+          "params": {}
+         },
+         {
+          "name": "file_editor",
+          "params": {}
+         },
+         {
+          "name": "task_tracker",
+          "params": {}
+         }
+        ],
+        "mcp_config": {},
+        "filter_tools_regex": null,
+        "include_default_tools": [
+         "FinishTool",
+         "SwitchLLMTool"
+        ],
+        "agent_context": {
+         "skills": [],
+         "system_message_suffix": null,
+         "user_message_suffix": null,
+         "load_user_skills": false,
+         "load_public_skills": false,
+         "marketplace_path": "marketplaces/default.json",
+         "registered_marketplaces": [],
+         "load_project_skills": false,
+         "load_memory": false,
+         "project_context": null,
+         "disabled_skills": [],
+         "secrets": null,
+         "current_datetime": "{time}Z"
+        },
+        "system_prompt": null,
+        "system_prompt_filename": "system_prompt.j2",
+        "security_policy_filename": "security_policy.j2",
+        "system_prompt_kwargs": {
+         "llm_security_analyzer": true
+        },
+        "condenser": {
+         "llm": {
+          "model": "openai/fake-model",
+          "api_key": null,
+          "provider_connection_id": null,
+          "auth_type": "api_key",
+          "subscription_vendor": null,
+          "base_url": "{llm}/v1",
+          "api_version": null,
+          "aws_access_key_id": null,
+          "aws_secret_access_key": null,
+          "aws_session_token": null,
+          "aws_region_name": null,
+          "aws_profile_name": null,
+          "aws_role_name": null,
+          "aws_session_name": null,
+          "aws_bedrock_runtime_endpoint": null,
+          "openrouter_site_url": "https://docs.all-hands.dev/",
+          "openrouter_app_name": "OpenHands",
+          "num_retries": 5,
+          "retry_multiplier": 8.0,
+          "retry_min_wait": 8,
+          "retry_max_wait": 64,
+          "timeout": 300,
+          "stream_idle_timeout": 300.0,
+          "max_message_chars": 30000,
+          "temperature": null,
+          "top_p": null,
+          "top_k": null,
+          "max_input_tokens": null,
+          "max_output_tokens": null,
+          "model_canonical_name": null,
+          "api_mode": "auto",
+          "capability_overrides": {},
+          "extra_headers": null,
+          "input_cost_per_token": null,
+          "output_cost_per_token": null,
+          "ollama_base_url": null,
+          "stream": false,
+          "drop_params": true,
+          "disable_vision": null,
+          "disable_stop_word": false,
+          "caching_prompt": true,
+          "log_completions_to_file": false,
+          "log_completions": false,
+          "log_completions_folder": "logs/completions",
+          "custom_tokenizer": null,
+          "native_tool_calling": true,
+          "force_string_serializer": null,
+          "inline_image_urls": null,
+          "reasoning_effort": "high",
+          "reasoning_summary": null,
+          "enable_encrypted_reasoning": true,
+          "prompt_cache_retention": "24h",
+          "extended_thinking_budget": 200000,
+          "seed": null,
+          "usage_id": "condenser",
+          "litellm_extra_body": {},
+          "is_subscription": false
+         },
+         "max_size": 240,
+         "max_tokens": null,
+         "keep_first": 2,
+         "minimum_progress": 0.1,
+         "hard_context_reset_max_retries": 5,
+         "hard_context_reset_context_scaling": 0.8,
+         "kind": "LLMSummarizingCondenser"
+        },
+        "critic": null,
+        "tool_concurrency_limit": 1,
+        "persona": null,
+        "kind": "Agent"
+       },
+       "client_tools": [],
+       "tool_module_qualnames": {
+        "terminal": "openhands.tools.terminal.definition",
+        "file_editor": "openhands.tools.file_editor.definition",
+        "task_tracker": "openhands.tools.task_tracker.definition"
+       },
+       "runtime_info": null
+      }
+     },
+     "changes": {
+      "c0ffee01000040008000000000000001/.owner_lease.lock": {
+       "text": "",
+       "mode": "{0o666-umask}"
+      },
+      "c0ffee01000040008000000000000001/base_state.json": {
+       "text": "{\"id\":\"c0ffee01-0000-4000-8000-000000000001\",\"agent\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"default\",\"litellm_extra_body\":{},\"is_subscription\":false},\"tools\":[{\"name\":\"terminal\",\"params\":{}},{\"name\":\"file_editor\",\"params\":{}},{\"name\":\"task_tracker\",\"params\":{}}],\"mcp_config\":{},\"include_default_tools\":[\"FinishTool\",\"SwitchLLMTool\"],\"agent_context\":{\"skills\":[],\"load_user_skills\":false,\"load_public_skills\":false,\"marketplace_path\":\"marketplaces/default.json\",\"registered_marketplaces\":[],\"load_project_skills\":false,\"load_memory\":false,\"disabled_skills\":[],\"current_datetime\":\"{time}Z\"},\"system_prompt_filename\":\"system_prompt.j2\",\"security_policy_filename\":\"security_policy.j2\",\"system_prompt_kwargs\":{\"llm_security_analyzer\":true},\"condenser\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"condenser\",\"litellm_extra_body\":{},\"is_subscription\":false},\"max_size\":240,\"keep_first\":2,\"minimum_progress\":0.1,\"hard_context_reset_max_retries\":5,\"hard_context_reset_context_scaling\":0.8,\"kind\":\"LLMSummarizingCondenser\"},\"tool_concurrency_limit\":1,\"kind\":\"Agent\"},\"workspace\":{\"working_dir\":\"{root}/ws/first\",\"kind\":\"LocalWorkspace\"},\"persistence_dir\":\"{root}/conversations/c0ffee01000040008000000000000001\",\"max_iterations\":500,\"stuck_detection\":true,\"execution_status\":\"idle\",\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"activated_knowledge_skills\":[],\"activated_path_rules\":[],\"invoked_skills\":[],\"ambient_plugin_skills\":[],\"ambient_plugin_mcp_servers\":[],\"runtime_mcp_servers\":[],\"blocked_actions\":{},\"blocked_messages\":{},\"head_is_empty\":false,\"stats\":{\"usage_to_metrics\":{}},\"secret_registry\":{\"secret_sources\":{}},\"tags\":{\"project\":\"{hex:1}\"},\"agent_state\":{}}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/meta.json": {
+       "text": "{\"workspace\":{\"working_dir\":\"{root}/ws/first\",\"kind\":\"LocalWorkspace\"},\"worktree\":false,\"worktree_options\":null,\"conversation_id\":\"c0ffee01-0000-4000-8000-000000000001\",\"parent_conversation_id\":null,\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"security_analyzer\":null,\"initial_message\":null,\"max_iterations\":500,\"stuck_detection\":true,\"secrets\":{},\"secrets_encrypted\":false,\"tool_module_qualnames\":{\"terminal\":\"openhands.tools.terminal.definition\",\"file_editor\":\"openhands.tools.file_editor.definition\",\"task_tracker\":\"openhands.tools.task_tracker.definition\"},\"client_tools\":[],\"agent_launch_additions\":null,\"agent_definitions\":[],\"plugins\":null,\"hook_config\":null,\"tags\":{\"project\":\"{hex:1}\"},\"user_id\":null,\"observability_metadata\":{},\"observability_tags\":[],\"observability_span_name\":\"conversation\",\"observability_parent_span_context\":null,\"autotitle\":false,\"title_llm_profile\":null,\"prompt\":null,\"required_runtime_credential_bindings\":[],\"id\":\"c0ffee01000040008000000000000001\",\"title\":null,\"metrics\":null,\"created_at\":\"{time}Z\",\"updated_at\":\"{time}Z\",\"forked_from_conversation_id\":null,\"forked_from_event_id\":null,\"launched_agent_profile\":null}",
+       "mode": "0o600"
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "one outside",
+     "method": "POST",
+     "path": "/api/conversations",
+     "body": {
+      "conversation_id": "{dashed:second}",
+      "workspace": {
+       "working_dir": "{root}/ws/second"
+      },
+      "agent_settings": {
+       "llm": {
+        "model": "openai/fake-model",
+        "base_url": "{llm}/v1",
+        "api_key": "sk-fake-key"
+       }
+      },
+      "autotitle": false
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "c0ffee02-0000-4000-8000-000000000002",
+       "workspace": {
+        "working_dir": "{root}/ws/second",
+        "kind": "LocalWorkspace"
+       },
+       "persistence_dir": "{root}/conversations/c0ffee02000040008000000000000002",
+       "max_iterations": 500,
+       "max_budget_per_run": null,
+       "stuck_detection": true,
+       "execution_status": "idle",
+       "confirmation_policy": {
+        "kind": "NeverConfirm"
+       },
+       "security_analyzer": null,
+       "activated_knowledge_skills": [],
+       "invoked_skills": [],
+       "blocked_actions": {},
+       "blocked_messages": {},
+       "last_user_message_id": null,
+       "leaf_event_id": null,
+       "stats": {
+        "usage_to_metrics": {}
+       },
+       "secret_registry": {
+        "secret_sources": {}
+       },
+       "agent_state": {},
+       "hook_config": null,
+       "title": null,
+       "metrics": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z",
+       "forked_from_conversation_id": null,
+       "forked_from_event_id": null,
+       "parent_conversation_id": null,
+       "sub_conversation_ids": [],
+       "tags": {},
+       "current_model_id": null,
+       "available_models": [],
+       "current_effort": null,
+       "available_efforts": [],
+       "supports_runtime_model_switch": false,
+       "launched_agent_profile": null,
+       "agent": {
+        "llm": {
+         "model": "openai/fake-model",
+         "api_key": null,
+         "provider_connection_id": null,
+         "auth_type": "api_key",
+         "subscription_vendor": null,
+         "base_url": "{llm}/v1",
+         "api_version": null,
+         "aws_access_key_id": null,
+         "aws_secret_access_key": null,
+         "aws_session_token": null,
+         "aws_region_name": null,
+         "aws_profile_name": null,
+         "aws_role_name": null,
+         "aws_session_name": null,
+         "aws_bedrock_runtime_endpoint": null,
+         "openrouter_site_url": "https://docs.all-hands.dev/",
+         "openrouter_app_name": "OpenHands",
+         "num_retries": 5,
+         "retry_multiplier": 8.0,
+         "retry_min_wait": 8,
+         "retry_max_wait": 64,
+         "timeout": 300,
+         "stream_idle_timeout": 300.0,
+         "max_message_chars": 30000,
+         "temperature": null,
+         "top_p": null,
+         "top_k": null,
+         "max_input_tokens": null,
+         "max_output_tokens": null,
+         "model_canonical_name": null,
+         "api_mode": "auto",
+         "capability_overrides": {},
+         "extra_headers": null,
+         "input_cost_per_token": null,
+         "output_cost_per_token": null,
+         "ollama_base_url": null,
+         "stream": false,
+         "drop_params": true,
+         "disable_vision": null,
+         "disable_stop_word": false,
+         "caching_prompt": true,
+         "log_completions_to_file": false,
+         "log_completions": false,
+         "log_completions_folder": "logs/completions",
+         "custom_tokenizer": null,
+         "native_tool_calling": true,
+         "force_string_serializer": null,
+         "inline_image_urls": null,
+         "reasoning_effort": "high",
+         "reasoning_summary": null,
+         "enable_encrypted_reasoning": true,
+         "prompt_cache_retention": "24h",
+         "extended_thinking_budget": 200000,
+         "seed": null,
+         "usage_id": "default",
+         "litellm_extra_body": {},
+         "is_subscription": false
+        },
+        "tools": [
+         {
+          "name": "terminal",
+          "params": {}
+         },
+         {
+          "name": "file_editor",
+          "params": {}
+         },
+         {
+          "name": "task_tracker",
+          "params": {}
+         }
+        ],
+        "mcp_config": {},
+        "filter_tools_regex": null,
+        "include_default_tools": [
+         "FinishTool",
+         "SwitchLLMTool"
+        ],
+        "agent_context": {
+         "skills": [],
+         "system_message_suffix": null,
+         "user_message_suffix": null,
+         "load_user_skills": false,
+         "load_public_skills": false,
+         "marketplace_path": "marketplaces/default.json",
+         "registered_marketplaces": [],
+         "load_project_skills": false,
+         "load_memory": false,
+         "project_context": null,
+         "disabled_skills": [],
+         "secrets": null,
+         "current_datetime": "{time}Z"
+        },
+        "system_prompt": null,
+        "system_prompt_filename": "system_prompt.j2",
+        "security_policy_filename": "security_policy.j2",
+        "system_prompt_kwargs": {
+         "llm_security_analyzer": true
+        },
+        "condenser": {
+         "llm": {
+          "model": "openai/fake-model",
+          "api_key": null,
+          "provider_connection_id": null,
+          "auth_type": "api_key",
+          "subscription_vendor": null,
+          "base_url": "{llm}/v1",
+          "api_version": null,
+          "aws_access_key_id": null,
+          "aws_secret_access_key": null,
+          "aws_session_token": null,
+          "aws_region_name": null,
+          "aws_profile_name": null,
+          "aws_role_name": null,
+          "aws_session_name": null,
+          "aws_bedrock_runtime_endpoint": null,
+          "openrouter_site_url": "https://docs.all-hands.dev/",
+          "openrouter_app_name": "OpenHands",
+          "num_retries": 5,
+          "retry_multiplier": 8.0,
+          "retry_min_wait": 8,
+          "retry_max_wait": 64,
+          "timeout": 300,
+          "stream_idle_timeout": 300.0,
+          "max_message_chars": 30000,
+          "temperature": null,
+          "top_p": null,
+          "top_k": null,
+          "max_input_tokens": null,
+          "max_output_tokens": null,
+          "model_canonical_name": null,
+          "api_mode": "auto",
+          "capability_overrides": {},
+          "extra_headers": null,
+          "input_cost_per_token": null,
+          "output_cost_per_token": null,
+          "ollama_base_url": null,
+          "stream": false,
+          "drop_params": true,
+          "disable_vision": null,
+          "disable_stop_word": false,
+          "caching_prompt": true,
+          "log_completions_to_file": false,
+          "log_completions": false,
+          "log_completions_folder": "logs/completions",
+          "custom_tokenizer": null,
+          "native_tool_calling": true,
+          "force_string_serializer": null,
+          "inline_image_urls": null,
+          "reasoning_effort": "high",
+          "reasoning_summary": null,
+          "enable_encrypted_reasoning": true,
+          "prompt_cache_retention": "24h",
+          "extended_thinking_budget": 200000,
+          "seed": null,
+          "usage_id": "condenser",
+          "litellm_extra_body": {},
+          "is_subscription": false
+         },
+         "max_size": 240,
+         "max_tokens": null,
+         "keep_first": 2,
+         "minimum_progress": 0.1,
+         "hard_context_reset_max_retries": 5,
+         "hard_context_reset_context_scaling": 0.8,
+         "kind": "LLMSummarizingCondenser"
+        },
+        "critic": null,
+        "tool_concurrency_limit": 1,
+        "persona": null,
+        "kind": "Agent"
+       },
+       "client_tools": [],
+       "tool_module_qualnames": {
+        "terminal": "openhands.tools.terminal.definition",
+        "file_editor": "openhands.tools.file_editor.definition",
+        "task_tracker": "openhands.tools.task_tracker.definition"
+       },
+       "runtime_info": null
+      }
+     },
+     "changes": {
+      "c0ffee02000040008000000000000002/.owner_lease.lock": {
+       "text": "",
+       "mode": "{0o666-umask}"
+      },
+      "c0ffee02000040008000000000000002/base_state.json": {
+       "text": "{\"id\":\"c0ffee02-0000-4000-8000-000000000002\",\"agent\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"default\",\"litellm_extra_body\":{},\"is_subscription\":false},\"tools\":[{\"name\":\"terminal\",\"params\":{}},{\"name\":\"file_editor\",\"params\":{}},{\"name\":\"task_tracker\",\"params\":{}}],\"mcp_config\":{},\"include_default_tools\":[\"FinishTool\",\"SwitchLLMTool\"],\"agent_context\":{\"skills\":[],\"load_user_skills\":false,\"load_public_skills\":false,\"marketplace_path\":\"marketplaces/default.json\",\"registered_marketplaces\":[],\"load_project_skills\":false,\"load_memory\":false,\"disabled_skills\":[],\"current_datetime\":\"{time}Z\"},\"system_prompt_filename\":\"system_prompt.j2\",\"security_policy_filename\":\"security_policy.j2\",\"system_prompt_kwargs\":{\"llm_security_analyzer\":true},\"condenser\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"condenser\",\"litellm_extra_body\":{},\"is_subscription\":false},\"max_size\":240,\"keep_first\":2,\"minimum_progress\":0.1,\"hard_context_reset_max_retries\":5,\"hard_context_reset_context_scaling\":0.8,\"kind\":\"LLMSummarizingCondenser\"},\"tool_concurrency_limit\":1,\"kind\":\"Agent\"},\"workspace\":{\"working_dir\":\"{root}/ws/second\",\"kind\":\"LocalWorkspace\"},\"persistence_dir\":\"{root}/conversations/c0ffee02000040008000000000000002\",\"max_iterations\":500,\"stuck_detection\":true,\"execution_status\":\"idle\",\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"activated_knowledge_skills\":[],\"activated_path_rules\":[],\"invoked_skills\":[],\"ambient_plugin_skills\":[],\"ambient_plugin_mcp_servers\":[],\"runtime_mcp_servers\":[],\"blocked_actions\":{},\"blocked_messages\":{},\"head_is_empty\":false,\"stats\":{\"usage_to_metrics\":{}},\"secret_registry\":{\"secret_sources\":{}},\"tags\":{},\"agent_state\":{}}",
+       "mode": "0o600"
+      },
+      "c0ffee02000040008000000000000002/meta.json": {
+       "text": "{\"workspace\":{\"working_dir\":\"{root}/ws/second\",\"kind\":\"LocalWorkspace\"},\"worktree\":false,\"worktree_options\":null,\"conversation_id\":\"c0ffee02-0000-4000-8000-000000000002\",\"parent_conversation_id\":null,\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"security_analyzer\":null,\"initial_message\":null,\"max_iterations\":500,\"stuck_detection\":true,\"secrets\":{},\"secrets_encrypted\":false,\"tool_module_qualnames\":{\"terminal\":\"openhands.tools.terminal.definition\",\"file_editor\":\"openhands.tools.file_editor.definition\",\"task_tracker\":\"openhands.tools.task_tracker.definition\"},\"client_tools\":[],\"agent_launch_additions\":null,\"agent_definitions\":[],\"plugins\":null,\"hook_config\":null,\"tags\":{},\"user_id\":null,\"observability_metadata\":{},\"observability_tags\":[],\"observability_span_name\":\"conversation\",\"observability_parent_span_context\":null,\"autotitle\":false,\"title_llm_profile\":null,\"prompt\":null,\"required_runtime_credential_bindings\":[],\"id\":\"c0ffee02000040008000000000000002\",\"title\":null,\"metrics\":null,\"created_at\":\"{time}Z\",\"updated_at\":\"{time}Z\",\"forked_from_conversation_id\":null,\"forked_from_event_id\":null,\"launched_agent_profile\":null}",
+       "mode": "0o600"
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "the project",
+     "method": "POST",
+     "path": "/api/projects",
+     "body": {
+      "name": "Alpha"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "{hex:1}",
+       "name": "Alpha",
+       "description": "",
+       "coordinator_conversation_id": null,
+       "worker_agent_profile_id": null,
+       "own_working_dir": null,
+       "archived_at": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "no artifacts",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifacts": []
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an upload",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "notes.txt",
+        "hello\n"
+       ]
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "notes.txt",
+       "size": 6,
+       "source": "user",
+       "conversation_id": null,
+       "version": 1,
+       "by": null,
+       "by_name": null,
+       "channel": null,
+       "sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "the same name, as new",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "notes.txt",
+        "other\n"
+       ]
+      }
+     },
+     "status": 409,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": {
+        "message": "The artifact is at version 1; read it and save again with base_version 1",
+        "current": {
+         "name": "notes.txt",
+         "size": 6,
+         "source": "user",
+         "conversation_id": null,
+         "version": 1,
+         "by": null,
+         "by_name": null,
+         "channel": null,
+         "sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        }
+       }
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "the next version",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {
+       "base_version": "1"
+      },
+      "files": {
+       "file": [
+        "notes.txt",
+        "hello again\n"
+       ]
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "notes.txt",
+       "size": 12,
+       "source": "user",
+       "conversation_id": null,
+       "version": 2,
+       "by": null,
+       "by_name": null,
+       "channel": null,
+       "sha256": "d9a4c6676a62cb3b8ca0b8459ab341837cdba8543316c8574b454ccc24d4c690",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "the same bytes, a stale base",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {
+       "base_version": "1"
+      },
+      "files": {
+       "file": [
+        "notes.txt",
+        "hello again\n"
+       ]
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "notes.txt",
+       "size": 12,
+       "source": "user",
+       "conversation_id": null,
+       "version": 2,
+       "by": null,
+       "by_name": null,
+       "channel": null,
+       "sha256": "d9a4c6676a62cb3b8ca0b8459ab341837cdba8543316c8574b454ccc24d4c690",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "named in the form",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {
+       "name": "Report (final).md"
+      },
+      "files": {
+       "file": [
+        "draft.bin",
+        "draft\n"
+       ]
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "Report (final).md",
+       "size": 6,
+       "source": "user",
+       "conversation_id": null,
+       "version": 1,
+       "by": null,
+       "by_name": null,
+       "channel": null,
+       "sha256": "7eb2ca55b87a4d45d66a63f76db11f9b4aa9106472a62b5865060f9fd8eadaaa",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a hidden name",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {
+       "name": ".hidden"
+      },
+      "files": {
+       "file": [
+        "x.txt",
+        "x"
+       ]
+      }
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid artifact name: use a flat file name of letters, digits, spaces and ._()+-, not starting with a dot"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a reserved name",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "con.txt",
+        "x"
+       ]
+      }
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid artifact name: use a flat file name of letters, digits, spaces and ._()+-, not starting with a dot"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a name differing in case",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "NOTES.txt",
+        "x"
+       ]
+      }
+     },
+     "status": 409,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Artifact 'notes.txt' differs from this name only in case"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a bad base version",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {
+       "base_version": "one"
+      },
+      "files": {
+       "file": [
+        "notes.txt",
+        "x"
+       ]
+      }
+     },
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "int_parsing",
+         "loc": [
+          "body",
+          "base_version"
+         ],
+         "msg": "Input should be a valid integer, unable to parse string as an integer",
+         "input": "one"
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "no file",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {
+       "name": "a.txt"
+      }
+     },
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "missing",
+         "loc": [
+          "body",
+          "file"
+         ],
+         "msg": "Field required",
+         "input": null
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "acting for a member",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "by-agent.txt",
+        "from the agent\n"
+       ]
+      }
+     },
+     "headers": {
+      "X-OpenHands-Conversation": "{first}"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "by-agent.txt",
+       "size": 15,
+       "source": "user",
+       "conversation_id": null,
+       "version": 1,
+       "by": "conversation:c0ffee01000040008000000000000001",
+       "by_name": null,
+       "channel": null,
+       "sha256": "9fa2979c7e02705eb7d042e22b8518303cbc5e57f682069d4c072640e9bc3479",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "listed, newest first",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifacts": [
+        {
+         "name": "by-agent.txt",
+         "size": 15,
+         "source": "user",
+         "conversation_id": null,
+         "version": 1,
+         "by": "conversation:c0ffee01000040008000000000000001",
+         "by_name": null,
+         "channel": null,
+         "sha256": "9fa2979c7e02705eb7d042e22b8518303cbc5e57f682069d4c072640e9bc3479",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        },
+        {
+         "name": "Report (final).md",
+         "size": 6,
+         "source": "user",
+         "conversation_id": null,
+         "version": 1,
+         "by": null,
+         "by_name": null,
+         "channel": null,
+         "sha256": "7eb2ca55b87a4d45d66a63f76db11f9b4aa9106472a62b5865060f9fd8eadaaa",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        },
+        {
+         "name": "notes.txt",
+         "size": 12,
+         "source": "user",
+         "conversation_id": null,
+         "version": 2,
+         "by": null,
+         "by_name": null,
+         "channel": null,
+         "sha256": "d9a4c6676a62cb3b8ca0b8459ab341837cdba8543316c8574b454ccc24d4c690",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "downloaded",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt",
+     "resp_headers": [
+      "content-disposition",
+      "content-length",
+      "content-security-policy",
+      "x-content-type-options",
+      "x-artifact-version"
+     ],
+     "status": 200,
+     "content_type": "application/octet-stream",
+     "response": {
+      "text": "hello again\n"
+     },
+     "response_headers": {
+      "content-disposition": "attachment; filename=\"notes.txt\"",
+      "content-length": "12",
+      "content-security-policy": "sandbox",
+      "x-content-type-options": "nosniff",
+      "x-artifact-version": "2"
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "its versions",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/versions",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "versions": [
+        {
+         "name": "notes.txt",
+         "size": 12,
+         "source": "user",
+         "conversation_id": null,
+         "version": 2,
+         "by": null,
+         "by_name": null,
+         "channel": null,
+         "sha256": "d9a4c6676a62cb3b8ca0b8459ab341837cdba8543316c8574b454ccc24d4c690",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        },
+        {
+         "name": "notes.txt",
+         "size": 6,
+         "source": "user",
+         "conversation_id": null,
+         "version": 1,
+         "by": null,
+         "by_name": null,
+         "channel": null,
+         "sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "version 1",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/versions/1",
+     "resp_headers": [
+      "content-disposition",
+      "content-length",
+      "content-security-policy",
+      "x-content-type-options",
+      "x-artifact-version"
+     ],
+     "status": 200,
+     "content_type": "application/octet-stream",
+     "response": {
+      "text": "hello\n"
+     },
+     "response_headers": {
+      "content-disposition": "attachment; filename=\"notes.txt\"",
+      "content-length": "6",
+      "content-security-policy": "sandbox",
+      "x-content-type-options": "nosniff",
+      "x-artifact-version": "1"
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "no version 3",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/versions/3",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Artifact version not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a version that is no number",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/versions/one",
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "int_parsing",
+         "loc": [
+          "path",
+          "version"
+         ],
+         "msg": "Input should be a valid integer, unable to parse string as an integer",
+         "input": "one"
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an unknown artifact",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/missing.txt",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Artifact not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a bad name",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/.env",
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid artifact name: use a flat file name of letters, digits, spaces and ._()+-, not starting with a dot"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "saved from a member",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/from-conversation",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "path": "report.md"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "report.md",
+       "size": 20,
+       "source": "agent",
+       "conversation_id": "c0ffee01000040008000000000000001",
+       "version": 1,
+       "by": "conversation:c0ffee01000040008000000000000001",
+       "by_name": null,
+       "channel": null,
+       "sha256": "79faf57dad52e9200a2f575f2ad149e1ed4adfe244c31aa188943ebd74477045",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a path outside",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/from-conversation",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "path": "../../outside.txt"
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Path is outside the conversation's workspace"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a missing file",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/from-conversation",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "path": "nope.md"
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Path is not a file"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a folder",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/from-conversation",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "path": "."
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Path is not a file"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "not a member",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/from-conversation",
+     "body": {
+      "conversation_id": "{dashed:second}",
+      "path": "x"
+     },
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Conversation not in project"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an unknown channel",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/from-conversation",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "path": "report.md",
+      "channel": "nowhere"
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": {
+        "message": "No channel named 'nowhere'",
+        "channels": []
+       }
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "no channels",
+     "method": "GET",
+     "path": "/api/channels",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "channels": []
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a channel",
+     "method": "POST",
+     "path": "/api/channels",
+     "body": {
+      "name": "Marketing"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "Marketing",
+       "artifact_count": 0
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a second channel",
+     "method": "POST",
+     "path": "/api/channels",
+     "body": {
+      "name": "docs"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "docs",
+       "artifact_count": 0
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "the same, in lowercase",
+     "method": "POST",
+     "path": "/api/channels",
+     "body": {
+      "name": "marketing"
+     },
+     "status": 409,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "A channel named 'marketing' exists"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a blank channel",
+     "method": "POST",
+     "path": "/api/channels",
+     "body": {
+      "name": "   "
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Channel names are 1 to 48 letters, digits, spaces, - and _, starting with a letter or digit"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a bad channel name",
+     "method": "POST",
+     "path": "/api/channels",
+     "body": {
+      "name": "a/b"
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Channel names are 1 to 48 letters, digits, spaces, - and _, starting with a letter or digit"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "too long",
+     "method": "POST",
+     "path": "/api/channels",
+     "body": {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+     },
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "string_too_long",
+         "loc": [
+          "body",
+          "name"
+         ],
+         "msg": "String should have at most 48 characters",
+         "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+         "ctx": {
+          "max_length": 48
+         }
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "filed, any case",
+     "method": "PUT",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/channel",
+     "body": {
+      "channel": "marketing"
+     },
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "notes.txt",
+       "size": 12,
+       "source": "user",
+       "conversation_id": null,
+       "version": 2,
+       "by": null,
+       "by_name": null,
+       "channel": "Marketing",
+       "sha256": "d9a4c6676a62cb3b8ca0b8459ab341837cdba8543316c8574b454ccc24d4c690",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "filed in an unknown channel",
+     "method": "PUT",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/channel",
+     "body": {
+      "channel": "sales"
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": {
+        "message": "No channel named 'sales'",
+        "channels": [
+         "docs",
+         "Marketing"
+        ]
+       }
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an unknown artifact filed",
+     "method": "PUT",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/missing.txt/channel",
+     "body": {
+      "channel": "docs"
+     },
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Artifact not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "no channel given",
+     "method": "PUT",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/channel",
+     "body": {},
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "missing",
+         "loc": [
+          "body",
+          "channel"
+         ],
+         "msg": "Field required",
+         "input": {}
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "saved again, filed",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/from-conversation",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "path": "report.md",
+      "channel": "DOCS"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "report.md",
+       "size": 20,
+       "source": "agent",
+       "conversation_id": "c0ffee01000040008000000000000001",
+       "version": 1,
+       "by": "conversation:c0ffee01000040008000000000000001",
+       "by_name": null,
+       "channel": "docs",
+       "sha256": "79faf57dad52e9200a2f575f2ad149e1ed4adfe244c31aa188943ebd74477045",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "channels with counts",
+     "method": "GET",
+     "path": "/api/channels",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "channels": [
+        {
+         "name": "docs",
+         "artifact_count": 1
+        },
+        {
+         "name": "Marketing",
+         "artifact_count": 1
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a channel's artifacts",
+     "method": "GET",
+     "path": "/api/channels/MARKETING/artifacts",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "channel": "Marketing",
+       "artifacts": [
+        {
+         "name": "notes.txt",
+         "size": 12,
+         "source": "user",
+         "conversation_id": null,
+         "version": 2,
+         "by": null,
+         "by_name": null,
+         "channel": "Marketing",
+         "sha256": "d9a4c6676a62cb3b8ca0b8459ab341837cdba8543316c8574b454ccc24d4c690",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z",
+         "project_id": "{hex:1}",
+         "project_name": "Alpha",
+         "project_archived_at": null
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an unknown channel's artifacts",
+     "method": "GET",
+     "path": "/api/channels/sales/artifacts",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Channel not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a channel deleted",
+     "method": "DELETE",
+     "path": "/api/channels/marketing",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "deleted": true
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "deleted twice",
+     "method": "DELETE",
+     "path": "/api/channels/marketing",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Channel not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "its artifact unfiled",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/versions",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "versions": [
+        {
+         "name": "notes.txt",
+         "size": 12,
+         "source": "user",
+         "conversation_id": null,
+         "version": 2,
+         "by": null,
+         "by_name": null,
+         "channel": null,
+         "sha256": "d9a4c6676a62cb3b8ca0b8459ab341837cdba8543316c8574b454ccc24d4c690",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        },
+        {
+         "name": "notes.txt",
+         "size": 6,
+         "source": "user",
+         "conversation_id": null,
+         "version": 1,
+         "by": null,
+         "by_name": null,
+         "channel": null,
+         "sha256": "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "taken out of a channel",
+     "method": "PUT",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/report.md/channel",
+     "body": {
+      "channel": null
+     },
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "report.md",
+       "size": 20,
+       "source": "agent",
+       "conversation_id": "c0ffee01000040008000000000000001",
+       "version": 1,
+       "by": "conversation:c0ffee01000040008000000000000001",
+       "by_name": null,
+       "channel": null,
+       "sha256": "79faf57dad52e9200a2f575f2ad149e1ed4adfe244c31aa188943ebd74477045",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an artifact deleted",
+     "method": "DELETE",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/draft.bin",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Artifact not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "one deleted",
+     "method": "DELETE",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "deleted": true
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "deleted twice",
+     "method": "DELETE",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Artifact not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "gone",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/notes.txt/versions",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Artifact not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "archived",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/archive",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "{hex:1}",
+       "name": "Alpha",
+       "description": "",
+       "coordinator_conversation_id": null,
+       "worker_agent_profile_id": null,
+       "own_working_dir": null,
+       "archived_at": "{time}Z",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {
+      "c0ffee01000040008000000000000001/archived.json": {
+       "text": "{\"archived_at\": \"{time}+00:00\"}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/base_state.json": {
+       "text": "{\"id\":\"c0ffee01-0000-4000-8000-000000000001\",\"agent\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"default\",\"litellm_extra_body\":{},\"is_subscription\":false},\"tools\":[{\"name\":\"terminal\",\"params\":{}},{\"name\":\"file_editor\",\"params\":{}},{\"name\":\"task_tracker\",\"params\":{}}],\"mcp_config\":{},\"include_default_tools\":[\"FinishTool\",\"SwitchLLMTool\"],\"agent_context\":{\"skills\":[],\"load_user_skills\":false,\"load_public_skills\":false,\"marketplace_path\":\"marketplaces/default.json\",\"registered_marketplaces\":[],\"load_project_skills\":false,\"load_memory\":false,\"disabled_skills\":[],\"current_datetime\":\"{time}Z\"},\"system_prompt_filename\":\"system_prompt.j2\",\"security_policy_filename\":\"security_policy.j2\",\"system_prompt_kwargs\":{\"llm_security_analyzer\":true},\"condenser\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"condenser\",\"litellm_extra_body\":{},\"is_subscription\":false},\"max_size\":240,\"keep_first\":2,\"minimum_progress\":0.1,\"hard_context_reset_max_retries\":5,\"hard_context_reset_context_scaling\":0.8,\"kind\":\"LLMSummarizingCondenser\"},\"tool_concurrency_limit\":1,\"kind\":\"Agent\"},\"workspace\":{\"working_dir\":\"{root}/ws/first\",\"kind\":\"LocalWorkspace\"},\"persistence_dir\":\"{root}/conversations/c0ffee01000040008000000000000001\",\"max_iterations\":500,\"stuck_detection\":true,\"execution_status\":\"paused\",\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"activated_knowledge_skills\":[],\"activated_path_rules\":[],\"invoked_skills\":[],\"ambient_plugin_skills\":[],\"ambient_plugin_mcp_servers\":[],\"runtime_mcp_servers\":[],\"blocked_actions\":{},\"blocked_messages\":{},\"leaf_event_id\":\"{uuid:1}\",\"head_is_empty\":false,\"stats\":{\"usage_to_metrics\":{}},\"secret_registry\":{\"secret_sources\":{}},\"tags\":{\"project\":\"{hex:1}\"},\"agent_state\":{}}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/events/.eventlog-len-2.marker": {
+       "text": "",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/events/.eventlog.lock": {
+       "text": "",
+       "mode": "{0o666-umask}"
+      },
+      "c0ffee01000040008000000000000001/events/event-00000-{uuid:2}.json": {
+       "text": "{\"id\":\"{uuid:2}\",\"timestamp\":\"{time}\",\"source\":\"environment\",\"key\":\"execution_status\",\"value\":\"paused\",\"kind\":\"ConversationStateUpdateEvent\"}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/events/event-00001-{uuid:1}.json": {
+       "text": "{\"id\":\"{uuid:1}\",\"timestamp\":\"{time}\",\"source\":\"user\",\"parent_id\":\"__root__\",\"kind\":\"PauseEvent\"}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/meta.json": {
+       "text": "{\"workspace\":{\"working_dir\":\"{root}/ws/first\",\"kind\":\"LocalWorkspace\"},\"worktree\":false,\"worktree_options\":null,\"conversation_id\":\"c0ffee01-0000-4000-8000-000000000001\",\"parent_conversation_id\":null,\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"security_analyzer\":null,\"initial_message\":null,\"max_iterations\":500,\"stuck_detection\":true,\"secrets\":{},\"secrets_encrypted\":false,\"tool_module_qualnames\":{\"terminal\":\"openhands.tools.terminal.definition\",\"file_editor\":\"openhands.tools.file_editor.definition\",\"task_tracker\":\"openhands.tools.task_tracker.definition\"},\"client_tools\":[],\"agent_launch_additions\":null,\"agent_definitions\":[],\"plugins\":null,\"hook_config\":null,\"tags\":{\"project\":\"{hex:1}\"},\"user_id\":null,\"observability_metadata\":{},\"observability_tags\":[],\"observability_span_name\":\"conversation\",\"observability_parent_span_context\":null,\"autotitle\":false,\"title_llm_profile\":null,\"prompt\":null,\"required_runtime_credential_bindings\":[],\"id\":\"c0ffee01000040008000000000000001\",\"title\":null,\"metrics\":null,\"created_at\":\"{time}Z\",\"updated_at\":\"{time}Z\",\"forked_from_conversation_id\":null,\"forked_from_event_id\":null,\"launched_agent_profile\":null}",
+       "mode": "0o600"
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "no uploads to an archived project",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "late.txt",
+        "late\n"
+       ]
+      }
+     },
+     "status": 409,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Project is archived"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "still listed",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifacts": [
+        {
+         "name": "report.md",
+         "size": 20,
+         "source": "agent",
+         "conversation_id": "c0ffee01000040008000000000000001",
+         "version": 1,
+         "by": "conversation:c0ffee01000040008000000000000001",
+         "by_name": null,
+         "channel": null,
+         "sha256": "79faf57dad52e9200a2f575f2ad149e1ed4adfe244c31aa188943ebd74477045",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        },
+        {
+         "name": "by-agent.txt",
+         "size": 15,
+         "source": "user",
+         "conversation_id": null,
+         "version": 1,
+         "by": "conversation:c0ffee01000040008000000000000001",
+         "by_name": null,
+         "channel": null,
+         "sha256": "9fa2979c7e02705eb7d042e22b8518303cbc5e57f682069d4c072640e9bc3479",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        },
+        {
+         "name": "Report (final).md",
+         "size": 6,
+         "source": "user",
+         "conversation_id": null,
+         "version": 1,
+         "by": null,
+         "by_name": null,
+         "channel": null,
+         "sha256": "7eb2ca55b87a4d45d66a63f76db11f9b4aa9106472a62b5865060f9fd8eadaaa",
+         "created_at": "{time}Z",
+         "updated_at": "{time}Z"
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "unknown project",
+     "method": "GET",
+     "path": "/api/projects/facade06-0000-4000-8000-000000000006/artifacts",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Project not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "turn projects off",
+     "method": "PATCH",
+     "path": "/api/settings/experimental/projects",
+     "body": {
+      "enabled": false
+     },
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "key": "projects",
+       "label": "Projects",
+       "description": "Group conversations into projects: a coordinator conversation hands work to other conversations, hears back from them, and keeps project files and memory. Turned off, the projects API is unavailable and project tools refuse to run; existing projects are kept.",
+       "enabled": false
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "channels are off too",
+     "method": "GET",
+     "path": "/api/channels",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Projects are turned off"
+      }
+     },
+     "changes": {}
+    }
+   ],
+   "llm_requests": [],
+   "files": {
+    "{root}/ws/first/report.md": {
+     "text": "# Report\n\nAll good.\n"
+    },
+    "{root}/outside.txt": {
+     "text": "not yours\n"
+    }
+   }
+  },
+  {
+   "name": "projects: artifact comments",
+   "config": {},
+   "llm": [],
+   "steps": [
+    {
+     "op": "http",
+     "name": "turn projects on",
+     "method": "PATCH",
+     "path": "/api/settings/experimental/projects",
+     "body": {
+      "enabled": true
+     },
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "key": "projects",
+       "label": "Projects",
+       "description": "Group conversations into projects: a coordinator conversation hands work to other conversations, hears back from them, and keeps project files and memory. Turned off, the projects API is unavailable and project tools refuse to run; existing projects are kept.",
+       "enabled": true
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a member",
+     "method": "POST",
+     "path": "/api/conversations",
+     "body": {
+      "conversation_id": "{dashed:first}",
+      "workspace": {
+       "working_dir": "{root}/ws/first"
+      },
+      "agent_settings": {
+       "llm": {
+        "model": "openai/fake-model",
+        "base_url": "{llm}/v1",
+        "api_key": "sk-fake-key"
+       }
+      },
+      "autotitle": false,
+      "tags": {
+       "project": "facade01000040008000000000000001"
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "c0ffee01-0000-4000-8000-000000000001",
+       "workspace": {
+        "working_dir": "{root}/ws/first",
+        "kind": "LocalWorkspace"
+       },
+       "persistence_dir": "{root}/conversations/c0ffee01000040008000000000000001",
+       "max_iterations": 500,
+       "max_budget_per_run": null,
+       "stuck_detection": true,
+       "execution_status": "idle",
+       "confirmation_policy": {
+        "kind": "NeverConfirm"
+       },
+       "security_analyzer": null,
+       "activated_knowledge_skills": [],
+       "invoked_skills": [],
+       "blocked_actions": {},
+       "blocked_messages": {},
+       "last_user_message_id": null,
+       "leaf_event_id": null,
+       "stats": {
+        "usage_to_metrics": {}
+       },
+       "secret_registry": {
+        "secret_sources": {}
+       },
+       "agent_state": {},
+       "hook_config": null,
+       "title": null,
+       "metrics": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z",
+       "forked_from_conversation_id": null,
+       "forked_from_event_id": null,
+       "parent_conversation_id": null,
+       "sub_conversation_ids": [],
+       "tags": {
+        "project": "{hex:1}"
+       },
+       "current_model_id": null,
+       "available_models": [],
+       "current_effort": null,
+       "available_efforts": [],
+       "supports_runtime_model_switch": false,
+       "launched_agent_profile": null,
+       "agent": {
+        "llm": {
+         "model": "openai/fake-model",
+         "api_key": null,
+         "provider_connection_id": null,
+         "auth_type": "api_key",
+         "subscription_vendor": null,
+         "base_url": "{llm}/v1",
+         "api_version": null,
+         "aws_access_key_id": null,
+         "aws_secret_access_key": null,
+         "aws_session_token": null,
+         "aws_region_name": null,
+         "aws_profile_name": null,
+         "aws_role_name": null,
+         "aws_session_name": null,
+         "aws_bedrock_runtime_endpoint": null,
+         "openrouter_site_url": "https://docs.all-hands.dev/",
+         "openrouter_app_name": "OpenHands",
+         "num_retries": 5,
+         "retry_multiplier": 8.0,
+         "retry_min_wait": 8,
+         "retry_max_wait": 64,
+         "timeout": 300,
+         "stream_idle_timeout": 300.0,
+         "max_message_chars": 30000,
+         "temperature": null,
+         "top_p": null,
+         "top_k": null,
+         "max_input_tokens": null,
+         "max_output_tokens": null,
+         "model_canonical_name": null,
+         "api_mode": "auto",
+         "capability_overrides": {},
+         "extra_headers": null,
+         "input_cost_per_token": null,
+         "output_cost_per_token": null,
+         "ollama_base_url": null,
+         "stream": false,
+         "drop_params": true,
+         "disable_vision": null,
+         "disable_stop_word": false,
+         "caching_prompt": true,
+         "log_completions_to_file": false,
+         "log_completions": false,
+         "log_completions_folder": "logs/completions",
+         "custom_tokenizer": null,
+         "native_tool_calling": true,
+         "force_string_serializer": null,
+         "inline_image_urls": null,
+         "reasoning_effort": "high",
+         "reasoning_summary": null,
+         "enable_encrypted_reasoning": true,
+         "prompt_cache_retention": "24h",
+         "extended_thinking_budget": 200000,
+         "seed": null,
+         "usage_id": "default",
+         "litellm_extra_body": {},
+         "is_subscription": false
+        },
+        "tools": [
+         {
+          "name": "terminal",
+          "params": {}
+         },
+         {
+          "name": "file_editor",
+          "params": {}
+         },
+         {
+          "name": "task_tracker",
+          "params": {}
+         }
+        ],
+        "mcp_config": {},
+        "filter_tools_regex": null,
+        "include_default_tools": [
+         "FinishTool",
+         "SwitchLLMTool"
+        ],
+        "agent_context": {
+         "skills": [],
+         "system_message_suffix": null,
+         "user_message_suffix": null,
+         "load_user_skills": false,
+         "load_public_skills": false,
+         "marketplace_path": "marketplaces/default.json",
+         "registered_marketplaces": [],
+         "load_project_skills": false,
+         "load_memory": false,
+         "project_context": null,
+         "disabled_skills": [],
+         "secrets": null,
+         "current_datetime": "{time}Z"
+        },
+        "system_prompt": null,
+        "system_prompt_filename": "system_prompt.j2",
+        "security_policy_filename": "security_policy.j2",
+        "system_prompt_kwargs": {
+         "llm_security_analyzer": true
+        },
+        "condenser": {
+         "llm": {
+          "model": "openai/fake-model",
+          "api_key": null,
+          "provider_connection_id": null,
+          "auth_type": "api_key",
+          "subscription_vendor": null,
+          "base_url": "{llm}/v1",
+          "api_version": null,
+          "aws_access_key_id": null,
+          "aws_secret_access_key": null,
+          "aws_session_token": null,
+          "aws_region_name": null,
+          "aws_profile_name": null,
+          "aws_role_name": null,
+          "aws_session_name": null,
+          "aws_bedrock_runtime_endpoint": null,
+          "openrouter_site_url": "https://docs.all-hands.dev/",
+          "openrouter_app_name": "OpenHands",
+          "num_retries": 5,
+          "retry_multiplier": 8.0,
+          "retry_min_wait": 8,
+          "retry_max_wait": 64,
+          "timeout": 300,
+          "stream_idle_timeout": 300.0,
+          "max_message_chars": 30000,
+          "temperature": null,
+          "top_p": null,
+          "top_k": null,
+          "max_input_tokens": null,
+          "max_output_tokens": null,
+          "model_canonical_name": null,
+          "api_mode": "auto",
+          "capability_overrides": {},
+          "extra_headers": null,
+          "input_cost_per_token": null,
+          "output_cost_per_token": null,
+          "ollama_base_url": null,
+          "stream": false,
+          "drop_params": true,
+          "disable_vision": null,
+          "disable_stop_word": false,
+          "caching_prompt": true,
+          "log_completions_to_file": false,
+          "log_completions": false,
+          "log_completions_folder": "logs/completions",
+          "custom_tokenizer": null,
+          "native_tool_calling": true,
+          "force_string_serializer": null,
+          "inline_image_urls": null,
+          "reasoning_effort": "high",
+          "reasoning_summary": null,
+          "enable_encrypted_reasoning": true,
+          "prompt_cache_retention": "24h",
+          "extended_thinking_budget": 200000,
+          "seed": null,
+          "usage_id": "condenser",
+          "litellm_extra_body": {},
+          "is_subscription": false
+         },
+         "max_size": 240,
+         "max_tokens": null,
+         "keep_first": 2,
+         "minimum_progress": 0.1,
+         "hard_context_reset_max_retries": 5,
+         "hard_context_reset_context_scaling": 0.8,
+         "kind": "LLMSummarizingCondenser"
+        },
+        "critic": null,
+        "tool_concurrency_limit": 1,
+        "persona": null,
+        "kind": "Agent"
+       },
+       "client_tools": [],
+       "tool_module_qualnames": {
+        "terminal": "openhands.tools.terminal.definition",
+        "file_editor": "openhands.tools.file_editor.definition",
+        "task_tracker": "openhands.tools.task_tracker.definition"
+       },
+       "runtime_info": null
+      }
+     },
+     "changes": {
+      "c0ffee01000040008000000000000001/.owner_lease.lock": {
+       "text": "",
+       "mode": "{0o666-umask}"
+      },
+      "c0ffee01000040008000000000000001/base_state.json": {
+       "text": "{\"id\":\"c0ffee01-0000-4000-8000-000000000001\",\"agent\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"default\",\"litellm_extra_body\":{},\"is_subscription\":false},\"tools\":[{\"name\":\"terminal\",\"params\":{}},{\"name\":\"file_editor\",\"params\":{}},{\"name\":\"task_tracker\",\"params\":{}}],\"mcp_config\":{},\"include_default_tools\":[\"FinishTool\",\"SwitchLLMTool\"],\"agent_context\":{\"skills\":[],\"load_user_skills\":false,\"load_public_skills\":false,\"marketplace_path\":\"marketplaces/default.json\",\"registered_marketplaces\":[],\"load_project_skills\":false,\"load_memory\":false,\"disabled_skills\":[],\"current_datetime\":\"{time}Z\"},\"system_prompt_filename\":\"system_prompt.j2\",\"security_policy_filename\":\"security_policy.j2\",\"system_prompt_kwargs\":{\"llm_security_analyzer\":true},\"condenser\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"condenser\",\"litellm_extra_body\":{},\"is_subscription\":false},\"max_size\":240,\"keep_first\":2,\"minimum_progress\":0.1,\"hard_context_reset_max_retries\":5,\"hard_context_reset_context_scaling\":0.8,\"kind\":\"LLMSummarizingCondenser\"},\"tool_concurrency_limit\":1,\"kind\":\"Agent\"},\"workspace\":{\"working_dir\":\"{root}/ws/first\",\"kind\":\"LocalWorkspace\"},\"persistence_dir\":\"{root}/conversations/c0ffee01000040008000000000000001\",\"max_iterations\":500,\"stuck_detection\":true,\"execution_status\":\"idle\",\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"activated_knowledge_skills\":[],\"activated_path_rules\":[],\"invoked_skills\":[],\"ambient_plugin_skills\":[],\"ambient_plugin_mcp_servers\":[],\"runtime_mcp_servers\":[],\"blocked_actions\":{},\"blocked_messages\":{},\"head_is_empty\":false,\"stats\":{\"usage_to_metrics\":{}},\"secret_registry\":{\"secret_sources\":{}},\"tags\":{\"project\":\"{hex:1}\"},\"agent_state\":{}}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/meta.json": {
+       "text": "{\"workspace\":{\"working_dir\":\"{root}/ws/first\",\"kind\":\"LocalWorkspace\"},\"worktree\":false,\"worktree_options\":null,\"conversation_id\":\"c0ffee01-0000-4000-8000-000000000001\",\"parent_conversation_id\":null,\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"security_analyzer\":null,\"initial_message\":null,\"max_iterations\":500,\"stuck_detection\":true,\"secrets\":{},\"secrets_encrypted\":false,\"tool_module_qualnames\":{\"terminal\":\"openhands.tools.terminal.definition\",\"file_editor\":\"openhands.tools.file_editor.definition\",\"task_tracker\":\"openhands.tools.task_tracker.definition\"},\"client_tools\":[],\"agent_launch_additions\":null,\"agent_definitions\":[],\"plugins\":null,\"hook_config\":null,\"tags\":{\"project\":\"{hex:1}\"},\"user_id\":null,\"observability_metadata\":{},\"observability_tags\":[],\"observability_span_name\":\"conversation\",\"observability_parent_span_context\":null,\"autotitle\":false,\"title_llm_profile\":null,\"prompt\":null,\"required_runtime_credential_bindings\":[],\"id\":\"c0ffee01000040008000000000000001\",\"title\":null,\"metrics\":null,\"created_at\":\"{time}Z\",\"updated_at\":\"{time}Z\",\"forked_from_conversation_id\":null,\"forked_from_event_id\":null,\"launched_agent_profile\":null}",
+       "mode": "0o600"
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "the project",
+     "method": "POST",
+     "path": "/api/projects",
+     "body": {
+      "name": "Alpha"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "{hex:1}",
+       "name": "Alpha",
+       "description": "",
+       "coordinator_conversation_id": null,
+       "worker_agent_profile_id": null,
+       "own_working_dir": null,
+       "archived_at": null,
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a plan",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "plan.md",
+        "# Plan\n\nShip **the beta** on Friday.\nKeep `order_id` stable.\n"
+       ]
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "plan.md",
+       "size": 61,
+       "source": "user",
+       "conversation_id": null,
+       "version": 1,
+       "by": null,
+       "by_name": null,
+       "channel": null,
+       "sha256": "88920b7317ed95b4fa5e41bd48fed0565c28d2097d76997680093e1a4692b06f",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "not markdown",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "data.csv",
+        "a,b\n"
+       ]
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "data.csv",
+       "size": 4,
+       "source": "user",
+       "conversation_id": null,
+       "version": 1,
+       "by": null,
+       "by_name": null,
+       "channel": null,
+       "sha256": "5be08c9684a1d25efcee09318204824278b08bbfb4aef973ffefd0b9d7478313",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "no comments yet",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifact": {
+        "name": "plan.md",
+        "size": 61,
+        "source": "user",
+        "conversation_id": null,
+        "version": 1,
+        "by": null,
+        "by_name": null,
+        "channel": null,
+        "sha256": "88920b7317ed95b4fa5e41bd48fed0565c28d2097d76997680093e1a4692b06f",
+        "created_at": "{time}Z",
+        "updated_at": "{time}Z"
+       },
+       "threads": []
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a thread on a quote",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "Which Friday?",
+      "anchor": {
+       "quote": "the beta on Friday",
+       "prefix": "Ship ",
+       "suffix": "."
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "beef00010000",
+       "parent_id": null,
+       "version": 1,
+       "anchor": {
+        "quote": "the beta on Friday",
+        "prefix": "Ship ",
+        "suffix": "."
+       },
+       "body": "Which Friday?",
+       "by": null,
+       "by_name": null,
+       "created_at": "{time}Z",
+       "resolved_at": null,
+       "resolved_by": null,
+       "resolved_by_name": null
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a thread on the whole file",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "Looks good.",
+      "version": 0
+     },
+     "headers": {
+      "X-OpenHands-Conversation": "{first}"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "beef00030000",
+       "parent_id": null,
+       "version": 1,
+       "anchor": null,
+       "body": "Looks good.",
+       "by": "conversation:c0ffee01000040008000000000000001",
+       "by_name": null,
+       "created_at": "{time}Z",
+       "resolved_at": null,
+       "resolved_by": null,
+       "resolved_by_name": null
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a quote on code",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "Rename?",
+      "anchor": {
+       "quote": "order_id"
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "beef00050000",
+       "parent_id": null,
+       "version": 1,
+       "anchor": {
+        "quote": "order_id",
+        "prefix": "",
+        "suffix": ""
+       },
+       "body": "Rename?",
+       "by": null,
+       "by_name": null,
+       "created_at": "{time}Z",
+       "resolved_at": null,
+       "resolved_by": null,
+       "resolved_by_name": null
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a reply",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "The 9th.",
+      "parent_id": "beef00010000"
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "beef00070000",
+       "parent_id": "beef00010000",
+       "version": 1,
+       "anchor": null,
+       "body": "The 9th.",
+       "by": null,
+       "by_name": null,
+       "created_at": "{time}Z",
+       "resolved_at": null,
+       "resolved_by": null,
+       "resolved_by_name": null
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a reply to the reply",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "Thanks.",
+      "parent_id": "beef00070000",
+      "anchor": {
+       "quote": "ignored"
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "beef00090000",
+       "parent_id": "beef00010000",
+       "version": 1,
+       "anchor": null,
+       "body": "Thanks.",
+       "by": null,
+       "by_name": null,
+       "created_at": "{time}Z",
+       "resolved_at": null,
+       "resolved_by": null,
+       "resolved_by_name": null
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an unknown parent",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "?",
+      "parent_id": "nope"
+     },
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Comment not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a future version",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "?",
+      "version": 2
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "No version 2; the current one is 1"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a negative version",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "?",
+      "version": -1
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "No version -1; the current one is 1"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an empty body",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": ""
+     },
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "string_too_short",
+         "loc": [
+          "body",
+          "body"
+         ],
+         "msg": "String should have at least 1 character",
+         "input": "",
+         "ctx": {
+          "min_length": 1
+         }
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a too long quote",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "x",
+      "anchor": {
+       "quote": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+      }
+     },
+     "status": 422,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": [
+        {
+         "type": "string_too_long",
+         "loc": [
+          "body",
+          "anchor",
+          "quote"
+         ],
+         "msg": "String should have at most 2000 characters",
+         "input": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq",
+         "ctx": {
+          "max_length": 2000
+         }
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "on a csv",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/data.csv/comments",
+     "body": {
+      "body": "x"
+     },
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Only Markdown artifacts take comments"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "on an unknown artifact",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/none.md/comments",
+     "body": {
+      "body": "x"
+     },
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Artifact not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "on a bad name",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/.x.md/comments",
+     "status": 400,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Invalid artifact name: use a flat file name of letters, digits, spaces and ._()+-, not starting with a dot"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "the threads",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifact": {
+        "name": "plan.md",
+        "size": 61,
+        "source": "user",
+        "conversation_id": null,
+        "version": 1,
+        "by": null,
+        "by_name": null,
+        "channel": null,
+        "sha256": "88920b7317ed95b4fa5e41bd48fed0565c28d2097d76997680093e1a4692b06f",
+        "created_at": "{time}Z",
+        "updated_at": "{time}Z"
+       },
+       "threads": [
+        {
+         "id": "beef00010000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": {
+          "quote": "the beta on Friday",
+          "prefix": "Ship ",
+          "suffix": "."
+         },
+         "body": "Which Friday?",
+         "by": null,
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": null,
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [
+          {
+           "id": "beef00070000",
+           "parent_id": "beef00010000",
+           "version": 1,
+           "anchor": null,
+           "body": "The 9th.",
+           "by": null,
+           "by_name": null,
+           "created_at": "{time}Z",
+           "resolved_at": null,
+           "resolved_by": null,
+           "resolved_by_name": null
+          },
+          {
+           "id": "beef00090000",
+           "parent_id": "beef00010000",
+           "version": 1,
+           "anchor": null,
+           "body": "Thanks.",
+           "by": null,
+           "by_name": null,
+           "created_at": "{time}Z",
+           "resolved_at": null,
+           "resolved_by": null,
+           "resolved_by_name": null
+          }
+         ],
+         "outdated": false
+        },
+        {
+         "id": "beef00030000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": null,
+         "body": "Looks good.",
+         "by": "conversation:c0ffee01000040008000000000000001",
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": null,
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [],
+         "outdated": false
+        },
+        {
+         "id": "beef00050000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": {
+          "quote": "order_id",
+          "prefix": "",
+          "suffix": ""
+         },
+         "body": "Rename?",
+         "by": null,
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": null,
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [],
+         "outdated": false
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "resolved through a reply",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments/beef00070000/resolve",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "beef00010000",
+       "parent_id": null,
+       "version": 1,
+       "anchor": {
+        "quote": "the beta on Friday",
+        "prefix": "Ship ",
+        "suffix": "."
+       },
+       "body": "Which Friday?",
+       "by": null,
+       "by_name": null,
+       "created_at": "{time}Z",
+       "resolved_at": "{time}Z",
+       "resolved_by": null,
+       "resolved_by_name": null
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an unknown comment resolved",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments/nope/resolve",
+     "status": 404,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Comment not found"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "the plan rewritten",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {
+       "base_version": "1"
+      },
+      "files": {
+       "file": [
+        "plan.md",
+        "# Plan\n\nShip it on Monday.\nKeep `order_id` stable.\n"
+       ]
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "plan.md",
+       "size": 51,
+       "source": "user",
+       "conversation_id": null,
+       "version": 2,
+       "by": null,
+       "by_name": null,
+       "channel": null,
+       "sha256": "a1dfd047d4ee136d9a087093657a1f4b06c528d1cc6e8862a7ea8c22b1970047",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "an old quote is outdated",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifact": {
+        "name": "plan.md",
+        "size": 51,
+        "source": "user",
+        "conversation_id": null,
+        "version": 2,
+        "by": null,
+        "by_name": null,
+        "channel": null,
+        "sha256": "a1dfd047d4ee136d9a087093657a1f4b06c528d1cc6e8862a7ea8c22b1970047",
+        "created_at": "{time}Z",
+        "updated_at": "{time}Z"
+       },
+       "threads": [
+        {
+         "id": "beef00010000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": {
+          "quote": "the beta on Friday",
+          "prefix": "Ship ",
+          "suffix": "."
+         },
+         "body": "Which Friday?",
+         "by": null,
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": "{time}Z",
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [
+          {
+           "id": "beef00070000",
+           "parent_id": "beef00010000",
+           "version": 1,
+           "anchor": null,
+           "body": "The 9th.",
+           "by": null,
+           "by_name": null,
+           "created_at": "{time}Z",
+           "resolved_at": null,
+           "resolved_by": null,
+           "resolved_by_name": null
+          },
+          {
+           "id": "beef00090000",
+           "parent_id": "beef00010000",
+           "version": 1,
+           "anchor": null,
+           "body": "Thanks.",
+           "by": null,
+           "by_name": null,
+           "created_at": "{time}Z",
+           "resolved_at": null,
+           "resolved_by": null,
+           "resolved_by_name": null
+          }
+         ],
+         "outdated": true
+        },
+        {
+         "id": "beef00030000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": null,
+         "body": "Looks good.",
+         "by": "conversation:c0ffee01000040008000000000000001",
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": null,
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [],
+         "outdated": false
+        },
+        {
+         "id": "beef00050000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": {
+          "quote": "order_id",
+          "prefix": "",
+          "suffix": ""
+         },
+         "body": "Rename?",
+         "by": null,
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": null,
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [],
+         "outdated": false
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "reopened",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments/beef00010000/reopen",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "beef00010000",
+       "parent_id": null,
+       "version": 1,
+       "anchor": {
+        "quote": "the beta on Friday",
+        "prefix": "Ship ",
+        "suffix": "."
+       },
+       "body": "Which Friday?",
+       "by": null,
+       "by_name": null,
+       "created_at": "{time}Z",
+       "resolved_at": null,
+       "resolved_by": null,
+       "resolved_by_name": null
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "the threads after",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifact": {
+        "name": "plan.md",
+        "size": 51,
+        "source": "user",
+        "conversation_id": null,
+        "version": 2,
+        "by": null,
+        "by_name": null,
+        "channel": null,
+        "sha256": "a1dfd047d4ee136d9a087093657a1f4b06c528d1cc6e8862a7ea8c22b1970047",
+        "created_at": "{time}Z",
+        "updated_at": "{time}Z"
+       },
+       "threads": [
+        {
+         "id": "beef00010000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": {
+          "quote": "the beta on Friday",
+          "prefix": "Ship ",
+          "suffix": "."
+         },
+         "body": "Which Friday?",
+         "by": null,
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": null,
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [
+          {
+           "id": "beef00070000",
+           "parent_id": "beef00010000",
+           "version": 1,
+           "anchor": null,
+           "body": "The 9th.",
+           "by": null,
+           "by_name": null,
+           "created_at": "{time}Z",
+           "resolved_at": null,
+           "resolved_by": null,
+           "resolved_by_name": null
+          },
+          {
+           "id": "beef00090000",
+           "parent_id": "beef00010000",
+           "version": 1,
+           "anchor": null,
+           "body": "Thanks.",
+           "by": null,
+           "by_name": null,
+           "created_at": "{time}Z",
+           "resolved_at": null,
+           "resolved_by": null,
+           "resolved_by_name": null
+          }
+         ],
+         "outdated": true
+        },
+        {
+         "id": "beef00030000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": null,
+         "body": "Looks good.",
+         "by": "conversation:c0ffee01000040008000000000000001",
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": null,
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [],
+         "outdated": false
+        },
+        {
+         "id": "beef00050000",
+         "parent_id": null,
+         "version": 1,
+         "anchor": {
+          "quote": "order_id",
+          "prefix": "",
+          "suffix": ""
+         },
+         "body": "Rename?",
+         "by": null,
+         "by_name": null,
+         "created_at": "{time}Z",
+         "resolved_at": null,
+         "resolved_by": null,
+         "resolved_by_name": null,
+         "replies": [],
+         "outdated": false
+        }
+       ]
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "the plan deleted with its comments",
+     "method": "DELETE",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "deleted": true
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "a new plan",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts",
+     "multipart": {
+      "fields": {},
+      "files": {
+       "file": [
+        "plan.md",
+        "# Plan\n"
+       ]
+      }
+     },
+     "status": 201,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "name": "plan.md",
+       "size": 7,
+       "source": "user",
+       "conversation_id": null,
+       "version": 1,
+       "by": null,
+       "by_name": null,
+       "channel": null,
+       "sha256": "c3964bb3b70a957ec9b233c7dd3653f6ba17701ab00facf88ae1393dc6155577",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "no comments carried over",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifact": {
+        "name": "plan.md",
+        "size": 7,
+        "source": "user",
+        "conversation_id": null,
+        "version": 1,
+        "by": null,
+        "by_name": null,
+        "channel": null,
+        "sha256": "c3964bb3b70a957ec9b233c7dd3653f6ba17701ab00facf88ae1393dc6155577",
+        "created_at": "{time}Z",
+        "updated_at": "{time}Z"
+       },
+       "threads": []
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "archived",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/archive",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "id": "{hex:1}",
+       "name": "Alpha",
+       "description": "",
+       "coordinator_conversation_id": null,
+       "worker_agent_profile_id": null,
+       "own_working_dir": null,
+       "archived_at": "{time}Z",
+       "created_at": "{time}Z",
+       "updated_at": "{time}Z"
+      }
+     },
+     "changes": {
+      "c0ffee01000040008000000000000001/archived.json": {
+       "text": "{\"archived_at\": \"{time}+00:00\"}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/base_state.json": {
+       "text": "{\"id\":\"c0ffee01-0000-4000-8000-000000000001\",\"agent\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"default\",\"litellm_extra_body\":{},\"is_subscription\":false},\"tools\":[{\"name\":\"terminal\",\"params\":{}},{\"name\":\"file_editor\",\"params\":{}},{\"name\":\"task_tracker\",\"params\":{}}],\"mcp_config\":{},\"include_default_tools\":[\"FinishTool\",\"SwitchLLMTool\"],\"agent_context\":{\"skills\":[],\"load_user_skills\":false,\"load_public_skills\":false,\"marketplace_path\":\"marketplaces/default.json\",\"registered_marketplaces\":[],\"load_project_skills\":false,\"load_memory\":false,\"disabled_skills\":[],\"current_datetime\":\"{time}Z\"},\"system_prompt_filename\":\"system_prompt.j2\",\"security_policy_filename\":\"security_policy.j2\",\"system_prompt_kwargs\":{\"llm_security_analyzer\":true},\"condenser\":{\"llm\":{\"model\":\"openai/fake-model\",\"api_key\":\"**********\",\"auth_type\":\"api_key\",\"base_url\":\"{llm}/v1\",\"openrouter_site_url\":\"https://docs.all-hands.dev/\",\"openrouter_app_name\":\"OpenHands\",\"num_retries\":5,\"retry_multiplier\":8.0,\"retry_min_wait\":8,\"retry_max_wait\":64,\"timeout\":300,\"stream_idle_timeout\":300.0,\"max_message_chars\":30000,\"api_mode\":\"auto\",\"capability_overrides\":{},\"stream\":false,\"drop_params\":true,\"disable_stop_word\":false,\"caching_prompt\":true,\"log_completions_to_file\":false,\"log_completions\":false,\"log_completions_folder\":\"logs/completions\",\"native_tool_calling\":true,\"reasoning_effort\":\"high\",\"enable_encrypted_reasoning\":true,\"prompt_cache_retention\":\"24h\",\"extended_thinking_budget\":200000,\"usage_id\":\"condenser\",\"litellm_extra_body\":{},\"is_subscription\":false},\"max_size\":240,\"keep_first\":2,\"minimum_progress\":0.1,\"hard_context_reset_max_retries\":5,\"hard_context_reset_context_scaling\":0.8,\"kind\":\"LLMSummarizingCondenser\"},\"tool_concurrency_limit\":1,\"kind\":\"Agent\"},\"workspace\":{\"working_dir\":\"{root}/ws/first\",\"kind\":\"LocalWorkspace\"},\"persistence_dir\":\"{root}/conversations/c0ffee01000040008000000000000001\",\"max_iterations\":500,\"stuck_detection\":true,\"execution_status\":\"paused\",\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"activated_knowledge_skills\":[],\"activated_path_rules\":[],\"invoked_skills\":[],\"ambient_plugin_skills\":[],\"ambient_plugin_mcp_servers\":[],\"runtime_mcp_servers\":[],\"blocked_actions\":{},\"blocked_messages\":{},\"leaf_event_id\":\"{uuid:1}\",\"head_is_empty\":false,\"stats\":{\"usage_to_metrics\":{}},\"secret_registry\":{\"secret_sources\":{}},\"tags\":{\"project\":\"{hex:1}\"},\"agent_state\":{}}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/events/.eventlog-len-2.marker": {
+       "text": "",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/events/.eventlog.lock": {
+       "text": "",
+       "mode": "{0o666-umask}"
+      },
+      "c0ffee01000040008000000000000001/events/event-00000-{uuid:2}.json": {
+       "text": "{\"id\":\"{uuid:2}\",\"timestamp\":\"{time}\",\"source\":\"environment\",\"key\":\"execution_status\",\"value\":\"paused\",\"kind\":\"ConversationStateUpdateEvent\"}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/events/event-00001-{uuid:1}.json": {
+       "text": "{\"id\":\"{uuid:1}\",\"timestamp\":\"{time}\",\"source\":\"user\",\"parent_id\":\"__root__\",\"kind\":\"PauseEvent\"}",
+       "mode": "0o600"
+      },
+      "c0ffee01000040008000000000000001/meta.json": {
+       "text": "{\"workspace\":{\"working_dir\":\"{root}/ws/first\",\"kind\":\"LocalWorkspace\"},\"worktree\":false,\"worktree_options\":null,\"conversation_id\":\"c0ffee01-0000-4000-8000-000000000001\",\"parent_conversation_id\":null,\"confirmation_policy\":{\"kind\":\"NeverConfirm\"},\"security_analyzer\":null,\"initial_message\":null,\"max_iterations\":500,\"stuck_detection\":true,\"secrets\":{},\"secrets_encrypted\":false,\"tool_module_qualnames\":{\"terminal\":\"openhands.tools.terminal.definition\",\"file_editor\":\"openhands.tools.file_editor.definition\",\"task_tracker\":\"openhands.tools.task_tracker.definition\"},\"client_tools\":[],\"agent_launch_additions\":null,\"agent_definitions\":[],\"plugins\":null,\"hook_config\":null,\"tags\":{\"project\":\"{hex:1}\"},\"user_id\":null,\"observability_metadata\":{},\"observability_tags\":[],\"observability_span_name\":\"conversation\",\"observability_parent_span_context\":null,\"autotitle\":false,\"title_llm_profile\":null,\"prompt\":null,\"required_runtime_credential_bindings\":[],\"id\":\"c0ffee01000040008000000000000001\",\"title\":null,\"metrics\":null,\"created_at\":\"{time}Z\",\"updated_at\":\"{time}Z\",\"forked_from_conversation_id\":null,\"forked_from_event_id\":null,\"launched_agent_profile\":null}",
+       "mode": "0o600"
+      }
+     }
+    },
+    {
+     "op": "http",
+     "name": "no comments on an archived project",
+     "method": "POST",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "body": {
+      "body": "late"
+     },
+     "status": 409,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "detail": "Project is archived"
+      }
+     },
+     "changes": {}
+    },
+    {
+     "op": "http",
+     "name": "but readable",
+     "method": "GET",
+     "path": "/api/projects/facade01000040008000000000000001/artifacts/plan.md/comments",
+     "status": 200,
+     "content_type": "application/json",
+     "response": {
+      "json": {
+       "artifact": {
+        "name": "plan.md",
+        "size": 7,
+        "source": "user",
+        "conversation_id": null,
+        "version": 1,
+        "by": null,
+        "by_name": null,
+        "channel": null,
+        "sha256": "c3964bb3b70a957ec9b233c7dd3653f6ba17701ab00facf88ae1393dc6155577",
+        "created_at": "{time}Z",
+        "updated_at": "{time}Z"
+       },
+       "threads": []
+      }
+     },
+     "changes": {}
+    }
+   ],
+   "llm_requests": []
   }
  ]
 }
