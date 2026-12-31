@@ -130,6 +130,10 @@ defmodule ActorBox.Auth do
     allow_read = Keyword.get(opts, :allow_read, false)
 
     cond do
+      # The process's own credential, accepted wherever a session key is.
+      Enum.any?(keys, &ActorBox.InternalCredential.internal?/1) ->
+        {:ok, %Principal{kind: :internal}}
+
       not enabled?(config) ->
         {:ok, %Principal{}}
 

@@ -8,7 +8,9 @@ defmodule ActorBox.Conversations.RunRoutes do
     and, with `run`, a run started (or asked of the one going). A
     `message_id` already saved is not saved again; with `run` the resend
     starts a run only while the conversation is idle and the message is
-    still the latest event the agent reads.
+    still the latest event the agent reads. With `sender_conversation_id`
+    the sender is checked (422) and its line opens the message
+    (`ActorBox.Conversations.Sender`).
   - `POST /api/conversations/{id}/run`: 409 while a run is going.
   - `POST /api/conversations/{id}/pause` and `/interrupt`; a pause during
     a step's tool calls is parked for the step's end.
@@ -18,7 +20,7 @@ defmodule ActorBox.Conversations.RunRoutes do
   """
 
   alias ActorBox.{PyJSON, Requests}
-  alias ActorBox.Conversations.{API, Goal, Lifecycle, Loaded, Run, Store}
+  alias ActorBox.Conversations.{API, Goal, Lifecycle, Loaded, Run, Sender, Store}
   alias ActorBox.Settings.Model
 
   @awaits_confirmation "Message saved, but a step waits for confirmation. Send it again with the same message_id after the decision."
@@ -59,7 +61,7 @@ defmodule ActorBox.Conversations.RunRoutes do
 
     with %{} <- catalog.records[hex],
          false <- Store.archived?(dir, hex),
-         %{} <- Loaded.get(dir, hex) do
+         %{} = entry <- Loaded.get(dir, hex) do
       case Requests.body("SendMessageRequest", body) do
         {:error, response} ->
           response
@@ -74,23 +76,15 @@ defmodule ActorBox.Conversations.RunRoutes do
             not Run.running?(conv_dir) ->
               nil
 
-            id != nil and Model.get(request, "sender_conversation_id") == nil and
-                Run.saved?(conv_dir, id) ->
-              success()
-
             true ->
-              # A user's message ends a /goal loop going.
-              Goal.stop(dir, hex)
-
-              # A message sent while a step's tool calls hold the state
-              # lock is parked and saved when the step ends; the run going
-              # reads it (a run asked for meets the one going).
-              case Run.message(Model.dump(request, :plaintext)) do
+              case sender(hex, entry, request) do
                 {:error, response} ->
                   response
 
-                {:ok, message} ->
-                  if Run.park_message(conv_dir, message, id, author) == :parked, do: success()
+                {:ok, line, sender} ->
+                  if id != nil and Run.saved?(conv_dir, id),
+                    do: success(),
+                    else: park(dir, hex, request, line, sender, author)
               end
           end
       end
@@ -98,6 +92,44 @@ defmodule ActorBox.Conversations.RunRoutes do
       _ -> nil
     end
   end
+
+  # A message sent while a step's tool calls hold the state lock is
+  # parked and saved when the step ends; the run going reads it (a run
+  # asked for meets the one going). nil when no step holds it.
+  defp park(dir, hex, request, line, sender, author) do
+    conv_dir = Path.join(dir, hex)
+
+    # A user's message ends a /goal loop going.
+    Goal.stop(dir, hex)
+
+    case Run.message(message_dump(request), line) do
+      {:error, response} ->
+        response
+
+      {:ok, message} ->
+        if Run.park_message(conv_dir, message, Model.get(request, "message_id"), author, sender) ==
+             :parked,
+           do: success()
+    end
+  end
+
+  # The line and `sender` of a message another conversation sent (its
+  # 422 when it cannot), as send_message checks it before saving.
+  defp sender(hex, entry, request) do
+    case Model.get(request, "sender_conversation_id") do
+      nil ->
+        {:ok, nil, nil}
+
+      id ->
+        case Sender.line(hex, Model.get(entry.stored, "tags"), id) do
+          {:ok, line} -> {:ok, line, Sender.sender(id)}
+          {:error, detail} -> {:error, {:json, 422, PyJSON.object(detail: detail)}}
+        end
+    end
+  end
+
+  defp message_dump(request),
+    do: request |> Model.dump(:plaintext) |> PyJSON.Object.delete("sender_conversation_id")
 
   defp send_woken(hex, body, not_found, author, approve_pending) do
     Lifecycle.with_woken(
@@ -111,38 +143,55 @@ defmodule ActorBox.Conversations.RunRoutes do
             Requests.unprocessable(errors)
 
           {:ok, request} ->
-            message_id = Model.get(request, "message_id")
-            run = Model.get(request, "run")
-            conv_dir = Path.join(dir, hex)
+            case sender(hex, entry, request) do
+              {:error, response} ->
+                response
 
-            resent =
-              message_id != nil and Model.get(request, "sender_conversation_id") == nil and
-                Run.saved?(conv_dir, message_id)
-
-            if resent do
-              # Sent again (its content, whatever it is, not read): a
-              # run starts only if none has read it.
-              if run and not Run.running?(conv_dir) and
-                   Run.unread?(conv_dir, entry, message_id, approve_pending),
-                 do: run_or_refuse(dir, hex, entry, approve_pending),
-                 else: success()
-            else
-              # A user's message ends a /goal loop going (its status logged
-              # first).
-              entry = if Goal.stop(dir, hex), do: Loaded.get(dir, hex) || entry, else: entry
-
-              with {:ok, message} <- Run.message(Model.dump(request, :plaintext)),
-                   {:ok, entry} <-
-                     Run.deliver(dir, hex, cipher, entry, message, message_id, author) do
-                if run, do: run_or_refuse(dir, hex, entry, approve_pending), else: success()
-              else
-                {:error, response} -> response
-              end
+              {:ok, line, sender} ->
+                deliver_woken(
+                  dir,
+                  hex,
+                  cipher,
+                  entry,
+                  request,
+                  line,
+                  sender,
+                  author,
+                  approve_pending
+                )
             end
         end
       end,
       not_found
     )
+  end
+
+  defp deliver_woken(dir, hex, cipher, entry, request, line, sender, author, approve_pending) do
+    message_id = Model.get(request, "message_id")
+    run = Model.get(request, "run")
+    conv_dir = Path.join(dir, hex)
+    resent = message_id != nil and Run.saved?(conv_dir, message_id)
+
+    if resent do
+      # Sent again (its content, whatever it is, not read): a
+      # run starts only if none has read it.
+      if run and not Run.running?(conv_dir) and
+           Run.unread?(conv_dir, entry, message_id, approve_pending),
+         do: run_or_refuse(dir, hex, entry, approve_pending),
+         else: success()
+    else
+      # A user's message ends a /goal loop going (its status logged
+      # first).
+      entry = if Goal.stop(dir, hex), do: Loaded.get(dir, hex) || entry, else: entry
+
+      with {:ok, message} <- Run.message(message_dump(request), line),
+           {:ok, entry} <-
+             Run.deliver(dir, hex, cipher, entry, message, message_id, author, sender) do
+        if run, do: run_or_refuse(dir, hex, entry, approve_pending), else: success()
+      else
+        {:error, response} -> response
+      end
+    end
   end
 
   @doc "`POST /api/conversations/{conversation_id}/run`."

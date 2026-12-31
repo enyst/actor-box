@@ -49,6 +49,8 @@ defmodule ActorBox.Agent.ToolCalls do
   @agent_outcome PyJSON.object(kind: "agent_action", retryable: true, user_action: "retry")
   @internal PyJSON.object(kind: "internal", retryable: false, user_action: "none")
 
+  @project_tools ActorBox.Tools.Project.tools()
+
   @doc """
   Whether actor-box runs `tool` (a resolved tool's name) or fails it as a
   tool without an executor: `:ported`, `:unavailable` (the browser, and
@@ -57,7 +59,7 @@ defmodule ActorBox.Agent.ToolCalls do
   """
   def support(name) do
     cond do
-      name in @ported -> :ported
+      name in @ported or name in @project_tools -> :ported
       name == "terminal" and terminal?() -> :ported
       name == "terminal" or String.starts_with?(name, "browser_") -> :unavailable
       true -> :not_ported
@@ -827,6 +829,9 @@ defmodule ActorBox.Agent.ToolCalls do
 
         "file_editor" ->
           FileEditor.run(action, context.working_dir, Path.expand(context.conv_dir))
+
+        name when name in @project_tools ->
+          ActorBox.Tools.Project.run(name, action, context)
 
         "invoke_skill" ->
           {observation, _invoked} =

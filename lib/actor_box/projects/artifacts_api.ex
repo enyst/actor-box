@@ -10,7 +10,7 @@ defmodule ActorBox.Projects.ArtifactsAPI do
   """
 
   alias ActorBox.{Access, IdleClock, Lax, PyJSON}
-  alias ActorBox.Conversations.{API, Lifecycle}
+  alias ActorBox.Conversations.{API, Lifecycle, Loaded, Store}
   alias ActorBox.Files.Policy
   alias ActorBox.Projects.API, as: Projects
   alias ActorBox.Projects.{Artifacts, Channels, Comments}
@@ -246,12 +246,21 @@ defmodule ActorBox.Projects.ArtifactsAPI do
          {:ok, _} <- Projects.find_open(projects, hex) do
       id = request |> Model.get("conversation_id") |> to_string() |> String.replace("-", "")
 
+      # A loaded conversation's stored record is read as it is, without
+      # its state lock (get_event_service): the caller may be that
+      # conversation's own write_artifact, whose step holds the lock.
       woken =
-        Lifecycle.with_woken(
-          id,
-          fn _dir, _cipher, entry -> {:woken, entry.stored} end,
-          Projects.not_member()
-        )
+        case Loaded.get(Store.dir(), id) do
+          %{stored: stored} ->
+            {:woken, stored}
+
+          nil ->
+            Lifecycle.with_woken(
+              id,
+              fn _dir, _cipher, entry -> {:woken, entry.stored} end,
+              Projects.not_member()
+            )
+        end
 
       with {:woken, stored} <- woken,
            :ok <- member(stored, hex),
