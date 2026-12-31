@@ -194,6 +194,27 @@ defmodule ActorBox.AgentRunHTTPTest do
           )
       )
 
+    # repr escapes what str.isprintable() rejects (U+202F here) before the
+    # excerpt is cut.
+    narrow =
+      PyJSON.object(
+        op: "http",
+        name: "a title with a narrow no-break space",
+        method: "POST",
+        path: "/api/conversations/{coord}/children",
+        body: PyJSON.object(task: "Draft.", title: String.duplicate("Bilan\u202f: été ", 22)),
+        status: 422,
+        content_type: "application/json",
+        response:
+          PyJSON.object(
+            json:
+              PyJSON.object(
+                detail:
+                  "1 validation error for UpdateConversationRequest\ntitle\n  String should have at most 200 characters [type=string_too_long, input_value='Bilan\\u202f: été Bilan...té Bilan\\u202f: été ', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/string_too_long"
+              )
+          )
+      )
+
     board =
       PyJSON.object(
         op: "http",
@@ -231,7 +252,7 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     scenario =
       scenario
-      |> Object.put("steps", setup ++ [blank, accented, board])
+      |> Object.put("steps", setup ++ [blank, accented, narrow, board])
       |> Object.put("llm_requests", [])
       |> Object.put("worker_requests", [])
 

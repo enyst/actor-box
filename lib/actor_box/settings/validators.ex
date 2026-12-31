@@ -1310,10 +1310,44 @@ defmodule ActorBox.Settings.Validators do
   defp repr_char(?\r, _), do: "\\r"
   defp repr_char(?\t, _), do: "\\t"
   defp repr_char(q, q), do: <<?\\, q>>
-  defp repr_char(c, _) when c < 0x20 or c == 0x7F, do: "\\x" <> hex(c, 2)
-  defp repr_char(c, _) when c in 0x80..0xA0 or c == 0xAD, do: "\\x" <> hex(c, 2)
-  defp repr_char(c, _) when c in [0x2028, 0x2029] or c in 0xD800..0xDFFF, do: "\\u" <> hex(c, 4)
-  defp repr_char(c, _), do: <<c::utf8>>
+
+  defp repr_char(c, _) do
+    cond do
+      printable?(c) -> <<c::utf8>>
+      c < 0x100 -> "\\x" <> hex(c, 2)
+      c < 0x10000 -> "\\u" <> hex(c, 4)
+      true -> "\\U" <> hex(c, 8)
+    end
+  end
+
+  # str.isprintable(), from Python's own table
+  # (`scripts/fixtures/gen_nonprintable.py`): the ranges it rejects,
+  # searched by halves.
+  @nonprintable_source "priv/python/nonprintable.json"
+  @external_resource @nonprintable_source
+  @nonprintable @nonprintable_source
+                |> File.read!()
+                |> JSON.decode!()
+                |> Map.fetch!("ranges")
+                |> Enum.map(&List.to_tuple/1)
+                |> List.to_tuple()
+
+  @doc false
+  def printable?(c) when c in 0x20..0x7E, do: true
+  def printable?(c), do: not blocked?(c, 0, tuple_size(@nonprintable) - 1)
+
+  defp blocked?(_c, low, high) when low > high, do: false
+
+  defp blocked?(c, low, high) do
+    mid = div(low + high, 2)
+    {first, last} = elem(@nonprintable, mid)
+
+    cond do
+      c < first -> blocked?(c, low, mid - 1)
+      c > last -> blocked?(c, mid + 1, high)
+      true -> true
+    end
+  end
 
   defp hex(c, n),
     do: c |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(n, "0")
