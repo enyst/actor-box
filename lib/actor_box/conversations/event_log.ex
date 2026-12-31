@@ -178,6 +178,75 @@ defmodule ActorBox.Conversations.EventLog do
     |> Enum.join()
   end
 
+  @doc """
+  `ConversationState.walk_back()`: the active branch, newest first, as a
+  lazy stream of event JSON objects, so a caller that stops early reads
+  only the files it walked past. The leaf is `_resolve_active_leaf`'s; a
+  parent follows `_effective_parent_id` (`"__root__"` ends the branch, a
+  missing or lost parent chains to the event before). An unknown leaf or a
+  cycle ends the walk. A file that does not decode stands in as an event
+  with no parent.
+  """
+  def walk_back(conv_dir, leaf_event_id, head_is_empty) do
+    index = index(conv_dir)
+
+    leaf =
+      cond do
+        leaf_event_id != nil -> leaf_event_id
+        head_is_empty -> nil
+        true -> last_real(index, index.length - 1)
+      end
+
+    Stream.unfold({leaf, MapSet.new()}, fn
+      {nil, _seen} ->
+        nil
+
+      {id, seen} ->
+        with false <- MapSet.member?(seen, id),
+             i when is_integer(i) <- index_of(index, id) do
+          event = raw_at(index, i)
+          {event, {effective_parent(index, i, event), MapSet.put(seen, id)}}
+        else
+          _ -> nil
+        end
+    end)
+  end
+
+  defp last_real(_index, i) when i < 0, do: nil
+
+  defp last_real(index, i) do
+    if Object.get(raw_at(index, i), "kind") in @artifacts,
+      do: last_real(index, i - 1),
+      else: id_at(index, i)
+  end
+
+  defp raw_at(index, i) do
+    {_seq, _id, path} = elem(index.entries, i)
+
+    with {:ok, raw} <- File.read(path),
+         {:ok, %Object{} = event} <- PyJSON.decode(raw) do
+      event
+    else
+      _ -> %Object{pairs: [{"kind", "ConversationErrorEvent"}]}
+    end
+  end
+
+  defp effective_parent(index, i, event) do
+    case Object.get(event, "parent_id") do
+      @root ->
+        nil
+
+      parent when is_binary(parent) ->
+        if Map.has_key?(index.ids, parent), do: parent, else: previous(index, i)
+
+      _ ->
+        previous(index, i)
+    end
+  end
+
+  defp previous(_index, 0), do: nil
+  defp previous(index, i), do: id_at(index, i - 1)
+
   ## Reading, as the SDK's EventLog reads
 
   defmodule Index do

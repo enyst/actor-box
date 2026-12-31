@@ -7,9 +7,9 @@ defmodule ActorBox.Projects.API do
   resolve and reopen. Every route answers 404 "Projects are turned off"
   while the feature is off.
 
+  Memory and the transcript route are in `ActorBox.Projects.MemoryAPI`.
   Not ported yet: a coordinator started with the project (`coordinator` in
-  the create request answers 501), the transcript route, artifacts,
-  comments and memory.
+  the create request answers 501), artifacts and comments.
   """
 
   require Logger
@@ -34,14 +34,16 @@ defmodule ActorBox.Projects.API do
 
   ## The feature gate and the file
 
-  defp require_on do
+  @doc false
+  def require_on do
     if Projects.enabled?(),
       do: :ok,
       else: {:json, 404, PyJSON.object(detail: "Projects are turned off")}
   end
 
   # _load: a missing file is no projects, one that does not load is a 409.
-  defp load do
+  @doc false
+  def load do
     case Store.load(dir()) do
       {:ok, nil} ->
         if Store.exists?(dir()),
@@ -76,14 +78,16 @@ defmodule ActorBox.Projects.API do
     end
   end
 
-  defp find(projects, hex) do
+  @doc false
+  def find(projects, hex) do
     case Enum.find(projects, &(Object.get(&1, "id") == hex)) do
       nil -> {:json, 404, PyJSON.object(detail: "Project not found")}
       project -> {:ok, project}
     end
   end
 
-  defp find_open(projects, hex) do
+  @doc false
+  def find_open(projects, hex) do
     with {:ok, project} <- find(projects, hex) do
       if Object.get(project, "archived_at") == nil,
         do: {:ok, project},
@@ -106,9 +110,11 @@ defmodule ActorBox.Projects.API do
 
   defp now, do: ActorBox.Wire.now_iso()
 
-  defp path_uuid(raw, name), do: API.uuid(raw, ["path", name])
+  @doc false
+  def path_uuid(raw, name), do: API.uuid(raw, ["path", name])
 
-  defp paths(pairs) do
+  @doc false
+  def paths(pairs) do
     case API.collect(pairs) do
       {:ok, values} -> {:ok, values}
       {:error, response} -> response
@@ -299,7 +305,8 @@ defmodule ActorBox.Projects.API do
     end
   end
 
-  defp path_and_body(raw_id, model, body) do
+  @doc false
+  def path_and_body(raw_id, model, body) do
     path = path_uuid(raw_id, "project_id")
     request = Requests.body(model, body)
 
@@ -636,7 +643,8 @@ defmodule ActorBox.Projects.API do
     end
   end
 
-  defp not_member, do: {:json, 404, PyJSON.object(detail: "Conversation not in project")}
+  @doc false
+  def not_member, do: {:json, 404, PyJSON.object(detail: "Conversation not in project")}
 
   # ProjectService.release_member: the project tag and the pull requests
   # go, and the attention tags too unless the inbox keeps them.

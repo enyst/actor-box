@@ -20,6 +20,7 @@ defmodule ActorBox.Router do
   alias ActorBox.Files.Form
   alias ActorBox.LLM.{ConnectionsAPI, Subscription}
   alias ActorBox.Projects.API, as: ProjectsAPI
+  alias ActorBox.Projects.MemoryAPI, as: ProjectsMemoryAPI
   alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
   alias ActorBox.Settings.API, as: SettingsAPI
@@ -120,6 +121,12 @@ defmodule ActorBox.Router do
       :project_resolve,
     {"POST", "/api/projects/{project_id}/conversations/{conversation_id}/reopen"} =>
       :project_reopen,
+    {"GET", "/api/projects/{project_id}/conversations/{conversation_id}/messages"} =>
+      :project_transcript,
+    {"GET", "/api/projects/{project_id}/memory"} => :project_memory_list,
+    {"GET", "/api/projects/{project_id}/memory/{name}"} => :project_memory_get,
+    {"PUT", "/api/projects/{project_id}/memory/{name}"} => :project_memory_put,
+    {"DELETE", "/api/projects/{project_id}/memory/{name}"} => :project_memory_delete,
     {"POST", "/api/inbox/{conversation_id}/resolve"} => :inbox_resolve,
     {"POST", "/api/inbox/{conversation_id}/reopen"} => :inbox_reopen,
     {"GET", "/api/vscode/url"} => :vscode_url,
@@ -514,6 +521,8 @@ defmodule ActorBox.Router do
           error in ActorBox.FileLock.Busy -> server_error(conn, 503, error.message)
           # The lock file's OSError, which no route catches.
           error in ActorBox.FileLock.OpenError -> render(conn, {:unhandled, error.message})
+          # An OSError a Python route does not catch (an unlink that fails).
+          error in File.Error -> render(conn, {:unhandled, Exception.message(error)})
         end
 
       :error ->
@@ -761,6 +770,25 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:project_reopen, conn, %{"project_id" => p, "conversation_id" => c}),
     do: render(conn, ProjectsAPI.set_resolved(p, c, nil, false))
+
+  defp apply_handler(:project_transcript, conn, %{"project_id" => p, "conversation_id" => c}),
+    do:
+      render(
+        conn,
+        ProjectsMemoryAPI.transcript(p, c, conn.query_string, conn.private.principal)
+      )
+
+  defp apply_handler(:project_memory_list, conn, %{"project_id" => id}),
+    do: render(conn, ProjectsMemoryAPI.list(id))
+
+  defp apply_handler(:project_memory_get, conn, %{"project_id" => id, "name" => name}),
+    do: render(conn, ProjectsMemoryAPI.read(id, name))
+
+  defp apply_handler(:project_memory_put, conn, %{"project_id" => id, "name" => name}),
+    do: render(conn, ProjectsMemoryAPI.write(id, name, conn.private[:body]))
+
+  defp apply_handler(:project_memory_delete, conn, %{"project_id" => id, "name" => name}),
+    do: render(conn, ProjectsMemoryAPI.delete(id, name, conn.query_string))
 
   defp apply_handler(:inbox, conn, _params),
     do: render(conn, ActorBox.Inbox.get(conn.query_string))

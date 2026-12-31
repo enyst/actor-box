@@ -4655,6 +4655,17 @@ P2 = PROJECT_IDS[1].replace("-", "")
 # The second project of "records" gets the third id: the refused create
 # before it drew the second.
 P3 = PROJECT_IDS[2].replace("-", "")
+INDEX_V1 = "- Prefer small PRs.\n"
+INDEX_V2 = "- Prefer small PRs.\n- [deploy-notes.md](deploy-notes.md): how we deploy\n"
+# Past the transcript's 4000 characters, with a space where the cut falls.
+LONG_MESSAGE = "é" * 3999 + " " + "tail " * 20
+
+
+def revision(text):
+    """A memory file's revision: the start of its bytes' SHA-256."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 PROJECTS_ON = http("turn projects on", "/api/settings/experimental/projects", "PATCH", {"enabled": True})
 
 PROJECT_SCENARIOS = [
@@ -4766,7 +4777,80 @@ PROJECT_SCENARIOS = [
             http("the archive, retried", P + "/" + P1 + "/archive", "POST"),
             http("the member is archived", A + "/{first}"),
         ],
-    }
+    },
+    {
+        "name": "projects: memory",
+        "llm": [],
+        "steps": [
+            PROJECTS_ON,
+            http("the project", P, "POST", {"name": "Alpha"}),
+            http("no memory yet", P + "/" + P1 + "/memory"),
+            http("no index yet", P + "/" + P1 + "/memory/MEMORY.md"),
+            http("an unknown project", P + "/" + PROJECT_IDS[5] + "/memory"),
+            http("a bad project id", P + "/nope/memory"),
+            http("the index in lowercase", P + "/" + P1 + "/memory/memory.md"),
+            http("the index in capitals", P + "/" + P1 + "/memory/MEMORY.MD", "PUT", {"content": "x"}),
+            http("not markdown", P + "/" + P1 + "/memory/notes.txt"),
+            http("a capital in a topic", P + "/" + P1 + "/memory/Notes.md"),
+            http("no content", P + "/" + P1 + "/memory/MEMORY.md", "PUT", {}),
+            http("a bad id and no content", P + "/nope/memory/MEMORY.md", "PUT", {}),
+            http("the index", P + "/" + P1 + "/memory/MEMORY.md", "PUT", {"content": INDEX_V1}),
+            http("the index again, as new", P + "/" + P1 + "/memory/MEMORY.md", "PUT", {"content": "Other."}),
+            http("a stale revision", P + "/" + P1 + "/memory/MEMORY.md", "PUT", {"content": "Other.", "base_revision": "0000000000000000"}),
+            http("the index, updated", P + "/" + P1 + "/memory/MEMORY.md", "PUT", {"content": INDEX_V2, "base_revision": revision(INDEX_V1)}),
+            http("a topic", P + "/" + P1 + "/memory/deploy-notes.md", "PUT", {"content": "Deploy from main.\n🚀 café\n"}),
+            http("a topic that sorts first", P + "/" + P1 + "/memory/a.md", "PUT", {"content": ""}),
+            http("too large", P + "/" + P1 + "/memory/big.md", "PUT", {"content": "x" * (64 * 1024 + 1)}),
+            http("the largest", P + "/" + P1 + "/memory/big.md", "PUT", {"content": "y" * (64 * 1024)}),
+            http("listed, the index first", P + "/" + P1 + "/memory"),
+            http("the topic", P + "/" + P1 + "/memory/deploy-notes.md"),
+            http("a stale delete", P + "/" + P1 + "/memory/deploy-notes.md?base_revision=ffffffffffffffff", "DELETE"),
+            http("deleted at its revision", P + "/" + P1 + "/memory/big.md?base_revision=" + revision("y" * (64 * 1024)), "DELETE"),
+            http("deleted", P + "/" + P1 + "/memory/a.md", "DELETE"),
+            http("deleted twice", P + "/" + P1 + "/memory/a.md", "DELETE"),
+            http("a bad name deleted", P + "/" + P1 + "/memory/A.md", "DELETE"),
+            http("archived", P + "/" + P1 + "/archive", "POST"),
+            http("still readable", P + "/" + P1 + "/memory/MEMORY.md"),
+            http("but read-only", P + "/" + P1 + "/memory/MEMORY.md", "PUT", {"content": "Late.", "base_revision": revision(INDEX_V2)}),
+            http("no delete either", P + "/" + P1 + "/memory/deploy-notes.md", "DELETE"),
+            {"op": "http", "name": "turn projects off", "method": "PATCH", "path": "/api/settings/experimental/projects", "body": {"enabled": False}},
+            http("off", P + "/" + P1 + "/memory"),
+        ],
+    },
+    {
+        "name": "projects: a member's transcript",
+        "no_files": True,
+        "llm": [
+            tool_reply(
+                [call("call_fin_1", "finish", {"message": "  Finished ✓.  ", "summary": "finish", "security_risk": "LOW"})],
+                1,
+                "Wrapping up.",
+            ),
+            completion("Still here.", 2, 1500, 10),
+        ],
+        "steps": [
+            PROJECTS_ON,
+            create("a member", "first", message=LONG_MESSAGE, tags={"project": P1}),
+            wait("first"),
+            http("a second message", A + "/{first}/events", "POST", message("Anything else?"), True),
+            wait("first"),
+            create("one outside", "second"),
+            http("the project", P, "POST", {"name": "Alpha"}),
+            http("the transcript", P + "/" + P1 + "/conversations/{first}/messages"),
+            http("the last two", P + "/" + P1 + "/conversations/{first}/messages?limit=2"),
+            http("a zero limit", P + "/" + P1 + "/conversations/{first}/messages?limit=0"),
+            http("a limit too high", P + "/" + P1 + "/conversations/{first}/messages?limit=101"),
+            http("a limit that is no number", P + "/" + P1 + "/conversations/{first}/messages?limit=many"),
+            http("bad ids", P + "/nope/conversations/nope/messages"),
+            http("not a member", P + "/" + P1 + "/conversations/{second}/messages"),
+            http("an unknown conversation", P + "/" + P1 + "/conversations/" + PROJECT_IDS[5] + "/messages"),
+            http("an unknown project", P + "/" + PROJECT_IDS[5] + "/conversations/{first}/messages"),
+            {"op": "restart", "name": "the member is not loaded"},
+            http("read after a restart", P + "/" + P1 + "/conversations/{first}/messages?limit=3"),
+            http("the member archived", A + "/{first}/archive", "POST"),
+            http("an archived member's transcript", P + "/" + P1 + "/conversations/{first}/messages?limit=1"),
+        ],
+    },
 ]
 
 def main():
