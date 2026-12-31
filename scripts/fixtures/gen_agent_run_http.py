@@ -427,6 +427,8 @@ class FakeLLM:
         self.requests = []
         self.title_script = []
         self.title_requests = []
+        self.worker_script = []
+        self.worker_requests = []
         self.gate = threading.Event()
         self.lock = threading.Lock()
         fake = self
@@ -439,8 +441,12 @@ class FakeLLM:
                 body = self.rfile.read(n).decode()
                 headers = {k.lower(): v for k, v in self.headers.items()}
                 title = TITLE_MARK in body
+                # A worker's model (base URL `{llm}/worker/v1`) has a script
+                # of its own, so a worker and its coordinator running at
+                # once never take each other's replies.
+                worker = self.path.startswith("/worker/")
                 with fake.lock:
-                    (fake.title_requests if title else fake.requests).append(
+                    (fake.title_requests if title else fake.worker_requests if worker else fake.requests).append(
                         {
                             "method": "POST",
                             "path": self.path,
@@ -448,7 +454,7 @@ class FakeLLM:
                             "body": body,
                         }
                     )
-                    script = fake.title_script if title else fake.script
+                    script = fake.title_script if title else fake.worker_script if worker else fake.script
                     reply = script.pop(0) if script else {"status": 500, "json": {"error": "script exhausted"}}
                 if reply.get("after_agent"):
                     deadline = time.time() + 30
@@ -490,11 +496,13 @@ class FakeLLM:
         self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
-    def reset(self, script, title_script=()):
+    def reset(self, script, title_script=(), worker_script=()):
         self.script = [dict(r) for r in script]
         self.requests = []
         self.title_script = [dict(r) for r in title_script]
         self.title_requests = []
+        self.worker_script = [dict(r) for r in worker_script]
+        self.worker_requests = []
         self.gate = threading.Event()
 
     @staticmethod
@@ -1091,6 +1099,7 @@ def run(fake, scenario):
     fake.reset(
         json.loads(resolve(json.dumps(scenario["llm"]), root, fake.url)),
         json.loads(resolve(json.dumps(scenario.get("title_llm", [])), root, fake.url)),
+        json.loads(resolve(json.dumps(scenario.get("worker_llm", [])), root, fake.url)),
     )
     norm = Norm(root, fake.url)
     setup_files(root, scenario.get("files", {}))
@@ -1417,6 +1426,12 @@ def _scenario_out(scenario, fake, steps, norm):
         out["title_requests"] = [
             {**r, "headers": {k: norm(v) for k, v in r["headers"].items()}, "body": norm(r["body"])}
             for r in fake.title_requests
+        ]
+    if "worker_llm" in scenario:
+        out["worker_llm"] = scenario["worker_llm"]
+        out["worker_requests"] = [
+            {**r, "headers": {k: norm(v) for k, v in r["headers"].items()}, "body": norm(r["body"])}
+            for r in fake.worker_requests
         ]
     if "files" in scenario:
         out["files"] = scenario["files"]
@@ -5162,6 +5177,69 @@ PROJECT_SCENARIOS = [
             http("the artifacts", AR),
             http("the comments", AR + "/plan.md/comments"),
             http("the memory", P + "/" + P1 + "/memory"),
+        ],
+    },
+    {
+        # A member's turn ends: the coordinator hears of it (project_wake).
+        # The workers' model is the fake's worker lane, so the coordinator
+        # and a worker running at once never take each other's replies.
+        "name": "projects: the coordinator hears back",
+        "config": {"coordinator_ids": ["coord"], "profile_ids": ["pcoord"], "secret_key": "actor-box-qa-restart-key"},
+        "no_files": True,
+        "files": {
+            "{root}/persist/agent-profiles/qa-canvas.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pcanvas"], "name": "qa-canvas", "revision": 3, "llm_profile_ref": "qa-run",
+                     "tools": [{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tracker"}]}
+                )
+            },
+        },
+        "llm": [
+            streamed_tool_calls(
+                [[{"index": 0, **call("m01", "message_worker", {"conversation_id": IDS["first"], "message": "Draft the outline."})}]],
+                1,
+            ),
+            streamed(["Asked the worker."], 2),
+            streamed(["Noted the outline."], 3),
+            streamed(["The second worker hit an error."], 4),
+        ],
+        # A worker's turns are judged (the judge copies the worker's LLM, so
+        # it answers on this lane too); a coordinator's are not.
+        "worker_llm": [
+            gated(completion("Outline drafted.", 1)),
+            judged(2),
+            completion("Here is the timeline.", 3),
+            judged(4),
+            {"status": 400, "json": {"error": {"message": "The release plan is too long.", "type": "invalid_request_error"}}},
+        ],
+        "steps": [
+            PROJECTS_ON,
+            http("an LLM profile", "/api/profiles/qa-run", "POST", {"llm": llm(), "include_secrets": True}),
+            http("the profile is active", "/api/agent-profiles/{dashed:pcanvas}/activate", "POST"),
+            create("a worker", "first", llm_extra={"base_url": "{llm}/worker/v1"}, tools=["think"], tags={"project": P1}, title="Outline"),
+            create("a second worker", "second", llm_extra={"base_url": "{llm}/worker/v1"}, tools=["think"], tags={"project": P1}),
+            http("the project", P, "POST", {"name": "Alpha", "coordinator": {"title": "Alpha"}}),
+            # A live conversation is followed from when it goes live, and the
+            # workers went live before their project existed: a restart makes
+            # them wake as members.
+            {"op": "restart", "name": "the workers wake as members"},
+            http("asked", A + "/{coord}/events", "POST", message("Get the outline started."), async_=True),
+            wait("coord"),
+            {"op": "release", "name": "the worker answers"},
+            wait("first"),
+            {"op": "llm_requests", "name": "the update woke the coordinator", "count": 3},
+            wait("coord"),
+            http("the coordinator heard back", A + "/{coord}/events/search?limit=100"),
+            http("the user writes in the worker", A + "/{first}/events", "POST", message("Add a timeline."), async_=True),
+            wait("first"),
+            {"op": "sleep", "name": "the copies reach the coordinator", "seconds": 1.5},
+            http("copies, without a run", A + "/{coord}/events/search?limit=100"),
+            http("the coordinator asks the second worker", A + "/{second}/events", "POST", {**message("Plan the release."), "sender_conversation_id": "{dashed:coord}"}),
+            wait("second"),
+            {"op": "llm_requests", "name": "the stop woke the coordinator", "count": 4},
+            wait("coord"),
+            http("the stop", A + "/{coord}/events/search?limit=100"),
+            http("the board", P + "/" + P1 + "/conversations"),
         ],
     },
 ]

@@ -22,6 +22,12 @@ defmodule ActorBox.Inbox.Outcome do
   appends are never slowed down; a new turn cancels a judge still reading
   the last one. Every write goes through
   `ActorBox.Conversations.Lifecycle.change_tags/2` (the state lock).
+
+  A project member also tells its coordinator (`ActorBox.Projects.Wake`)
+  when a turn ends (after the tags are written), when it stops on the user,
+  and when the user writes to it. These notices run in a second worker,
+  one after another, so a coordinator's whole step never holds up the tags;
+  each checks first that the conversation is still a member.
   """
 
   use GenServer, restart: :temporary
@@ -31,6 +37,7 @@ defmodule ActorBox.Inbox.Outcome do
   alias ActorBox.Conversations.{EventLog, Lifecycle, Loaded}
   alias ActorBox.Inbox
   alias ActorBox.Inbox.{Judge, Turns}
+  alias ActorBox.Projects.Wake
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Model
 
@@ -118,6 +125,8 @@ defmodule ActorBox.Inbox.Outcome do
        tracker: Turns.new(),
        queue: :queue.new(),
        worker: nil,
+       notices: :queue.new(),
+       notifier: nil,
        judge: nil,
        drains: []
      }}
@@ -143,14 +152,19 @@ defmodule ActorBox.Inbox.Outcome do
 
   def handle_info({:judging, pid}, state), do: {:noreply, %{state | judge: pid}}
 
+  def handle_info({:notify, step}, state), do: {:noreply, notify(state, step)}
+
   def handle_info({:EXIT, pid, _reason}, %{worker: pid} = state),
     do: {:noreply, next(%{state | worker: nil, judge: nil})}
+
+  def handle_info({:EXIT, pid, _reason}, %{notifier: pid} = state),
+    do: {:noreply, next_notice(%{state | notifier: nil})}
 
   def handle_info(_message, state), do: {:noreply, state}
 
   @impl true
   def handle_call(:drain, from, state) do
-    if state.worker == nil and :queue.is_empty(state.queue),
+    if idle?(state),
       do: {:reply, :ok, state},
       else: {:noreply, %{state | drains: [from | state.drains]}}
   end
@@ -159,8 +173,14 @@ defmodule ActorBox.Inbox.Outcome do
   def terminate(_reason, state) do
     if state.judge, do: Process.exit(state.judge, :kill)
     if state.worker, do: Process.exit(state.worker, :kill)
+    if state.notifier, do: Process.exit(state.notifier, :kill)
     :ok
   end
+
+  defp idle?(state),
+    do:
+      state.worker == nil and :queue.is_empty(state.queue) and state.notifier == nil and
+        :queue.is_empty(state.notices)
 
   defp act({:turn_started, by_user}, state) do
     # The user moved on: the last turn's verdict no longer matters.
@@ -175,7 +195,109 @@ defmodule ActorBox.Inbox.Outcome do
       else: state
   end
 
-  defp act({:turn_ended, ended}, state), do: enqueue(state, {:record, ended})
+  defp act({:turn_ended, ended}, state),
+    do: enqueue(state, {:record, ended, project(state)})
+
+  defp act({:user_wrote, text}, state) do
+    case project(state) do
+      nil -> state
+      project -> notify(state, {:user_wrote, project, text})
+    end
+  end
+
+  defp act({:turn_stopped, stopped}, state) do
+    case project(state) do
+      nil -> state
+      project -> notify(state, {:stopped, project, stopped})
+    end
+  end
+
+  defp project(state) do
+    case Object.get(tags(state), "project") do
+      project when is_binary(project) and project != "" -> project
+      _ -> nil
+    end
+  end
+
+  # The coordinator's news, on a chain of its own: a delivery can wait for
+  # the coordinator's whole step, and must not hold up the tags.
+  defp notify(state, step), do: next_notice(%{state | notices: :queue.in(step, state.notices)})
+
+  defp next_notice(%{notifier: nil} = state) do
+    case :queue.out(state.notices) do
+      {{:value, step}, notices} ->
+        %{dir: dir, hex: hex} = state
+
+        notifier =
+          spawn_link(fn ->
+            try do
+              if ActorBox.Projects.member_of(current(dir, hex)) != nil,
+                do: tell(step, dir, hex)
+            rescue
+              error ->
+                Logger.warning(
+                  "Notifying the coordinator about conversation #{hex} failed: #{Exception.message(error)}"
+                )
+            end
+          end)
+
+        %{state | notices: notices, notifier: notifier}
+
+      {:empty, _} ->
+        drained(state)
+    end
+  end
+
+  defp next_notice(state), do: state
+
+  defp drained(state) do
+    if idle?(state) do
+      Enum.each(state.drains, &GenServer.reply(&1, :ok))
+      %{state | drains: []}
+    else
+      state
+    end
+  end
+
+  defp tell({:user_wrote, project, text}, _dir, hex),
+    do: Wake.relay_user_message(hex, project, text)
+
+  defp tell({:stopped, project, stopped}, dir, hex) do
+    Wake.notify_stopped(
+      hex,
+      project,
+      stopped.status,
+      stopped.text,
+      starter(dir, hex, stopped.sender, stopped.sender_known)
+    )
+  end
+
+  defp tell({:finished, project, turn, ended}, dir, hex) do
+    Wake.notify_finished(
+      hex,
+      project,
+      turn,
+      ended.text,
+      starter(dir, hex, ended.sender, ended.sender_known)
+    )
+  end
+
+  # Who started the turn: as seen, or read back from the event log when the
+  # tracker did not see it begin (_logged_turn_sender).
+  defp starter(_dir, _hex, sender, true), do: sender
+
+  defp starter(dir, hex, _sender, false) do
+    dir
+    |> Path.join(hex)
+    |> EventLog.files()
+    |> Enum.reverse()
+    |> Stream.map(&event/1)
+    |> Enum.find(&start?/1)
+    |> case do
+      nil -> nil
+      start -> Object.get(start, "sender")
+    end
+  end
 
   defp enqueue(state, step), do: next(%{state | queue: :queue.in(step, state.queue)})
 
@@ -200,8 +322,7 @@ defmodule ActorBox.Inbox.Outcome do
         %{state | queue: queue, worker: worker}
 
       {:empty, _} ->
-        Enum.each(state.drains, &GenServer.reply(&1, :ok))
-        %{state | drains: []}
+        drained(state)
     end
   end
 
@@ -225,11 +346,11 @@ defmodule ActorBox.Inbox.Outcome do
     end
   end
 
-  defp run({:record, ended}, dir, hex, server) do
-    if tracked?(dir, hex), do: record(ended, dir, hex, server)
+  defp run({:record, ended, project}, dir, hex, server) do
+    if tracked?(dir, hex), do: record(ended, project, dir, hex, server)
   end
 
-  defp record(ended, dir, hex, server) do
+  defp record(ended, project, dir, hex, server) do
     %{turn: turn, ask: ask, text: text} = ended
     tags = current(dir, hex)
 
@@ -240,16 +361,23 @@ defmodule ActorBox.Inbox.Outcome do
           if turn != "asking", do: {"asking", Object.get(tags, "ask")}, else: {turn, ask}
 
         set_turn(dir, hex, turn, ask)
+        notify_finished(server, project, turn, ended)
 
       coordinator?(tags, hex) ->
         # The coordinator's turns show as they ended; nothing judges or
         # resolves the conversation the user steers the project from.
         set_turn(dir, hex, turn, ask)
+        notify_finished(server, project, turn, ended)
 
       true ->
-        judge_and_conclude(ended, dir, hex, server, tags, turn, ask, text)
+        judge_and_conclude(ended, project, dir, hex, server, tags, turn, ask, text)
     end
   end
+
+  defp notify_finished(_server, nil, _turn, _ended), do: :ok
+
+  defp notify_finished(server, project, turn, ended),
+    do: send(server, {:notify, {:finished, project, turn, ended}})
 
   # ProjectService._is_coordinator.
   defp coordinator?(tags, hex) do
@@ -259,7 +387,7 @@ defmodule ActorBox.Inbox.Outcome do
     end
   end
 
-  defp judge_and_conclude(ended, dir, hex, server, tags, turn, ask, text) do
+  defp judge_and_conclude(ended, project, dir, hex, server, tags, turn, ask, text) do
     {verdict, failed, shown} =
       if ended.judged != nil and not Object.has_key?(tags, "resolved") do
         # The board shows the turn finished while the judge reads it.
@@ -282,11 +410,13 @@ defmodule ActorBox.Inbox.Outcome do
 
     # Stopped being tracked meanwhile: the verdict goes nowhere.
     if not shown or tracked?(dir, hex) do
-      conclude(dir, hex, ended, turn, ask, text, verdict, failed, shown)
+      conclude(dir, hex, ended, turn, ask, text, verdict, failed, shown, fn turn ->
+        notify_finished(server, project, turn, ended)
+      end)
     end
   end
 
-  defp conclude(dir, hex, ended, turn, ask, text, verdict, failed, shown) do
+  defp conclude(dir, hex, ended, turn, ask, text, verdict, failed, shown, notify) do
     shown_turn = {turn, ask}
 
     {turn, ask} =
@@ -298,6 +428,7 @@ defmodule ActorBox.Inbox.Outcome do
       end
 
     if not shown or {turn, ask} != shown_turn, do: set_turn(dir, hex, turn, ask)
+    notify.(turn)
 
     unless turn == "asking" or Object.has_key?(current(dir, hex), "resolved") or
              (verdict != nil and Judge.needs_user?(verdict)) do

@@ -38,6 +38,16 @@ defmodule ActorBox.InboxTest do
     end
   end
 
+  test "the judge's state is cut by code points, as the SDK's _clip" do
+    # _clip("e\u0301" * 2500): "…" and the last 3,999 code points, which
+    # start with a combining accent.
+    reply = String.duplicate("e\u0301", 2500)
+    prompt = Judge.prompt(%{reply: reply})
+    kept = "…\u0301" <> String.duplicate("e\u0301", 1999)
+    assert prompt =~ PyJSON.encode!(kept) |> String.trim("\"")
+    refute prompt =~ "\"…e\u0301"
+  end
+
   test "ask lines are cut as the server cuts them" do
     for case_ <- Object.get(@fixture, "ask_lines") do
       assert Turns.ask_line(Object.get(case_, "text")) == Object.get(case_, "line"),

@@ -2133,9 +2133,10 @@ in the log is not fixed. `test/fixtures/inbox_cases.json`
 (`gen_inbox_cases.py`) checks the verdict, the reading of the judge's
 reply and `ask_line` against the SDK.
 
-Not ported yet: the project-only parts of the outcome subscriber (the
-coordinator's relays, pull requests, summaries), `ask_user` cards and the
-critic score (actor-box has no critic, so only the judge resolves).
+Not ported yet: the project-only parts of the outcome subscriber other
+than the coordinator's relays (pull requests, summaries), `ask_user` cards
+and the critic score (actor-box has no critic, so only the judge
+resolves).
 
 ## Projects (records and board)
 
@@ -2200,7 +2201,6 @@ Recorded: "projects: a coordinator" (refusals, the rollback, the profile
 made, the first LLM request with the role's prompt and tools, the board).
 The recorder fixes `project_service.uuid4` and `project_profiles.uuid4`
 (the scenario's `coordinator_ids` and `profile_ids`). Not ported yet: the
-coordinator's updates when a member finishes (`project_wake`), and the
 workers a coordinator starts.
 
 ### The project tools
@@ -2235,9 +2235,49 @@ wait on itself.
 Recorded: "projects: the coordinator's tools" (each tool, its refusals,
 and messages sent by other conversations; the recorder hands the tools
 the scenario's `TestClient`, its answers rebuilt as `httpx` responses).
-`message_worker` is recorded only refusing: a delivered message makes the
-worker's turn end wake the coordinator (`project_wake`), which is the next
-slice.
+`message_worker` is recorded only refusing here; "projects: the
+coordinator hears back" delivers one.
+
+### The coordinator hears back
+
+`ActorBox.Projects.Wake` ports `project_wake.py`'s relays, which a
+member's outcome process (`ActorBox.Inbox.Outcome`) calls, in a worker of
+their own, after the member's tags are written:
+
+- A turn ends. A turn the coordinator started wakes it with the member's
+  final message (cut at 4,000 characters); a turn the user started is
+  saved in the coordinator without a run, for its awareness; a turn
+  another conversation started is not passed on. Who started the turn
+  comes from the turn's first message, or from the event log.
+- A member the coordinator started stops on the user. Waiting for
+  confirmation, an error or stuck wake the coordinator (the action, the
+  error or the last message follows); a pause is saved without a run.
+  The `stuck` notice is ported, but actor-box's run loop has no stuck
+  detector yet (the SDK's `StuckDetector`: Python stops a worker after
+  four identical actions), so a worker never reaches that status and
+  only confirmation and errors wake the coordinator end to end.
+- The user writes to a member: a copy is saved in the coordinator without
+  a run. Awareness notes (these copies, and others like them) never start
+  a turn of their own (`TurnTracker`'s check).
+
+Each message names the member as its `sender`. A running coordinator gets
+the update parked for its current step; a coordinator waiting for
+confirmation keeps it for its next run; a full server runs it once a slot
+frees; a failed save is tried three times.
+
+Recorded: "projects: the coordinator hears back" (a delivered
+`message_worker`, the worker's update and the coordinator's run, the
+user's message to a worker and that worker's reply copied without a run,
+and an error stop). Workers there use the fake model's worker lane
+(`{llm}/worker/v1`, the scenario's `worker_llm`), so a worker and its
+coordinator never take each other's replies; the worker's judge answers
+on that lane too. The workers are tagged before the project exists, then
+the server restarts, because a live conversation is followed from when it
+goes live and a client may not create a project's conversation.
+
+Not ported: answers to the coordinator's cards passed on to a member
+(`pass_on_answer`; `ask_user` is not ported), reactions, and the catch-up
+after a restart (`reconcile_coordinator_updates`).
 
 ### Project memory and a member's transcript
 
