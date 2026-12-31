@@ -893,6 +893,11 @@ defmodule ActorBox.Settings.Validators do
     end
   end
 
+  # NewProjectCoordinator._local_runtime_only.
+  def after_field("NewProjectCoordinator", "conversation_runtime", value, input, loc)
+      when value not in [nil, "local"],
+      do: Model.value_error(loc, "This server only runs local conversations", input)
+
   # RouterLLM.validate_llms_not_empty.
   def after_field("RouterLLM", "llms_for_routing", %Object{pairs: []}, input, loc),
     do:

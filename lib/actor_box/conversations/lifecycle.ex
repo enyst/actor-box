@@ -225,11 +225,11 @@ defmodule ActorBox.Conversations.Lifecycle do
     end
   end
 
-  defp create_new(request, hex, dir, cipher, catalog, include, author) do
+  defp create_new(request, hex, dir, cipher, catalog, include, author, role \\ nil) do
     settings = load_settings(cipher)
 
     with :ok <- check_parent(request, hex, catalog),
-         {:ok, agent, launched} <- Launch.launch(request, cipher, settings),
+         {:ok, agent, launched} <- launch(request, cipher, settings, role),
          {:ok, message} <- initial_message(request) do
       qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
       stored = stored_conversation(request, hex, qualnames, cipher, launched)
@@ -318,6 +318,44 @@ defmodule ActorBox.Conversations.Lifecycle do
       error ->
         Loaded.drop(dir, hex)
         reraise error, __STACKTRACE__
+    end
+  end
+
+  # A project role's launch that fails is the caller's LaunchFailure.
+  defp launch(request, cipher, settings, nil), do: Launch.launch(request, cipher, settings)
+
+  defp launch(request, cipher, settings, role) do
+    case Launch.launch(request, cipher, settings, role) do
+      {:error, response} -> {:launch_failure, response}
+      ok -> ok
+    end
+  end
+
+  @doc """
+  `ConversationService.start_conversation` with a `project_role`
+  (`ActorBox.Conversations.Launch`): a conversation the server starts for
+  a project, from a `StartConversationRequest` body, without the route's
+  checks. `{:json, 201, info}`, `{:launch_failure, response}` when the
+  agent cannot be launched, or another error response.
+  """
+  def start_in_project(%Object{} = body, role) do
+    case Requests.body("StartConversationRequest", body) do
+      {:ok, request} ->
+        {dir, cipher, catalog} = API.catalog()
+        hex = conversation_hex(request)
+
+        case ActorBox.Conversations.RunSlots.with_slot(fn ->
+               create_new(request, hex, dir, cipher, catalog, false, nil, role)
+             end) do
+          {:ok, response} -> response
+          :full -> detail(429, ActorBox.Conversations.Run.run_limit())
+        end
+
+      {:errors, errors} ->
+        Requests.unprocessable(errors)
+
+      {:error, response} ->
+        response
     end
   end
 
@@ -801,8 +839,11 @@ defmodule ActorBox.Conversations.Lifecycle do
         entry = Run.pause_entry(dir, hex, cipher, entry)
         # EventService.pause publishes the state afterwards.
         Subscribers.publish(conv_dir, nil, Events.full_state(entry.state))
-        current = refreshed_metadata(dir, hex, entry.stored, cipher)
-        stored = Model.put(current, "updated_at", utc_now())
+        # EventService.save_meta: the metadata as it is, updated_at moved
+        # on only by activity (the pause's own event).
+        stored =
+          EventLog.with_activity(conv_dir, refreshed_metadata(dir, hex, entry.stored, cipher))
+
         write_meta(conv_dir, stored, cipher)
         Loaded.drop(dir, hex)
         stored

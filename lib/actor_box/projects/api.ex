@@ -1,7 +1,8 @@
 defmodule ActorBox.Projects.API do
   @moduledoc """
   The Python server's `projects_router.py`, records and board: `GET
-  /api/projects` and `/summaries`, `POST` (without a coordinator), `GET`,
+  /api/projects` and `/summaries`, `POST` (with its coordinator,
+  `ActorBox.Projects.Coordinator`), `GET`,
   `PATCH` and `DELETE /api/projects/{id}`, `POST .../archive`, the board
   (`GET .../conversations`), `GET .../usage`, and a member's removal,
   resolve and reopen. Every route answers 404 "Projects are turned off"
@@ -9,16 +10,15 @@ defmodule ActorBox.Projects.API do
 
   Memory and the transcript route are in `ActorBox.Projects.MemoryAPI`,
   artifacts and comments in `ActorBox.Projects.ArtifactsAPI`, channels in
-  `ActorBox.Projects.ChannelsAPI`. Not ported yet: a coordinator started
-  with the project (`coordinator` in the create request answers 501).
+  `ActorBox.Projects.ChannelsAPI`.
   """
 
   require Logger
 
-  alias ActorBox.{Inbox, Projects, PyDatetime, PyJSON, Requests}
+  alias ActorBox.{Config, Inbox, Projects, PyDatetime, PyJSON, Requests}
   alias ActorBox.Conversations.{API, Lifecycle}
   alias ActorBox.Profiles.AgentStore
-  alias ActorBox.Projects.Store
+  alias ActorBox.Projects.{Coordinator, Prompts, Store}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.{Model, Validators}
 
@@ -172,21 +172,51 @@ defmodule ActorBox.Projects.API do
       coordinator = Model.get(request, "coordinator")
       worker = Model.get(request, "worker_agent_profile_id")
 
-      cond do
-        coordinator != nil and Model.get(coordinator, "agent_profile_id") != nil and
-            profile_error(Model.get(coordinator, "agent_profile_id")) != nil ->
-          profile_error(Model.get(coordinator, "agent_profile_id"))
+      coordinator_profile = coordinator && Model.get(coordinator, "agent_profile_id")
 
-        coordinator != nil ->
-          {:json, 501,
-           PyJSON.object(detail: "Not implemented in actor-box yet: a project's coordinator")}
+      with nil <- coordinator_profile && profile_error(coordinator_profile),
+           {:ok, note} <- source_note(coordinator) do
+        # The id is drawn before the worker profile is checked, as Python
+        # makes the ProjectItem first.
+        id = Projects.new_id()
 
-        true ->
-          # The id is drawn before the worker profile is checked, as Python
-          # makes the ProjectItem first.
-          id = Projects.new_id()
-          create_new(request, worker, id)
+        case create_new(request, worker, id) do
+          {:json, 201, project} when coordinator != nil ->
+            start_new_coordinator(project, coordinator, note)
+
+          other ->
+            other
+        end
       end
+    end
+  end
+
+  # _source_conversation_note: the conversation exists and is in no open
+  # project.
+  defp source_note(nil), do: {:ok, nil}
+
+  defp source_note(coordinator) do
+    case Model.get(coordinator, "source_conversation_id") do
+      nil ->
+        {:ok, nil}
+
+      id ->
+        id = to_string(id)
+        {_dir, _cipher, catalog} = API.cataloged()
+
+        case catalog.records[String.replace(id, "-", "")] do
+          nil ->
+            {:json, 404, PyJSON.object(detail: "Conversation #{id} not found")}
+
+          record ->
+            stored = record.stored
+            project = Projects.member_of(Model.get(stored, "tags") || %Object{})
+
+            if project != nil and Object.get(project, "archived_at") == nil,
+              do:
+                {:json, 422, PyJSON.object(detail: "Conversation #{id} is already in a project")},
+              else: {:ok, Prompts.source_conversation_note(Model.get(stored, "title"), id)}
+        end
     end
   end
 
@@ -209,6 +239,86 @@ defmodule ActorBox.Projects.API do
 
       with {:ok, _} <- update(&(&1 ++ [project])), do: {:json, 201, project}
     end
+  end
+
+  # _start_new_coordinator: after the record exists; the record (and the
+  # folder the server made) dropped when it fails.
+  defp start_new_coordinator(project, new, note) do
+    hex = Object.get(project, "id")
+    picked = Model.get(new, "working_dir")
+
+    own =
+      if picked == nil,
+        do:
+          Path.join([
+            Path.expand(Config.current().extra["workspace_path"] || "workspace/project"),
+            "projects",
+            hex
+          ])
+
+    result =
+      with :ok <- make_own(own) do
+        Coordinator.start(
+          project,
+          picked || own,
+          new |> Model.get("agent_profile_id") |> then(&(&1 && to_string(&1))),
+          Model.get(new, "title"),
+          start_options(new),
+          note
+        )
+      end
+
+    case result do
+      {:ok, info} ->
+        coordinator = info |> Object.get("id") |> String.replace("-", "")
+
+        updated =
+          project
+          |> Object.put("coordinator_conversation_id", coordinator)
+          |> Object.put("own_working_dir", own)
+          |> Object.put("updated_at", now())
+
+        with {:ok, _} <-
+               update(fn current ->
+                 Enum.map(current, &if(Object.get(&1, "id") == hex, do: updated, else: &1))
+               end),
+             do: {:json, 201, updated}
+
+      failure ->
+        update(fn current -> Enum.reject(current, &(Object.get(&1, "id") == hex)) end)
+        if own, do: rmtree(own)
+
+        case failure do
+          {:value_error, message} -> {:json, 422, PyJSON.object(detail: message)}
+          :mkdir_failed -> {:server_error, 500, "Failed to make the project's workspace"}
+          {:error, response} -> response
+        end
+    end
+  end
+
+  defp make_own(nil), do: :ok
+
+  defp make_own(dir) do
+    case File.mkdir_p(dir) do
+      :ok -> :ok
+      {:error, _} -> :mkdir_failed
+    end
+  end
+
+  # NewProjectCoordinator.start_options, as plain JSON.
+  defp start_options(new) do
+    dumped = Model.dump(new, :plaintext)
+
+    Enum.reduce(
+      ~w(conversation_runtime agent_launch_additions confirmation_policy security_analyzer max_iterations),
+      PyJSON.object(tags: Object.get(dumped, "tags") || %Object{}),
+      fn name, acc ->
+        case Object.get(dumped, name) do
+          nil -> acc
+          value -> Object.put(acc, name, value)
+        end
+      end
+    )
   end
 
   defp hex(nil), do: nil

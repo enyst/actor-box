@@ -72,4 +72,23 @@ defmodule ActorBox.Projects do
       _ -> ActorBox.Wire.uuid_hex()
     end
   end
+
+  @doc """
+  The id (dashed) of a coordinator the server starts
+  (`project_service.uuid4`). Tests set `:coordinator_ids`.
+  """
+  def new_coordinator_id, do: seam(:coordinator_ids)
+
+  @doc """
+  The id (dashed) of a predefined project profile
+  (`project_profiles.uuid4`). Tests set `:project_profile_ids`.
+  """
+  def new_profile_id, do: seam(:project_profile_ids)
+
+  defp seam(key) do
+    case Application.get_env(:actor_box, key) do
+      fun when is_function(fun, 0) -> fun.()
+      _ -> ActorBox.Wire.uuid4()
+    end
+  end
 end

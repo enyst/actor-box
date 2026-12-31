@@ -7,7 +7,9 @@ Writes `priv/python/agent_data.json`:
   registration order with the guard it needs, the variants of the
   templated ones (the memory guidance, the risk tiers, the model-specific
   `<IMPORTANT>` blocks), the default soul, and the dynamic sections
-  rendered with marker inputs so actor-box only fills them in;
+  rendered with marker inputs so actor-box only fills them in; `presets`
+  the static sections of the project presets (`project_coordinator`,
+  `project_worker`, with the lines their <MEMORY> and <SECURITY> add);
 - `responses_bridge`: the OpenAI models LiteLLM's `completion` sends to
   `/responses` instead of chat completions (its Responses bridge);
 - `model_prompt_spec`: the family and variant patterns of
@@ -72,17 +74,41 @@ WORKING_DIR = "/__actor_box_working_dir__"
 MARK = "@@ACTOR_BOX@@"
 
 
-def section_entries():
+def section_entries(sections=None):
+    # Each static section of a preset: its name, whether a persona replaces
+    # it, its text when it is fixed, and for the project variants of
+    # <MEMORY> and <SECURITY> the lines they add inside the block.
+    from openhands.sdk.context.prompts.sections import project
+
+    inserts = {
+        project.WorkerMemorySection: ["MEMORY", project.WorkerMemorySection._THREE_MEMORIES],
+        project.ProjectSecuritySection: ["SECURITY", project.ProjectSecuritySection._WHO_APPROVES],
+    }
     out = []
-    for section in presets._DEFAULT_STATIC_SECTIONS:
+    for section in presets._DEFAULT_STATIC_SECTIONS if sections is None else sections:
         persona = isinstance(section, presets._ReplacedByPersona)
         inner = section.section if persona else section
         entry = {"name": inner.name, "replaced_by_persona": persona}
         body = getattr(type(inner), "body", None)
         if isinstance(body, str):
             entry["body"] = body
+        if type(inner) in inserts:
+            entry["insert"] = inserts[type(inner)]
         out.append(entry)
     return out
+
+
+def preset_entries():
+    from openhands.sdk.agent.base import _PRESET_BY_FILENAME
+
+    by_preset = {
+        "project_coordinator": presets._PROJECT_COORDINATOR_STATIC_SECTIONS,
+        "project_worker": presets._PROJECT_WORKER_STATIC_SECTIONS,
+    }
+    return {
+        "static": {name: section_entries(sections) for name, sections in by_preset.items()},
+        "by_filename": {f: str(p) for f, p in _PRESET_BY_FILENAME.items()},
+    }
 
 
 def skill_knowledge():
@@ -120,6 +146,7 @@ def prompt_data():
     available_head, available_tail = available.split(MARK)
     return {
         "static": section_entries(),
+        "presets": preset_entries(),
         "default_soul": static.SoulSection._DEFAULT_SOUL,
         "memory_agents_md": memory._AGENTS_MD_GUIDANCE,
         "memory_two_tier": memory._TWO_TIER_GUIDANCE,
@@ -153,8 +180,8 @@ def make_conversation(working_dir, specs, defaults):
     return conversation
 
 
-def tool_entries(working_dir, spec=None, default=None):
-    specs = [Tool(name=spec)] if spec else []
+def tool_entries(working_dir, spec=None, default=None, params=None):
+    specs = [Tool(name=spec, params=params or {})] if spec else []
     defaults = [default] if default else []
     conversation = make_conversation(working_dir, specs, defaults)
     out = []
@@ -264,7 +291,23 @@ def tools_data():
                 entry.clear()
                 entry.update(json.loads(text.replace(listed, template)))
         builtins[name] = first
-    return {"specs": specs, "builtins": builtins, "unsupported": unsupported, "scoped": scoped_data()}
+    with_params = {}
+    for name, params in PARAM_VARIANTS:
+        first = tool_entries(a, spec=name, params=params)
+        assert first == tool_entries(b, spec=name, params=params), name
+        with_params.setdefault(name, []).append({"params": params, "entries": first})
+    return {
+        "specs": specs,
+        "builtins": builtins,
+        "unsupported": unsupported,
+        "scoped": scoped_data(),
+        "with_params": with_params,
+    }
+
+
+# Specs the server itself starts with parameters: a project coordinator's
+# ask_user (project_service.start_coordinator).
+PARAM_VARIANTS = [("ask_user", {"for_conversations": True})]
 
 
 FEATURES = [
