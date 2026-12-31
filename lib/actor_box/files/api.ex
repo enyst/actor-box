@@ -152,7 +152,7 @@ defmodule ActorBox.Files.API do
     with {:ok, p} <- ConversationsAPI.collect(path: required(query, "path"), file: file(form)),
          :ok <- IdleClock.mark(),
          :ok <- absolute(p.path) do
-      {:file, temp, size} = p.file
+      {:file, temp, size, _filename} = p.file
       target = Policy.pure(p.path)
       parent = Policy.parent(target)
 
@@ -221,7 +221,7 @@ defmodule ActorBox.Files.API do
     loc = ["body", "file"]
 
     case form |> Enum.filter(fn {name, _} -> name == "file" end) |> List.last() do
-      {_, {:file, _, _} = upload} ->
+      {_, {:file, _, _, _} = upload} ->
         {:ok, upload}
 
       {_, {:field, text}} when text != "" ->
@@ -245,6 +245,9 @@ defmodule ActorBox.Files.API do
 
   @doc false
   def form_cleanup(form), do: Form.cleanup(form)
+
+  @doc "A required `UploadFile` form field named `file`, as FastAPI validates it."
+  def file_field(form), do: file(form)
 
   ## POST /api/file/create_directory
 

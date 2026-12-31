@@ -77,7 +77,10 @@ from openhands.agent_server.models import ConfirmationResponseRequest, SetConfir
 from openhands.agent_server.models import AddMCPServersRequest, AddModelRouterRouteRequest, StartGoalRequest, UpdateSecretsRequest
 from openhands.agent_server.intelligent_ui_router import IntelligentUIUpdate
 from openhands.agent_server.persistence.models import PersistedProjects
-from openhands.agent_server.projects_router import CreateProjectRequest, ResolveConversationRequest, UpdateProjectRequest, WriteMemoryRequest
+from openhands.agent_server.projects_router import CreateProjectRequest, ResolveConversationRequest, UpdateProjectRequest, WriteMemoryRequest, SaveConversationArtifactRequest, SetArtifactChannelRequest, NewCommentRequest
+from openhands.agent_server.project_comments import ArtifactComment
+from openhands.agent_server.project_artifacts import ProjectArtifact
+from openhands.agent_server.channels_router import CreateChannelRequest
 from openhands.sdk.llm.router import RouterLLM
 from openhands.sdk.llm.router.state import ModelRouterStatus, ModelRouterUpdateRequest
 from openhands.sdk.conversation.state import ConversationState
@@ -195,6 +198,12 @@ EXTRA_ROOTS = (
     UpdateProjectRequest,
     ResolveConversationRequest,
     WriteMemoryRequest,
+    ProjectArtifact,
+    SaveConversationArtifactRequest,
+    SetArtifactChannelRequest,
+    CreateChannelRequest,
+    NewCommentRequest,
+    ArtifactComment,
 )
 for extra in EXTRA_ROOTS:
     extra_schema = extra.model_json_schema(mode="validation", schema_generator=ValidationSchema)

@@ -56,6 +56,31 @@ defmodule ActorBox.Contract do
       media: "application/json",
       schema: "WriteMemoryRequest",
       required: true
+    },
+    {"POST", "/api/projects/{project_id}/artifacts"} => %{
+      media: "multipart/form-data",
+      schema: nil,
+      required: true
+    },
+    {"POST", "/api/projects/{project_id}/artifacts/from-conversation"} => %{
+      media: "application/json",
+      schema: "SaveConversationArtifactRequest",
+      required: true
+    },
+    {"PUT", "/api/projects/{project_id}/artifacts/{name}/channel"} => %{
+      media: "application/json",
+      schema: "SetArtifactChannelRequest",
+      required: true
+    },
+    {"POST", "/api/projects/{project_id}/artifacts/{name}/comments"} => %{
+      media: "application/json",
+      schema: "NewCommentRequest",
+      required: true
+    },
+    {"POST", "/api/channels"} => %{
+      media: "application/json",
+      schema: "CreateChannelRequest",
+      required: true
     }
   }
 

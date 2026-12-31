@@ -103,6 +103,8 @@ Run with the agent-server's venv:
 import base64
 import hashlib
 import json
+import types
+import itertools
 import uuid
 import urllib.parse
 import os
@@ -128,6 +130,7 @@ import openhands.sdk.llm.llm_profile_store as llm_profile_store
 import openhands.sdk.skills.skill as skill_module
 from openhands.agent_server.api import create_app
 import openhands.agent_server.projects_router as projects_router
+import openhands.agent_server.project_comments as project_comments
 from openhands.agent_server.config import Config
 
 SESSION_KEY = "qa-run-session-key"
@@ -1053,6 +1056,9 @@ def run(fake, scenario):
     root = fresh_root()
     project_ids = iter(PROJECT_IDS)
     projects_router.uuid4 = lambda: uuid.UUID(next(project_ids))
+    # Comment ids (and the comments file's temporary names) in order.
+    comment_ids = (uuid.UUID(f"beef{n:04d}" + "0" * 24) for n in itertools.count(1))
+    project_comments.uuid = types.SimpleNamespace(uuid4=lambda: next(comment_ids))
     os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
     # A profile launch adds the skill catalog; keep the public one out.
     os.environ["OH_PUBLIC_SKILLS_ENABLED"] = "false"
@@ -1207,10 +1213,15 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                 client = clients[0]
             elif kind == "http":
                 path = resolve(step["path"], root, fake.url)
-                kwargs = {"headers": step_headers(step, headers)}
+                kwargs = {"headers": {k: resolve(v, root, fake.url) for k, v in step_headers(step, headers).items()}}
                 if "body" in step:
                     kwargs["content"] = resolve(json.dumps(step["body"], ensure_ascii=False), root, fake.url).encode()
                     kwargs["headers"]["Content-Type"] = "application/json"
+                if "multipart" in step:
+                    # A form: text fields, then files (name, text) as httpx sends them.
+                    form = step["multipart"]
+                    kwargs["data"] = form.get("fields", {})
+                    kwargs["files"] = {k: (fn, text.encode()) for k, (fn, text) in form.get("files", {}).items()}
                 def send(step=step, out=out, path=path, kwargs=kwargs, client=client):
                     started = time.monotonic()
                     response = client.request(step.get("method", "GET"), path, **kwargs)
@@ -1219,6 +1230,8 @@ def _steps(scenario, root, fake, norm, steps, sockets, headers, config, clients)
                     out["status"] = response.status_code
                     out["content_type"] = response.headers.get("content-type")
                     out["response"] = body_json(response.text, norm)
+                    if "resp_headers" in step:
+                        out["response_headers"] = {h: response.headers.get(h) for h in step["resp_headers"]}
 
                 if step.get("background"):
                     # Sent while the later steps run; its answer is
@@ -4666,6 +4679,15 @@ def revision(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+AR = P + "/" + P1 + "/artifacts"
+CM = AR + "/plan.md/comments"
+DOWNLOAD_HEADERS = ["content-disposition", "content-length", "content-security-policy", "x-content-type-options", "x-artifact-version"]
+
+
+def upload(label, path, filename, text, **fields):
+    return {"op": "http", "name": label, "method": "POST", "path": path, "multipart": {"fields": fields, "files": {"file": [filename, text]}}}
+
+
 PROJECTS_ON = http("turn projects on", "/api/settings/experimental/projects", "PATCH", {"enabled": True})
 
 PROJECT_SCENARIOS = [
@@ -4849,6 +4871,113 @@ PROJECT_SCENARIOS = [
             http("read after a restart", P + "/" + P1 + "/conversations/{first}/messages?limit=3"),
             http("the member archived", A + "/{first}/archive", "POST"),
             http("an archived member's transcript", P + "/" + P1 + "/conversations/{first}/messages?limit=1"),
+        ],
+    },
+    {
+        "name": "projects: artifacts and channels",
+        "llm": [],
+        "files": {
+            "{root}/ws/first/report.md": {"text": "# Report\n\nAll good.\n"},
+            "{root}/outside.txt": {"text": "not yours\n"},
+        },
+        "steps": [
+            PROJECTS_ON,
+            create("a member", "first", tags={"project": P1}),
+            create("one outside", "second"),
+            http("the project", P, "POST", {"name": "Alpha"}),
+            http("no artifacts", AR),
+            upload("an upload", AR, "notes.txt", "hello\n"),
+            upload("the same name, as new", AR, "notes.txt", "other\n"),
+            upload("the next version", AR, "notes.txt", "hello again\n", base_version="1"),
+            upload("the same bytes, a stale base", AR, "notes.txt", "hello again\n", base_version="1"),
+            upload("named in the form", AR, "draft.bin", "draft\n", name="Report (final).md"),
+            upload("a hidden name", AR, "x.txt", "x", name=".hidden"),
+            upload("a reserved name", AR, "con.txt", "x"),
+            upload("a name differing in case", AR, "NOTES.txt", "x"),
+            upload("a bad base version", AR, "notes.txt", "x", base_version="one"),
+            {"op": "http", "name": "no file", "method": "POST", "path": AR, "multipart": {"fields": {"name": "a.txt"}}},
+            {**upload("acting for a member", AR, "by-agent.txt", "from the agent\n"), "headers": {"X-OpenHands-Conversation": "{first}"}},
+            http("listed, newest first", AR),
+            {**http("downloaded", AR + "/notes.txt"), "resp_headers": DOWNLOAD_HEADERS},
+            http("its versions", AR + "/notes.txt/versions"),
+            {**http("version 1", AR + "/notes.txt/versions/1"), "resp_headers": DOWNLOAD_HEADERS},
+            http("no version 3", AR + "/notes.txt/versions/3"),
+            http("a version that is no number", AR + "/notes.txt/versions/one"),
+            http("an unknown artifact", AR + "/missing.txt"),
+            http("a bad name", AR + "/.env"),
+            http("saved from a member", AR + "/from-conversation", "POST", {"conversation_id": "{dashed:first}", "path": "report.md"}),
+            http("a path outside", AR + "/from-conversation", "POST", {"conversation_id": "{dashed:first}", "path": "../../outside.txt"}),
+            http("a missing file", AR + "/from-conversation", "POST", {"conversation_id": "{dashed:first}", "path": "nope.md"}),
+            http("a folder", AR + "/from-conversation", "POST", {"conversation_id": "{dashed:first}", "path": "."}),
+            http("not a member", AR + "/from-conversation", "POST", {"conversation_id": "{dashed:second}", "path": "x"}),
+            http("an unknown channel", AR + "/from-conversation", "POST", {"conversation_id": "{dashed:first}", "path": "report.md", "channel": "nowhere"}),
+            http("no channels", "/api/channels"),
+            http("a channel", "/api/channels", "POST", {"name": "Marketing"}),
+            http("a second channel", "/api/channels", "POST", {"name": "docs"}),
+            http("the same, in lowercase", "/api/channels", "POST", {"name": "marketing"}),
+            http("a blank channel", "/api/channels", "POST", {"name": "   "}),
+            http("a bad channel name", "/api/channels", "POST", {"name": "a/b"}),
+            http("too long", "/api/channels", "POST", {"name": "x" * 49}),
+            http("filed, any case", AR + "/notes.txt/channel", "PUT", {"channel": "marketing"}),
+            http("filed in an unknown channel", AR + "/notes.txt/channel", "PUT", {"channel": "sales"}),
+            http("an unknown artifact filed", AR + "/missing.txt/channel", "PUT", {"channel": "docs"}),
+            http("no channel given", AR + "/notes.txt/channel", "PUT", {}),
+            http("saved again, filed", AR + "/from-conversation", "POST", {"conversation_id": "{dashed:first}", "path": "report.md", "channel": "DOCS"}),
+            http("channels with counts", "/api/channels"),
+            http("a channel's artifacts", "/api/channels/MARKETING/artifacts"),
+            http("an unknown channel's artifacts", "/api/channels/sales/artifacts"),
+            http("a channel deleted", "/api/channels/marketing", "DELETE"),
+            http("deleted twice", "/api/channels/marketing", "DELETE"),
+            http("its artifact unfiled", AR + "/notes.txt/versions"),
+            http("taken out of a channel", AR + "/report.md/channel", "PUT", {"channel": None}),
+            http("an artifact deleted", AR + "/draft.bin", "DELETE"),
+            http("one deleted", AR + "/notes.txt", "DELETE"),
+            http("deleted twice", AR + "/notes.txt", "DELETE"),
+            http("gone", AR + "/notes.txt/versions"),
+            http("archived", P + "/" + P1 + "/archive", "POST"),
+            upload("no uploads to an archived project", AR, "late.txt", "late\n"),
+            http("still listed", AR),
+            http("unknown project", P + "/" + PROJECT_IDS[5] + "/artifacts"),
+            {"op": "http", "name": "turn projects off", "method": "PATCH", "path": "/api/settings/experimental/projects", "body": {"enabled": False}},
+            http("channels are off too", "/api/channels"),
+        ],
+    },
+    {
+        "name": "projects: artifact comments",
+        "llm": [],
+        "steps": [
+            PROJECTS_ON,
+            create("a member", "first", tags={"project": P1}),
+            http("the project", P, "POST", {"name": "Alpha"}),
+            upload("a plan", AR, "plan.md", "# Plan\n\nShip **the beta** on Friday.\nKeep `order_id` stable.\n"),
+            upload("not markdown", AR, "data.csv", "a,b\n"),
+            http("no comments yet", CM),
+            http("a thread on a quote", AR + "/plan.md/comments", "POST", {"body": "Which Friday?", "anchor": {"quote": "the beta on Friday", "prefix": "Ship ", "suffix": "."}}),
+            {**http("a thread on the whole file", AR + "/plan.md/comments", "POST", {"body": "Looks good.", "version": 0}), "headers": {"X-OpenHands-Conversation": "{first}"}},
+            http("a quote on code", AR + "/plan.md/comments", "POST", {"body": "Rename?", "anchor": {"quote": "order_id"}}),
+            http("a reply", AR + "/plan.md/comments", "POST", {"body": "The 9th.", "parent_id": "beef00010000"}),
+            http("a reply to the reply", AR + "/plan.md/comments", "POST", {"body": "Thanks.", "parent_id": "beef00070000", "anchor": {"quote": "ignored"}}),
+            http("an unknown parent", AR + "/plan.md/comments", "POST", {"body": "?", "parent_id": "nope"}),
+            http("a future version", AR + "/plan.md/comments", "POST", {"body": "?", "version": 2}),
+            http("a negative version", AR + "/plan.md/comments", "POST", {"body": "?", "version": -1}),
+            http("an empty body", AR + "/plan.md/comments", "POST", {"body": ""}),
+            http("a too long quote", AR + "/plan.md/comments", "POST", {"body": "x", "anchor": {"quote": "q" * 2001}}),
+            http("on a csv", AR + "/data.csv/comments", "POST", {"body": "x"}),
+            http("on an unknown artifact", AR + "/none.md/comments", "POST", {"body": "x"}),
+            http("on a bad name", AR + "/.x.md/comments"),
+            http("the threads", CM),
+            http("resolved through a reply", AR + "/plan.md/comments" + "/beef00070000/resolve", "POST"),
+            http("an unknown comment resolved", AR + "/plan.md/comments" + "/nope/resolve", "POST"),
+            upload("the plan rewritten", AR, "plan.md", "# Plan\n\nShip it on Monday.\nKeep `order_id` stable.\n", base_version="1"),
+            http("an old quote is outdated", CM),
+            http("reopened", AR + "/plan.md/comments" + "/beef00010000/reopen", "POST"),
+            http("the threads after", CM),
+            http("the plan deleted with its comments", AR + "/plan.md", "DELETE"),
+            upload("a new plan", AR, "plan.md", "# Plan\n"),
+            http("no comments carried over", CM),
+            http("archived", P + "/" + P1 + "/archive", "POST"),
+            http("no comments on an archived project", AR + "/plan.md/comments", "POST", {"body": "late"}),
+            http("but readable", CM),
         ],
     },
 ]

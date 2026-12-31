@@ -21,7 +21,7 @@ defmodule ActorBox.Files.Form do
   `application/x-www-form-urlencoded` bodies are decoded as text fields.
   Any other content type is an empty form, the body unread.
 
-  Items are `{name, {:file, path, size}}` or `{name, {:field, text}}` in
+  Items are `{name, {:file, path, size, filename}}` or `{name, {:field, text}}` in
   body order; `cleanup/1` removes the temporary files.
   """
 
@@ -65,7 +65,7 @@ defmodule ActorBox.Files.Form do
 
   @doc "Remove the temporary files of `items`."
   def cleanup(items) when is_list(items) do
-    for {_, {:file, path, _}} <- items, do: File.rm(path)
+    for {_, {:file, path, _, _}} <- items, do: File.rm(path)
     :ok
   end
 
@@ -451,7 +451,14 @@ defmodule ActorBox.Files.Form do
           Map.has_key?(options, "filename") ->
             path = temp_path()
             {:ok, io} = File.open(path, [:write, :raw, :binary])
-            part = %{state.part | file: {io, path}} |> Map.put(:name, name) |> Map.put(:size, 0)
+            filename = decode(Map.fetch!(options, "filename"), state.charset)
+
+            part =
+              %{state.part | file: {io, path}}
+              |> Map.put(:name, name)
+              |> Map.put(:filename, filename)
+              |> Map.put(:size, 0)
+
             feed(%{state | phase: :data, part: part, files: state.files + 1}, eof)
 
           state.fields + 1 > @max_fields ->
@@ -481,7 +488,13 @@ defmodule ActorBox.Files.Form do
 
   defp end_part(%{part: %{file: {io, path}} = part} = state) do
     File.close(io)
-    {:ok, %{state | part: nil, items: [{part.name, {:file, path, part.size}} | state.items]}}
+
+    {:ok,
+     %{
+       state
+       | part: nil,
+         items: [{part.name, {:file, path, part.size, part.filename}} | state.items]
+     }}
   end
 
   defp end_part(%{part: part} = state) do

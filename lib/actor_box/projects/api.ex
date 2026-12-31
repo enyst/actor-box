@@ -7,9 +7,10 @@ defmodule ActorBox.Projects.API do
   resolve and reopen. Every route answers 404 "Projects are turned off"
   while the feature is off.
 
-  Memory and the transcript route are in `ActorBox.Projects.MemoryAPI`.
-  Not ported yet: a coordinator started with the project (`coordinator` in
-  the create request answers 501), artifacts and comments.
+  Memory and the transcript route are in `ActorBox.Projects.MemoryAPI`,
+  artifacts and comments in `ActorBox.Projects.ArtifactsAPI`, channels in
+  `ActorBox.Projects.ChannelsAPI`. Not ported yet: a coordinator started
+  with the project (`coordinator` in the create request answers 501).
   """
 
   require Logger

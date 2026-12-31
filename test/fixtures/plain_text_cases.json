@@ -1,0 +1,49 @@
+{
+ "generated_from": "openhands.agent_server.project_comments.plain_text at 99d282b",
+ "cases": [
+  {
+   "markdown": "**bold** text",
+   "plain": "bold text"
+  },
+  {
+   "markdown": "# Head\n\n- [x] done _item_ and order_id",
+   "plain": "Head done item and order_id"
+  },
+  {
+   "markdown": "Use `a_b*c` here",
+   "plain": "Use a_b*c here"
+  },
+  {
+   "markdown": "```py\nx = 1_000 *y*\n```\nafter ~~gone~~",
+   "plain": "x = 1_000 *y* after gone"
+  },
+  {
+   "markdown": "| a | b |\n|---|---|\n| 1 | 2 |",
+   "plain": "a b --- --- 1 2"
+  },
+  {
+   "markdown": "> quote [link](http://x) ![img](y.png)",
+   "plain": "quote link img"
+  },
+  {
+   "markdown": "1. one\r\n2) two",
+   "plain": "one two"
+  },
+  {
+   "markdown": "``code `tick` inside``",
+   "plain": "code `tick` inside"
+  },
+  {
+   "markdown": "snake_case_name and _em_ and __strong__",
+   "plain": "snake_case_name and em and strong"
+  },
+  {
+   "markdown": "ünïcode_wörd _x_ ",
+   "plain": "ünïcode_wörd x"
+  },
+  {
+   "markdown": "~~~\nfence ~~~\n~~~~\nrest",
+   "plain": "fence ~~~ rest"
+  }
+ ]
+}

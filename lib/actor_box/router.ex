@@ -21,6 +21,7 @@ defmodule ActorBox.Router do
   alias ActorBox.LLM.{ConnectionsAPI, Subscription}
   alias ActorBox.Projects.API, as: ProjectsAPI
   alias ActorBox.Projects.MemoryAPI, as: ProjectsMemoryAPI
+  alias ActorBox.Projects.ArtifactsAPI, as: ProjectsArtifactsAPI
   alias ActorBox.Profiles.API, as: ProfilesAPI
   alias ActorBox.Profiles.{AgentAPI, MetaAPI}
   alias ActorBox.Settings.API, as: SettingsAPI
@@ -127,6 +128,26 @@ defmodule ActorBox.Router do
     {"GET", "/api/projects/{project_id}/memory/{name}"} => :project_memory_get,
     {"PUT", "/api/projects/{project_id}/memory/{name}"} => :project_memory_put,
     {"DELETE", "/api/projects/{project_id}/memory/{name}"} => :project_memory_delete,
+    {"GET", "/api/projects/{project_id}/artifacts"} => :project_artifacts,
+    {"POST", "/api/projects/{project_id}/artifacts"} => :project_artifact_upload,
+    {"POST", "/api/projects/{project_id}/artifacts/from-conversation"} =>
+      :project_artifact_from_conversation,
+    {"GET", "/api/projects/{project_id}/artifacts/{name}"} => :project_artifact_download,
+    {"DELETE", "/api/projects/{project_id}/artifacts/{name}"} => :project_artifact_delete,
+    {"GET", "/api/projects/{project_id}/artifacts/{name}/versions"} => :project_artifact_versions,
+    {"GET", "/api/projects/{project_id}/artifacts/{name}/versions/{version}"} =>
+      :project_artifact_version,
+    {"PUT", "/api/projects/{project_id}/artifacts/{name}/channel"} => :project_artifact_channel,
+    {"GET", "/api/projects/{project_id}/artifacts/{name}/comments"} => :project_artifact_comments,
+    {"POST", "/api/projects/{project_id}/artifacts/{name}/comments"} => :project_artifact_comment,
+    {"POST", "/api/projects/{project_id}/artifacts/{name}/comments/{comment_id}/resolve"} =>
+      :project_artifact_comment_resolve,
+    {"POST", "/api/projects/{project_id}/artifacts/{name}/comments/{comment_id}/reopen"} =>
+      :project_artifact_comment_reopen,
+    {"GET", "/api/channels"} => :channels_list,
+    {"POST", "/api/channels"} => :channel_create,
+    {"DELETE", "/api/channels/{name}"} => :channel_delete,
+    {"GET", "/api/channels/{name}/artifacts"} => :channel_artifacts,
     {"POST", "/api/inbox/{conversation_id}/resolve"} => :inbox_resolve,
     {"POST", "/api/inbox/{conversation_id}/reopen"} => :inbox_reopen,
     {"GET", "/api/vscode/url"} => :vscode_url,
@@ -518,11 +539,16 @@ defmodule ActorBox.Router do
           apply_handler(handler, conn, params)
         rescue
           # A store's LockTimeout (a Busy domain error): 503 with its message.
-          error in ActorBox.FileLock.Busy -> server_error(conn, 503, error.message)
+          error in ActorBox.FileLock.Busy ->
+            server_error(conn, 503, error.message)
+
           # The lock file's OSError, which no route catches.
-          error in ActorBox.FileLock.OpenError -> render(conn, {:unhandled, error.message})
-          # An OSError a Python route does not catch (an unlink that fails).
-          error in File.Error -> render(conn, {:unhandled, Exception.message(error)})
+          error in ActorBox.FileLock.OpenError ->
+            render(conn, {:unhandled, error.message})
+
+          # An exception a Python route does not catch (a corrupted file, an OSError).
+          error in [ActorBox.Unhandled, File.Error] ->
+            render(conn, {:unhandled, Exception.message(error)})
         end
 
       :error ->
@@ -789,6 +815,90 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:project_memory_delete, conn, %{"project_id" => id, "name" => name}),
     do: render(conn, ProjectsMemoryAPI.delete(id, name, conn.query_string))
+
+  defp apply_handler(:project_artifacts, conn, %{"project_id" => id}),
+    do: render(conn, ProjectsArtifactsAPI.list(id))
+
+  defp apply_handler(:project_artifact_upload, conn, %{"project_id" => id}),
+    do:
+      render(
+        conn,
+        ProjectsArtifactsAPI.upload(
+          id,
+          conn.private[:form] || [],
+          conn.private.principal,
+          conn.req_headers
+        )
+      )
+
+  defp apply_handler(:project_artifact_from_conversation, conn, %{"project_id" => id}),
+    do:
+      render(
+        conn,
+        ProjectsArtifactsAPI.from_conversation(id, conn.private[:body], conn.private.principal)
+      )
+
+  defp apply_handler(:project_artifact_download, conn, %{"project_id" => id, "name" => name}),
+    do: render(conn, ProjectsArtifactsAPI.download(id, name))
+
+  defp apply_handler(:project_artifact_delete, conn, %{"project_id" => id, "name" => name}),
+    do: render(conn, ProjectsArtifactsAPI.delete(id, name))
+
+  defp apply_handler(:project_artifact_versions, conn, %{"project_id" => id, "name" => name}),
+    do: render(conn, ProjectsArtifactsAPI.versions(id, name))
+
+  defp apply_handler(:project_artifact_version, conn, %{
+         "project_id" => id,
+         "name" => name,
+         "version" => version
+       }),
+       do: render(conn, ProjectsArtifactsAPI.download_version(id, name, version))
+
+  defp apply_handler(:project_artifact_channel, conn, %{"project_id" => id, "name" => name}),
+    do: render(conn, ProjectsArtifactsAPI.set_channel(id, name, conn.private[:body]))
+
+  defp apply_handler(:project_artifact_comments, conn, %{"project_id" => id, "name" => name}),
+    do: render(conn, ProjectsArtifactsAPI.comments(id, name))
+
+  defp apply_handler(:project_artifact_comment, conn, %{"project_id" => id, "name" => name}),
+    do:
+      render(
+        conn,
+        ProjectsArtifactsAPI.add_comment(
+          id,
+          name,
+          conn.private[:body],
+          conn.private.principal,
+          conn.req_headers
+        )
+      )
+
+  defp apply_handler(handler, conn, %{"project_id" => id, "name" => name, "comment_id" => c})
+       when handler in [:project_artifact_comment_resolve, :project_artifact_comment_reopen],
+       do:
+         render(
+           conn,
+           ProjectsArtifactsAPI.set_comment_resolved(
+             id,
+             name,
+             c,
+             handler == :project_artifact_comment_resolve,
+             conn.private.principal,
+             conn.req_headers
+           )
+         )
+
+  defp apply_handler(:channels_list, conn, _params),
+    do: render(conn, ActorBox.Projects.ChannelsAPI.list())
+
+  defp apply_handler(:channel_create, conn, _params),
+    do: render(conn, ActorBox.Projects.ChannelsAPI.create(conn.private[:body]))
+
+  defp apply_handler(:channel_delete, conn, %{"name" => name}),
+    do: render(conn, ActorBox.Projects.ChannelsAPI.delete(name))
+
+  defp apply_handler(:channel_artifacts, conn, %{"name" => name}),
+    do: render(conn, ActorBox.Projects.ChannelsAPI.artifacts(name))
 
   defp apply_handler(:inbox, conn, _params),
     do: render(conn, ActorBox.Inbox.get(conn.query_string))
@@ -1301,6 +1411,13 @@ defmodule ActorBox.Router do
       {:error, reason} ->
         render(conn, {:unhandled, "File at path #{path} could not be read: #{reason}"})
     end
+  end
+
+  # A FileResponse with headers of its own.
+  defp render(conn, {:file, path, filename, headers}) do
+    conn
+    |> Plug.Conn.merge_resp_headers(headers)
+    |> render({:file, path, filename})
   end
 
   # A file built for this response and removed once it is sent.

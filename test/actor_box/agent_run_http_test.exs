@@ -84,6 +84,7 @@ defmodule ActorBox.AgentRunHTTPTest do
       end
 
       Application.delete_env(:actor_box, :project_ids)
+      Application.delete_env(:actor_box, :comment_ids)
       ActorBox.Conversations.Catalog.reset()
       ActorBox.Conversations.Loaded.reset()
       ActorBox.Tools.Terminal.Sessions.close_all()
@@ -295,6 +296,22 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     assert got == want,
            "#{name}: body differs\n" <> diff(PyJSON.encode!(want), PyJSON.encode!(got))
+
+    case Object.get(step, "response_headers") do
+      nil ->
+        :ok
+
+      %Object{pairs: pairs} ->
+        for {header, value} <- pairs do
+          got =
+            case Plug.Conn.get_resp_header(conn, header) do
+              [v | _] -> v
+              [] -> nil
+            end
+
+          assert got == value, "#{name}: header #{header}: #{inspect(got)}"
+        end
+    end
 
     ctx
   end
@@ -927,6 +944,15 @@ defmodule ActorBox.AgentRunHTTPTest do
       Enum.at(ids, :counters.get(next, 1) - 1) || ActorBox.Wire.uuid_hex()
     end)
 
+    # The recorder fixes the comments' uuid4 the same way: beef0001..., in order.
+    comments = :counters.new(1, [])
+
+    Application.put_env(:actor_box, :comment_ids, fn ->
+      :counters.add(comments, 1, 1)
+      n = :counters.get(comments, 1) |> Integer.to_string() |> String.pad_leading(4, "0")
+      "beef" <> n <> String.duplicate("0", 24)
+    end)
+
     env = %{"OH_CONVERSATIONS_PATH" => Path.join(root, "conversations")}
     ActorBox.Config.put(ActorBox.Config.load(env, Path.join(root, "config.json")))
     ActorBox.Conversations.Catalog.reset()
@@ -1045,11 +1071,17 @@ defmodule ActorBox.AgentRunHTTPTest do
     path = resolve(Object.get(step, "path"), ctx)
 
     {body, headers} =
-      if Object.has_key?(step, "body"),
-        do:
+      cond do
+        Object.has_key?(step, "body") ->
           {resolve(PyJSON.encode!(Object.get(step, "body")), ctx),
-           [{"content-type", "application/json"}]},
-        else: {nil, []}
+           [{"content-type", "application/json"}]}
+
+        Object.has_key?(step, "multipart") ->
+          multipart(Object.get(step, "multipart"))
+
+        true ->
+          {nil, []}
+      end
 
     credential =
       case Object.get(step, "token") do
@@ -1059,8 +1091,11 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     extra =
       case Object.get(step, "headers") do
-        nil -> []
-        %Object{pairs: pairs} -> Enum.map(pairs, fn {k, v} -> {String.downcase(k), v} end)
+        nil ->
+          []
+
+        %Object{pairs: pairs} ->
+          Enum.map(pairs, fn {k, v} -> {String.downcase(k), resolve(v, ctx)} end)
       end
 
     (credential ++ headers ++ extra)
@@ -1069,6 +1104,29 @@ defmodule ActorBox.AgentRunHTTPTest do
   end
 
   defp token(%Object{pairs: pairs}), do: TokenSigner.sign(@auth_key, Map.new(pairs))
+
+  # The recorder's form: text fields, then files, as httpx sends them.
+  @boundary "actor-box-replay-boundary"
+  defp multipart(form) do
+    fields = for {k, v} <- (Object.get(form, "fields") || %Object{}).pairs, do: {k, nil, v}
+
+    files =
+      for {k, [filename, text]} <- (Object.get(form, "files") || %Object{}).pairs,
+          do: {k, filename, text}
+
+    body =
+      Enum.map_join(fields ++ files, fn {k, filename, v} ->
+        disposition =
+          if filename,
+            do:
+              ~s(form-data; name="#{k}"; filename="#{filename}"\r\nContent-Type: application/octet-stream),
+            else: ~s(form-data; name="#{k}")
+
+        "--#{@boundary}\r\nContent-Disposition: #{disposition}\r\n\r\n#{v}\r\n"
+      end) <> "--#{@boundary}--\r\n"
+
+    {body, [{"content-type", "multipart/form-data; boundary=#{@boundary}"}]}
+  end
 
   defp content_type(conn) do
     case Plug.Conn.get_resp_header(conn, "content-type") do
