@@ -109,6 +109,39 @@ defmodule ActorBox.VSCodeHTTPTest do
     File.rm_rf!(root)
   end
 
+  test "a child that outlives its adapter is stopped with the application" do
+    {root, _} =
+      start(%Object{}, true, """
+      #!/bin/sh
+      cat > /dev/null
+      perl -MIO::Socket::INET -e '$s = IO::Socket::INET->new(LocalAddr => "127.0.0.1:#{@port}", Listen => 1, ReuseAddr => 1) or die; sleep 600' >/dev/null 2>&1 </dev/null &
+      while ! perl -MIO::Socket::INET -e 'IO::Socket::INET->new("127.0.0.1:#{@port}") or exit 1'; do sleep 0.05; done
+      echo "OpenHands editor ready"
+      """)
+
+    wait_until(fn -> not ActorBox.VSCode.running?() end)
+    refute port_free?()
+    :ok = Supervisor.terminate_child(ActorBox.Supervisor, ActorBox.VSCode)
+    assert port_free?()
+    {:ok, _} = Supervisor.restart_child(ActorBox.Supervisor, ActorBox.VSCode)
+    File.rm_rf!(root)
+  end
+
+  defp wait_until(fun, tries \\ 100) do
+    cond do
+      fun.() -> :ok
+      tries == 0 -> flunk("condition never held")
+      true -> Process.sleep(50) && wait_until(fun, tries - 1)
+    end
+  end
+
+  defp port_free? do
+    case :gen_tcp.listen(@port, ip: {127, 0, 0, 1}, reuseaddr: true) do
+      {:ok, socket} -> :gen_tcp.close(socket) == :ok
+      _ -> false
+    end
+  end
+
   test "an adapter that exits before it is ready fails at once" do
     {time, {root, _}} =
       :timer.tc(fn ->

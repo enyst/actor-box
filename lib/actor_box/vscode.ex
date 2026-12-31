@@ -75,8 +75,10 @@ defmodule ActorBox.VSCode do
   # The server's output, drained; its exit leaves VS Code off.
   def handle_info({port, {:data, _}}, %{port: port} = state), do: {:noreply, state}
 
+  # The group is kept: node's children may outlive the adapter, and a
+  # stop still signals them and waits for the port.
   def handle_info({port, {:exit_status, _}}, %{port: port} = state),
-    do: {:noreply, %{state | port: nil}}
+    do: {:noreply, %{state | exited: true}}
 
   def handle_info(_message, state), do: {:noreply, state}
 
@@ -90,6 +92,7 @@ defmodule ActorBox.VSCode do
     do: %{port: nil, os_pid: nil, token: nil, tcp_port: nil, base_path: nil, exited: false}
 
   defp alive?(%{port: nil}), do: false
+  defp alive?(%{exited: true}), do: false
   defp alive?(%{port: port}), do: Port.info(port) != nil
 
   defp start(state) do
