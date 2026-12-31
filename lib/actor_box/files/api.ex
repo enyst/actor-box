@@ -427,7 +427,7 @@ defmodule ActorBox.Files.API do
             with :ok <- inside(query, "path", working_dir),
                  :ok <- inside(query, "workspace_dir", working_dir),
                  :ok <- own_trajectory(trajectory_id, hex) do
-              run.()
+              if is_function(run, 1), do: run.(working_dir), else: run.()
             end
           end,
           {:json, 404, %{detail: "Conversation not found"}}

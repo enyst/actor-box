@@ -1,0 +1,441 @@
+{
+ "generator": "scripts/fixtures/gen_vscode_http.py",
+ "openhands_agent_server": "1.67.0",
+ "session_key": "qa-vscode-session-key",
+ "port": 47815,
+ "conversation": "c0ffee01-0000-4000-8000-000000000001",
+ "scenarios": [
+  {
+   "name": "disabled",
+   "config": {
+    "enable_vscode": false
+   },
+   "code_server": true,
+   "busy": false,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": false,
+      "enabled": false,
+      "message": "VSCode is disabled in configuration"
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 503,
+     "body": {
+      "detail": "Internal Server Error",
+      "exception": "503: VSCode is disabled in configuration. Set enable_vscode=true to enable."
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=https://example.com/editor/",
+     "status": 503,
+     "body": {
+      "detail": "Internal Server Error",
+      "exception": "503: VSCode is disabled in configuration. Set enable_vscode=true to enable."
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=http://h:1&workspace_dir=/w s/a&b#c?d",
+     "status": 503,
+     "body": {
+      "detail": "Internal Server Error",
+      "exception": "503: VSCode is disabled in configuration. Set enable_vscode=true to enable."
+     }
+    },
+    {
+     "path": "/api/vscode/url?workspace_dir=",
+     "status": 503,
+     "body": {
+      "detail": "Internal Server Error",
+      "exception": "503: VSCode is disabled in configuration. Set enable_vscode=true to enable."
+     }
+    },
+    {
+     "path": "/api/conversations/{conversation}/vscode/status",
+     "status": 200,
+     "body": {
+      "running": false,
+      "enabled": false,
+      "message": "VSCode is disabled in configuration"
+     }
+    },
+    {
+     "path": "/api/conversations/{conversation}/vscode/url",
+     "status": 503,
+     "body": {
+      "detail": "Internal Server Error",
+      "exception": "503: VSCode is disabled in configuration. Set enable_vscode=true to enable."
+     }
+    },
+    {
+     "path": "/api/conversations/{conversation}/vscode/url?workspace_dir=/elsewhere",
+     "status": 422,
+     "body": {
+      "detail": "workspace_dir must be inside the conversation workspace"
+     }
+    },
+    {
+     "path": "/api/conversations/{conversation}/vscode/url?base_url=https://example.com",
+     "status": 503,
+     "body": {
+      "detail": "Internal Server Error",
+      "exception": "503: VSCode is disabled in configuration. Set enable_vscode=true to enable."
+     }
+    },
+    {
+     "path": "/api/conversations/c0ffee02-0000-4000-8000-000000000002/vscode/url",
+     "status": 404,
+     "body": {
+      "detail": "Conversation not found"
+     }
+    },
+    {
+     "path": "/api/conversations/c0ffee02-0000-4000-8000-000000000002/vscode/status",
+     "status": 404,
+     "body": {
+      "detail": "Conversation not found"
+     }
+    },
+    {
+     "path": "/api/conversations/not-a-uuid/vscode/url",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "uuid_parsing",
+        "loc": [
+         "path",
+         "runtime_conversation_id"
+        ],
+        "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+        "input": "not-a-uuid",
+        "ctx": {
+         "error": "invalid character: found `n` at 0"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "received": null
+  },
+  {
+   "name": "no code-server",
+   "config": {},
+   "code_server": false,
+   "busy": false,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": false,
+      "enabled": true
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 200,
+     "body": {
+      "url": null
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=https://example.com/editor/",
+     "status": 200,
+     "body": {
+      "url": null
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=http://h:1&workspace_dir=/w s/a&b#c?d",
+     "status": 200,
+     "body": {
+      "url": null
+     }
+    },
+    {
+     "path": "/api/vscode/url?workspace_dir=",
+     "status": 200,
+     "body": {
+      "url": null
+     }
+    }
+   ],
+   "received": null
+  },
+  {
+   "name": "running",
+   "config": {},
+   "code_server": true,
+   "busy": false,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": true,
+      "enabled": true
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 200,
+     "body": {
+      "url": "http://localhost:47815/?tkn={token}&folder=workspace"
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=https://example.com/editor/",
+     "status": 200,
+     "body": {
+      "url": "https://example.com/editor/?tkn={token}&folder=workspace"
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=http://h:1&workspace_dir=/w s/a&b#c?d",
+     "status": 200,
+     "body": {
+      "url": "http://h:1/?tkn={token}&folder=/w%20s/a"
+     }
+    },
+    {
+     "path": "/api/vscode/url?workspace_dir=",
+     "status": 200,
+     "body": {
+      "url": "http://localhost:47815/?tkn={token}&folder="
+     }
+    },
+    {
+     "path": "/api/conversations/{conversation}/vscode/status",
+     "status": 200,
+     "body": {
+      "running": true,
+      "enabled": true
+     }
+    },
+    {
+     "path": "/api/conversations/{conversation}/vscode/url",
+     "status": 200,
+     "body": {
+      "url": "http://localhost:47815/?tkn={token}&folder={root}/ws"
+     }
+    },
+    {
+     "path": "/api/conversations/{conversation}/vscode/url?workspace_dir=/elsewhere",
+     "status": 422,
+     "body": {
+      "detail": "workspace_dir must be inside the conversation workspace"
+     }
+    },
+    {
+     "path": "/api/conversations/{conversation}/vscode/url?base_url=https://example.com",
+     "status": 200,
+     "body": {
+      "url": "https://example.com/?tkn={token}&folder={root}/ws"
+     }
+    },
+    {
+     "path": "/api/conversations/c0ffee02-0000-4000-8000-000000000002/vscode/url",
+     "status": 404,
+     "body": {
+      "detail": "Conversation not found"
+     }
+    },
+    {
+     "path": "/api/conversations/c0ffee02-0000-4000-8000-000000000002/vscode/status",
+     "status": 404,
+     "body": {
+      "detail": "Conversation not found"
+     }
+    },
+    {
+     "path": "/api/conversations/not-a-uuid/vscode/url",
+     "status": 422,
+     "body": {
+      "detail": [
+       {
+        "type": "uuid_parsing",
+        "loc": [
+         "path",
+         "runtime_conversation_id"
+        ],
+        "msg": "Input should be a valid UUID, invalid character: found `n` at 0",
+        "input": "not-a-uuid",
+        "ctx": {
+         "error": "invalid character: found `n` at 0"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "received": {
+    "root": "{root}/code-server",
+    "port": 47815,
+    "token": "{token}",
+    "basePath": null
+   }
+  },
+  {
+   "name": "running under a base path",
+   "config": {
+    "vscode_base_path": "/rt/vscode/"
+   },
+   "code_server": true,
+   "busy": false,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": true,
+      "enabled": true
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 200,
+     "body": {
+      "url": "http://localhost:47815/rt/vscode/?tkn={token}&folder=workspace"
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=https://example.com/editor/",
+     "status": 200,
+     "body": {
+      "url": "https://example.com/editor/rt/vscode/?tkn={token}&folder=workspace"
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=http://h:1&workspace_dir=/w s/a&b#c?d",
+     "status": 200,
+     "body": {
+      "url": "http://h:1/rt/vscode/?tkn={token}&folder=/w%20s/a"
+     }
+    },
+    {
+     "path": "/api/vscode/url?workspace_dir=",
+     "status": 200,
+     "body": {
+      "url": "http://localhost:47815/rt/vscode/?tkn={token}&folder="
+     }
+    }
+   ],
+   "received": {
+    "root": "{root}/code-server",
+    "port": 47815,
+    "token": "{token}",
+    "basePath": "/rt/vscode/"
+   }
+  },
+  {
+   "name": "port taken",
+   "config": {},
+   "code_server": true,
+   "busy": true,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": false,
+      "enabled": true
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 200,
+     "body": {
+      "url": null
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=https://example.com/editor/",
+     "status": 200,
+     "body": {
+      "url": null
+     }
+    },
+    {
+     "path": "/api/vscode/url?base_url=http://h:1&workspace_dir=/w s/a&b#c?d",
+     "status": 200,
+     "body": {
+      "url": null
+     }
+    },
+    {
+     "path": "/api/vscode/url?workspace_dir=",
+     "status": 200,
+     "body": {
+      "url": null
+     }
+    }
+   ],
+   "received": null
+  },
+  {
+   "name": "disabled by a string",
+   "config": {
+    "enable_vscode": "false"
+   },
+   "code_server": true,
+   "busy": false,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": false,
+      "enabled": false,
+      "message": "VSCode is disabled in configuration"
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 503,
+     "body": {
+      "detail": "Internal Server Error",
+      "exception": "503: VSCode is disabled in configuration. Set enable_vscode=true to enable."
+     }
+    }
+   ],
+   "received": null
+  },
+  {
+   "name": "a quoted port",
+   "config": {
+    "vscode_port": "47815"
+   },
+   "code_server": true,
+   "busy": false,
+   "steps": [
+    {
+     "path": "/api/vscode/status",
+     "status": 200,
+     "body": {
+      "running": true,
+      "enabled": true
+     }
+    },
+    {
+     "path": "/api/vscode/url",
+     "status": 200,
+     "body": {
+      "url": "http://localhost:47815/?tkn={token}&folder=workspace"
+     }
+    }
+   ],
+   "received": {
+    "root": "{root}/code-server",
+    "port": 47815,
+    "token": "{token}",
+    "basePath": null
+   }
+  }
+ ]
+}

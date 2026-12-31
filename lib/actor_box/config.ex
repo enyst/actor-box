@@ -46,11 +46,22 @@ defmodule ActorBox.Config do
     workspace_root: :string,
     static_files_path: {:optional, :string},
     enable_browser: :boolean,
+    enable_vscode: :boolean,
+    vscode_port: :integer,
+    vscode_base_path: {:optional, :string},
     lease_ttl_seconds: :float,
     max_concurrent_runs: :integer,
     conversation_idle_ttl_seconds: {:optional, :float},
     # MarketplaceRegistration items; `auto_load` (bool or names) comes from JSON.
     registered_marketplaces: {:list, {:model, [name: :string, source: :string]}}
+  ]
+
+  @path_fields [
+    :conversations_path,
+    :bash_events_dir,
+    :conversation_worktree_root,
+    :workspace_root,
+    :static_files_path
   ]
 
   defstruct session_api_keys: [],
@@ -155,7 +166,10 @@ defmodule ActorBox.Config do
         Map.put(acc, field, cast!(field, value))
       end)
 
-    config = %{config | extra: extra |> normalize_paths() |> normalize_run_limit()}
+    config = %{
+      config
+      | extra: extra |> normalize_paths() |> normalize_run_limit() |> normalize_vscode()
+    }
 
     config
     |> default_session_keys(typed, env)
@@ -165,7 +179,9 @@ defmodule ActorBox.Config do
 
   # pydantic validates these as `Path`, so "" becomes "." and "a//b/" "a/b".
   defp normalize_paths(extra) do
-    Enum.reduce(Keyword.keys(@env_extra), extra, fn field, acc ->
+    # Only the `Path` fields: the others keep their text for their own
+    # casts (`vscode_port: "47815/"` is not a port).
+    Enum.reduce(@path_fields, extra, fn field, acc ->
       key = to_string(field)
 
       case acc do
@@ -184,6 +200,28 @@ defmodule ActorBox.Config do
     do: Map.put(extra, "max_concurrent_runs", integer!(v, :max_concurrent_runs, &(&1 >= 1)))
 
   defp normalize_run_limit(extra), do: extra
+
+  # `enable_vscode: bool = True`, `vscode_port: int = Field(8001, ge=1,
+  # le=65535)`, `vscode_base_path: str | None`: lax as pydantic is, from
+  # the environment or the JSON file alike; an invalid value stops the
+  # server from starting.
+  defp normalize_vscode(extra) do
+    extra
+    |> update_present("enable_vscode", &boolean!(&1, :enable_vscode))
+    |> update_present("vscode_port", &integer!(&1, :vscode_port, fn n -> n in 1..65_535 end))
+    |> update_present("vscode_base_path", fn
+      nil -> nil
+      path when is_binary(path) -> path
+      other -> invalid!(:vscode_base_path, other)
+    end)
+  end
+
+  defp update_present(map, key, fun) do
+    case map do
+      %{^key => value} -> Map.put(map, key, fun.(value))
+      _ -> map
+    end
+  end
 
   # The legacy SESSION_API_KEY applies only when no session_api_keys are set.
   defp default_session_keys(config, typed, env) do
