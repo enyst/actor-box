@@ -320,10 +320,10 @@ defmodule ActorBox.Projects.Artifacts do
 
     Files.with_lock(hex, fn ->
       existed = exists?(meta) or exists?(path)
-      File.rm(meta)
-      File.rm(path)
+      unlink!(meta)
+      unlink!(path)
       File.rm_rf!(versions_dir(hex, name))
-      File.rm(comments_file(hex, name))
+      unlink!(comments_file(hex, name))
       existed
     end)
   end
@@ -384,8 +384,18 @@ defmodule ActorBox.Projects.Artifacts do
     end
   end
 
+  # Path.unlink(missing_ok=True): a file already gone is fine; any other
+  # failure is the route's 500, before anything else is removed.
+  defp unlink!(path) do
+    case File.rm(path) do
+      :ok -> :ok
+      {:error, :enoent} -> :ok
+      {:error, reason} -> raise File.Error, reason: reason, action: "remove file", path: path
+    end
+  end
+
   defp link_or_copy(source, target) do
-    File.rm(target)
+    unlink!(target)
 
     case File.ln(source, target) do
       :ok ->
