@@ -9212,5 +9212,39 @@
    "vision_active": false,
    "native_tool_calling": true
   }
- }
+ },
+ "responses_bridge": [
+  "gpt-5-codex",
+  "gpt-5-pro",
+  "gpt-5-pro-2025-10-06",
+  "gpt-5.1-codex",
+  "gpt-5.1-codex-max",
+  "gpt-5.1-codex-mini",
+  "gpt-5.2-codex",
+  "gpt-5.2-pro",
+  "gpt-5.2-pro-2025-12-11",
+  "gpt-5.3-codex",
+  "gpt-5.4-pro",
+  "gpt-5.4-pro-2026-03-05",
+  "gpt-5.5-pro",
+  "gpt-5.5-pro-2026-04-23",
+  "gpt-6-astra-healthcare",
+  "gpt-6-luna-healthcare",
+  "gpt-6.1-sol-healthcare",
+  "gpt-6.1-terra-healthcare",
+  "gpt-6.2-astra-healthcare",
+  "gpt-6.2-cyber",
+  "gpt-6.2-sol-healthcare",
+  "gpt-6.3-astra-healthcare",
+  "gpt-daybreak-blue-latest",
+  "gpt-daybreak-red-latest",
+  "o1-pro",
+  "o1-pro-2025-03-19",
+  "o3-deep-research",
+  "o3-deep-research-2025-06-26",
+  "o3-pro",
+  "o3-pro-2025-06-10",
+  "o4-mini-deep-research",
+  "o4-mini-deep-research-2025-06-26"
+ ]
 }

@@ -4383,6 +4383,32 @@ def judged(n, **probabilities):
     return completion(json.dumps({k: {"probability": probabilities.get(k, 0.05)} for k in names}), n, 600, 60)
 
 
+def judged_responses(n, **probabilities):
+    """The judge's reply in the Responses format, as a model LiteLLM only
+    reaches through /responses gives it."""
+    names = ["handled", "task_done", "asks_user", "hands_off_review", "offers_choice", "asks_to_check", "reports_problem"]
+    text = json.dumps({k: {"probability": probabilities.get(k, 0.05)} for k in names})
+    return {
+        "json": {
+            "id": f"resp_fake_{n}",
+            "object": "response",
+            "created_at": 1700000000 + n,
+            "status": "completed",
+            "model": "gpt-5.3-codex",
+            "output": [
+                {
+                    "type": "message",
+                    "id": f"msg_fake_{n}",
+                    "status": "completed",
+                    "role": "assistant",
+                    "content": [{"type": "output_text", "text": text, "annotations": []}],
+                }
+            ],
+            "usage": {"input_tokens": 600, "output_tokens": 60, "total_tokens": 660},
+        }
+    }
+
+
 DONE = {"handled": 0.95, "task_done": 0.92}
 
 
@@ -4522,6 +4548,25 @@ INBOX_SCENARIOS = [
             *judged_step(2),
             http("resolved", INBOX + "?group=resolved"),
             http("the profile kept", "/api/profiles"),
+        ],
+    },
+    {
+        "name": "the inbox: a judge on a Responses-only model",
+        "no_files": True,
+        "llm": [
+            gated(completion("Renamed the module.", 1)),
+            judged_responses(2, **DONE),
+        ],
+        "steps": [
+            http("turn the inbox on", "/api/settings/experimental/inbox", "PATCH", {"enabled": True}),
+            create("create", "seventh"),
+            http("a message", A + "/{seventh}/events", "POST", message("Rename the module."), async_=True),
+            {"op": "llm_requests", "name": "the agent's call is out", "count": 1, "async": True},
+            http("the judge's profile", "/api/profiles/resolution_judge", "POST", {"llm": llm(model="openai/gpt-5.3-codex"), "include_secrets": True}),
+            {"op": "release", "name": "the agent answers"},
+            wait("seventh"),
+            *judged_step(2),
+            http("resolved", INBOX + "?group=resolved"),
         ],
     },
 ]

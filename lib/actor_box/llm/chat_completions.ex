@@ -71,6 +71,20 @@ defmodule ActorBox.LLM.ChatCompletions do
     end
   end
 
+  @doc false
+  # The chat request's parameters after `messages` and `tools` (sampling,
+  # max tokens, reasoning effort, cache key), for LiteLLM's Responses
+  # bridge, which maps them onto a Responses request.
+  def bridge_params(%Call{llm: llm, features: features} = call) do
+    params(llm, features) ++ allowed_params(llm, features) ++ cache_params(call, llm, features)
+  end
+
+  @doc false
+  def bridge_base_url(llm), do: base_url(llm)
+
+  @doc false
+  def bridge_headers(llm, context), do: headers(llm, context)
+
   defp base_url(llm) do
     case Object.get(llm, "base_url") do
       url when is_binary(url) and url != "" ->

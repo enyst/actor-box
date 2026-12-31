@@ -34,7 +34,8 @@ defmodule ActorBox.LLM.Client do
     Features,
     HTTP,
     Response,
-    Responses
+    Responses,
+    ResponsesBridge
   }
 
   alias ActorBox.PyJSON.Object
@@ -43,6 +44,7 @@ defmodule ActorBox.LLM.Client do
   @doc "The adapter module for an LLM's call."
   def adapter(%Call{llm: llm, features: features} = call) do
     cond do
+      call.completion and ResponsesBridge.bridged?(llm) -> ResponsesBridge
       Features.get(features, "uses_responses_api") == true and not call.completion -> Responses
       Features.provider(Object.get(llm, "model") || "") == "anthropic" -> AnthropicMessages
       true -> ChatCompletions

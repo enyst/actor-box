@@ -13,6 +13,9 @@ defmodule ActorBox.LLM.Adapter do
     JSON or server-sent events. Implemented.
   - `ActorBox.LLM.Responses`: OpenAI Responses, for models whose features
     say `supports_responses_api` (the SDK's `api_mode: auto`). Not yet.
+  - `ActorBox.LLM.ResponsesBridge`: LiteLLM's chat-to-Responses bridge,
+    for a chat completion (`call.completion`) to a model LiteLLM only
+    reaches through `/responses`. Text messages, no tools, no stream.
   - `ActorBox.LLM.AnthropicMessages`: Anthropic Messages, for `anthropic/`
     models (prompt caching, extended thinking). Not yet.
 
