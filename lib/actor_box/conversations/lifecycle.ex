@@ -30,7 +30,20 @@ defmodule ActorBox.Conversations.Lifecycle do
   require Logger
 
   alias ActorBox.{Config, FileLock, PyDatetime, PyJSON, Requests}
-  alias ActorBox.Conversations.{API, Catalog, EventLog, Events, Launch, Lease, Loaded, Run, Store}
+
+  alias ActorBox.Conversations.{
+    API,
+    Catalog,
+    EventLog,
+    Events,
+    Launch,
+    Lease,
+    Loaded,
+    Run,
+    Sender,
+    Store
+  }
+
   alias ActorBox.Conversations.Subscribers
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Model
@@ -229,8 +242,9 @@ defmodule ActorBox.Conversations.Lifecycle do
     settings = load_settings(cipher)
 
     with :ok <- check_parent(request, hex, catalog),
+         {:ok, sender} <- initial_sender(request, hex),
          {:ok, agent, launched} <- launch(request, cipher, settings, role),
-         {:ok, message} <- initial_message(request) do
+         {:ok, message} <- initial_message(request, sender) do
       qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
       stored = stored_conversation(request, hex, qualnames, cipher, launched)
 
@@ -244,7 +258,10 @@ defmodule ActorBox.Conversations.Lifecycle do
           # started, the answer composed before the run takes a step.
           with_woken(hex, fn dir, cipher, entry ->
             message_id = request |> Model.get("initial_message") |> Model.get("message_id")
-            {:ok, entry} = Run.deliver(dir, hex, cipher, entry, message, message_id, author)
+
+            {:ok, entry} =
+              Run.deliver(dir, hex, cipher, entry, message, message_id, author, sender_of(sender))
+
             answer = {:json, 201, render(compose!(entry.stored, entry.state, []), include)}
             Run.start(dir, hex)
             answer
@@ -359,11 +376,45 @@ defmodule ActorBox.Conversations.Lifecycle do
     end
   end
 
-  # The first message, checked for what is ported.
-  defp initial_message(request) do
+  # A first message another conversation sent (`sender_conversation_id`):
+  # its sender line and sender, checked as `sender_message_line` and
+  # `project_sender_line` check them (422).
+  defp initial_sender(request, hex) do
+    with %Model{} = message <- Model.get(request, "initial_message"),
+         sender_id when sender_id != nil <- Model.get(message, "sender_conversation_id") do
+      tags =
+        case Model.get(request, "tags") do
+          %Model{} = tags -> Model.dump(tags, :plaintext)
+          %Object{} = tags -> tags
+          _ -> %Object{}
+        end
+
+      case Sender.line(hex, tags, sender_id) do
+        {:ok, line} -> {:ok, {line, Sender.sender(sender_id)}}
+        {:error, text} -> detail(422, text)
+      end
+    else
+      _ -> {:ok, nil}
+    end
+  end
+
+  defp sender_of(nil), do: nil
+  defp sender_of({_line, sender}), do: sender
+
+  # The first message, checked for what is ported; a sender's line goes
+  # first.
+  defp initial_message(request, sender) do
     case Model.get(request, "initial_message") do
-      nil -> {:ok, nil}
-      message -> message |> Model.dump(:plaintext) |> Run.message()
+      nil ->
+        {:ok, nil}
+
+      message ->
+        dump = message |> Model.dump(:plaintext) |> Object.delete("sender_conversation_id")
+
+        case sender do
+          nil -> Run.message(dump)
+          {line, _} -> Run.message(dump, line)
+        end
     end
   end
 

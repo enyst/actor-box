@@ -135,6 +135,7 @@ import openhands.agent_server.project_profiles as project_profiles
 import openhands.agent_server.project_service as project_service
 import httpx
 import openhands.tools.project.impl as project_impl
+import openhands.tools.child_conversation.impl as child_impl
 from openhands.agent_server.config import Config
 
 SESSION_KEY = "qa-run-session-key"
@@ -296,6 +297,7 @@ PROJECT_IDS = [f"facade{i:02d}-0000-4000-8000-{i:012d}" for i in range(1, 10)]
 # A project's coordinator, and the predefined coordinator profile.
 IDS.update(coord="c00d0001-0000-4000-8000-000000000001", pcoord="babe0001-0000-4000-8000-000000000001")
 IDS.update(coord2="c00d0002-0000-4000-8000-000000000002")
+IDS.update(worker="c00d0003-0000-4000-8000-000000000003", pworker="babe0002-0000-4000-8000-000000000002")
 IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
 # Skills: a profile launch's catalog, the workspace's, keywords, invoke_skill.
 IDS.update(skills="c0ffee94-0000-4000-8000-000000000094", pskills="c0ffee95-0000-4000-8000-000000000095")
@@ -1232,9 +1234,15 @@ class _AppClient:
             request=httpx.Request(method, url),
         )
 
+    def post(self, url, **kwargs):
+        return self.request("POST", url, **kwargs)
+
 
 project_impl.httpx = types.SimpleNamespace(**{n: getattr(httpx, n) for n in dir(httpx) if not n.startswith("_")})
 project_impl.httpx.Client = _AppClient
+# start_child_conversation posts to the same server.
+child_impl.httpx = types.SimpleNamespace(**{n: getattr(httpx, n) for n in dir(httpx) if not n.startswith("_")})
+child_impl.httpx.Client = _AppClient
 
 
 def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
@@ -5239,6 +5247,63 @@ PROJECT_SCENARIOS = [
             {"op": "llm_requests", "name": "the stop woke the coordinator", "count": 4},
             wait("coord"),
             http("the stop", A + "/{coord}/events/search?limit=100"),
+            http("the board", P + "/" + P1 + "/conversations"),
+        ],
+    },
+    {
+        # The coordinator starts a worker (POST .../children through the
+        # start_child_conversation tool). The worker runs the project's
+        # worker profile, whose model is the fake's worker lane.
+        "name": "projects: the coordinator starts a worker",
+        "config": {"coordinator_ids": ["coord", "worker"], "profile_ids": ["pcoord"]},
+        "no_files": True,
+        "files": {
+            "{root}/persist/agent-profiles/qa-canvas.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pcanvas"], "name": "qa-canvas", "revision": 3, "llm_profile_ref": "qa-run",
+                     "tools": [{"name": "terminal"}, {"name": "file_editor"}, {"name": "task_tracker"}]}
+                )
+            },
+            "{root}/persist/agent-profiles/qa-worker.json": {
+                "text": json.dumps(
+                    {"schema_version": 4, "agent_kind": "openhands", "id": IDS["pworker"], "name": "qa-worker", "revision": 1, "llm_profile_ref": "qa-worker",
+                     "tools": [{"name": "think"}]}
+                )
+            },
+        },
+        "llm": [
+            streamed_tool_calls(
+                [
+                    [{"index": 0, **call("c01", "start_child_conversation", {"task": ""})}],
+                    [{"index": 1, **call("c02", "start_child_conversation", {"task": "Draft the outline.", "title": "Outline"})}],
+                ],
+                1,
+            ),
+            streamed(["Started the worker."], 2),
+            streamed(["Noted the outline."], 3),
+        ],
+        "worker_llm": [
+            gated(streamed(["Outline drafted."], 1)),
+            judged(2),
+        ],
+        "steps": [
+            PROJECTS_ON,
+            http("an LLM profile", "/api/profiles/qa-run", "POST", {"llm": llm(), "include_secrets": True}),
+            http("the worker's LLM profile", "/api/profiles/qa-worker", "POST", {"llm": llm(base_url="{llm}/worker/v1"), "include_secrets": True}),
+            http("the profile is active", "/api/agent-profiles/{dashed:pcanvas}/activate", "POST"),
+            http("the project", P, "POST", {"name": "Alpha", "worker_agent_profile_id": "{dashed:pworker}", "coordinator": {"title": "Alpha"}}),
+            http("no task", A + "/{coord}/children", "POST", {}),
+            http("an unknown parent", A + "/{dashed:first}/children", "POST", {"task": "Draft."}),
+            http("asked", A + "/{coord}/events", "POST", message("Start a worker on the outline."), async_=True),
+            wait("coord"),
+            http("the coordinator's tool results", A + "/{coord}/events/search?kind=ObservationEvent"),
+            http("the worker", A + "/{worker}"),
+            http("a worker cannot start one", A + "/{worker}/children", "POST", {"task": "Draft."}),
+            {"op": "release", "name": "the worker answers"},
+            wait("worker"),
+            {"op": "llm_requests", "name": "the update woke the coordinator", "count": 3},
+            wait("coord"),
+            http("the worker's events", A + "/{worker}/events/search?limit=100"),
             http("the board", P + "/" + P1 + "/conversations"),
         ],
     },

@@ -186,6 +186,20 @@ defmodule ActorBox.Projects.Prompts do
     Enum.join(lines ++ memory_lines(memory), "\n")
   end
 
+  @doc """
+  `project_context` for a worker: `starter` is the title, dashed id and
+  role (`:coordinator` or `:worker`) of the conversation that started it.
+  """
+  def worker_context(name, description, {title, id, role}, memory) do
+    started =
+      "Started by: #{mention(title, id)}, " <>
+        String.replace(@sender_roles[role], "your project", "this project") <>
+        "." <> if(role == :coordinator, do: " Your report goes to it.", else: "")
+
+    lines = ["Project: #{name |> py_split() |> Enum.join(" ")}" | goal(description)]
+    Enum.join(lines ++ [started] ++ memory_lines(memory), "\n")
+  end
+
   defp goal(description) do
     case py_strip(description || "") do
       "" -> []

@@ -24,7 +24,8 @@ defmodule ActorBox.Tools.Project do
 
   @tools ~w(list_workers read_worker message_worker write_artifact read_artifact list_artifacts
             resolve_conversation read_project_memory update_project_memory
-            reply_artifact_comment resolve_artifact_comment list_channels)
+            reply_artifact_comment resolve_artifact_comment list_channels
+            start_child_conversation)
 
   # PROJECT_TOOL_TIMEOUT_SECONDS, PROJECT_MESSAGE_TIMEOUT_SECONDS
   @timeout 30
@@ -61,6 +62,68 @@ defmodule ActorBox.Tools.Project do
     }
 
     execute(name, action, client)
+  end
+
+  ## start_child_conversation (openhands-tools `child_conversation/impl.py`)
+
+  # CHILD_LAUNCH_TIMEOUT_SECONDS
+  @child_timeout 300
+
+  defp execute("start_child_conversation", action, client) do
+    kind = "StartChildConversationObservation"
+    task = Object.get(action, "task")
+
+    if task == "" do
+      error(
+        kind,
+        "Invalid child conversation request: 1 validation error for StartChildConversationRequest\n" <>
+          "task\n  String should have at least 1 character [type=string_too_short, input_value='', input_type=str]\n" <>
+          "    For further information visit https://errors.pydantic.dev/2.14/v/string_too_short"
+      )
+    else
+      payload =
+        PyJSON.object(
+          task: task,
+          title: Object.get(action, "title"),
+          isolation: Object.get(action, "isolation") || "worktree"
+        )
+
+      path = "/api/conversations/#{ActorBox.Conversations.Store.dashed(client.own)}/children"
+
+      case child_request(client, path, payload) do
+        :timeout ->
+          error(
+            kind,
+            "Child conversation launch timed out after #{@child_timeout} seconds. " <>
+              "The child may still have been created; check with the user before retrying."
+          )
+
+        {status, raw, decoded} when status >= 400 ->
+          error(
+            kind,
+            "Child conversation launch failed (#{status}): #{child_detail(raw, decoded)}"
+          )
+
+        {_status, _raw, %Object{} = result} ->
+          fields =
+            for key <-
+                  ~w(conversation_id parent_conversation_id status title url workspace isolation),
+                do: {key, Object.get(result, key)}
+
+          text =
+            "Started child conversation #{Object.get(result, "conversation_id")} " <>
+              "(status: #{Object.get(result, "status")}).\n" <>
+              PyJSON.encode_indented!(%Object{pairs: fields})
+
+          ok(kind, text, Enum.map(fields, fn {k, v} -> {String.to_atom(k), v} end))
+
+        {_status, raw, _} ->
+          error(
+            kind,
+            "Child conversation launch failed: ValueError: #{String.slice(raw, 0, 200)}"
+          )
+      end
+    end
   end
 
   ## list_workers
@@ -705,6 +768,42 @@ defmodule ActorBox.Tools.Project do
         end
 
         %{status: status, body: decoded, raw: raw}
+    end
+  end
+
+  defp child_request(client, path, payload) do
+    headers =
+      InternalCredential.headers() ++
+        [{"x-openhands-conversation", client.own}, {"content-type", "application/json"}]
+
+    case dispatch("POST", path, headers, PyJSON.encode!(payload), @child_timeout * 1000) do
+      :timeout ->
+        :timeout
+
+      {status, raw} ->
+        decoded =
+          case PyJSON.decode(raw) do
+            {:ok, value} -> value
+            _ -> nil
+          end
+
+        {status, raw, decoded}
+    end
+  end
+
+  # child_conversation.impl.response_detail: json.dumps for a structured
+  # detail, the body's first 500 characters without one.
+  defp child_detail(raw, decoded) do
+    case decoded do
+      %Object{} = body ->
+        case Object.get(body, "detail") do
+          detail when is_binary(detail) and detail != "" -> detail
+          nil -> raw |> String.replace_invalid() |> String.slice(0, 500)
+          detail -> PyJSON.encode_spaced!(detail)
+        end
+
+      _ ->
+        raw |> String.replace_invalid() |> String.slice(0, 500)
     end
   end
 

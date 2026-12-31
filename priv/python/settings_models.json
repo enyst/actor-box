@@ -7561,6 +7561,23 @@
    "compact": false,
    "by_name": false
   },
+  "StartChildConversationRequest": {
+   "fields": [
+    "task",
+    "title",
+    "isolation"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "StartChildConversationTool": {
    "fields": [
     "description",
@@ -18209,6 +18226,37 @@
      "version",
      "body",
      "created_at"
+    ],
+    "type": "object"
+   },
+   "StartChildConversationRequest": {
+    "properties": {
+     "task": {
+      "minLength": 1,
+      "type": "string"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "isolation": {
+      "default": "worktree",
+      "enum": [
+       "worktree",
+       "shared"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [
+     "task"
     ],
     "type": "object"
    },

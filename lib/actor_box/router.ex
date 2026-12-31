@@ -91,6 +91,7 @@ defmodule ActorBox.Router do
     {"POST", "/api/conversations/{conversation_id}/secrets"} => :conversation_secrets,
     {"POST", "/api/conversations/{conversation_id}/mcp"} => :conversation_mcp,
     {"POST", "/api/conversations/{conversation_id}/condense"} => :conversation_condense,
+    {"POST", "/api/conversations/{conversation_id}/children"} => :conversation_children,
     {"PATCH", "/api/conversations/{conversation_id}/model_router"} => :model_router_update,
     {"POST", "/api/conversations/{conversation_id}/model_router/routes"} => :model_router_route,
     {"POST", "/api/conversations/{conversation_id}/pause"} => :conversation_pause,
@@ -644,6 +645,9 @@ defmodule ActorBox.Router do
 
   defp apply_handler(:conversation_condense, conn, %{"conversation_id" => id}),
     do: render(conn, ActorBox.Conversations.SwitchRoutes.condense(id))
+
+  defp apply_handler(:conversation_children, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Projects.Worker.children(id, conn.private[:body]))
 
   defp apply_handler(:conversation_mcp, conn, %{"conversation_id" => id}),
     do: render(conn, ActorBox.Conversations.SwitchRoutes.add_mcp_servers(id, conn.private[:body]))
