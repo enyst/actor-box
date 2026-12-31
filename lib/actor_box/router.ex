@@ -103,6 +103,9 @@ defmodule ActorBox.Router do
     {"DELETE", "/api/settings/mcp/{settings_key}"} => :mcp_delete,
     {"POST", "/api/mcp/test"} => :mcp_test,
     {"GET", "/api/git/changes"} => :git_changes,
+    {"GET", "/api/inbox"} => :inbox,
+    {"POST", "/api/inbox/{conversation_id}/resolve"} => :inbox_resolve,
+    {"POST", "/api/inbox/{conversation_id}/reopen"} => :inbox_reopen,
     {"GET", "/api/vscode/url"} => :vscode_url,
     {"GET", "/api/vscode/status"} => :vscode_status,
     {"GET", "/api/conversations/{runtime_conversation_id}/vscode/url"} => :runtime_vscode_url,
@@ -708,6 +711,15 @@ defmodule ActorBox.Router do
     )
   end
 
+  defp apply_handler(:inbox, conn, _params),
+    do: render(conn, ActorBox.Inbox.get(conn.query_string))
+
+  defp apply_handler(:inbox_resolve, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Inbox.set(id, true))
+
+  defp apply_handler(:inbox_reopen, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Inbox.set(id, false))
+
   defp apply_handler(:vscode_url, conn, _params),
     do: render(conn, ActorBox.VSCode.API.url(ActorBox.Conversations.API.query(conn.query_string)))
 
@@ -1179,6 +1191,8 @@ defmodule ActorBox.Router do
 
   # What a ported handler answers (see ActorBox.Settings.API).
   defp render(conn, {:error, response}), do: render(conn, response)
+  # Response(status_code=...): no body, no content type.
+  defp render(conn, {:empty, status}), do: Plug.Conn.send_resp(conn, status, "")
   defp render(conn, {:json, status, body}), do: json(conn, status, body)
 
   defp render(conn, {:raw_json, status, bytes}) do

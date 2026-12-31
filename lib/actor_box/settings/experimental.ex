@@ -96,6 +96,8 @@ defmodule ActorBox.Settings.Experimental do
 
           case result do
             {:ok, settings} ->
+              # Turning the inbox on follows the conversations live now.
+              if key == "inbox" and enabled == true, do: ActorBox.Inbox.Outcome.watch_live()
               {:json, 200, flag(feature, Model.get(settings, "experimental_features"))}
 
             {:error, {:refused, _}} ->

@@ -2113,6 +2113,30 @@ environment, its JSON config on stdin, and stops the whole group (TERM,
 then KILL after 5 s). The stand-in code-server in both the recorder and
 the replay saves the config it is given, which is compared too.
 
+## Inbox
+
+`GET /api/inbox` (counts, a group's page, `next_page_id`) and
+`POST /api/inbox/{id}/resolve` and `/reopen`, with the tags the server
+writes after each turn, replayed from three scenarios of
+`gen_agent_run_http.py` ("the inbox: ..."): judged turns that resolve, ask
+the user and stay unfinished; the user's resolve and reopen; a judge
+answering without JSON and one refused (both leave the turn asking); pages of
+one; a new message cancelling a judge still reading the last reply; and a
+judge on a saved profile of its own (a Responses model, asked through chat
+completions, as `LLM.acompletion` asks it); and a judge on a model LiteLLM
+only reaches through `/responses` (`openai/gpt-5.3-codex`: its Responses
+bridge, `ActorBox.LLM.ResponsesBridge`, text messages only). The
+judge's requests (prompt and call context) are compared byte for byte, and
+every `tags` state update in order. These scenarios record no files: the
+tag writes race with the run's own events on both servers, so their order
+in the log is not fixed. `test/fixtures/inbox_cases.json`
+(`gen_inbox_cases.py`) checks the verdict, the reading of the judge's
+reply and `ask_line` against the SDK.
+
+Not ported yet: the project-only parts of the outcome subscriber (the
+coordinator's relays, pull requests, summaries), `ask_user` cards and the
+critic score (actor-box has no critic, so only the judge resolves).
+
 ## Workspace-session cookie
 
 A Python server and actor-box, both launched by the harness, were sent the

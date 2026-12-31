@@ -470,15 +470,7 @@ defmodule ActorBox.Conversations.Lifecycle do
     end
   end
 
-  defp inbox_enabled? do
-    case load_settings(Store.cipher()) do
-      %Model{} = settings ->
-        settings |> Model.get("experimental_features") |> Object.get("inbox") == true
-
-      _ ->
-        false
-    end
-  end
+  defp inbox_enabled?, do: ActorBox.Inbox.enabled?()
 
   ## PATCH /api/conversations/{conversation_id}
 
@@ -548,6 +540,47 @@ defmodule ActorBox.Conversations.Lifecycle do
       %Object{pairs: kept ++ owned}
     else
       requested
+    end
+  end
+
+  @doc """
+  The server's own change to a conversation's tags (`set_conversation_tag`,
+  `AttentionService.set_resolved`): `fun` gets the current tags and returns
+  `{:write, tags, result}` to save them (meta.json with a new `updated_at`,
+  then the state and its `tags` update event, as `update_conversation`
+  saves a tag change) or `{:keep, result}`. Under the state lock, which
+  also serializes it with every other tag change. Returns `{:ok, result}`,
+  `:not_found`, or the response a conversation that cannot be woken gives
+  (archived: 410).
+  """
+  def change_tags(hex, fun) do
+    with_woken(
+      hex,
+      fn dir, cipher, entry ->
+        current = Model.get(entry.stored, "tags") || %Object{}
+
+        case fun.(current) do
+          {:keep, result} ->
+            {:changed, result}
+
+          {:write, tags, result} ->
+            conv_dir = Path.join(dir, hex)
+
+            stored =
+              entry.stored |> Model.put("updated_at", utc_now()) |> Model.put("tags", tags)
+
+            write_meta(conv_dir, stored, cipher)
+            entry = set_field(conv_dir, %{entry | stored: stored}, "tags", tags, cipher)
+            Loaded.put(dir, hex, entry)
+            Catalog.put(dir, record(hex, stored))
+            {:changed, result}
+        end
+      end,
+      :not_found
+    )
+    |> case do
+      {:changed, result} -> {:ok, result}
+      other -> other
     end
   end
 

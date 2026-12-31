@@ -8,6 +8,8 @@ Writes `priv/python/agent_data.json`:
   templated ones (the memory guidance, the risk tiers, the model-specific
   `<IMPORTANT>` blocks), the default soul, and the dynamic sections
   rendered with marker inputs so actor-box only fills them in;
+- `responses_bridge`: the OpenAI models LiteLLM's `completion` sends to
+  `/responses` instead of chat completions (its Responses bridge);
 - `model_prompt_spec`: the family and variant patterns of
   `get_model_prompt_spec`;
 - `tools`: for every tool spec the server can resolve without parameters,
@@ -294,6 +296,20 @@ def features(model):
 
 
 def model_features(catalog_path):
+    out = catalog_features(catalog_path)
+    # The models LiteLLM's completion bridges to /responses, with and
+    # without their provider: a saved judge profile may name any of them.
+    for name in responses_bridge():
+        for model in (f"openai/{name}", name):
+            if model not in out:
+                try:
+                    out[model] = features(model)
+                except Exception as exc:
+                    print(f"skipped {model}: {exc}", file=sys.stderr)
+    return out
+
+
+def catalog_features(catalog_path):
     catalog = json.loads(Path(catalog_path).read_text())
     # The credential gate's only model (egress.py) is called without a
     # catalog entry; it is priced from LiteLLM's table (`prices`), which
@@ -318,6 +334,22 @@ def model_features(catalog_path):
     return out
 
 
+def responses_bridge():
+    """The OpenAI models LiteLLM's completion sends to /responses (its
+    Responses bridge: model info `mode: "responses"`), sorted."""
+    import litellm
+    from litellm.responses.bridge_check import responses_api_bridge_check
+
+    out = []
+    for name, info in litellm.model_cost.items():
+        if info.get("litellm_provider") != "openai":
+            continue
+        model_info, _ = responses_api_bridge_check(name, "openai")
+        if model_info.get("mode") == "responses":
+            out.append(name)
+    return sorted(out)
+
+
 def main():
     out = {
         "generated_from": {
@@ -330,6 +362,7 @@ def main():
         "model_prompt_spec": model_spec(),
         "tools": tools_data(),
         "model_features": model_features(sys.argv[1]),
+        "responses_bridge": responses_bridge(),
     }
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False, sort_keys=False)
     print()

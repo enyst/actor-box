@@ -31,6 +31,17 @@ defmodule ActorBox.Application do
       ActorBox.Secrets.Registry,
       ActorBox.LLM.HTTPProfile,
       ActorBox.VSCode,
+      # Before the conversations: their loads start followers.
+      %{
+        id: ActorBox.Inbox.Supervisor,
+        type: :supervisor,
+        start:
+          {Supervisor, :start_link,
+           [
+             ActorBox.Inbox.Outcome.children(),
+             [strategy: :one_for_all, name: ActorBox.Inbox.Supervisor]
+           ]}
+      },
       ActorBox.MCP.Sessions,
       ActorBox.IntelligentUI,
       # Started before the runners, so it outlives them at shutdown (a

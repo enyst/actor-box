@@ -3040,6 +3040,7 @@ defmodule ActorBox.Conversations.Run do
   """
   def stop(conv_dir) do
     ActorBox.Conversations.Goal.drop(conv_dir)
+    ActorBox.Inbox.Outcome.drop(conv_dir)
 
     case runner(conv_dir) do
       nil ->

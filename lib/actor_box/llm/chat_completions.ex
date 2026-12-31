@@ -71,6 +71,20 @@ defmodule ActorBox.LLM.ChatCompletions do
     end
   end
 
+  @doc false
+  # The chat request's parameters after `messages` and `tools` (sampling,
+  # max tokens, reasoning effort, cache key), for LiteLLM's Responses
+  # bridge, which maps them onto a Responses request.
+  def bridge_params(%Call{llm: llm, features: features} = call) do
+    {params(llm, features) ++ allowed_params(llm, features), cache_params(call, llm, features)}
+  end
+
+  @doc false
+  def bridge_base_url(llm), do: base_url(llm)
+
+  @doc false
+  def bridge_headers(llm, context), do: headers(llm, context)
+
   defp base_url(llm) do
     case Object.get(llm, "base_url") do
       url when is_binary(url) and url != "" ->
@@ -185,18 +199,26 @@ defmodule ActorBox.LLM.ChatCompletions do
          do: [{"prompt_cache_key", call.context[:prompt_cache_key]}],
          else: []
 
+    # LLM.acompletion's chat request for a Responses model (the
+    # resolution judge's) goes without it: LiteLLM drops it there.
     retention =
-      case Object.get(llm, "prompt_cache_retention") do
-        value when is_binary(value) ->
-          if Features.get(features, "supports_prompt_cache_retention") == true,
-            do: [{"prompt_cache_retention", value}],
-            else: []
-
-        _ ->
-          []
-      end
+      if call.completion and Features.get(features, "uses_responses_api") == true,
+        do: [],
+        else: retention(llm, features)
 
     key ++ retention
+  end
+
+  defp retention(llm, features) do
+    case Object.get(llm, "prompt_cache_retention") do
+      value when is_binary(value) ->
+        if Features.get(features, "supports_prompt_cache_retention") == true,
+          do: [{"prompt_cache_retention", value}],
+          else: []
+
+      _ ->
+        []
+    end
   end
 
   defp extra_body(body, %Object{pairs: pairs}) when pairs != [] do
