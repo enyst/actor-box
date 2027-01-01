@@ -830,7 +830,8 @@ defmodule ActorBox.Settings.Validators do
             value
           )
 
-        is_binary(tag) and String.length(tag) > 256 ->
+        # len() counts code points, not graphemes.
+        is_binary(tag) and length(String.codepoints(tag)) > 256 ->
           Model.value_error(
             loc,
             "Tag value for '#{key}' exceeds maximum length of 256 characters",
@@ -902,7 +903,7 @@ defmodule ActorBox.Settings.Validators do
       not is_binary(value) or value == "" ->
         Model.value_error(loc, "Observability span name must be a non-empty string", value)
 
-      String.length(value) > 128 ->
+      length(String.codepoints(value)) > 128 ->
         Model.value_error(
           loc,
           "Observability span name exceeds maximum length of 128 characters",

@@ -281,7 +281,28 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
              ]
     end
 
+    # The length is in code points: 128 decomposed "é" are 256.
+    decomposed = String.duplicate("e\u0301", 128)
+
+    {422, answer} =
+      send_json(
+        :post,
+        "/api/conversations/#{id}/fork",
+        PyJSON.object(tags: PyJSON.object(k: decomposed <> "a"))
+      )
+
+    assert [%Object{} = error] = Object.get(answer, "detail")
+    assert Object.get(error, "loc") == ["body", "tags"]
     assert length(File.ls!(Path.join(root, "conversations"))) == count
+
+    {201, fork} =
+      send_json(
+        :post,
+        "/api/conversations/#{id}/fork",
+        PyJSON.object(tags: PyJSON.object(k: decomposed))
+      )
+
+    assert Object.get(Object.get(fork, "tags"), "k") == decomposed
 
     # null tags: the fork has none.
     {201, fork} = send_json(:post, "/api/conversations/#{id}/fork", PyJSON.object(tags: nil))
