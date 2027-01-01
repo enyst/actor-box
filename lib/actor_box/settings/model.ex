@@ -651,6 +651,19 @@ defmodule ActorBox.Settings.Model do
       Object.has_key?(schema, "prefixItems") ->
         tuple(Object.get(schema, "prefixItems"), input, loc, ctx)
 
+      # pydantic-core stops at the item past max_length: its too_long
+      # replaces every item error.
+      too_long?(Object.get(schema, "maxItems"), input) ->
+        max = Object.get(schema, "maxItems")
+
+        fail(
+          "too_long",
+          loc,
+          "List should have at most #{max} #{plural(max, "item")} after validation, not #{length(input)}",
+          input,
+          PyJSON.object(field_type: "List", max_length: max, actual_length: length(input))
+        )
+
       true ->
         items = Object.get(schema, "items")
 
@@ -662,7 +675,6 @@ defmodule ActorBox.Settings.Model do
         |> collect(&Enum.map(&1, fn {_, v, _} -> v end))
         |> unique(Object.get(schema, "uniqueItems"))
         |> min_items(Object.get(schema, "minItems"), input, loc)
-        |> max_items(Object.get(schema, "maxItems"), input, loc)
     end
   end
 
@@ -939,18 +951,7 @@ defmodule ActorBox.Settings.Model do
 
   defp min_items(result, _min, _input, _loc), do: result
 
-  defp max_items({:ok, values, []}, max, input, loc)
-       when is_integer(max) and length(values) > max,
-       do:
-         fail(
-           "too_long",
-           loc,
-           "List should have at most #{max} #{plural(max, "item")} after validation, not #{length(values)}",
-           input,
-           PyJSON.object(field_type: "List", max_length: max, actual_length: length(values))
-         )
-
-  defp max_items(result, _max, _input, _loc), do: result
+  defp too_long?(max, input), do: is_integer(max) and length(input) > max
 
   # A fixed-length `tuple[A, B]`, which JSON holds as a list.
   defp tuple(schemas, input, loc, ctx) do

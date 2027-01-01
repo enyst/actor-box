@@ -18,4 +18,26 @@ defmodule ActorBox.Conversations.AskUserTest do
     assert AskUser.answer_text(pending, nil, "Green") ==
              "[Answer to your question: \"Pick a colour?\"]\nGreen"
   end
+
+  describe "AskUserAction validation, as pydantic's" do
+    alias ActorBox.PyJSON
+    alias ActorBox.Settings.Model
+
+    defp errors(options) do
+      {:error, {:validation, errors}} =
+        Model.validate("AskUserAction", PyJSON.object(question: "Pick?", options: options))
+
+      Enum.map(errors, &{&1.type, &1.loc})
+    end
+
+    test "a list past the limit is too_long, whatever its items" do
+      options = for(l <- ~w(A B C D), do: PyJSON.object(label: l)) ++ [PyJSON.object([])]
+      assert errors(options) == [{"too_long", ["options"]}]
+    end
+
+    test "an in-range list keeps its item errors" do
+      assert errors([PyJSON.object([]), PyJSON.object(label: "B")]) ==
+               [{"missing", ["options", 0, "label"]}]
+    end
+  end
 end
