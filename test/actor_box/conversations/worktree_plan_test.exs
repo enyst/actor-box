@@ -56,6 +56,25 @@ defmodule ActorBox.Conversations.WorktreePlanTest do
     assert refused?(Launch.plan_worktree(work, nil))
   end
 
+  test "a plan fetches origin once", %{tmp_dir: tmp} do
+    origin = Path.join(tmp, "origin.git")
+    File.mkdir_p!(origin)
+    git(origin, ~w(init -q --bare -b main))
+    git(tmp, ["clone", "-q", origin, "work"])
+    work = Path.join(tmp, "work")
+    git(work, ~w(symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main))
+
+    # Each fetch from a local origin runs its upload-pack: count them.
+    count = Path.join(tmp, "fetches")
+    pack = Path.join(tmp, "upload-pack")
+    File.write!(pack, "#!/bin/sh\necho x >> '#{count}'\nexec git-upload-pack \"$@\"\n")
+    File.chmod!(pack, 0o755)
+    git(work, ["config", "remote.origin.uploadpack", pack])
+
+    assert Launch.plan_worktree(work, nil) == :ok
+    assert File.read!(count) == "x\n"
+  end
+
   test "outside a repository there is no worktree" do
     # Not the ExUnit tmp_dir: that one is inside this repository.
     dir = Path.join(System.tmp_dir!(), "actor-box-plan-#{System.unique_integer([:positive])}")

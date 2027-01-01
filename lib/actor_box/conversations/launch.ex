@@ -122,22 +122,21 @@ defmodule ActorBox.Conversations.Launch do
   defp start_point(dir, options) do
     root = git_output(dir, ~w(rev-parse --show-toplevel))
 
-    cond do
-      options && Model.get(options, "base") == "head" ->
-        "HEAD"
+    if options && Model.get(options, "base") == "head" do
+      "HEAD"
+    else
+      # One fetch per plan: the ref is resolved once.
+      case origin_head(root) do
+        "refs/remotes/origin/" <> branch ->
+          "origin/" <> branch
 
-      match?("refs/remotes/origin/" <> _, origin_head(root)) ->
-        "refs/remotes/origin/" <> branch = origin_head(root)
-        "origin/" <> branch
-
-      git_ok?(root, ~w(show-ref --verify --quiet refs/heads/main)) ->
-        "main"
-
-      git_ok?(root, ~w(show-ref --verify --quiet refs/heads/master)) ->
-        "master"
-
-      true ->
-        "HEAD"
+        _ ->
+          cond do
+            git_ok?(root, ~w(show-ref --verify --quiet refs/heads/main)) -> "main"
+            git_ok?(root, ~w(show-ref --verify --quiet refs/heads/master)) -> "master"
+            true -> "HEAD"
+          end
+      end
     end
   end
 
@@ -151,20 +150,12 @@ defmodule ActorBox.Conversations.Launch do
   end
 
   # _fetch_origin: 60 seconds at most, never prompting; a failure is
-  # Python's warning, and the cached refs stay.
+  # Python's warning, and the cached refs stay. At the deadline the git
+  # process itself is killed, not only left behind.
   @fetch_timeout 60_000
   defp fetch_origin(root) do
-    task =
-      Task.async(fn ->
-        System.cmd("git", ~w(fetch origin),
-          cd: root,
-          stderr_to_stdout: true,
-          env: [{"GIT_TERMINAL_PROMPT", "0"}]
-        )
-      end)
-
-    case Task.yield(task, @fetch_timeout) || Task.shutdown(task, :brutal_kill) do
-      {:ok, {_out, 0}} ->
+    case run_bounded(root, ~w(fetch origin), @fetch_timeout) do
+      {:ok, 0} ->
         :ok
 
       other ->
@@ -175,6 +166,44 @@ defmodule ActorBox.Conversations.Launch do
             "using cached refs. Error: #{inspect(other)}"
         )
     end
+  end
+
+  defp run_bounded(dir, args, timeout) do
+    git = System.find_executable("git")
+
+    port =
+      Port.open({:spawn_executable, git}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: args,
+        cd: dir,
+        env: [{~c"GIT_TERMINAL_PROMPT", ~c"0"}]
+      ])
+
+    {:os_pid, pid} = Port.info(port, :os_pid)
+    deadline = System.monotonic_time(:millisecond) + timeout
+    await_exit(port, pid, deadline)
+  rescue
+    error -> {:error, error}
+  end
+
+  defp await_exit(port, pid, deadline) do
+    left = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      {^port, {:data, _}} -> await_exit(port, pid, deadline)
+      {^port, {:exit_status, status}} -> {:ok, status}
+    after
+      left ->
+        System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
+        catch_close(port)
+        {:error, :timeout}
+    end
+  end
+
+  defp catch_close(port) do
+    Port.close(port)
   rescue
     _ -> :ok
   end
