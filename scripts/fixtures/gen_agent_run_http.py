@@ -4179,6 +4179,31 @@ STUCK_SCENARIOS = [
         ],
     },
     {
+        # True == 1 in Python: a client tool's calls that differ only so are
+        # the same action, four times.
+        "name": "stuck: true and 1 are the same value",
+        "llm": [
+            tool_reply([call(f"b0{i}", "qa_panel", {"view": "files", "anything": [True] if i % 2 else [1], "ratio": 1 if i % 2 else 1.0})], i)
+            for i in range(1, 5)
+        ]
+        + [completion("Done.", 5)],
+        "steps": [
+            create("create", "first", "Show files.", tools=["think"], client_tools=[QA_PANEL]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # The same for a failing call: False == 0.
+        "name": "stuck: false and 0 are the same failing call",
+        "llm": [tool_reply([call(f"z0{i}", "nope", {"on": False} if i % 2 else {"on": 0})], i) for i in range(1, 6)],
+        "steps": [
+            create("create", "first", "Try.", tools=["think"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
         # A client tool's own `summary` stays in the compared arguments.
         "name": "stuck: a client tool's own summary",
         "llm": [

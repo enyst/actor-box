@@ -387,11 +387,15 @@ defmodule ActorBox.Agent.StuckDetector do
   ## _event_eq
 
   # Fields compare as Python's == compares them: dicts by key, whatever
-  # the order their keys were written in; lists in order.
+  # the order their keys were written in; lists in order; a bool as the
+  # number it is (True == 1 == 1.0). Erlang's == already takes 1 == 1.0,
+  # in maps and lists too.
   defp same?(a, b, field), do: norm(Object.get(a, field)) == norm(Object.get(b, field))
 
   defp norm(%Object{pairs: pairs}), do: Map.new(pairs, fn {k, v} -> {k, norm(v)} end)
   defp norm(list) when is_list(list), do: Enum.map(list, &norm/1)
+  defp norm(true), do: 1
+  defp norm(false), do: 0
   defp norm(value), do: value
 
   defp eq?(a, b, has_summary?) do
