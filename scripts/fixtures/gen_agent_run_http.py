@@ -4126,6 +4126,128 @@ def verdict(score, complete, missing, n):
 
 # The /goal loop (EventService.start_goal_loop): the objective sent, a run,
 # the agent's own LLM judging the transcript, a followup per round.
+
+# The SDK's StuckDetector (stuck_detection on, as every create has it by
+# default): the run loop stops a conversation that repeats itself.
+STUCK_SCENARIOS = [
+    {
+        "name": "stuck: the same action and observation four times",
+        "llm": [tool_reply([call(f"s0{i}", "think", {"thought": "Check the plan again."})], i) for i in range(1, 5)]
+        + [completion("Done.", 5)],
+        "steps": [
+            create("create", "first", "Plan it.", tools=["think"]),
+            wait("first"),
+            http("stuck", A + "/{first}"),
+            http("resumed: a fresh window", A + "/{first}/run", "POST"),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "stuck: a failing call is nudged, then stops the run",
+        "llm": [tool_reply([call(f"e0{i}", "think", {"idea": "x"})], i) for i in range(1, 6)],
+        "steps": [
+            create("create", "first", "Think.", tools=["think"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "stuck: two actions alternating",
+        "llm": [
+            tool_reply([call(f"a0{i}", "think", {"thought": "Left." if i % 2 else "Right."})], i)
+            for i in range(1, 7)
+        ],
+        "steps": [
+            create("create", "first", "Decide.", tools=["think"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # Arguments compare as dicts: the key order the model wrote does not
+        # make two calls differ.
+        "name": "stuck: reordered arguments are the same call",
+        "llm": [
+            tool_reply([call(f"r0{i}", "nope", '{"a": 1, "b": {"x": 1, "y": 2}}' if i % 2 else '{"b": {"y": 2, "x": 1}, "a": 1}')], i)
+            for i in range(1, 6)
+        ],
+        "steps": [
+            create("create", "first", "Try.", tools=["think"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # True == 1 in Python: a client tool's calls that differ only so are
+        # the same action, four times.
+        "name": "stuck: true and 1 are the same value",
+        "llm": [
+            tool_reply([call(f"b0{i}", "qa_panel", {"view": "files", "anything": [True] if i % 2 else [1], "ratio": 1 if i % 2 else 1.0})], i)
+            for i in range(1, 5)
+        ]
+        + [completion("Done.", 5)],
+        "steps": [
+            create("create", "first", "Show files.", tools=["think"], client_tools=[QA_PANEL]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # The same for a failing call: False == 0.
+        "name": "stuck: false and 0 are the same failing call",
+        "llm": [tool_reply([call(f"z0{i}", "nope", {"on": False} if i % 2 else {"on": 0})], i) for i in range(1, 6)],
+        "steps": [
+            create("create", "first", "Try.", tools=["think"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A client tool's own `summary` stays in the compared arguments.
+        "name": "stuck: a client tool's own summary",
+        "llm": [
+            tool_reply(
+                [call(f"p0{i}", "panel", {"summary": f"Panel {i}", "width": "wide", "height": 1} if i % 2 else {"summary": f"Panel {i}", "width": 1, "height": "tall"})],
+                i,
+            )
+            for i in range(1, 7)
+        ]
+        + [completion("Done.", 7)],
+        "steps": [
+            create(
+                "create",
+                "first",
+                "Show panels.",
+                tools=["think"],
+                client_tools=[
+                    {
+                        "name": "panel",
+                        "description": "Show a panel.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"summary": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}},
+                            "required": ["summary", "width", "height"],
+                        },
+                    }
+                ],
+            ),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "stuck: detection off",
+        "llm": [tool_reply([call(f"o0{i}", "think", {"thought": "Again."})], i) for i in range(1, 6)]
+        + [completion("Done.", 6)],
+        "steps": [
+            create("create", "first", "Loop.", tools=["think"], stuck_detection=False),
+            wait("first"),
+            http("finished", A + "/{first}"),
+        ],
+    },
+]
+
 GOAL_SCENARIOS = [
     {
         "name": "a goal met in the second round",
@@ -5328,7 +5450,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

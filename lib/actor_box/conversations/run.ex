@@ -61,7 +61,7 @@ defmodule ActorBox.Conversations.Run do
 
   alias ActorBox.LLM.Router
   alias ActorBox.MCP
-  alias ActorBox.Agent.{Condenser, Confirmation, Prompt, ToolCalls, Tools}
+  alias ActorBox.Agent.{Condenser, Confirmation, Prompt, StuckDetector, ToolCalls, Tools}
 
   alias ActorBox.Conversations.{
     AutoTitle,
@@ -722,6 +722,22 @@ defmodule ActorBox.Conversations.Run do
                 {:error, _} -> {:ok, entry}
               end
 
+            # _resume_if_stuck: a stuck conversation's run starts a fresh
+            # detection window.
+            entry =
+              if status(entry) == "stuck",
+                do:
+                  Map.put(
+                    entry,
+                    :stuck,
+                    StuckDetector.mark_resumed(
+                      Map.get(entry, :stuck, StuckDetector.new()),
+                      conv_dir,
+                      entry.state
+                    )
+                  ),
+                else: entry
+
             # A run while a step waits for confirmation approves it
             # ("pending actions confirmed"): its actions run first.
             entry =
@@ -822,13 +838,21 @@ defmodule ActorBox.Conversations.Run do
       section(hex, fn dir, cipher, entry ->
         conv_dir = Path.join(dir, hex)
 
-        pending =
+        {entry, stuck} =
           if status(entry) in ["paused", "stuck", "finished", "error"],
+            do: {entry, :ok},
+            else: check_stuck(dir, hex, cipher, entry)
+
+        pending =
+          if status(entry) in ["paused", "stuck", "finished", "error"] or stuck == :stuck,
             do: [],
             else: pending(conv_dir, entry)
 
         cond do
           status(entry) in ["paused", "stuck", "finished", "error"] ->
+            :stop
+
+          stuck == :stuck ->
             :stop
 
           pending != [] ->
@@ -846,6 +870,7 @@ defmodule ActorBox.Conversations.Run do
                  ) do
               {:ok, ready} ->
                 {entry, ready} = route(entry, ready)
+                entry = Map.put(entry, :summary_tools, summary_tools(ready.tools))
                 Loaded.put(dir, hex, entry)
                 last = Model.get(entry.state, "last_user_message_id")
 
@@ -881,6 +906,85 @@ defmodule ActorBox.Conversations.Run do
       _ ->
         :ok
     end
+  end
+
+  # _check_stuck_or_nudge, before each step of a conversation with
+  # stuck_detection on: a repeating action-error streak nudges the model
+  # once (an `environment` message, and the step goes on); a stuck pattern
+  # sets `stuck` and ends the run.
+  defp check_stuck(dir, hex, cipher, entry) do
+    if Model.get(entry.state, "stuck_detection") == false do
+      {entry, :ok}
+    else
+      conv_dir = Path.join(dir, hex)
+      memory = Map.get(entry, :stuck, StuckDetector.new())
+      summary_tools = Map.get(entry, :summary_tools, MapSet.new())
+
+      case StuckDetector.check(memory, conv_dir, entry.state, &MapSet.member?(summary_tools, &1)) do
+        {:nudge, text, memory} ->
+          entry = Map.put(entry, :stuck, memory)
+          {entry, _} = append(conv_dir, entry, environment_message(text), cipher)
+          Loaded.put(dir, hex, entry)
+          {entry, :ok}
+
+        :stuck ->
+          Logger.warning("Stuck pattern detected.")
+          entry = Lifecycle.set_field(conv_dir, entry, "execution_status", "stuck", cipher)
+          Loaded.put(dir, hex, entry)
+          {entry, :stuck}
+
+        :ok ->
+          {entry, :ok}
+      end
+    end
+  end
+
+  # The tools that declare a `summary` parameter of their own
+  # (`_tool_has_summary_param`), remembered from the last step's tools.
+  defp summary_tools(tools) do
+    for tool <- tools, own_summary?(tool), into: MapSet.new(), do: tool.name
+  end
+
+  defp own_summary?(tool) do
+    schema =
+      cond do
+        tool.mcp != nil -> Object.get(tool.mcp.mcp_tool, "inputSchema")
+        Object.get(tool.event, "kind") == "ClientTool" -> Object.get(tool.event, "input_schema")
+        true -> nil
+      end
+
+    properties =
+      case schema do
+        %Object{} ->
+          Object.get(schema, "properties")
+
+        nil ->
+          case Object.get(tool.event, "action_type") do
+            nil -> nil
+            action_type -> action_type |> Model.definition() |> Object.get("properties")
+          end
+      end
+
+    match?(%Object{}, properties) and Object.has_key?(properties, "summary")
+  rescue
+    _ -> false
+  end
+
+  defp environment_message(text) do
+    PyJSON.object(
+      id: EventLog.uuid4(),
+      timestamp: EventLog.timestamp(),
+      source: "environment",
+      llm_message:
+        PyJSON.object(
+          role: "user",
+          content: [PyJSON.object(cache_prompt: false, type: "text", text: text)],
+          thinking_blocks: []
+        ),
+      activated_skills: [],
+      extended_content: [],
+      kind: "MessageEvent"
+    )
   end
 
   defp agent_call(hex, call, last_user_message_id, iteration) do

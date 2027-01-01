@@ -795,7 +795,8 @@ Not matched:
   text is LiteLLM's when the error body carries a message, else
   `HTTP <status>: <body>`. Context-window and malformed-history errors
   are told apart and handed to the condenser (see "the condenser" below);
-  stuck detection, budgets (`max_budget_per_run`) and hooks do not act.
+  budgets (`max_budget_per_run`) and hooks do not act. Stuck detection
+  does (`ActorBox.Agent.StuckDetector`, see "Stuck detection" below).
 - Only what the recording shows is checked byte for byte: an
   `openai/` model on a custom `base_url`. Reasoning effort, prompt caching
   (`cache_control` markers, which `caching_prompt` adds for Anthropic
@@ -2288,10 +2289,8 @@ their own, after the member's tags are written:
 - A member the coordinator started stops on the user. Waiting for
   confirmation, an error or stuck wake the coordinator (the action, the
   error or the last message follows); a pause is saved without a run.
-  The `stuck` notice is ported, but actor-box's run loop has no stuck
-  detector yet (the SDK's `StuckDetector`: Python stops a worker after
-  four identical actions), so a worker never reaches that status and
-  only confirmation and errors wake the coordinator end to end.
+  A stuck worker is one the run loop's stuck detector stopped (see
+  "Stuck detection").
 - The user writes to a member: a copy is saved in the coordinator without
   a run. Awareness notes (these copies, and others like them) never start
   a turn of their own (`TurnTracker`'s check).
@@ -2497,3 +2496,31 @@ and the tool schemas gained the channel and artifact-comment tools:
 
 `/docs` and `/redoc` are FastAPI's generated HTML pages; the Python feature
 map leaves them unmapped, and actor-box answers them with 501 for now.
+
+## Stuck detection
+
+`ActorBox.Agent.StuckDetector` ports the SDK's `StuckDetector`, which the
+run loop asks before each step of a conversation with `stuck_detection`
+on (the default; `LocalConversation._check_stuck_or_nudge`). It reads the
+last 20 events of the active branch (more for a wide action-error
+streak), after the last user message and after the point a stuck
+conversation was resumed, with the SDK's default thresholds: the same
+action and observation 4 times; the same failing call more than 3 times
+(at exactly 3 the model gets one `environment` nudge per streak); 3
+agent messages in a row; two actions and observations alternating, 6 of
+each. A stuck pattern sets `stuck` and ends the run; a run of a stuck
+conversation starts a fresh window (`mark_resumed`). The detector's
+memory lives with the loaded conversation, as the SDK keeps it on its
+`LocalConversation`. Events compare as Python's `==` compares them:
+objects by key, whatever order the model wrote the keys in, lists in
+order, a boolean as the number it equals (`True == 1 == 1.0`). Which tools declare a `summary` of their own (kept when invalid
+calls are compared; for a client or MCP tool, read from its input
+schema) is remembered from the last step's tools, so the first check of
+a run treats none as declaring one.
+
+Recorded: "stuck: the same action and observation four times" (and a
+resume that finishes), "stuck: a failing call is nudged, then stops the
+run", "stuck: two actions alternating", "stuck: detection off", "stuck:
+reordered arguments are the same call", "stuck: a client tool's own
+summary", "stuck: true and 1 are the same value", "stuck: false and 0 are
+the same failing call".
