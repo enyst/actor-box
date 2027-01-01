@@ -42,6 +42,8 @@ defmodule ActorBox.AgentRunHTTPTest do
   @fixed_hex Enum.map(@fixed, &String.replace(&1, "-", ""))
 
   @time ~r/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?/
+  # find_conversations' "last active YYYY-MM-DD HH:MM UTC".
+  @last_active ~r/last active \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/
   @uuid ~r/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
   @hex32 ~r/(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])/
   @latency ~r/"(latency|timestamp)": ?[0-9][0-9.e\-]*/
@@ -920,6 +922,7 @@ defmodule ActorBox.AgentRunHTTPTest do
       end)
 
     text = Regex.replace(@time, text, "{time}")
+    text = Regex.replace(@last_active, text, "last active {time} UTC")
     text = Regex.replace(@hostname, text, "\\1{hostname}\\2")
     text = Regex.replace(@username, text, "\\1{username}\\2")
 

@@ -239,7 +239,8 @@ defmodule ActorBox.Projects.Prompts do
   @lead ~r/\A[\s\x{1c}-\x{1f}\x{85}]+/u
   @trail ~r/[\s\x{1c}-\x{1f}\x{85}]+\z/u
 
-  defp py_split(text), do: String.split(text, @space, trim: true)
+  @doc false
+  def py_split(text), do: String.split(text, @space, trim: true)
   @doc false
   def py_strip(text), do: text |> py_rstrip() |> then(&Regex.replace(@lead, &1, ""))
   defp py_rstrip(text), do: Regex.replace(@trail, text, "")

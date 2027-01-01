@@ -2237,7 +2237,7 @@ coordinator, the board). The worker's profile points at the fake model's
 worker lane.
 
 Not ported: an ordinary child conversation (a parent outside a project:
-501), `find_conversations`, and a worker in a worktree (a workspace that
+501) and a worker in a worktree (a workspace that
 is a repository with commits answers 501, as every worktree start does).
 
 ### The project tools
@@ -2496,6 +2496,35 @@ and the tool schemas gained the channel and artifact-comment tools:
 
 `/docs` and `/redoc` are FastAPI's generated HTML pages; the Python feature
 map leaves them unmapped, and actor-box answers them with 501 for now.
+
+## Conversation mentions
+
+`ActorBox.Tools.ConversationMentions` runs `find_conversations` and
+`read_conversation` (openhands-tools `conversation_mentions/impl.py`).
+A profile can pick either; a project's coordinator has both and its
+workers `read_conversation`. As in Python, they read this server's own
+routes with the internal credential, in process:
+
+- `find_conversations` pages through `GET /api/conversations/search`
+  (100 a page, newest activity first, at most 5 pages) for titles that
+  hold every word of the query, lower-cased, leaving out the calling
+  conversation; each line is a mention link, the status and the minute it
+  was last active.
+- `read_conversation` takes the first id in its text (a mention or a bare
+  id, with or without dashes), reads the record and the latest messages,
+  agent actions and message edits, and shows the latest `limit` messages
+  and `finish` texts oldest first, each cut at 2000 characters. An unknown
+  id is "There is no conversation <hex>."
+
+A refused request reads "the server answered <status>: <detail>", one
+that takes longer than 30 seconds "the server did not answer within 30
+seconds", as in Python.
+
+Recorded: "conversation mentions: find and read" (a query in another case
+and order, the latest two, no match, a mention in a sentence, an upper-case
+id, a long message cut, a conversation with no messages, an unknown id,
+text with no id, a limit out of range). The recorder normalizes the
+"last active" minute as `{time}`.
 
 ## Stuck detection
 

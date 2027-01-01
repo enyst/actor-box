@@ -809,7 +809,8 @@ defmodule ActorBox.Tools.Project do
 
   # The router in a process of its own, so that a slow route can be given
   # up on; a crash there is the 500 Python's server would answer.
-  defp dispatch(method, path, headers, body, timeout) do
+  @doc false
+  def dispatch(method, path, headers, body, timeout) do
     parent = self()
     ref = make_ref()
 
@@ -843,7 +844,8 @@ defmodule ActorBox.Tools.Project do
 
   # response_detail: a string detail as is, another detail as json.dumps
   # writes it, else the body's first 500 characters.
-  defp response_detail(raw, decoded) do
+  @doc false
+  def response_detail(raw, decoded) do
     case decoded do
       %Object{} = body ->
         case Object.get(body, "detail") do
@@ -879,7 +881,8 @@ defmodule ActorBox.Tools.Project do
 
   # uuid.UUID(hex): "urn:" and "uuid:" dropped, braces stripped, dashes
   # removed, 32 characters that int(..., 16) reads.
-  defp py_uuid_hex(text) do
+  @doc false
+  def py_uuid_hex(text) do
     text =
       text
       |> String.replace("urn:", "")
