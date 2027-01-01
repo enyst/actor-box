@@ -1365,6 +1365,23 @@
    "compact": false,
    "by_name": false
   },
+  "AskUserAnswerRequest": {
+   "fields": [
+    "ask_id",
+    "option_index",
+    "text"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "AskUserForConversationAction": {
    "fields": [
     "question",
@@ -16506,6 +16523,41 @@
       "default": null
      }
     },
+    "type": "object"
+   },
+   "AskUserAnswerRequest": {
+    "properties": {
+     "ask_id": {
+      "type": "string"
+     },
+     "option_index": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "text": {
+      "anyOf": [
+       {
+        "maxLength": 10000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
+    "required": [
+     "ask_id"
+    ],
     "type": "object"
    },
    "ConfirmationResponseRequest": {

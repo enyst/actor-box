@@ -100,7 +100,7 @@ defmodule ActorBox.Agent.Confirmation do
     tool = Enum.find(tools, &(&1.name == Object.get(action, "tool_name")))
 
     kind in ["FinishAction", "ThinkAction"] or
-      (tool != nil and Object.get(tool.event, "ends_turn") == true and
+      (tool != nil and Object.get(tool.event, "kind") == "AskUserTool" and
          match?(%Object{}, Object.get(tool.event, "annotations")) and
          Object.get(Object.get(tool.event, "annotations"), "readOnlyHint") == true)
   end

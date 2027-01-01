@@ -685,8 +685,23 @@ def make_config(root, config):
     )
 
 
+ASK_REF = re.compile(r"\{ask:(\w+)\}")
+
+
+def latest_ask(root, name):
+    """The id of the latest `ask_user` call saved in conversation `name`."""
+    events = Path(root) / "conversations" / HEX[name] / "events"
+    found = None
+    for path in sorted(events.glob("event-*.json")):
+        event = json.loads(path.read_text())
+        if event.get("kind") == "ActionEvent" and event.get("tool_name") == "ask_user":
+            found = event["id"]
+    return found
+
+
 def resolve(text, root, llm_url):
     text = text.replace("{root}", str(root)).replace("{llm}", llm_url)
+    text = ASK_REF.sub(lambda m: latest_ask(root, m.group(1)) or "", text)
     for name in IDS:
         text = text.replace("{dashed:" + name + "}", IDS[name])
         text = text.replace("{" + name + "}", HEX[name])
@@ -1009,8 +1024,8 @@ def run_ordered(fake, scenario):
             scenario.get("retried", False),
             scenario.get("paused_in_wait", False),
             "title_llm" in scenario,
-            judge_turns(scenario) if scenario in GOAL_SCENARIOS else frozenset(),
-            scenario in GOAL_SCENARIOS,
+            judge_turns(scenario) if scenario in GOAL_SCENARIOS or scenario.get("goal") else frozenset(),
+            scenario in GOAL_SCENARIOS or scenario.get("goal", False),
         ):
             return result
     raise SystemExit(f"{scenario['name']}: the stats update never came right before the reply")
@@ -4274,6 +4289,145 @@ STUCK_SCENARIOS = [
 ]
 
 
+# Decision cards (experimental `ask_user`): the agent's `ask_user` call ends
+# its turn; POST ask_user/answer saves the tap and runs the agent.
+ASK_ON = http("turn decision cards on", "/api/settings/experimental/ask_user", "PATCH", {"enabled": True})
+ASK_OFF = http("turn decision cards off", "/api/settings/experimental/ask_user", "PATCH", {"enabled": False})
+ASK_ARGS = {
+    "summary": "Ask which colour",
+    "question": "Pick a colour for the logo?",
+    "options": [{"label": "Red", "consequence": "The logo turns red."}, {"label": "Blue"}],
+    "recommended": 1,
+}
+ANSWER = A + "/{first}/ask_user/answer"
+
+ASK_SCENARIOS = [
+    {
+        "name": "ask_user: a card, then a tap",
+        "llm": [tool_reply([call("q01", "ask_user", ASK_ARGS)], 1), completion("Blue it is.", 2)],
+        "steps": [
+            ASK_ON,
+            create("create", "first", "Make a logo.", tools=["think"]),
+            wait("first"),
+            http("finished, waiting for the answer", A + "/{first}"),
+            http("another question's id", ANSWER, "POST", {"ask_id": "not-the-question", "option_index": 0}),
+            http("no such option", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 2}),
+            # Neither option nor text: pydantic's error quotes the random
+            # ask id, so ask_user_test.exs checks its wording instead.
+            http("a refused body", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": -1}),
+            http("no ask_id", ANSWER, "POST", {"option_index": 0}),
+            http("an unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/ask_user/answer", "POST", {"ask_id": "x", "option_index": 0}),
+            http("an unknown conversation, a refused body", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/ask_user/answer", "POST", {"option_index": -1}),
+            http("not a conversation id", A + "/nope/ask_user/answer", "POST", {"ask_id": "x"}),
+            http("tap the second option, with words", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 1, "text": "  and make it bold  "}, async_=True),
+            wait("first"),
+            http("answered: not waiting any more", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 0}),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "ask_user: one question per response, and a blank label",
+        "llm": [
+            tool_reply([call("q02", "ask_user", {**ASK_ARGS, "options": [{"label": " "}, {"label": "Blue"}]})], 1),
+            tool_reply(
+                [
+                    call("q03", "ask_user", ASK_ARGS),
+                    call("q04", "ask_user", {**ASK_ARGS, "question": "Pick a font?", "recommended": None}),
+                ],
+                2,
+            ),
+            completion("Going with my own pick.", 3),
+        ],
+        "steps": [
+            ASK_ON,
+            create("create", "first", "Make a logo.", tools=["think"]),
+            wait("first"),
+            http("the first question stands", A + "/{first}/events/search?limit=100"),
+            http("the user writes instead", A + "/{first}/events", "POST", {"role": "user", "content": [{"type": "text", "text": "Your pick."}], "run": True}, async_=True),
+            wait("first"),
+            http("the chat answered it", ANSWER, "POST", {"ask_id": "{ask:first}", "text": "Red"}),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # Refused calls (five options; a recommendation past the last
+        # option) are validation errors: no card, the agent goes on.
+        "name": "ask_user: too many options, a recommendation out of range",
+        "llm": [
+            tool_reply([call("q10", "ask_user", {**ASK_ARGS, "options": [{"label": l} for l in "ABCDE"]})], 1),
+            tool_reply([call("q11", "ask_user", {**ASK_ARGS, "recommended": 2})], 2),
+            completion("I will pick myself.", 3),
+        ],
+        "steps": [
+            ASK_ON,
+            create("create", "first", "Make a logo.", tools=["think"]),
+            wait("first"),
+            http("no question waits", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 0}),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A lone question is not held for confirmation (read-only, ends the
+        # turn); with another call beside it, the batch waits.
+        "name": "ask_user: a lone question skips confirmation",
+        "llm": [
+            tool_reply([call("q06", "ask_user", ASK_ARGS)], 1),
+            tool_reply([call("q07", "ask_user", ASK_ARGS), call("q08", "think", {"thought": "Hm."})], 2),
+        ],
+        "steps": [
+            ASK_ON,
+            create("create, always confirm", "first", "Make a logo.", tools=["think"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            wait("first"),
+            http("asked, not waiting for confirmation", A + "/{first}"),
+            http("answer", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 0}, async_=True),
+            wait("first"),
+            http("two calls wait", A + "/{first}"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # GoalAsked: a round that ends on a question stops the loop before
+        # the judge; the user answers, then resumes.
+        "name": "ask_user: a goal stopped by a question, then resumed",
+        "goal": True,
+        "llm": [
+            tool_reply([call("q09", "ask_user", ASK_ARGS)], 1),
+            completion("Blue chosen.", 2),
+            completion("Logo done.", 3),
+            verdict(1.0, True, "", 4),
+        ],
+        "steps": [
+            ASK_ON,
+            create("create", "first", tools=["think"]),
+            http("start a goal", A + "/{first}/goal", "POST", {"objective": "Make a logo.", "max_iterations": 3}, async_=True),
+            wait_goal_step("first"),
+            http("stopped on the question", A + "/{first}/events/search?limit=100"),
+            http("answer", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 1}, async_=True),
+            wait("first"),
+            http("resume", A + "/{first}/goal/resume", "POST", async_=True),
+            wait_goal_step("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "ask_user: cards off, then an archived conversation",
+        "llm": [tool_reply([call("q05", "ask_user", ASK_ARGS)], 1)],
+        "steps": [
+            ASK_ON,
+            create("create", "first", "Make a logo.", tools=["think"]),
+            wait("first"),
+            ASK_OFF,
+            http("cards off", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 0}),
+            http("cards off, a refused body", ANSWER, "POST", {"option_index": -1}),
+            ASK_ON,
+            http("archive", A + "/{first}/archive", "POST"),
+            http("archived", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 0}),
+            http("archived, a refused body", ANSWER, "POST", {"option_index": -1}),
+        ],
+    },
+]
+
+
 MENTION_TOOLS = ["find_conversations", "read_conversation"]
 
 MENTION_SCENARIOS = [
@@ -5583,7 +5737,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

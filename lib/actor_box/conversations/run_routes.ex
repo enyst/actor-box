@@ -20,7 +20,20 @@ defmodule ActorBox.Conversations.RunRoutes do
   """
 
   alias ActorBox.{PyJSON, Requests}
-  alias ActorBox.Conversations.{API, Goal, Lifecycle, Loaded, Run, Sender, Store}
+  alias ActorBox.PyJSON.Object
+
+  alias ActorBox.Conversations.{
+    API,
+    AskUser,
+    EventLog,
+    Goal,
+    Lifecycle,
+    Loaded,
+    Run,
+    Sender,
+    Store
+  }
+
   alias ActorBox.Settings.Model
 
   @awaits_confirmation "Message saved, but a step waits for confirmation. Send it again with the same message_id after the decision."
@@ -191,6 +204,118 @@ defmodule ActorBox.Conversations.RunRoutes do
       else
         {:error, response} -> response
       end
+    end
+  end
+
+  @doc """
+  `POST /api/conversations/{conversation_id}/ask_user/answer`
+  (`answer_ask_user`): an archived conversation is refused (410) and an
+  unknown one a 404 before the body is read; then the `ask_user` feature
+  (409 when off). `LocalConversation.answer_ask` saves an
+  `AskUserAnswerEvent` for the pending question (400 when `ask_id` is not
+  it, or the option does not exist), then the message the agent reads is
+  sent and the agent runs (the message saved, then 429 when the server is
+  full). The saved event is the answer.
+  """
+  def answer_ask(conversation_id, body, author \\ nil) do
+    with {:ok, hex} <- API.uuid(conversation_id, ["path", "conversation_id"]),
+         {dir, _cipher, catalog} = API.catalog(),
+         true <- Map.has_key?(catalog.records, hex) or conversation_not_found(hex),
+         false <- Store.archived?(dir, hex) and Lifecycle.archived_response() do
+      with_body(conversation_id, "AskUserAnswerRequest", body, fn hex, request ->
+        with nil <-
+               ActorBox.Settings.Experimental.require("ask_user", "Decision cards are turned off") do
+          Lifecycle.with_woken(
+            hex,
+            fn dir, cipher, entry -> answer_woken(dir, hex, cipher, entry, request, author) end,
+            conversation_not_found(hex)
+          )
+        end
+      end)
+    else
+      # Both dependencies (refuse_archived, get_event_service) read the path.
+      {:error, path_errors} ->
+        body_errors =
+          case Requests.body("AskUserAnswerRequest", body) do
+            {:errors, errors} -> errors
+            _ -> []
+          end
+
+        Requests.unprocessable(path_errors ++ path_errors ++ body_errors)
+
+      response ->
+        response
+    end
+  end
+
+  defp answer_woken(dir, hex, cipher, entry, request, author) do
+    conv_dir = Path.join(dir, hex)
+    ask_id = Model.get(request, "ask_id")
+    option = Model.get(request, "option_index")
+    text = Model.get(request, "text")
+
+    saved =
+      Run.locked(conv_dir, fn ->
+        entry = Loaded.get(dir, hex) || entry
+        pending = AskUser.pending(conv_dir, entry.state)
+        words = if is_binary(text), do: ActorBox.Settings.Validators.py_strip(text), else: ""
+        words = if words == "", do: nil, else: words
+
+        cond do
+          pending == nil or pending.ask_id != ask_id ->
+            {:invalid, "That question is not waiting for an answer."}
+
+          option != nil and option >= length(pending.labels) ->
+            {:invalid,
+             "The question has #{length(pending.labels)} options; there is no option #{option}."}
+
+          option == nil and words == nil ->
+            {:invalid, AskUser.no_answer_error(ask_id)}
+
+          true ->
+            event =
+              PyJSON.object(
+                id: EventLog.uuid4(),
+                timestamp: EventLog.timestamp(),
+                source: "user",
+                parent_id: nil,
+                ask_id: ask_id,
+                option_index: option,
+                option_label: if(option != nil, do: Enum.at(pending.labels, option)),
+                text: words,
+                kind: "AskUserAnswerEvent"
+              )
+
+            # Saved without its None fields (the parent stamped), answered
+            # with them.
+            saved = %{event | pairs: Enum.reject(event.pairs, fn {_, v} -> v == nil end)}
+            {entry, written} = Run.append_written(dir, hex, entry, saved, cipher)
+            answer = Object.put(event, "parent_id", Object.get(written, "parent_id"))
+            {:ok, entry, answer, AskUser.answer_text(pending, option, words)}
+        end
+      end)
+
+    case saved do
+      {:invalid, detail} ->
+        {:json, 400, PyJSON.object(detail: detail)}
+
+      {:ok, entry, answer, text} ->
+        # send_message(run=True): a user's message ends a /goal loop going.
+        entry = if Goal.stop(dir, hex), do: Loaded.get(dir, hex) || entry, else: entry
+        message = PyJSON.object(role: "user", content: [PyJSON.object(type: "text", text: text)])
+
+        with {:ok, message} <- Run.message(message, nil),
+             {:ok, _entry} <- Run.deliver(dir, hex, cipher, entry, message, nil, author, nil) do
+          case Run.request(dir, hex) do
+            :ok ->
+              {:json, 200, answer}
+
+            :limit ->
+              {:json, 429, PyJSON.object(detail: saved_over_limit(hex))}
+          end
+        else
+          {:error, response} -> response
+        end
     end
   end
 
