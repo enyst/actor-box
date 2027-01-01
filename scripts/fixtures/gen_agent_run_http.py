@@ -4350,6 +4350,23 @@ ASK_SCENARIOS = [
         ],
     },
     {
+        # Refused calls (five options; a recommendation past the last
+        # option) are validation errors: no card, the agent goes on.
+        "name": "ask_user: too many options, a recommendation out of range",
+        "llm": [
+            tool_reply([call("q10", "ask_user", {**ASK_ARGS, "options": [{"label": l} for l in "ABCDE"]})], 1),
+            tool_reply([call("q11", "ask_user", {**ASK_ARGS, "recommended": 2})], 2),
+            completion("I will pick myself.", 3),
+        ],
+        "steps": [
+            ASK_ON,
+            create("create", "first", "Make a logo.", tools=["think"]),
+            wait("first"),
+            http("no question waits", ANSWER, "POST", {"ask_id": "{ask:first}", "option_index": 0}),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
         # A lone question is not held for confirmation (read-only, ends the
         # turn); with another call beside it, the batch waits.
         "name": "ask_user: a lone question skips confirmation",

@@ -2615,6 +2615,10 @@ With the experimental `ask_user` feature on at launch, the agent gets the
 `ask_user` tool (a project's coordinator gets its `for_conversation`
 variant). Recorded in `agent_run_http.json` (the `ask_user:` scenarios):
 
+- The call is validated as `AskUserAction`: more than four options
+  (`maxItems`, pydantic's `too_long`) or a `recommended` past the last
+  option (`_recommended_exists`) is a validation error the agent reads in
+  the same turn; no card is shown.
 - The call is the card. Its observation says the question is shown, or,
   when an option's label is blank (`str.strip`), is an error the agent
   reads and goes on from.
@@ -2629,7 +2633,8 @@ variant). Recorded in `agent_run_http.json` (the `ask_user:` scenarios):
   an archived conversation is 410 and an unknown one 404 before the body is
   read; a bad path id lists its error twice (two dependencies read it);
   then the body (422), then the feature (409 `Decision cards are turned
-  off`). The question must be the pending one (`find_pending_ask_back` over
+  off`, or `Cannot read the settings file to check the feature flag` when
+  the settings file cannot be read). The question must be the pending one (`find_pending_ask_back` over
   the active branch: the user's own message, or a message saved after an
   `AskUserAnswerEvent`, closes it), else 400; so must the option. Neither
   an option nor words is pydantic's `AskUserAnswerEvent` error (400, its

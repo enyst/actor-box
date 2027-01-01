@@ -39,18 +39,42 @@ defmodule ActorBox.Settings.Experimental do
   `feature_enabled_now`: whether the user has `key` on right now (the
   host's switches in a runtime). An unreadable settings file counts as off.
   """
-  def enabled_now?(key) do
+  def enabled_now?(key), do: switch(key) == :on
+
+  @doc """
+  `require_feature_enabled`'s reading of `key`: `:on`, `:off`, or
+  `:unreadable` when the settings file cannot be read (an OS error).
+  """
+  def switch(key) do
     case host_features() do
       %{} = host ->
-        Map.get(host, key, false) == true
+        if Map.get(host, key, false) == true, do: :on, else: :off
 
       nil ->
         case Store.experimental_features(
                Store.new(Store.default_dir(), ActorBox.Conversations.Store.cipher())
              ) do
-          %{} = switches -> Map.get(switches, key) == true
-          _ -> false
+          %{} = switches -> if Map.get(switches, key) == true, do: :on, else: :off
+          {:error, _} -> :unreadable
         end
+    end
+  end
+
+  @doc """
+  `require_feature_enabled(settings_store, key, off_detail)`: nil when on,
+  else its 409.
+  """
+  def require(key, off_detail) do
+    case switch(key) do
+      :on ->
+        nil
+
+      :off ->
+        {:json, 409, ActorBox.PyJSON.object(detail: off_detail)}
+
+      :unreadable ->
+        {:json, 409,
+         ActorBox.PyJSON.object(detail: "Cannot read the settings file to check the feature flag")}
     end
   end
 

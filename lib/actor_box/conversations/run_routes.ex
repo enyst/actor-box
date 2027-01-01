@@ -223,14 +223,13 @@ defmodule ActorBox.Conversations.RunRoutes do
          true <- Map.has_key?(catalog.records, hex) or conversation_not_found(hex),
          false <- Store.archived?(dir, hex) and Lifecycle.archived_response() do
       with_body(conversation_id, "AskUserAnswerRequest", body, fn hex, request ->
-        if ActorBox.Settings.Experimental.enabled_now?("ask_user") do
+        with nil <-
+               ActorBox.Settings.Experimental.require("ask_user", "Decision cards are turned off") do
           Lifecycle.with_woken(
             hex,
             fn dir, cipher, entry -> answer_woken(dir, hex, cipher, entry, request, author) end,
             conversation_not_found(hex)
           )
-        else
-          {:json, 409, PyJSON.object(detail: "Decision cards are turned off")}
         end
       end)
     else

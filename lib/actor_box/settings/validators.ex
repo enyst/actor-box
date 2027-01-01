@@ -493,6 +493,22 @@ defmodule ActorBox.Settings.Validators do
   end
 
   # MCPTestRequest._strip_name: a blank name is the default one.
+  # AskUserAction._recommended_exists (the coordinator's variant too).
+  def after_model(name, model, data, loc, _ctx)
+      when name in ["AskUserAction", "AskUserForConversationAction"] do
+    recommended = Model.get(model, "recommended")
+    count = length(Model.get(model, "options"))
+
+    if recommended != nil and recommended >= count,
+      do:
+        Model.value_error(
+          loc,
+          "recommended is #{recommended}, but there are only #{count} options (counted from 0).",
+          data
+        ),
+      else: ok(model)
+  end
+
   def after_model("MCPTestRequest", model, _data, _loc, _ctx) do
     name = model |> Model.get("name") |> py_strip()
     ok(Model.put(model, "name", if(name == "", do: "test-server", else: name)))
