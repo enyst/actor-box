@@ -284,6 +284,73 @@ defmodule ActorBox.AgentRunTest do
     FakeLLM.stop(fake)
   end
 
+  # ParallelToolExecutor._run_safe: whatever an executor raises, throws or
+  # exits with becomes an internal error for that call; its sibling still
+  # runs, the model reads both results in order, and the turn finishes.
+  for {kind, fault} <- [
+        raise: quote(do: fn -> raise "boom" end),
+        throw: quote(do: fn -> throw(:boom) end),
+        exit: quote(do: fn -> exit(:boom) end)
+      ] do
+    test "a tool that #{kind}s gives an internal error and the turn goes on", ctx do
+      Application.put_env(:actor_box, :tool_faults, %{"think" => unquote(fault)})
+      on_exit(fn -> Application.delete_env(:actor_box, :tool_faults) end)
+
+      calls = [
+        PyJSON.object(
+          id: "call_1",
+          type: "function",
+          function: PyJSON.object(name: "think", arguments: ~s({"thought":"Hmm."}))
+        ),
+        PyJSON.object(
+          id: "call_2",
+          type: "function",
+          function: PyJSON.object(name: "task_tracker", arguments: ~s({"command":"view"}))
+        )
+      ]
+
+      fake =
+        FakeLLM.start([
+          completion(
+            PyJSON.object(role: "assistant", content: nil, tool_calls: calls),
+            "tool_calls"
+          ),
+          completion(PyJSON.object(role: "assistant", content: "Done."))
+        ])
+
+      create(ctx, fake, "Think, then look.", [], ["think", "task_tracker"])
+      wait(ctx)
+
+      assert status(ctx) == "finished"
+      [error] = kinds(ctx, "AgentErrorEvent")
+      assert Object.get(error, "tool_call_id") == "call_1"
+      classification = Object.get(error, "classification")
+      assert Object.get(classification, "kind") == "internal"
+      assert Object.get(classification, "retryable") == false
+      assert Object.get(error, "error") =~ "Error executing tool 'think': "
+      [observation] = kinds(ctx, "ObservationEvent")
+      assert Object.get(observation, "tool_call_id") == "call_2"
+
+      [_, second] = FakeLLM.requests(fake)
+      {:ok, body} = PyJSON.decode(second.body)
+
+      assert [{"call_1", error_text}, {"call_2", _}] =
+               for(
+                 message <- Object.get(body, "messages"),
+                 Object.get(message, "role") == "tool",
+                 do: {Object.get(message, "tool_call_id"), Object.get(message, "content")}
+               )
+
+      assert inspect(error_text) =~ "Error executing tool 'think'"
+
+      assert [message] =
+               kinds(ctx, "MessageEvent") |> Enum.filter(&(Object.get(&1, "source") == "agent"))
+
+      assert message |> Object.get("llm_message") |> Object.get("content") |> inspect() =~ "Done."
+      FakeLLM.stop(fake)
+    end
+  end
+
   # Python's step holds the state lock while its tools run, but the event
   # history is read without it: a writer's search answers during a long
   # terminal command, as the status read does.
@@ -498,17 +565,22 @@ defmodule ActorBox.AgentRunTest do
     )
   end
 
-  defp create(ctx, fake, text, llm_extra \\ []) do
+  defp create(ctx, fake, text, llm_extra \\ [], tools \\ nil) do
     llm =
       PyJSON.object(
         [model: "openai/fake-model", base_url: fake.url <> "/v1", api_key: "sk-fake"] ++ llm_extra
       )
 
+    settings =
+      if tools,
+        do: PyJSON.object(llm: llm, tools: Enum.map(tools, &PyJSON.object(name: &1))),
+        else: PyJSON.object(llm: llm)
+
     body =
       PyJSON.object(
         conversation_id: @id,
         workspace: PyJSON.object(working_dir: Path.join(ctx.root, "ws")),
-        agent_settings: PyJSON.object(llm: llm),
+        agent_settings: settings,
         autotitle: false,
         initial_message:
           PyJSON.object(role: "user", content: [PyJSON.object(type: "text", text: text)])

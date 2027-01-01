@@ -796,9 +796,10 @@ defmodule ActorBox.Agent.ToolCalls do
   def execute(action_event, context) do
     name = Object.get(action_event, "tool_name")
 
-    # ParallelToolExecutor._run_action: an executor that raises gives an
+    # ParallelToolExecutor._run_safe: an executor that raises gives an
     # internal AgentErrorEvent and the run goes on.
     try do
+      fault(name)
       run_tool(action_event, name, context)
     rescue
       error ->
@@ -809,6 +810,15 @@ defmodule ActorBox.Agent.ToolCalls do
         message = Exception.format_banner(kind, reason)
         Logger.error("Unexpected error in tool '#{name}': #{message}")
         tool_error(action_event, name, message, @internal)
+    end
+  end
+
+  # A test's fault in one tool's executor (Application env :tool_faults,
+  # tool name => function run before it); none outside tests.
+  defp fault(name) do
+    case Application.get_env(:actor_box, :tool_faults, %{}) do
+      %{^name => fault} -> fault.()
+      _ -> :ok
     end
   end
 
