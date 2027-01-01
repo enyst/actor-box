@@ -73,6 +73,7 @@ defmodule ActorBox.Conversations.Run do
     RunSlots,
     StateLock,
     Store,
+    Reactions,
     Subscribers
   }
 
@@ -611,7 +612,19 @@ defmodule ActorBox.Conversations.Run do
         |> Model.put("leaf_event_id", Object.get(written, "id"))
         |> Model.put("head_is_empty", false)
 
-      {save(conv_dir, %{entry | state: state}, cipher), written}
+      entry = save(conv_dir, %{entry | state: state}, cipher)
+
+      # _flush_pending_reactions: the user's reactions held back while
+      # calls waited join the log once every call is answered.
+      entry =
+        conv_dir
+        |> Reactions.due(entry.state, written)
+        |> Enum.reduce(entry, fn reaction, entry ->
+          {entry, _} = append(conv_dir, entry, reaction, cipher)
+          entry
+        end)
+
+      {entry, written}
     end
   end
 
@@ -1371,7 +1384,7 @@ defmodule ActorBox.Conversations.Run do
     end
   end
 
-  @convertible ~w(SystemPromptEvent MessageEvent ActionEvent ObservationEvent AgentErrorEvent UserRejectObservation CondensationSummaryEvent)
+  @convertible ~w(SystemPromptEvent MessageEvent ActionEvent ObservationEvent AgentErrorEvent UserRejectObservation CondensationSummaryEvent ReactionEvent)
   @error_header "[An error occurred during execution.]\n"
 
   # LLMConvertibleEvent.events_to_messages: user input that came during a
@@ -1567,6 +1580,14 @@ defmodule ActorBox.Conversations.Run do
           tool_message(event, [
             %{type: "text", text: Object.get(event, "error"), cache_prompt: false}
           ])
+        ]
+
+      "ReactionEvent" ->
+        [
+          %{
+            role: "user",
+            content: [%{type: "text", text: Reactions.llm_text(event), cache_prompt: false}]
+          }
         ]
 
       "UserRejectObservation" ->
@@ -1842,7 +1863,10 @@ defmodule ActorBox.Conversations.Run do
       # The project tools read the project from the tags (conv_state.tags).
       tags: tags_object(Model.get(entry.stored, "tags")),
       sources: sources,
-      skills: context_skills(entry.state)
+      skills: context_skills(entry.state),
+      # The reaction tools read the conversation (the view only by id).
+      state: entry.state,
+      view: fn -> branch_view(conv_dir, entry.state).events end
     }
 
     results = Enum.zip(actions, Enum.map(actions, &ToolCalls.execute(&1, context)))
@@ -1853,7 +1877,15 @@ defmodule ActorBox.Conversations.Run do
         {entry, event} = inject_path_rules(entry, action, event, context.working_dir)
         entry = record_invocation(conv_dir, entry, event, cipher)
         {entry, _} = append(conv_dir, entry, event, cipher)
-        entry
+
+        # Observation.follow_up_events, right after it (the agent's reaction).
+        event
+        |> Object.get("observation")
+        |> Reactions.follow_up()
+        |> Enum.reduce(entry, fn follow_up, entry ->
+          {entry, _} = append(conv_dir, entry, follow_up, cipher)
+          entry
+        end)
       end)
 
     entry =

@@ -29,6 +29,7 @@ defmodule ActorBox.Conversations.RunRoutes do
     Goal,
     Lifecycle,
     Loaded,
+    Reactions,
     Run,
     Sender,
     Store
@@ -218,25 +219,73 @@ defmodule ActorBox.Conversations.RunRoutes do
   full). The saved event is the answer.
   """
   def answer_ask(conversation_id, body, author \\ nil) do
+    guarded(conversation_id, "AskUserAnswerRequest", body, fn hex, request ->
+      with nil <-
+             ActorBox.Settings.Experimental.require("ask_user", "Decision cards are turned off") do
+        Lifecycle.with_woken(
+          hex,
+          fn dir, cipher, entry -> answer_woken(dir, hex, cipher, entry, request, author) end,
+          conversation_not_found(hex)
+        )
+      end
+    end)
+  end
+
+  @doc """
+  `POST /api/conversations/{conversation_id}/reactions` (`react_to_message`):
+  as `answer_ask/3` up to the body (`ReactionRequest`); then
+  `LocalConversation.react` under the state lock (400 with its reason when
+  there is no such message). The answer is the `ReactionEvent`: saved, or
+  held back (no `parent_id`) while tool calls wait for their results. It
+  does not run the agent.
+  """
+  def react(conversation_id, body) do
+    guarded(conversation_id, "ReactionRequest", body, fn hex, request ->
+      Lifecycle.with_woken(
+        hex,
+        fn dir, cipher, entry ->
+          conv_dir = Path.join(dir, hex)
+
+          Run.locked(conv_dir, fn ->
+            entry = Loaded.get(dir, hex) || entry
+
+            case Reactions.user_reaction(
+                   conv_dir,
+                   entry.state,
+                   Model.get(request, "emoji"),
+                   Model.get(request, "target_event_id"),
+                   Model.get(request, "removed")
+                 ) do
+              {:error, message} ->
+                {:json, 400, PyJSON.object(detail: message)}
+
+              {:held, event} ->
+                {:json, 200, Reactions.with_parent(event, nil)}
+
+              {:save, event} ->
+                {_entry, written} = Run.append_written(dir, hex, entry, event, cipher)
+                {:json, 200, Reactions.with_parent(event, Object.get(written, "parent_id"))}
+            end
+          end)
+        end,
+        conversation_not_found(hex)
+      )
+    end)
+  end
+
+  # The event routers' dependencies: refuse_archived (410) and
+  # get_event_service (404) before the body; both read the path, so a bad
+  # id lists its error twice.
+  defp guarded(conversation_id, model, body, fun) do
     with {:ok, hex} <- API.uuid(conversation_id, ["path", "conversation_id"]),
          {dir, _cipher, catalog} = API.catalog(),
          true <- Map.has_key?(catalog.records, hex) or conversation_not_found(hex),
          false <- Store.archived?(dir, hex) and Lifecycle.archived_response() do
-      with_body(conversation_id, "AskUserAnswerRequest", body, fn hex, request ->
-        with nil <-
-               ActorBox.Settings.Experimental.require("ask_user", "Decision cards are turned off") do
-          Lifecycle.with_woken(
-            hex,
-            fn dir, cipher, entry -> answer_woken(dir, hex, cipher, entry, request, author) end,
-            conversation_not_found(hex)
-          )
-        end
-      end)
+      with_body(conversation_id, model, body, fun)
     else
-      # Both dependencies (refuse_archived, get_event_service) read the path.
       {:error, path_errors} ->
         body_errors =
-          case Requests.body("AskUserAnswerRequest", body) do
+          case Requests.body(model, body) do
             {:errors, errors} -> errors
             _ -> []
           end

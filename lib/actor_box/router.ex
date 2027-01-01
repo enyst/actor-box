@@ -85,6 +85,7 @@ defmodule ActorBox.Router do
     {"POST", "/api/conversations/{conversation_id}/switch_reasoning_effort"} =>
       :switch_reasoning_effort,
     {"POST", "/api/conversations/{conversation_id}/ask_user/answer"} => :ask_user_answer,
+    {"POST", "/api/conversations/{conversation_id}/reactions"} => :react,
     {"POST", "/api/conversations/{conversation_id}/goal"} => :goal_start,
     {"POST", "/api/conversations/{conversation_id}/goal/stop"} => :goal_stop,
     {"POST", "/api/conversations/{conversation_id}/goal/resume"} => :goal_resume,
@@ -630,6 +631,9 @@ defmodule ActorBox.Router do
           conn.private.principal.on_behalf_of == nil
         )
       )
+
+  defp apply_handler(:react, conn, %{"conversation_id" => id}),
+    do: render(conn, ActorBox.Conversations.RunRoutes.react(id, conn.private[:body]))
 
   defp apply_handler(:ask_user_answer, conn, %{"conversation_id" => id}),
     do:
@@ -1330,6 +1334,7 @@ defmodule ActorBox.Router do
         "conversation_configuration_additions_v1",
         "conversation_model_router_routes_v1",
         "conversation_mcp_install_v1",
+        "conversation_reactions_v1",
         # Projects can be archived, and a project created without a
         # working_dir gets a folder the server makes and removes with it.
         "projects_archive_v1"

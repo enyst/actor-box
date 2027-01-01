@@ -185,11 +185,21 @@ defmodule ActorBox.Conversations.EventLog do
   parent follows `_effective_parent_id` (`"__root__"` ends the branch, a
   missing or lost parent chains to the event before). An unknown leaf or a
   cycle ends the walk. A file that does not decode stands in as an event
-  with no parent.
+  with no parent. With `until` (`walk_back(until=...)`), the walk ends at
+  that event, or as soon as it is behind it; an `until` not in the log
+  yields nothing.
   """
-  def walk_back(conv_dir, leaf_event_id, head_is_empty) do
+  def walk_back(conv_dir, leaf_event_id, head_is_empty, until \\ nil) do
     index = index(conv_dir)
+    stop = if until, do: index_of(index, until), else: 0
 
+    if until != nil and stop == nil,
+      # An `until` missing from the log yields nothing.
+      do: [],
+      else: walk_from(index, leaf_event_id, head_is_empty, stop || 0)
+  end
+
+  defp walk_from(index, leaf_event_id, head_is_empty, stop) do
     leaf =
       cond do
         leaf_event_id != nil -> leaf_event_id
@@ -202,8 +212,9 @@ defmodule ActorBox.Conversations.EventLog do
         nil
 
       {id, seen} ->
+        # With `until`, the walk ends at it, or once it is behind it.
         with false <- MapSet.member?(seen, id),
-             i when is_integer(i) <- index_of(index, id) do
+             i when is_integer(i) and i >= stop <- index_of(index, id) do
           event = raw_at(index, i)
           {event, {effective_parent(index, i, event), MapSet.put(seen, id)}}
         else
@@ -314,6 +325,37 @@ defmodule ActorBox.Conversations.EventLog do
       do: :ets.new(@none_values, [:set, :public, :named_table])
 
     :ok
+  end
+
+  @doc """
+  Hold a user's reaction back (`_pending_reactions`, in memory while the
+  conversation stays loaded: closing it forgets them, as Python's do).
+  """
+  def hold_reaction(conv_dir, event) do
+    key = {Path.expand(conv_dir), :pending_reactions}
+
+    held =
+      case :ets.lookup(@none_values, key) do
+        [{_, held}] -> held
+        [] -> []
+      end
+
+    :ets.insert(@none_values, {key, held ++ [event]})
+  end
+
+  @doc "The held-back reactions, oldest first, without taking them."
+  def held_reactions(conv_dir) do
+    case :ets.lookup(@none_values, {Path.expand(conv_dir), :pending_reactions}) do
+      [{_, held}] -> held
+      [] -> []
+    end
+  end
+
+  @doc "Take the held-back reactions."
+  def take_reactions(conv_dir) do
+    held = held_reactions(conv_dir)
+    :ets.delete(@none_values, {Path.expand(conv_dir), :pending_reactions})
+    held
   end
 
   @doc "Forget the cache of a conversation (`:all`: of every one)."

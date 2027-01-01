@@ -46,8 +46,11 @@ defmodule ActorBox.Agent.Condenser do
         "CondensationRequest" ->
           %{view | request?: true}
 
+        # The agent's own reactions: its react call is already in view.
         "ReactionEvent" ->
-          view
+          if Object.get(event, "source") == "agent",
+            do: view,
+            else: %{view | events: view.events ++ [event]}
 
         kind when kind in @convertible ->
           %{view | events: view.events ++ [event]}
@@ -462,6 +465,11 @@ defmodule ActorBox.Agent.Condenser do
 
       "AgentErrorEvent" ->
         "#{base}\n  Error: #{preview(Object.get(event, "error") || "")}"
+
+      "ReactionEvent" ->
+        verb = if Object.get(event, "removed") == true, do: "removed", else: "reacted"
+
+        "#{base}: #{verb} :#{Object.get(event, "emoji")}: on #{Object.get(event, "target_event_id")}"
 
       "CondensationSummaryEvent" ->
         # LLMConvertibleEvent.__str__: the role and the text.

@@ -6446,6 +6446,23 @@
    "compact": false,
    "by_name": false
   },
+  "ReactionRequest": {
+   "fields": [
+    "emoji",
+    "target_event_id",
+    "removed"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "ReadArtifactAction": {
    "fields": [
     "name",
@@ -16557,6 +16574,40 @@
     },
     "required": [
      "ask_id"
+    ],
+    "type": "object"
+   },
+   "ReactionRequest": {
+    "properties": {
+     "emoji": {
+      "enum": [
+       "eyes",
+       "+1",
+       "white_check_mark",
+       "tada",
+       "thinking_face",
+       "heart"
+      ],
+      "type": "string"
+     },
+     "target_event_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "removed": {
+      "default": false,
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "emoji"
     ],
     "type": "object"
    },

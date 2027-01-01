@@ -74,7 +74,7 @@ from openhands.agent_server.models import (
     UpdateConversationRequest,
 )
 from openhands.sdk.conversation.request import StartConversationRequest
-from openhands.agent_server.models import AskUserAnswerRequest, ConfirmationResponseRequest, SetConfirmationPolicyRequest, SetSecurityAnalyzerRequest
+from openhands.agent_server.models import AskUserAnswerRequest, ReactionRequest, ConfirmationResponseRequest, SetConfirmationPolicyRequest, SetSecurityAnalyzerRequest
 from openhands.agent_server.models import AddMCPServersRequest, AddModelRouterRouteRequest, StartGoalRequest, UpdateSecretsRequest
 from openhands.agent_server.intelligent_ui_router import IntelligentUIUpdate
 from openhands.agent_server.persistence.models import PersistedProjects
@@ -178,6 +178,7 @@ EXTRA_ROOTS = (
     StartConversationRequest,
     UpdateConversationRequest,
     AskUserAnswerRequest,
+    ReactionRequest,
     ConfirmationResponseRequest,
     SetConfirmationPolicyRequest,
     SetSecurityAnalyzerRequest,
