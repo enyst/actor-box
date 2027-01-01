@@ -22,6 +22,8 @@ defmodule ActorBox.Agent.ToolCalls do
   run goes on. `unmatched/1` is `ConversationState.get_unmatched_actions`.
   """
 
+  require Logger
+
   alias ActorBox.Conversations.EventLog
   alias ActorBox.PyErrors
   alias ActorBox.PyJSON
@@ -793,6 +795,47 @@ defmodule ActorBox.Agent.ToolCalls do
   """
   def execute(action_event, context) do
     name = Object.get(action_event, "tool_name")
+
+    # ParallelToolExecutor._run_safe: an executor that raises gives an
+    # internal AgentErrorEvent and the run goes on.
+    try do
+      fault(name)
+      run_tool(action_event, name, context)
+    rescue
+      error ->
+        Logger.error("Unexpected error in tool '#{name}': #{Exception.message(error)}")
+        tool_error(action_event, name, Exception.message(error), @internal)
+    catch
+      kind, reason ->
+        message = Exception.format_banner(kind, reason)
+        Logger.error("Unexpected error in tool '#{name}': #{message}")
+        tool_error(action_event, name, message, @internal)
+    end
+  end
+
+  # A test's fault in one tool's executor (Application env :tool_faults,
+  # tool name => function run before it); none outside tests.
+  defp fault(name) do
+    case Application.get_env(:actor_box, :tool_faults, %{}) do
+      %{^name => fault} -> fault.()
+      _ -> :ok
+    end
+  end
+
+  defp tool_error(action_event, name, message, classification) do
+    PyJSON.object(
+      id: EventLog.uuid4(),
+      timestamp: EventLog.timestamp(),
+      source: "agent",
+      tool_name: name,
+      tool_call_id: Object.get(action_event, "tool_call_id"),
+      error: "Error executing tool '#{name}': #{message}",
+      classification: classification,
+      kind: "AgentErrorEvent"
+    )
+  end
+
+  defp run_tool(action_event, name, context) do
     action = Object.get(action_event, "action")
 
     client? = String.starts_with?(Object.get(action || %Object{}, "kind") || "", "ClientAction_")
@@ -866,16 +909,7 @@ defmodule ActorBox.Agent.ToolCalls do
     case observation do
       {:value_error, message} ->
         # A ValueError from the tool: the agent can correct itself.
-        PyJSON.object(
-          id: EventLog.uuid4(),
-          timestamp: EventLog.timestamp(),
-          source: "agent",
-          tool_name: name,
-          tool_call_id: Object.get(action_event, "tool_call_id"),
-          error: "Error executing tool '#{name}': #{message}",
-          classification: @agent_outcome,
-          kind: "AgentErrorEvent"
-        )
+        tool_error(action_event, name, message, @agent_outcome)
 
       nil ->
         no_executor(action_event, name)
