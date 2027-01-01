@@ -4689,6 +4689,130 @@ WORKTREE_SCENARIOS = [
     },
 ]
 
+# Hook commands: shell, run in the workspace, the event JSON on stdin.
+HOOKS_FILE = {
+    "hooks": {
+        "PreToolUse": [{"matcher": "terminal", "hooks": [{"command": "echo project-pre"}]}],
+        "Stop": [{"hooks": [{"command": "true", "timeout": 5}]}],
+    }
+}
+
+HOOK_SCENARIOS = [
+    {
+        # POST /api/hooks: the project's file (the legacy wrapper and
+        # PascalCase keys) merged with the user's ($OH_PERSISTENCE_DIR), the
+        # project's first; one or the other off; a file that does not
+        # validate, or holds none, is left out.
+        "name": "hooks: the route",
+        "llm": [],
+        "files": {
+            "{root}/ws/first/.openhands/hooks.json": {"text": json.dumps(HOOKS_FILE)},
+            "{root}/persist/hooks.json": {"text": json.dumps({"session_start": [{"hooks": [{"command": "echo user-start", "async": True}]}]})},
+            "{root}/ws/second/.openhands/hooks.json": {"text": json.dumps({"NotAnEvent": []})},
+            "{root}/ws/third/.openhands/hooks.json": {"text": json.dumps({"stop": []})},
+            "{root}/ws/fourth/.openhands/hooks.json": {"text": json.dumps({"pre_tool_use": [{"hooks": [{"type": "prompt"}]}]})},
+        },
+        "steps": [
+            http("both", "/api/hooks", "POST", {"project_dir": "{root}/ws/first"}),
+            http("no user hooks", "/api/hooks", "POST", {"project_dir": "{root}/ws/first", "load_user_hooks": False}),
+            http("no project hooks", "/api/hooks", "POST", {"project_dir": "{root}/ws/first", "load_project_hooks": False}),
+            http("no project dir", "/api/hooks", "POST", {}),
+            http("an unknown event", "/api/hooks", "POST", {"project_dir": "{root}/ws/second", "load_user_hooks": False}),
+            http("an empty file", "/api/hooks", "POST", {"project_dir": "{root}/ws/third", "load_user_hooks": False}),
+            http("a prompt hook with no prompt", "/api/hooks", "POST", {"project_dir": "{root}/ws/fourth", "load_user_hooks": False}),
+            http("nothing anywhere", "/api/hooks", "POST", {"project_dir": "{root}/ws/fifth", "load_user_hooks": False}),
+            http("a bad body", "/api/hooks", "POST", {"project_dir": 3}),
+        ],
+    },
+    {
+        # SessionStart context (an environment message after the system
+        # prompt); UserPromptSubmit adding context to one message and
+        # blocking another (exit 2, stderr the reason: no step runs).
+        "name": "hooks: session start and user prompt hooks",
+        "llm": [completion("Hello there.", 1)],
+        "steps": [
+            create(
+                "create",
+                "first",
+                "Hello.",
+                hook_config={
+                    "session_start": [{"hooks": [{"command": "echo '{\"additionalContext\": \"The repo uses tabs.\"}'"}]}],
+                    "user_prompt_submit": [
+                        {
+                            "matcher": "*",
+                            "hooks": [
+                                {"command": "if grep -q forbidden; then echo 'No forbidden words.' >&2; exit 2; fi; echo '{\"additionalContext\": \"Be brief.\"}'", "name": "guard"}
+                            ],
+                        }
+                    ],
+                },
+            ),
+            wait("first"),
+            http("a forbidden message", A + "/{first}/events", "POST", message("Say something forbidden."), True),
+            wait("first"),
+            http("the conversation", A + "/{first}"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A blocked message's step counts toward max_iterations: at the
+        # limit the run ends there, and the Stop hook never runs.
+        "name": "hooks: a blocked message at the iteration limit",
+        "llm": [],
+        "steps": [
+            create(
+                "create",
+                "first",
+                "Say something forbidden.",
+                max_iterations=1,
+                hook_config={
+                    "user_prompt_submit": [{"hooks": [{"command": "echo 'No.' >&2; exit 2"}]}],
+                    "stop": [{"hooks": [{"command": "touch stop-ran"}]}],
+                },
+            ),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # PreToolUse denying one call (the model gets the hook's rejection)
+        # and letting another run; PostToolUse seeing the result; a Stop hook
+        # that refuses the first finish (its context goes to the model) and
+        # lets the second through.
+        "name": "hooks: tool hooks and a stop hook",
+        "llm": [
+            tool_reply(
+                [
+                    editor("h01", "create", "{root}/ws/first/secret.txt", file_text="s\n"),
+                    editor("h02", "create", "{root}/ws/first/notes.txt", file_text="n\n"),
+                ],
+                1,
+            ),
+            completion("Done.", 2),
+            completion("Tests pass.", 3),
+        ],
+        "steps": [
+            create(
+                "create",
+                "first",
+                "Write the files.",
+                tools=["file_editor"],
+                hook_config={
+                    "pre_tool_use": [
+                        {"matcher": "file_editor", "hooks": [{"command": "if grep -q secret; then echo '{\"decision\": \"deny\", \"reason\": \"No secrets.\"}'; fi"}]},
+                        {"matcher": "terminal", "hooks": [{"command": "exit 2"}]},
+                    ],
+                    "post_tool_use": [{"matcher": "/file_.*/", "hooks": [{"command": "echo checked; exit 1"}]}],
+                    "stop": [{"hooks": [{"command": "if [ ! -f .stop-once ]; then touch .stop-once; echo '{\"decision\": \"deny\", \"additionalContext\": \"Run the tests first.\"}'; fi"}]}],
+                },
+            ),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+            http("the conversation", A + "/{first}"),
+        ],
+    },
+]
+
 GOAL_SCENARIOS = [
     {
         "name": "a goal met in the second round",
@@ -5891,7 +6015,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS + REACTION_SCENARIOS + WORKTREE_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS + REACTION_SCENARIOS + WORKTREE_SCENARIOS + HOOK_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

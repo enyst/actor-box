@@ -3891,6 +3891,38 @@
    "compact": false,
    "by_name": false
   },
+  "HooksRequest": {
+   "fields": [
+    "project_dir",
+    "load_project_hooks",
+    "load_user_hooks"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
+  "HooksResponse": {
+   "fields": [
+    "hook_config"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "Icon": {
    "fields": [
     "src",
@@ -10133,7 +10165,8 @@
       "default": null
      },
      "command": {
-      "type": "string"
+      "type": "string",
+      "default": ""
      },
      "prompt": {
       "anyOf": [
@@ -10187,9 +10220,6 @@
       "default": null
      }
     },
-    "required": [
-     "command"
-    ],
     "type": "object"
    },
    "HookMatcher": {
@@ -16609,6 +16639,46 @@
     "required": [
      "emoji"
     ],
+    "type": "object"
+   },
+   "HooksRequest": {
+    "properties": {
+     "project_dir": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "load_project_hooks": {
+      "default": true,
+      "type": "boolean"
+     },
+     "load_user_hooks": {
+      "default": true,
+      "type": "boolean"
+     }
+    },
+    "type": "object"
+   },
+   "HooksResponse": {
+    "properties": {
+     "hook_config": {
+      "anyOf": [
+       {
+        "$ref": "#/$defs/HookConfig"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
     "type": "object"
    },
    "ConfirmationResponseRequest": {

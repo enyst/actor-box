@@ -64,9 +64,11 @@ defmodule ActorBox.Conversations.Run do
   alias ActorBox.Agent.{Condenser, Confirmation, Prompt, StuckDetector, ToolCalls, Tools}
 
   alias ActorBox.Conversations.{
+    AskUser,
     AutoTitle,
     EventLog,
     Events,
+    Hooks,
     Lease,
     Lifecycle,
     Loaded,
@@ -379,6 +381,7 @@ defmodule ActorBox.Conversations.Run do
     # author: excluded when None (MessageEvent.author's exclude_if).
     event = if author, do: event, else: Object.delete(event, "author")
 
+    {entry, event} = user_prompt_hooks(conv_dir, entry, event, message, cipher)
     {entry, written} = append(conv_dir, entry, event, cipher)
 
     entry =
@@ -436,8 +439,9 @@ defmodule ActorBox.Conversations.Run do
   # (their metrics in the stats), then Agent.init_state: the
   # SystemPromptEvent, unless the log has one.
   defp ensure_agent_ready(conv_dir, entry, cipher) do
-    with {:ok, entry} <- ensure_plugins_loaded(conv_dir, entry, cipher) do
-      ensure_system_prompt(conv_dir, entry, cipher)
+    with {:ok, entry} <- ensure_plugins_loaded(conv_dir, entry, cipher),
+         {:ok, entry} <- ensure_system_prompt(conv_dir, entry, cipher) do
+      {:ok, inject_session_context(conv_dir, entry, cipher)}
     end
   end
 
@@ -487,7 +491,8 @@ defmodule ActorBox.Conversations.Run do
               entry
             end
 
-          {:ok, Map.put(entry, :plugins_loaded, true)}
+          entry = Map.put(entry, :plugins_loaded, true)
+          {:ok, load_hooks(conv_dir, entry, cipher)}
       end
     end
   end
@@ -862,6 +867,9 @@ defmodule ActorBox.Conversations.Run do
             else: pending(conv_dir, entry)
 
         cond do
+          status(entry) == "finished" and stop_hooks?(conv_dir, entry) ->
+            {:stop_hooks, Hooks.for_event(hook_config(entry), "stop", nil), hook_context(entry)}
+
           status(entry) in ["paused", "stuck", "finished", "error"] ->
             :stop
 
@@ -873,6 +881,17 @@ defmodule ActorBox.Conversations.Run do
             # run first, as a step of their own.
             last = Model.get(entry.state, "last_user_message_id")
             entry = run_batch(dir, hex, cipher, entry, pending)
+            {:pending, next(dir, hex, cipher, entry, last, iteration + 1)}
+
+          blocked = blocked_message(entry) ->
+            # The last user message was blocked by a UserPromptSubmit hook:
+            # the step ends the turn without a call.
+            Logger.info("User message blocked by hook: #{blocked}")
+            entry = pop_blocked(conv_dir, entry, "blocked_messages", last_message(entry), cipher)
+            last = last_message(entry)
+            entry = Lifecycle.set_field(conv_dir, entry, "execution_status", "finished", cipher)
+            entry = Loaded.put(dir, hex, entry)
+            # The step counts toward max_iterations, as every step does.
             {:pending, next(dir, hex, cipher, entry, last, iteration + 1)}
 
           true ->
@@ -902,6 +921,22 @@ defmodule ActorBox.Conversations.Run do
     case prepared do
       {:pending, :continue} ->
         loop(hex, iteration + 1)
+
+      {:stop_hooks, hooks, context} ->
+        # Stop hooks run with the state lock released; a pause or a message
+        # meanwhile is seen before their verdict is.
+        results =
+          Hooks.run_all(
+            hooks,
+            %{event_type: "Stop", metadata: PyJSON.object(reason: "agent_finished")},
+            context,
+            true
+          )
+
+        case section(hex, &after_stop_hooks(&1, hex, &2, &3, results)) do
+          :continue -> loop(hex, iteration)
+          _ -> :ok
+        end
 
       {:condense, plan, call, last_user_message_id} ->
         # prepare_llm_messages: the condenser's Condensation ends the step;
@@ -1690,6 +1725,7 @@ defmodule ActorBox.Conversations.Run do
               {:ok, events} ->
                 {entry, written} =
                   Enum.reduce(events, {entry, []}, fn event, {entry, acc} ->
+                    {entry, event} = pre_tool_hooks(conv_dir, entry, event, cipher)
                     {entry, event} = append(conv_dir, entry, event, cipher)
                     {entry, [event | acc]}
                   end)
@@ -1869,24 +1905,61 @@ defmodule ActorBox.Conversations.Run do
       view: fn -> branch_view(conv_dir, entry.state).events end
     }
 
-    results = Enum.zip(actions, Enum.map(actions, &ToolCalls.execute(&1, context)))
+    # _ActionBatch.prepare: the actions a PreToolUse hook blocked are
+    # taken out of the state (each a state update) and not run.
+    {entry, blocked} =
+      Enum.reduce(actions, {entry, %{}}, fn action, {entry, blocked} ->
+        id = Object.get(action, "id")
+
+        case Object.get(Model.get(entry.state, "blocked_actions") || %Object{}, id) do
+          nil ->
+            {entry, blocked}
+
+          reason ->
+            {pop_blocked(conv_dir, entry, "blocked_actions", id, cipher),
+             Map.put(blocked, id, reason)}
+        end
+      end)
+
+    executable = Enum.reject(actions, &Map.has_key?(blocked, Object.get(&1, "id")))
+    results = Enum.zip(executable, Enum.map(executable, &ToolCalls.execute(&1, context)))
     {ends_turn, results} = ToolCalls.ends_turn(results)
+    by_id = Map.new(results, fn {action, event} -> {Object.get(action, "id"), event} end)
+
+    # _ActionBatch.emit: in the actions' order, a blocked one's rejection.
+    results =
+      for action <- actions do
+        case Map.fetch(blocked, Object.get(action, "id")) do
+          {:ok, reason} -> {action, {:blocked, reason}}
+          :error -> {action, Map.fetch!(by_id, Object.get(action, "id"))}
+        end
+      end
 
     entry =
-      Enum.reduce(results, entry, fn {action, event}, entry ->
-        {entry, event} = inject_path_rules(entry, action, event, context.working_dir)
-        entry = record_invocation(conv_dir, entry, event, cipher)
-        {entry, _} = append(conv_dir, entry, event, cipher)
-
-        # Observation.follow_up_events, right after it (the agent's reaction).
-        event
-        |> Object.get("observation")
-        |> Reactions.follow_up()
-        |> Enum.reduce(entry, fn follow_up, entry ->
-          {entry, _} = append(conv_dir, entry, follow_up, cipher)
+      Enum.reduce(results, entry, fn
+        {action, {:blocked, reason}}, entry ->
+          Logger.info("Action '#{Object.get(action, "tool_name")}' blocked by hook: #{reason}")
+          {entry, _} = append(conv_dir, entry, hook_rejection(action, reason), cipher)
           entry
-        end)
+
+        {action, event}, entry ->
+          {entry, event} = inject_path_rules(entry, action, event, context.working_dir)
+          entry = record_invocation(conv_dir, entry, event, cipher)
+          {entry, event} = post_tool_hooks(conv_dir, entry, action, event, cipher)
+          {entry, _} = append(conv_dir, entry, event, cipher)
+
+          # Observation.follow_up_events, right after it (the agent's reaction).
+          event
+          |> Object.get("observation")
+          |> Reactions.follow_up()
+          |> Enum.reduce(entry, fn follow_up, entry ->
+            {entry, _} = append(conv_dir, entry, follow_up, cipher)
+            entry
+          end)
       end)
+
+    # A finish a hook blocked does not finish.
+    finish = finish and not Map.has_key?(blocked, Object.get(List.last(actions), "id"))
 
     entry =
       if finish or ends_turn,
@@ -1894,6 +1967,384 @@ defmodule ActorBox.Conversations.Run do
         else: entry
 
     Loaded.put(dir, hex, entry)
+  end
+
+  ## Hooks (HookEventProcessor)
+
+  # The conversation's hooks once its plugins are loaded (the processor
+  # exists from _ensure_plugins_loaded on), as a dump.
+  defp hook_config(entry) do
+    with true <- Map.get(entry, :plugins_loaded, false),
+         %Model{} = config <- Model.get(entry.state, "hook_config") do
+      Model.dump(config, :plaintext)
+    else
+      _ -> nil
+    end
+  end
+
+  defp hook_context(entry) do
+    %{
+      working_dir: entry.state |> Model.get("workspace") |> Model.get("working_dir"),
+      session_id: to_string(Model.get(entry.state, "id"))
+    }
+  end
+
+  # Each hook's HookExecutionEvent, in order.
+  defp emit_hook_events(conv_dir, entry, event, results, opts, cipher) do
+    Enum.reduce(results, entry, fn {hook, result}, entry ->
+      {entry, _} =
+        append(conv_dir, entry, Hooks.execution_event(event, hook, result, opts), cipher)
+
+      entry
+    end)
+  end
+
+  # The event as it will be written: its parent the leaf before its hooks'
+  # events (the tree stamps an event before the hooks see it).
+  defp prestamped(conv_dir, entry, event) do
+    EventLog.prestamp(
+      conv_dir,
+      event,
+      Model.get(entry.state, "leaf_event_id"),
+      Model.get(entry.state, "head_is_empty")
+    )
+  end
+
+  # _ensure_plugins_loaded: the conversation's hook_config in the state,
+  # then its SessionStart hooks; their additional context waits for the
+  # system prompt (inject_pending_additional_context).
+  defp load_hooks(conv_dir, entry, cipher) do
+    case Model.get(entry.stored, "hook_config") do
+      nil ->
+        entry
+
+      config ->
+        entry = Lifecycle.set_field(conv_dir, entry, "hook_config", config, cipher)
+        dump = Model.dump(config, :plaintext)
+        hooks = Hooks.for_event(dump, "session_start", nil)
+
+        results =
+          Hooks.run_all(hooks, %{event_type: "SessionStart"}, hook_context(entry), false)
+
+        entry = emit_hook_events(conv_dir, entry, "session_start", results, [], cipher)
+
+        for {_hook, result} <- results,
+            result.error,
+            do: Logger.warning("SessionStart hook error: #{result.error}")
+
+        context =
+          for {_hook, r} <- results,
+              r.additional_context not in [nil, ""],
+              do: r.additional_context
+
+        Map.update(entry, :hook_session_context, context, &(&1 ++ context))
+    end
+  end
+
+  # inject_pending_additional_context: one environment message, after the
+  # system prompt.
+  defp inject_session_context(conv_dir, entry, cipher) do
+    case Map.get(entry, :hook_session_context, []) do
+      [] ->
+        entry
+
+      context ->
+        entry = Map.put(entry, :hook_session_context, [])
+
+        message = environment_message(Enum.join(context, "\n"))
+
+        {entry, _} = append(conv_dir, entry, message, cipher)
+        entry
+    end
+  end
+
+  # _handle_user_prompt_submit: the message's hooks; a block is kept in
+  # the state (the step skips the message), their context extends it.
+  defp user_prompt_hooks(conv_dir, entry, event, message, cipher) do
+    config = hook_config(entry)
+
+    if Hooks.any?(config, "user_prompt_submit") do
+      event = prestamped(conv_dir, entry, event)
+
+      text =
+        for part <- Object.get(message, "content") || [],
+            Object.get(part, "type") == "text",
+            into: "",
+            do: Object.get(part, "text") || ""
+
+      hooks = Hooks.for_event(config, "user_prompt_submit", nil)
+
+      results =
+        Hooks.run_all(
+          hooks,
+          %{event_type: "UserPromptSubmit", message: text},
+          hook_context(entry),
+          true
+        )
+
+      id = Object.get(event, "id")
+
+      entry =
+        emit_hook_events(
+          conv_dir,
+          entry,
+          "user_prompt_submit",
+          results,
+          [message_id: id, hook_input: PyJSON.object(message: text)],
+          cipher
+        )
+
+      entry =
+        if Enum.all?(results, fn {_, r} -> Hooks.continue?(r) end) do
+          entry
+        else
+          reason = Hooks.blocking_reason(results) || "Blocked by hook"
+          Logger.warning("Hook blocked user message: #{reason}")
+          block(conv_dir, entry, "blocked_messages", id, reason, cipher)
+        end
+
+      context =
+        for {_, r} <- results, r.additional_context not in [nil, ""], do: r.additional_context
+
+      event =
+        if context == [] do
+          event
+        else
+          part = PyJSON.object(cache_prompt: false, type: "text", text: Enum.join(context, "\n"))
+
+          Object.put(
+            event,
+            "extended_content",
+            (Object.get(event, "extended_content") || []) ++ [part]
+          )
+        end
+
+      {entry, event}
+    else
+      {entry, event}
+    end
+  end
+
+  # _handle_pre_tool_use: an action's hooks; a block is kept in the state
+  # (the batch rejects the action instead of running it).
+  defp pre_tool_hooks(conv_dir, entry, event, cipher) do
+    config = hook_config(entry)
+
+    if Object.get(event, "kind") == "ActionEvent" and Object.get(event, "action") != nil and
+         Hooks.any?(config, "pre_tool_use") do
+      event = prestamped(conv_dir, entry, event)
+      tool = Object.get(event, "tool_name")
+      input = full_dump(Object.get(event, "action"))
+      hooks = Hooks.for_event(config, "pre_tool_use", tool)
+
+      if Enum.any?(hooks, &(Object.get(&1, "async_") == true)) do
+        Logger.warning("Async hooks in PreToolUse cannot block tool execution.")
+      end
+
+      results =
+        if hooks == [],
+          do: [],
+          else:
+            Hooks.run_all(
+              hooks,
+              %{event_type: "PreToolUse", tool_name: tool, tool_input: input},
+              hook_context(entry),
+              true
+            )
+
+      id = Object.get(event, "id")
+
+      entry =
+        emit_hook_events(
+          conv_dir,
+          entry,
+          "pre_tool_use",
+          results,
+          [
+            tool_name: tool,
+            action_id: id,
+            hook_input: PyJSON.object(tool_name: tool, tool_input: input)
+          ],
+          cipher
+        )
+
+      entry =
+        if Enum.all?(results, fn {_, r} -> Hooks.continue?(r) end) do
+          entry
+        else
+          reason = Hooks.blocking_reason(results) || "Blocked by hook"
+          Logger.warning("Hook blocked action #{tool}: #{reason}")
+          block(conv_dir, entry, "blocked_actions", id, reason, cipher)
+        end
+
+      {entry, event}
+    else
+      {entry, event}
+    end
+  end
+
+  # _handle_post_tool_use: an observation's hooks (they cannot block).
+  defp post_tool_hooks(conv_dir, entry, action, event, cipher) do
+    config = hook_config(entry)
+
+    if Object.get(event, "kind") == "ObservationEvent" and Hooks.any?(config, "post_tool_use") do
+      event = prestamped(conv_dir, entry, event)
+      tool = Object.get(event, "tool_name")
+      input = full_dump(Object.get(action, "action"))
+      response = full_dump(Object.get(event, "observation"))
+      hooks = Hooks.for_event(config, "post_tool_use", tool)
+
+      results =
+        if hooks == [],
+          do: [],
+          else:
+            Hooks.run_all(
+              hooks,
+              %{
+                event_type: "PostToolUse",
+                tool_name: tool,
+                tool_input: input,
+                tool_response: response
+              },
+              hook_context(entry),
+              false
+            )
+
+      entry =
+        emit_hook_events(
+          conv_dir,
+          entry,
+          "post_tool_use",
+          results,
+          [
+            tool_name: tool,
+            action_id: Object.get(action, "id"),
+            hook_input: PyJSON.object(tool_name: tool, tool_input: input, tool_response: response)
+          ],
+          cipher
+        )
+
+      for {_hook, result} <- results,
+          result.error,
+          do: Logger.warning("PostToolUse hook error: #{result.error}")
+
+      {entry, event}
+    else
+      {entry, event}
+    end
+  end
+
+  # model_dump() of an action or observation: every field, None ones too;
+  # one no model here describes is given as saved.
+  defp full_dump(%Object{} = value) do
+    kind = Object.get(value, "kind")
+
+    with true <- is_binary(kind),
+         {:ok, model} <- Model.validate(kind, Object.delete(value, "kind")) do
+      Model.dump(model, :plaintext)
+    else
+      _ -> value
+    end
+  rescue
+    _ -> value
+  end
+
+  defp full_dump(_value), do: PyJSON.object([])
+
+  defp block(conv_dir, entry, field, id, reason, cipher) do
+    current = Model.get(entry.state, field) || %Object{}
+    Lifecycle.set_field(conv_dir, entry, field, Object.put(current, id, reason), cipher)
+  end
+
+  defp pop_blocked(conv_dir, entry, field, id, cipher) do
+    current = Model.get(entry.state, field) || %Object{}
+    Lifecycle.set_field(conv_dir, entry, field, Object.delete(current, id), cipher)
+  end
+
+  defp last_message(entry), do: Model.get(entry.state, "last_user_message_id")
+
+  # The step's check: the last user message's block, when it has one.
+  defp blocked_message(entry) do
+    case last_message(entry) do
+      nil -> nil
+      id -> Object.get(Model.get(entry.state, "blocked_messages") || %Object{}, id)
+    end
+  end
+
+  defp stop_hooks?(conv_dir, entry) do
+    Hooks.any?(hook_config(entry), "stop") and AskUser.pending(conv_dir, entry.state) == nil
+  end
+
+  # handle_stop_results, once the lock is back: nothing when the run is no
+  # longer finished (the loop looks again); otherwise each hook's event,
+  # and a denial's feedback to the model with the run going on.
+  defp after_stop_hooks(dir, hex, cipher, entry, results) do
+    conv_dir = Path.join(dir, hex)
+
+    if status(entry) != "finished" do
+      :continue
+    else
+      entry =
+        emit_hook_events(
+          conv_dir,
+          entry,
+          "stop",
+          results,
+          [hook_input: PyJSON.object(reason: "agent_finished")],
+          cipher
+        )
+
+      for {_hook, result} <- results,
+          result.error,
+          do: Logger.warning("Stop hook error: #{result.error}")
+
+      if Enum.all?(results, fn {_, r} -> Hooks.continue?(r) end) do
+        Loaded.put(dir, hex, entry)
+        :stop
+      else
+        reason = Hooks.blocking_reason(results)
+        Logger.info("Stop hook denied stopping: #{reason}")
+
+        parts =
+          for {_, r} <- results, r.additional_context not in [nil, ""], do: r.additional_context
+
+        feedback = if parts != [], do: Enum.join(parts, "\n"), else: reason
+
+        entry =
+          if feedback not in [nil, ""] do
+            {entry, _} =
+              append(
+                conv_dir,
+                entry,
+                environment_message("[Stop hook feedback] #{feedback}"),
+                cipher
+              )
+
+            entry
+          else
+            entry
+          end
+
+        entry = Lifecycle.set_field(conv_dir, entry, "execution_status", "running", cipher)
+        Loaded.put(dir, hex, entry)
+        :continue
+      end
+    end
+  end
+
+  # UserRejectObservation for an action a hook blocked.
+  defp hook_rejection(action, reason) do
+    PyJSON.object(
+      id: EventLog.uuid4(),
+      timestamp: EventLog.timestamp(),
+      source: "environment",
+      tool_name: Object.get(action, "tool_name"),
+      tool_call_id: Object.get(action, "tool_call_id"),
+      rejection_reason: reason,
+      rejection_source: "hook",
+      action_id: Object.get(action, "id"),
+      kind: "UserRejectObservation"
+    )
   end
 
   # AgentContext.get_user_message_suffix: skills whose keywords the message

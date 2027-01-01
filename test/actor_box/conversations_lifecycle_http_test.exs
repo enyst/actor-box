@@ -216,6 +216,27 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.ls!(Path.join(root, "conversations")) == []
   end
 
+  test "prompt and agent hooks answer 501" do
+    root = start(PyJSON.object(session_key: true))
+
+    hooks =
+      PyJSON.object(
+        stop: [
+          PyJSON.object(
+            hooks: [
+              PyJSON.object(type: "prompt", prompt: "Done?"),
+              PyJSON.object(type: "command", command: "true")
+            ]
+          )
+        ]
+      )
+
+    body = root |> create_body("plain", []) |> Object.put("hook_config", hooks)
+    {501, answer} = send_json(:post, "/api/conversations", body)
+    assert Object.get(answer, "detail") == "Not implemented in actor-box yet: prompt hooks"
+    assert File.ls!(Path.join(root, "conversations")) == []
+  end
+
   test "a first message the run cannot drive leaves no worktree behind" do
     root = start(PyJSON.object(session_key: true))
     repo = Path.join(root, "ws/repo")

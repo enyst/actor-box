@@ -86,6 +86,7 @@ defmodule ActorBox.Router do
       :switch_reasoning_effort,
     {"POST", "/api/conversations/{conversation_id}/ask_user/answer"} => :ask_user_answer,
     {"POST", "/api/conversations/{conversation_id}/reactions"} => :react,
+    {"POST", "/api/hooks"} => :hooks,
     {"POST", "/api/conversations/{conversation_id}/goal"} => :goal_start,
     {"POST", "/api/conversations/{conversation_id}/goal/stop"} => :goal_stop,
     {"POST", "/api/conversations/{conversation_id}/goal/resume"} => :goal_resume,
@@ -631,6 +632,33 @@ defmodule ActorBox.Router do
           conn.private.principal.on_behalf_of == nil
         )
       )
+
+  # hooks_router.get_hooks: the project's and the user's hook files, merged.
+  defp apply_handler(:hooks, conn, _params) do
+    case ActorBox.Requests.body("HooksRequest", conn.private[:body]) do
+      {:ok, request} ->
+        config =
+          ActorBox.Conversations.Hooks.load(
+            ActorBox.Settings.Model.get(request, "project_dir"),
+            ActorBox.Settings.Model.get(request, "load_project_hooks"),
+            ActorBox.Settings.Model.get(request, "load_user_hooks")
+          )
+
+        {:ok, response} =
+          ActorBox.Settings.Model.validate(
+            "HooksResponse",
+            PyJSON.object(hook_config: config && ActorBox.Settings.Model.dump(config, :plaintext))
+          )
+
+        json(conn, 200, ActorBox.Settings.Model.dump(response, :plaintext, by_alias: true))
+
+      {:errors, errors} ->
+        render(conn, ActorBox.Requests.unprocessable(errors))
+
+      {:error, response} ->
+        render(conn, response)
+    end
+  end
 
   defp apply_handler(:react, conn, %{"conversation_id" => id}),
     do: render(conn, ActorBox.Conversations.RunRoutes.react(id, conn.private[:body]))

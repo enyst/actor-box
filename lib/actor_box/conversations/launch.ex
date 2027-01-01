@@ -56,11 +56,22 @@ defmodule ActorBox.Conversations.Launch do
     with {:ok, agent, launched} <- source(request, cipher, settings),
          {:ok, client_tools} <-
            ClientTools.register(Model.get(request, "client_tools"), Map.keys(@tool_modules)),
+         :ok <- hooks_ported(Model.get(request, "hook_config")),
          {:ok, plan} <- worktree(request, id) do
       extra = if plan, do: [Worktree.guidance(plan)], else: []
 
       {:ok, finalize(agent, additions, settings, client_tools, project_role, extra), launched,
        plan}
+    end
+  end
+
+  # Command hooks run; prompt and agent hooks (an LLM's verdict) do not.
+  defp hooks_ported(nil), do: :ok
+
+  defp hooks_ported(config) do
+    case ActorBox.Conversations.Hooks.unported(Model.dump(config, :plaintext)) do
+      [] -> :ok
+      types -> not_ported(Enum.map_join(types, " and ", &"#{&1} hooks"))
     end
   end
 
