@@ -888,9 +888,11 @@ defmodule ActorBox.Conversations.Run do
             # the step ends the turn without a call.
             Logger.info("User message blocked by hook: #{blocked}")
             entry = pop_blocked(conv_dir, entry, "blocked_messages", last_message(entry), cipher)
+            last = last_message(entry)
             entry = Lifecycle.set_field(conv_dir, entry, "execution_status", "finished", cipher)
-            Loaded.put(dir, hex, entry)
-            {:pending, :continue}
+            entry = Loaded.put(dir, hex, entry)
+            # The step counts toward max_iterations, as every step does.
+            {:pending, next(dir, hex, cipher, entry, last, iteration + 1)}
 
           true ->
             case prepare(

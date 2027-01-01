@@ -2754,7 +2754,8 @@ command hooks (`HookConfig`, `HookMatcher`, `HookExecutor`,
 - A user message runs the UserPromptSubmit hooks before it is saved:
   their context extends the message, a block is kept in
   `blocked_messages` and the next step ends the turn (`finished`)
-  without calling the model. An action runs the PreToolUse hooks before
+  without calling the model (that step counts toward `max_iterations`).
+  An action runs the PreToolUse hooks before
   it is saved: a block is kept in `blocked_actions`, and the batch
   answers it with a `UserRejectObservation` (`rejection_source: "hook"`)
   instead of running it; a blocked finish does not finish. An
@@ -2768,9 +2769,10 @@ command hooks (`HookConfig`, `HookMatcher`, `HookExecutor`,
 - A hook is `/bin/sh -c <command>` in the workspace, the `HookEvent` JSON
   on stdin, the sanitized environment plus `OPENHANDS_PROJECT_DIR`,
   `OPENHANDS_SESSION_ID`, `OPENHANDS_EVENT_TYPE`, `OPENHANDS_TOOL_NAME`
-  and `PLUGIN_ROOT`. Exit 2 blocks; at exit 0 a JSON object on stdout may
-  give `decision` (`deny` blocks), `reason`, `additionalContext` and
-  `continue` (false blocks). It runs in a session of its own, so a
+  and `PLUGIN_ROOT`. The exit code sets success (0) and exit 2 blocks;
+  whatever the exit code, a JSON object on stdout may give `decision`
+  (`deny` blocks), `reason`, `additionalContext` and `continue` (false
+  blocks). It runs in a session of its own, so a
   timeout ("Hook timed out after N seconds") stops what it started:
   TERM, then KILL a second later. An async hook is started and not
   waited for; it is stopped at its timeout.
@@ -2788,4 +2790,6 @@ an unknown event, an empty file, a prompt hook without a prompt, no
 file, a bad body), "hooks: session start and user prompt hooks" (context
 at session start and on a message, a blocked message), and "hooks: tool
 hooks and a stop hook" (a denied and an allowed action, a failing
-PostToolUse hook, a Stop hook that refuses the first finish).
+PostToolUse hook, a Stop hook that refuses the first finish), and "hooks: a blocked
+message at the iteration limit" (the run ends after the blocked step, so
+the Stop hook does not run).

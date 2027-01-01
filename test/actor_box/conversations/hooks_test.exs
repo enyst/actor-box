@@ -73,6 +73,10 @@ defmodule ActorBox.Conversations.HooksTest do
     assert %{blocked: false, additional_context: "x"} =
              run(~S(echo '{"additionalContext": "x"}'), dir)
 
+    # Any exit code: stdout's JSON is read.
+    assert %{success: false, exit_code: 1, additional_context: "y"} =
+             run(~S(echo '{"additionalContext": "y"}'; exit 1), dir)
+
     # Not an object: the exit code alone decides.
     assert %{blocked: false, reason: nil} = run("echo '[1]'", dir)
 

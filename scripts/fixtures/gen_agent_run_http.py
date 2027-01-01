@@ -4755,6 +4755,26 @@ HOOK_SCENARIOS = [
         ],
     },
     {
+        # A blocked message's step counts toward max_iterations: at the
+        # limit the run ends there, and the Stop hook never runs.
+        "name": "hooks: a blocked message at the iteration limit",
+        "llm": [],
+        "steps": [
+            create(
+                "create",
+                "first",
+                "Say something forbidden.",
+                max_iterations=1,
+                hook_config={
+                    "user_prompt_submit": [{"hooks": [{"command": "echo 'No.' >&2; exit 2"}]}],
+                    "stop": [{"hooks": [{"command": "touch stop-ran"}]}],
+                },
+            ),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
         # PreToolUse denying one call (the model gets the hook's rejection)
         # and letting another run; PostToolUse seeing the result; a Stop hook
         # that refuses the first finish (its context goes to the model) and
