@@ -946,17 +946,23 @@ defmodule ActorBox.Conversations.Run do
   end
 
   defp own_summary?(tool) do
+    schema =
+      cond do
+        tool.mcp != nil -> Object.get(tool.mcp.mcp_tool, "inputSchema")
+        Object.get(tool.event, "kind") == "ClientTool" -> Object.get(tool.event, "input_schema")
+        true -> nil
+      end
+
     properties =
-      if tool.mcp != nil do
-        tool.event
-        |> Object.get("mcp_tool")
-        |> then(&(&1 && (Object.get(&1, "inputSchema") || Object.get(&1, "input_schema"))))
-        |> then(&(&1 && Object.get(&1, "properties")))
-      else
-        case Object.get(tool.event, "action_type") do
-          nil -> nil
-          action_type -> action_type |> Model.definition() |> Object.get("properties")
-        end
+      case schema do
+        %Object{} ->
+          Object.get(schema, "properties")
+
+        nil ->
+          case Object.get(tool.event, "action_type") do
+            nil -> nil
+            action_type -> action_type |> Model.definition() |> Object.get("properties")
+          end
       end
 
     match?(%Object{}, properties) and Object.has_key?(properties, "summary")

@@ -2511,10 +2511,15 @@ agent messages in a row; two actions and observations alternating, 6 of
 each. A stuck pattern sets `stuck` and ends the run; a run of a stuck
 conversation starts a fresh window (`mark_resumed`). The detector's
 memory lives with the loaded conversation, as the SDK keeps it on its
-`LocalConversation`. Which tools declare a `summary` of their own (kept
-when invalid calls are compared) is remembered from the last step's
-tools, so the first check of a run treats none as declaring one.
+`LocalConversation`. Events compare as Python's `==` compares them:
+objects by key, whatever order the model wrote the keys in, lists in
+order. Which tools declare a `summary` of their own (kept when invalid
+calls are compared; for a client or MCP tool, read from its input
+schema) is remembered from the last step's tools, so the first check of
+a run treats none as declaring one.
 
 Recorded: "stuck: the same action and observation four times" (and a
 resume that finishes), "stuck: a failing call is nudged, then stops the
-run", "stuck: two actions alternating", "stuck: detection off".
+run", "stuck: two actions alternating", "stuck: detection off", "stuck:
+reordered arguments are the same call", "stuck: a client tool's own
+summary".

@@ -386,6 +386,14 @@ defmodule ActorBox.Agent.StuckDetector do
 
   ## _event_eq
 
+  # Fields compare as Python's == compares them: dicts by key, whatever
+  # the order their keys were written in; lists in order.
+  defp same?(a, b, field), do: norm(Object.get(a, field)) == norm(Object.get(b, field))
+
+  defp norm(%Object{pairs: pairs}), do: Map.new(pairs, fn {k, v} -> {k, norm(v)} end)
+  defp norm(list) when is_list(list), do: Enum.map(list, &norm/1)
+  defp norm(value), do: value
+
   defp eq?(a, b, has_summary?) do
     cond do
       kind(a) != kind(b) ->
@@ -395,27 +403,23 @@ defmodule ActorBox.Agent.StuckDetector do
         if Object.get(a, "action") == nil and Object.get(b, "action") == nil do
           Object.get(a, "source") == Object.get(b, "source") and
             Object.get(a, "tool_name") == Object.get(b, "tool_name") and
-            validated_arguments(a, has_summary?) == validated_arguments(b, has_summary?)
+            norm(validated_arguments(a, has_summary?)) ==
+              norm(validated_arguments(b, has_summary?))
         else
-          Enum.all?(
-            ~w(source thought action tool_name),
-            &(Object.get(a, &1) == Object.get(b, &1))
-          )
+          Enum.all?(~w(source thought action tool_name), &same?(a, b, &1))
         end
 
       kind(a) == "ObservationEvent" ->
-        Enum.all?(~w(source observation tool_name), &(Object.get(a, &1) == Object.get(b, &1)))
+        Enum.all?(~w(source observation tool_name), &same?(a, b, &1))
 
       kind(a) == "AgentErrorEvent" ->
-        Object.get(a, "source") == Object.get(b, "source") and
-          Object.get(a, "error") == Object.get(b, "error")
+        same?(a, b, "source") and same?(a, b, "error")
 
       kind(a) == "MessageEvent" ->
-        Object.get(a, "source") == Object.get(b, "source") and
-          Object.get(a, "llm_message") == Object.get(b, "llm_message")
+        same?(a, b, "source") and same?(a, b, "llm_message")
 
       true ->
-        a == b
+        norm(a) == norm(b)
     end
   end
 

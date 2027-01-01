@@ -4165,6 +4165,53 @@ STUCK_SCENARIOS = [
         ],
     },
     {
+        # Arguments compare as dicts: the key order the model wrote does not
+        # make two calls differ.
+        "name": "stuck: reordered arguments are the same call",
+        "llm": [
+            tool_reply([call(f"r0{i}", "nope", '{"a": 1, "b": {"x": 1, "y": 2}}' if i % 2 else '{"b": {"y": 2, "x": 1}, "a": 1}')], i)
+            for i in range(1, 6)
+        ],
+        "steps": [
+            create("create", "first", "Try.", tools=["think"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        # A client tool's own `summary` stays in the compared arguments.
+        "name": "stuck: a client tool's own summary",
+        "llm": [
+            tool_reply(
+                [call(f"p0{i}", "panel", {"summary": f"Panel {i}", "width": "wide", "height": 1} if i % 2 else {"summary": f"Panel {i}", "width": 1, "height": "tall"})],
+                i,
+            )
+            for i in range(1, 7)
+        ]
+        + [completion("Done.", 7)],
+        "steps": [
+            create(
+                "create",
+                "first",
+                "Show panels.",
+                tools=["think"],
+                client_tools=[
+                    {
+                        "name": "panel",
+                        "description": "Show a panel.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {"summary": {"type": "string"}, "width": {"type": "integer"}, "height": {"type": "integer"}},
+                            "required": ["summary", "width", "height"],
+                        },
+                    }
+                ],
+            ),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
         "name": "stuck: detection off",
         "llm": [tool_reply([call(f"o0{i}", "think", {"thought": "Again."})], i) for i in range(1, 6)]
         + [completion("Done.", 6)],
