@@ -257,8 +257,8 @@ defmodule ActorBox.Projects.Worker do
 
   @doc """
   The route, `start_child_conversation`: a parent that is a member of an
-  existing project (Projects on) starts a worker; any other parent's
-  ordinary child is not ported (501). An unknown parent is 404.
+  existing project (Projects on) starts a worker; any other parent an
+  ordinary child (`Lifecycle.start_child/3`). An unknown parent is 404.
   """
   def children(raw_id, body) do
     path = ActorBox.Conversations.API.uuid(raw_id, ["path", "conversation_id"])
@@ -308,7 +308,7 @@ defmodule ActorBox.Projects.Worker do
 
         case Projects.member_of(tags) do
           nil ->
-            detail(501, "Not implemented in actor-box yet: child conversations outside a project")
+            Lifecycle.start_child(hex, entry, request)
 
           project ->
             start(project, Store.dashed(hex), entry, request)

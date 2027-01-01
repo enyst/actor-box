@@ -136,6 +136,7 @@ import openhands.agent_server.project_service as project_service
 import httpx
 import openhands.tools.project.impl as project_impl
 import openhands.tools.child_conversation.impl as child_impl
+import openhands.agent_server.conversation_service as conversation_service_module
 import openhands.tools.conversation_mentions.impl as mentions_impl
 from openhands.agent_server.config import Config
 
@@ -1089,6 +1090,17 @@ def run(fake, scenario):
     profiles = iter(config.get("profile_ids", []))
     project_service.uuid4 = lambda: uuid.UUID(IDS[next(coordinators)])
     project_profiles.uuid4 = lambda: uuid.UUID(IDS[next(profiles)])
+    # An ordinary child's id: the scenario's `child_ids`, in order. The
+    # service draws other ids from the same uuid4 (its instance id, a create
+    # without an id), which stay random.
+    children = iter(config.get("child_ids", []))
+
+    def child_uuid4():
+        if sys._getframe(1).f_code.co_name == "start_child_conversation":
+            return uuid.UUID(IDS[next(children)])
+        return uuid.uuid4()
+
+    conversation_service_module.uuid4 = child_uuid4
     os.environ["OH_PERSISTENCE_DIR"] = str(root / "persist")
     # A profile launch adds the skill catalog; keep the public one out.
     os.environ["OH_PUBLIC_SKILLS_ENABLED"] = "false"
@@ -4303,6 +4315,72 @@ MENTION_SCENARIOS = [
     },
 ]
 
+
+CHILD_SCENARIOS = [
+    {
+        # A parent outside a project: its tool starts a child with a copy of
+        # its agent and configuration (finish in the same reply, so only the
+        # child asks the model next); then a child through the route, shared.
+        "name": "children: an ordinary child conversation",
+        "config": {"child_ids": ["second", "third"]},
+        "llm": [
+            tool_reply(
+                [
+                    call("c01", "start_child_conversation", {"task": "Write the release notes.", "title": "Release notes"}),
+                    call("c02", "finish", {"message": "Started it."}),
+                ],
+                1,
+            ),
+            completion("Notes written.", 2),
+            completion("Checked.", 3),
+        ],
+        "steps": [
+            create(
+                "create",
+                "first",
+                "Split the work.",
+                tools=["start_child_conversation", "finish"],
+                tags={"team": "docs"},
+                max_iterations=42,
+                secrets={"NOTES_TOKEN": {"kind": "StaticSecret", "value": "abc123"}},
+            ),
+            wait("first"),
+            wait("second"),
+            http("the parent", A + "/{first}"),
+            http("the parent's events", A + "/{first}/events/search?limit=100"),
+            http("the child", A + "/{second}"),
+            http("the child's events", A + "/{second}/events/search?limit=100"),
+            http("a child through the route", A + "/{first}/children", "POST", {"task": "Check the notes.", "isolation": "shared"}, async_=True),
+            wait("third"),
+            http("that child", A + "/{third}"),
+            http("its events", A + "/{third}/events/search?limit=100"),
+            http("an unknown parent", A + "/" + UNKNOWN + "/children", "POST", {"task": "Nothing."}),
+            http("no task", A + "/{first}/children", "POST", {}),
+        ],
+    },
+    {
+        # A worktree asked for (the default) in a clone of an empty origin:
+        # no base commit (the fetch fails, no ref resolves), so the child
+        # shares the parent's folder.
+        "name": "children: no base commit, the child shares the folder",
+        "config": {"child_ids": ["second"]},
+        "files": {
+            "{root}/ws/first/.git/HEAD": {"text": "ref: refs/heads/main\n"},
+            "{root}/ws/first/.git/config": {
+                "text": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n"
+                '[remote "origin"]\n\turl = {root}/no-such-origin.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'
+            },
+        },
+        "llm": [completion("Done.", 1)],
+        "steps": [
+            create("create", "first"),
+            http("a child", A + "/{first}/children", "POST", {"task": "Look around."}, async_=True),
+            wait("second"),
+            http("the child", A + "/{second}"),
+        ],
+    },
+]
+
 GOAL_SCENARIOS = [
     {
         "name": "a goal met in the second round",
@@ -5505,7 +5583,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

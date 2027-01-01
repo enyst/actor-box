@@ -82,13 +82,23 @@ defmodule ActorBox.Conversations.Launch do
   # repository, or one with no commit to branch from, gets none and the
   # launch goes on. Creating a worktree is not ported.
   defp worktree(request) do
-    dir = request |> Model.get("workspace") |> Model.get("working_dir") |> Path.expand()
-    options = Model.get(request, "worktree_options")
+    if Model.get(request, "worktree") do
+      dir = request |> Model.get("workspace") |> Model.get("working_dir")
+      plan_worktree(dir, Model.get(request, "worktree_options"))
+    else
+      :ok
+    end
+  end
+
+  @doc """
+  `_plan_conversation_worktree` for the workspace at `dir` with
+  `worktree_options` (or nil): `:ok` when none would be made, else the
+  501 of an unported worktree.
+  """
+  def plan_worktree(dir, options) do
+    dir = dir |> to_string() |> Path.expand()
 
     cond do
-      not Model.get(request, "worktree") ->
-        :ok
-
       not File.dir?(dir) ->
         :ok
 
@@ -98,15 +108,104 @@ defmodule ActorBox.Conversations.Launch do
       options && Model.get(options, "base") == "ref" ->
         not_ported("conversation worktrees")
 
-      git_output(dir, ~w(remote)) != "" ->
-        not_ported("conversation worktrees")
-
-      git_ok?(dir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) ->
+      git_ok?(dir, ["rev-parse", "--verify", "--quiet", start_point(dir, options) <> "^{commit}"]) ->
         not_ported("conversation worktrees")
 
       true ->
         :ok
     end
+  end
+
+  # _worktree_start_point: HEAD for base "head"; else the remote's default
+  # branch (origin/HEAD's target, after `git fetch origin`: a failed fetch
+  # keeps the cached refs), then a local main, then master, then HEAD.
+  defp start_point(dir, options) do
+    root = git_output(dir, ~w(rev-parse --show-toplevel))
+
+    if options && Model.get(options, "base") == "head" do
+      "HEAD"
+    else
+      # One fetch per plan: the ref is resolved once.
+      case origin_head(root) do
+        "refs/remotes/origin/" <> branch ->
+          "origin/" <> branch
+
+        _ ->
+          cond do
+            git_ok?(root, ~w(show-ref --verify --quiet refs/heads/main)) -> "main"
+            git_ok?(root, ~w(show-ref --verify --quiet refs/heads/master)) -> "master"
+            true -> "HEAD"
+          end
+      end
+    end
+  end
+
+  defp origin_head(root) do
+    if git_ok?(root, ~w(remote get-url origin)) do
+      fetch_origin(root)
+      git_output(root, ~w(symbolic-ref refs/remotes/origin/HEAD))
+    else
+      ""
+    end
+  end
+
+  # _fetch_origin: 60 seconds at most, never prompting; a failure is
+  # Python's warning, and the cached refs stay. At the deadline the git
+  # process itself is killed, not only left behind.
+  @fetch_timeout 60_000
+  defp fetch_origin(root) do
+    case run_bounded(root, ~w(fetch origin), @fetch_timeout) do
+      {:ok, 0} ->
+        :ok
+
+      other ->
+        require Logger
+
+        Logger.warning(
+          "git fetch origin failed while choosing worktree start point for #{root}; " <>
+            "using cached refs. Error: #{inspect(other)}"
+        )
+    end
+  end
+
+  defp run_bounded(dir, args, timeout) do
+    git = System.find_executable("git")
+
+    port =
+      Port.open({:spawn_executable, git}, [
+        :binary,
+        :exit_status,
+        :stderr_to_stdout,
+        args: args,
+        cd: dir,
+        env: [{~c"GIT_TERMINAL_PROMPT", ~c"0"}]
+      ])
+
+    {:os_pid, pid} = Port.info(port, :os_pid)
+    deadline = System.monotonic_time(:millisecond) + timeout
+    await_exit(port, pid, deadline)
+  rescue
+    error -> {:error, error}
+  end
+
+  defp await_exit(port, pid, deadline) do
+    left = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      {^port, {:data, _}} -> await_exit(port, pid, deadline)
+      {^port, {:exit_status, status}} -> {:ok, status}
+    after
+      left ->
+        System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
+        catch_close(port)
+        {:error, :timeout}
+    end
+  end
+
+  defp catch_close(port) do
+    Port.close(port)
+  rescue
+    _ -> :ok
   end
 
   defp git_ok?(dir, args) do
@@ -452,6 +551,12 @@ defmodule ActorBox.Conversations.Launch do
   end
 
   ## finalize
+
+  @doc """
+  `finalize` of an agent a child copies from its parent: only its
+  launch-time `current_datetime` changes.
+  """
+  def launch_time(agent), do: with_current_datetime(agent)
 
   defp finalize(agent, additions, settings, client_tools, project_role) do
     agent = with_current_datetime(agent)

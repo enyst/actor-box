@@ -88,6 +88,7 @@ defmodule ActorBox.AgentRunHTTPTest do
       Application.delete_env(:actor_box, :project_ids)
       Application.delete_env(:actor_box, :comment_ids)
       Application.delete_env(:actor_box, :coordinator_ids)
+      Application.delete_env(:actor_box, :child_ids)
       Application.delete_env(:actor_box, :project_profile_ids)
       ActorBox.Conversations.Catalog.reset()
       ActorBox.Conversations.Loaded.reset()
@@ -1090,7 +1091,11 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     # A coordinator's id and a predefined project profile's, as the
     # recorder fixes them: the scenario's names, in order.
-    for {key, field} <- [coordinator_ids: "coordinator_ids", project_profile_ids: "profile_ids"] do
+    for {key, field} <- [
+          coordinator_ids: "coordinator_ids",
+          project_profile_ids: "profile_ids",
+          child_ids: "child_ids"
+        ] do
       names = Object.get(config, field) || []
       taken = :counters.new(1, [])
 
