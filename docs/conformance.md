@@ -2507,7 +2507,8 @@ routes with the internal credential, in process:
 
 - `find_conversations` pages through `GET /api/conversations/search`
   (100 a page, newest activity first, at most 5 pages) for titles that
-  hold every word of the query, lower-cased, leaving out the calling
+  hold every word of the query, lower-cased as `str.lower()` does (with
+  the final sigma), leaving out the calling
   conversation; each line is a mention link, the status and the minute it
   was last active.
 - `read_conversation` takes the first id in its text (a mention or a bare
