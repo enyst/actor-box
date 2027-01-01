@@ -219,6 +219,26 @@ defmodule ActorBox.Conversations.Worktree do
     end
   end
 
+  @doc """
+  The worktree of a launch that was refused after `create/1`: its
+  checkout and the branch made for it removed, with the conversation's
+  folder under the root when nothing else is in it.
+  """
+  def discard(%__MODULE__{} = plan) do
+    locked(fn ->
+      repo = plan.repo_root
+
+      with {:ok, listed} <- git(~w(worktree list --porcelain -z), repo),
+           :ok <- clear(repo, plan.worktree_root, String.split(listed, "\0")),
+           {:ok, branches} when branches != "" <- git(["branch", "--list", plan.branch], repo) do
+        git(["branch", "-D", plan.branch], repo)
+      end
+
+      File.rmdir(Path.dirname(plan.worktree_root))
+      :ok
+    end)
+  end
+
   ## Remove
 
   @doc """

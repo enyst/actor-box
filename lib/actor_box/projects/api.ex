@@ -472,7 +472,8 @@ defmodule ActorBox.Projects.API do
       Enum.find_value(tagged(hex), fn {stored, _status, _tags} ->
         case Lifecycle.delete_member(hex(Model.get(stored, "id")), hex, pending) do
           true -> nil
-          other -> other
+          false -> :busy
+          :worktree_failed -> :worktree_failed
         end
       end)
 

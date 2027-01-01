@@ -245,34 +245,53 @@ defmodule ActorBox.Conversations.Lifecycle do
     with :ok <- check_parent(request, hex, catalog),
          {:ok, sender} <- initial_sender(request, hex),
          {:ok, agent, launched, plan} <- launch(request, hex, cipher, settings, role),
-         {:ok, request} <- with_worktree(request, plan),
-         {:ok, message} <- initial_message(request, sender) do
-      qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
-      stored = stored_conversation(request, hex, qualnames, cipher, launched)
+         {:ok, message} <- initial_message(request, sender),
+         # A first message the run cannot drive is refused before any
+         # worktree is made, so a refusal leaves no checkout or branch.
+         :ok <- ready_to_run(prepared(request, hex, cipher, agent, launched).state, message),
+         {:ok, request} <- with_worktree(request, plan) do
+      %{stored: stored, initial: initial, state: state} =
+        prepared(request, hex, cipher, agent, launched)
 
-      initial = initial_state(Model.get(request, "max_budget_per_run"), stored, agent, hex)
-      state = initial |> with_policies(stored) |> with_secrets(stored)
+      case persist_new(dir, hex, cipher, initial, state, stored, include) do
+        :created ->
+          launched_answer(request, hex, stored, state, message, sender, author, include)
 
-      with :ok <- ready_to_run(state, message),
-           :created <- persist_new(dir, hex, cipher, initial, state, stored, include) do
-        if message do
-          # _launch_prepared_conversation: the message delivered, the run
-          # started, the answer composed before the run takes a step.
-          with_woken(hex, fn dir, cipher, entry ->
-            message_id = request |> Model.get("initial_message") |> Model.get("message_id")
+        # Another server owns the id: nothing of this launch is kept.
+        {:json, 409, _} = refused ->
+          if plan, do: Worktree.discard(plan)
+          refused
 
-            {:ok, entry} =
-              Run.deliver(dir, hex, cipher, entry, message, message_id, author, sender_of(sender))
-
-            answer = {:json, 201, render(compose!(entry.stored, entry.state, []), include)}
-            Run.start(dir, hex)
-            answer
-          end)
-        else
-          {:json, 201, render(compose!(stored, state, []), include)}
-        end
+        other ->
+          other
       end
     end
+  end
+
+  defp prepared(request, hex, cipher, agent, launched) do
+    qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
+    stored = stored_conversation(request, hex, qualnames, cipher, launched)
+    initial = initial_state(Model.get(request, "max_budget_per_run"), stored, agent, hex)
+    state = initial |> with_policies(stored) |> with_secrets(stored)
+    %{stored: stored, initial: initial, state: state}
+  end
+
+  defp launched_answer(_request, _hex, stored, state, nil, _sender, _author, include),
+    do: {:json, 201, render(compose!(stored, state, []), include)}
+
+  # _launch_prepared_conversation: the message delivered, the run started,
+  # the answer composed before the run takes a step.
+  defp launched_answer(request, hex, _stored, _state, message, sender, author, include) do
+    with_woken(hex, fn dir, cipher, entry ->
+      message_id = request |> Model.get("initial_message") |> Model.get("message_id")
+
+      {:ok, entry} =
+        Run.deliver(dir, hex, cipher, entry, message, message_id, author, sender_of(sender))
+
+      answer = {:json, 201, render(compose!(entry.stored, entry.state, []), include)}
+      Run.start(dir, hex)
+      answer
+    end)
   end
 
   # _launch_prepared_conversation's locked part. The id checked again under
