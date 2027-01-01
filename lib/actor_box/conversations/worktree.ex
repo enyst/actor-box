@@ -69,7 +69,7 @@ defmodule ActorBox.Conversations.Worktree do
     prefix = if options, do: Model.get(options, "branch_prefix"), else: @default_prefix
     source = Policy.resolve(to_string(working_dir))
 
-    with true <- repository?(source),
+    with {:ok, _} <- repository(source),
          {:ok, top} <- git(["--no-pager", "rev-parse", "--show-toplevel"], source) do
       repo_root = Policy.resolve(top)
       start = start_point(repo_root, base, ref)
@@ -98,7 +98,18 @@ defmodule ActorBox.Conversations.Worktree do
           {:error, {:unhandled, message}}
       end
     else
-      _ -> {:ok, nil}
+      # Not a repository (git answered): Python's fallback, no worktree.
+      {:error, {status, _}} when status > 0 ->
+        {:ok, nil}
+
+      :not_a_directory ->
+        {:ok, nil}
+
+      # Git did not answer (missing, or past its deadline): Python falls
+      # back too, but it is logged, not taken silently.
+      {:error, {_, message}} ->
+        Logger.warning("No worktree for #{source}: #{message}")
+        {:ok, nil}
     end
   end
 
@@ -106,8 +117,8 @@ defmodule ActorBox.Conversations.Worktree do
   defp below(dir, relative), do: Path.join(dir, relative)
 
   # validate_git_repository.
-  defp repository?(dir),
-    do: File.dir?(dir) and match?({:ok, _}, git(~w(rev-parse --git-dir), dir))
+  defp repository(dir),
+    do: if(File.dir?(dir), do: git(~w(rev-parse --git-dir), dir), else: :not_a_directory)
 
   # _worktree_start_point.
   defp start_point(_repo, "head", _ref), do: "HEAD"
@@ -360,6 +371,8 @@ defmodule ActorBox.Conversations.Worktree do
 
   defp environment(pairs), do: for({k, v} <- pairs, do: {~c"#{k}", ~c"#{v}"})
 
+  # No rescue: a failure to run git at all is not a git answer, and must
+  # not read as "no repository here".
   defp run(args, cwd, timeout, env) do
     case System.find_executable("git") do
       nil ->
@@ -376,25 +389,30 @@ defmodule ActorBox.Conversations.Worktree do
             env: env
           ])
 
-        {:os_pid, pid} = Port.info(port, :os_pid)
-        collect(port, pid, System.monotonic_time(:millisecond) + timeout, [])
+        collect(port, System.monotonic_time(:millisecond) + timeout, [])
     end
-  rescue
-    error -> {:error, error}
   end
 
-  defp collect(port, pid, deadline, acc) do
+  defp collect(port, deadline, acc) do
     left = max(deadline - System.monotonic_time(:millisecond), 0)
 
     receive do
       {^port, {:data, data}} ->
-        collect(port, pid, deadline, [acc, data])
+        collect(port, deadline, [acc, data])
 
       {^port, {:exit_status, status}} ->
         {:ok, acc |> IO.iodata_to_binary() |> String.replace_invalid(), status}
     after
       left ->
-        System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
+        # The pid is read only now: a quick git may have exited, and its
+        # port closed, before a read at the start.
+        case Port.info(port, :os_pid) do
+          {:os_pid, pid} ->
+            System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
+
+          nil ->
+            :ok
+        end
 
         try do
           Port.close(port)
