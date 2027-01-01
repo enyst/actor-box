@@ -468,13 +468,20 @@ defmodule ActorBox.Projects.API do
     {conversations, _cipher, _catalog} = API.catalog()
     pending = Path.join([conversations, ".project-deletions", hex])
 
-    busy =
-      Enum.find(tagged(hex), fn {stored, _status, _tags} ->
-        not Lifecycle.delete_member(hex(Model.get(stored, "id")), hex, pending)
+    failed =
+      Enum.find_value(tagged(hex), fn {stored, _status, _tags} ->
+        case Lifecycle.delete_member(hex(Model.get(stored, "id")), hex, pending) do
+          true -> nil
+          false -> :busy
+          :worktree_failed -> :worktree_failed
+        end
       end)
 
     cond do
-      busy != nil ->
+      failed == :worktree_failed ->
+        {:server_error, 500, "Failed to remove the conversation's worktree"}
+
+      failed != nil ->
         {:json, 409,
          PyJSON.object(
            detail: "Project membership changed or a conversation is busy. Retry deletion."

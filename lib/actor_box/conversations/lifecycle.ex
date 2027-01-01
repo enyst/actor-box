@@ -41,7 +41,8 @@ defmodule ActorBox.Conversations.Lifecycle do
     Loaded,
     Run,
     Sender,
-    Store
+    Store,
+    Worktree
   }
 
   alias ActorBox.Conversations.Subscribers
@@ -243,34 +244,54 @@ defmodule ActorBox.Conversations.Lifecycle do
 
     with :ok <- check_parent(request, hex, catalog),
          {:ok, sender} <- initial_sender(request, hex),
-         {:ok, agent, launched} <- launch(request, cipher, settings, role),
-         {:ok, message} <- initial_message(request, sender) do
-      qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
-      stored = stored_conversation(request, hex, qualnames, cipher, launched)
+         {:ok, agent, launched, plan} <- launch(request, hex, cipher, settings, role),
+         {:ok, message} <- initial_message(request, sender),
+         # A first message the run cannot drive is refused before any
+         # worktree is made, so a refusal leaves no checkout or branch.
+         :ok <- ready_to_run(prepared(request, hex, cipher, agent, launched).state, message),
+         {:ok, request} <- with_worktree(request, plan) do
+      %{stored: stored, initial: initial, state: state} =
+        prepared(request, hex, cipher, agent, launched)
 
-      initial = initial_state(Model.get(request, "max_budget_per_run"), stored, agent, hex)
-      state = initial |> with_policies(stored) |> with_secrets(stored)
+      case persist_new(dir, hex, cipher, initial, state, stored, include) do
+        :created ->
+          launched_answer(request, hex, stored, state, message, sender, author, include)
 
-      with :ok <- ready_to_run(state, message),
-           :created <- persist_new(dir, hex, cipher, initial, state, stored, include) do
-        if message do
-          # _launch_prepared_conversation: the message delivered, the run
-          # started, the answer composed before the run takes a step.
-          with_woken(hex, fn dir, cipher, entry ->
-            message_id = request |> Model.get("initial_message") |> Model.get("message_id")
+        # Another server owns the id: nothing of this launch is kept.
+        {:json, 409, _} = refused ->
+          if plan, do: Worktree.discard(plan)
+          refused
 
-            {:ok, entry} =
-              Run.deliver(dir, hex, cipher, entry, message, message_id, author, sender_of(sender))
-
-            answer = {:json, 201, render(compose!(entry.stored, entry.state, []), include)}
-            Run.start(dir, hex)
-            answer
-          end)
-        else
-          {:json, 201, render(compose!(stored, state, []), include)}
-        end
+        other ->
+          other
       end
     end
+  end
+
+  defp prepared(request, hex, cipher, agent, launched) do
+    qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
+    stored = stored_conversation(request, hex, qualnames, cipher, launched)
+    initial = initial_state(Model.get(request, "max_budget_per_run"), stored, agent, hex)
+    state = initial |> with_policies(stored) |> with_secrets(stored)
+    %{stored: stored, initial: initial, state: state}
+  end
+
+  defp launched_answer(_request, _hex, stored, state, nil, _sender, _author, include),
+    do: {:json, 201, render(compose!(stored, state, []), include)}
+
+  # _launch_prepared_conversation: the message delivered, the run started,
+  # the answer composed before the run takes a step.
+  defp launched_answer(request, hex, _stored, _state, message, sender, author, include) do
+    with_woken(hex, fn dir, cipher, entry ->
+      message_id = request |> Model.get("initial_message") |> Model.get("message_id")
+
+      {:ok, entry} =
+        Run.deliver(dir, hex, cipher, entry, message, message_id, author, sender_of(sender))
+
+      answer = {:json, 201, render(compose!(entry.stored, entry.state, []), include)}
+      Run.start(dir, hex)
+      answer
+    end)
   end
 
   # _launch_prepared_conversation's locked part. The id checked again under
@@ -338,11 +359,29 @@ defmodule ActorBox.Conversations.Lifecycle do
     end
   end
 
-  # A project role's launch that fails is the caller's LaunchFailure.
-  defp launch(request, cipher, settings, nil), do: Launch.launch(request, cipher, settings)
+  # _create_conversation_worktree: the planned worktree made, and the
+  # conversation's workspace moved into it.
+  defp with_worktree(request, nil), do: {:ok, request}
 
-  defp launch(request, cipher, settings, role) do
-    case Launch.launch(request, cipher, settings, role) do
+  defp with_worktree(request, plan) do
+    with {:ok, dir} <- Worktree.create(plan) do
+      {:ok, Model.put(request, "workspace", local_workspace(dir))}
+    end
+  end
+
+  defp local_workspace(dir) do
+    {:ok, workspace} = Model.validate("LocalWorkspace", PyJSON.object(working_dir: dir))
+    workspace
+  end
+
+  # A project role's launch that fails is the caller's LaunchFailure.
+  defp launch(request, hex, cipher, settings, nil),
+    do: Launch.launch(request, cipher, settings, Store.dashed(hex))
+
+  defp launch(request, hex, cipher, settings, role) do
+    case Launch.launch(request, cipher, settings, Store.dashed(hex), role) do
+      # A git failure is no LaunchFailure.
+      {:error, {:unhandled, _}} = error -> error
       {:error, response} -> {:launch_failure, response}
       ok -> ok
     end
@@ -381,7 +420,8 @@ defmodule ActorBox.Conversations.Lifecycle do
   project: the parent's stored configuration and agent, copied, with a
   fresh history whose first message is `task` from the parent
   (`conversation:<hex>`). The child shares the parent's workspace unless
-  a worktree is asked for and could be planned (not ported: 501). The
+  a worktree is asked for and could be planned, whose guidance the
+  child's agent gets. The
   parent (its loaded `entry`) is read without its state lock, as the
   caller is usually the parent's own tool call. A
   `StartChildConversationResponse`, 201.
@@ -403,19 +443,21 @@ defmodule ActorBox.Conversations.Lifecycle do
 
     planned =
       if isolation == "worktree",
-        do: Launch.plan_worktree(working_dir(parent.stored), nil),
-        else: :ok
+        do: Worktree.plan(working_dir(parent.stored), Store.dashed(hex), nil),
+        else: {:ok, nil}
 
-    with :ok <- planned,
+    with {:ok, plan} <- planned,
+         guidance = if(plan, do: [Worktree.guidance(plan)], else: []),
+         agent = Launch.launch_time(Model.get(parent.state, "agent"), guidance),
+         {:ok, workspace} <- child_workspace(plan, workspace),
          :ok <- if(Map.has_key?(catalog.records, hex), do: {:exists, hex}, else: :ok) do
-      agent = Launch.launch_time(Model.get(parent.state, "agent"))
-
       data =
         parent.stored
         |> Model.dump(:plaintext)
         |> Object.delete("created_at")
         |> Object.delete("updated_at")
         |> Object.put("id", hex)
+        |> Object.put("workspace", Model.dump(workspace, :plaintext))
         |> Object.put("worktree", isolation == "worktree")
         |> Object.put("title", Model.get(request, "title"))
         |> Object.put("metrics", nil)
@@ -446,7 +488,7 @@ defmodule ActorBox.Conversations.Lifecycle do
              title: Object.get(info, "title"),
              url: nil,
              workspace: to_string(Model.get(workspace, "working_dir")),
-             isolation: "shared"
+             isolation: if(plan, do: "worktree", else: "shared")
            )}
         end)
       end
@@ -457,6 +499,12 @@ defmodule ActorBox.Conversations.Lifecycle do
       other ->
         other
     end
+  end
+
+  defp child_workspace(nil, workspace), do: {:ok, workspace}
+
+  defp child_workspace(plan, _workspace) do
+    with {:ok, dir} <- Worktree.create(plan), do: {:ok, local_workspace(dir)}
   end
 
   defp text_part(request), do: PyJSON.object(type: "text", text: Model.get(request, "task"))
@@ -826,7 +874,7 @@ defmodule ActorBox.Conversations.Lifecycle do
           not_found()
         end
       else
-        with_woken(hex, fn dir, _cipher, _entry ->
+        with_woken(hex, fn dir, _cipher, entry ->
           Run.stop(conv_dir)
           ActorBox.Tools.Terminal.close(conv_dir)
           ActorBox.MCP.Sessions.close(Path.basename(conv_dir))
@@ -835,6 +883,8 @@ defmodule ActorBox.Conversations.Lifecycle do
           Loaded.drop(dir, hex)
           Catalog.remove(dir, hex)
           Subscribers.close(conv_dir, 4004, "Conversation deleted")
+          # Standalone deletion: the disk cleanup is best effort.
+          remove_unused_worktree(dir, hex, entry.stored)
           {:json, 200, PyJSON.object(success: true)}
         end)
       end
@@ -846,7 +896,8 @@ defmodule ActorBox.Conversations.Lifecycle do
   `project_hex`, moving its history into `pending` (the project's
   `.project-deletions` folder) for the caller to remove. Returns whether
   it was deleted: false when it is not that project's member, is busy or
-  is owned by another server.
+  is owned by another server; `:worktree_failed` when its worktree could
+  not be removed.
   """
   def delete_member(hex, project_hex, pending) do
     {dir, cipher, catalog} = API.catalog()
@@ -859,17 +910,22 @@ defmodule ActorBox.Conversations.Lifecycle do
         false
 
       Loaded.get(dir, hex) == nil and inactive_history?(dir, cipher, catalog, hex, record) ->
-        if move_history(conv_dir, pending) do
-          Catalog.remove(dir, hex)
-          Subscribers.close(conv_dir, 4004, "Conversation deleted")
-          true
-        else
-          false
+        cond do
+          not remove_unused_worktree(dir, hex, record.stored) ->
+            :worktree_failed
+
+          move_history(conv_dir, pending) ->
+            Catalog.remove(dir, hex)
+            Subscribers.close(conv_dir, 4004, "Conversation deleted")
+            true
+
+          true ->
+            false
         end
 
       true ->
         result =
-          with_woken(hex, fn dir, _cipher, _entry ->
+          with_woken(hex, fn dir, _cipher, entry ->
             Run.stop(conv_dir)
             ActorBox.Tools.Terminal.close(conv_dir)
             ActorBox.MCP.Sessions.close(Path.basename(conv_dir))
@@ -877,15 +933,24 @@ defmodule ActorBox.Conversations.Lifecycle do
             Loaded.drop(dir, hex)
             Subscribers.close(conv_dir, 4004, "Conversation deleted")
 
-            if move_history(conv_dir, pending) do
-              Catalog.remove(dir, hex)
-              :deleted
-            else
-              :kept
+            cond do
+              not remove_unused_worktree(dir, hex, entry.stored) -> :worktree_failed
+              move_history(conv_dir, pending) -> :deleted
+              true -> :kept
             end
           end)
 
-        result == :deleted
+        case result do
+          :deleted ->
+            Catalog.remove(dir, hex)
+            true
+
+          :worktree_failed ->
+            :worktree_failed
+
+          _ ->
+            false
+        end
     end
   end
 
@@ -947,7 +1012,8 @@ defmodule ActorBox.Conversations.Lifecycle do
 
         record ->
           if Store.archived?(dir, hex) do
-            {:json, 200, PyJSON.object(success: true)}
+            # Archiving again retries a removal that failed.
+            archived(dir, hex, record.stored)
           else
             entry = Loaded.get(dir, hex)
 
@@ -962,13 +1028,43 @@ defmodule ActorBox.Conversations.Lifecycle do
               {:ok, stored} ->
                 Catalog.put(dir, record(hex, stored))
                 Subscribers.close(conv_dir, 4010, "Conversation archived")
-                {:json, 200, PyJSON.object(success: true)}
+                archived(dir, hex, stored)
 
               :held ->
                 detail(409, "Another server owns this conversation")
             end
           end
       end
+    end
+  end
+
+  defp archived(dir, hex, stored) do
+    if remove_unused_worktree(dir, hex, stored),
+      do: {:json, 200, PyJSON.object(success: true)},
+      else: worktree_failed()
+  end
+
+  defp worktree_failed,
+    do: {:server_error, 500, "Failed to remove the conversation's worktree"}
+
+  # _remove_unused_worktree: the folder holding the conversation's
+  # worktree removed, unless another conversation that is not archived
+  # works in it. False when the removal failed.
+  defp remove_unused_worktree(dir, hex, stored) do
+    case Worktree.dir_of(working_dir(stored)) do
+      nil ->
+        true
+
+      worktree ->
+        {_, _, catalog} = API.catalog()
+
+        used =
+          Enum.any?(catalog.records, fn {other, record} ->
+            other != hex and Worktree.dir_of(working_dir(record.stored)) == worktree and
+              not Store.archived?(dir, other)
+          end)
+
+        used or Worktree.remove(worktree)
     end
   end
 

@@ -296,6 +296,7 @@ defmodule ActorBox.AgentRunHTTPTest do
   defp replay(scenario, port, root) do
     File.mkdir_p!(Path.join(root, "conversations"))
     setup_files(root, Object.get(scenario, "files"))
+    setup_git(root, Object.get(scenario, "git") || [])
     # The script names workspace paths as `{root}/...`; the fake model's
     # own URL is not in it.
     {:ok, script} =
@@ -1011,6 +1012,32 @@ defmodule ActorBox.AgentRunHTTPTest do
     end
   end
 
+  # setup_git: a scenario's setup shell commands, run in the root with the
+  # recorder's pinned git environment.
+  @setup_git_env [
+    {"GIT_CONFIG_NOSYSTEM", "1"},
+    {"GIT_CONFIG_GLOBAL", "/dev/null"},
+    {"GIT_AUTHOR_NAME", "Ada Tester"},
+    {"GIT_AUTHOR_EMAIL", "ada@example.com"},
+    {"GIT_COMMITTER_NAME", "Ada Tester"},
+    {"GIT_COMMITTER_EMAIL", "ada@example.com"},
+    {"GIT_AUTHOR_DATE", "2026-12-01T10:00:00+02:00"},
+    {"GIT_COMMITTER_DATE", "2026-12-01T10:00:00+02:00"}
+  ]
+
+  defp setup_git(root, commands) do
+    for command <- commands do
+      {out, status} =
+        System.cmd("sh", ["-c", String.replace(command, "{root}", root)],
+          cd: root,
+          env: @setup_git_env,
+          stderr_to_stdout: true
+        )
+
+      if status != 0, do: flunk("setup `#{command}` failed: #{out}")
+    end
+  end
+
   # setup_files: a scenario's workspace files, written before the server
   # starts.
   defp setup_files(_root, nil), do: :ok
@@ -1107,7 +1134,8 @@ defmodule ActorBox.AgentRunHTTPTest do
 
     env = %{
       "OH_CONVERSATIONS_PATH" => Path.join(root, "conversations"),
-      "OH_WORKSPACE_PATH" => Path.join(root, "workspace")
+      "OH_WORKSPACE_PATH" => Path.join(root, "workspace"),
+      "OH_CONVERSATION_WORKTREE_ROOT" => Path.join(root, "ws/worktrees")
     }
 
     ActorBox.Config.put(ActorBox.Config.load(env, Path.join(root, "config.json")))

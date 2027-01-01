@@ -175,7 +175,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.ls!(Path.join(root, "conversations")) == [String.replace(@ids["plain"], "-", "")]
   end
 
-  test "a profile with several LLM routes and a worktree in a repository with commits answer 501" do
+  test "a profile with several LLM routes answers 501" do
     root = start(PyJSON.object(session_key: true))
     persist = Path.join(root, "persist")
 
@@ -213,21 +213,43 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     {501, answer} = send_json(:post, "/api/conversations", body)
     assert Object.get(answer, "detail") =~ "RouterLLM"
 
-    # A repository with a commit: Python would make a worktree.
+    assert File.ls!(Path.join(root, "conversations")) == []
+  end
+
+  test "a first message the run cannot drive leaves no worktree behind" do
+    root = start(PyJSON.object(session_key: true))
     repo = Path.join(root, "ws/repo")
     File.mkdir_p!(repo)
-    git = fn args -> {_, 0} = System.cmd("git", args, cd: repo, stderr_to_stdout: true) end
-    git.(~w(init -q))
+
+    git = fn args ->
+      {out, 0} = System.cmd("git", args, cd: repo, stderr_to_stdout: true)
+      out
+    end
+
+    git.(~w(init -q -b main))
     git.(~w(-c user.email=qa@example.test -c user.name=qa commit -q --allow-empty -m init))
 
-    worktree =
+    image =
+      PyJSON.object(
+        role: "user",
+        content: [PyJSON.object(type: "image", image_urls: ["data:image/png;base64,AAAA"])]
+      )
+
+    body =
       root
-      |> create_body("plain", worktree: true)
+      |> create_body("plain", [worktree: true, initial_message: image], true)
       |> Object.put("workspace", PyJSON.object(working_dir: repo))
 
-    {501, answer} = send_json(:post, "/api/conversations", worktree)
-    assert Object.get(answer, "detail") =~ "worktrees"
+    {501, answer} = send_json(:post, "/api/conversations", body)
+    assert Object.get(answer, "detail") =~ "image"
     assert File.ls!(Path.join(root, "conversations")) == []
+    refute File.exists?(Path.join(root, "worktrees"))
+
+    assert git.(~w(worktree list --porcelain))
+           |> String.split("\n")
+           |> Enum.count(&String.starts_with?(&1, "worktree ")) == 1
+
+    assert git.(~w(branch --list openhands/*)) == ""
   end
 
   test "a launch while the agent-profile store is locked answers Busy (503)" do
@@ -1024,7 +1046,8 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     env =
       %{
         "OH_CONVERSATIONS_PATH" => Path.join(root, "conversations"),
-        "OH_WORKSPACE_PATH" => Path.join(root, "workspace")
+        "OH_WORKSPACE_PATH" => Path.join(root, "workspace"),
+        "OH_CONVERSATION_WORKTREE_ROOT" => Path.join(root, "worktrees")
       }
       |> Map.merge(
         if Object.get(config, "secret_key") || jwt?,

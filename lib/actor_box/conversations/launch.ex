@@ -15,8 +15,10 @@ defmodule ActorBox.Conversations.Launch do
 
   The request's `client_tools` are registered
   (`ActorBox.Conversations.ClientTools`). `worktree` asks for a Git
-  worktree: a workspace outside a repository, or in one with no commit,
-  gets none, as in Python.
+  worktree (`ActorBox.Conversations.Worktree`): a workspace outside a
+  repository, or in one with no commit, gets none, as in Python; a
+  planned one adds its guidance to the system-message suffix, and the
+  caller creates it.
 
   Then the launch-time fields: `current_datetime` set to now (in the
   timezone of the value it replaces), `load_memory` from the server's
@@ -26,12 +28,11 @@ defmodule ActorBox.Conversations.Launch do
   What needs parts of the runtime not ported yet answers 501: an Agent
   Profile (`agent_profile_id`, resolved against the profile, LLM-profile,
   MCP and skill stores), an ACP agent (its command resolution probes the
-  installed binaries), a subscription LLM (a stored ChatGPT login), client
-  tools and worktrees.
+  installed binaries) and a subscription LLM (a stored ChatGPT login).
   """
 
   alias ActorBox.{Config, PyJSON}
-  alias ActorBox.Conversations.{ClientTools, ProfileLaunch}
+  alias ActorBox.Conversations.{ClientTools, ProfileLaunch, Worktree}
   alias ActorBox.PyJSON.Object
   alias ActorBox.Settings.Model
 
@@ -49,14 +50,17 @@ defmodule ActorBox.Conversations.Launch do
   without a profile), or `{:error, response}`. `settings` is the server's
   `PersistedSettings` (or nil).
   """
-  def launch(request, cipher, settings, project_role \\ nil) do
+  def launch(request, cipher, settings, id, project_role \\ nil) do
     additions = Model.get(request, "agent_launch_additions")
 
     with {:ok, agent, launched} <- source(request, cipher, settings),
          {:ok, client_tools} <-
            ClientTools.register(Model.get(request, "client_tools"), Map.keys(@tool_modules)),
-         :ok <- worktree(request) do
-      {:ok, finalize(agent, additions, settings, client_tools, project_role), launched}
+         {:ok, plan} <- worktree(request, id) do
+      extra = if plan, do: [Worktree.guidance(plan)], else: []
+
+      {:ok, finalize(agent, additions, settings, client_tools, project_role, extra), launched,
+       plan}
     end
   end
 
@@ -78,150 +82,15 @@ defmodule ActorBox.Conversations.Launch do
     end
   end
 
-  # _plan_conversation_worktree: a workspace that is not in a Git
-  # repository, or one with no commit to branch from, gets none and the
-  # launch goes on. Creating a worktree is not ported.
-  defp worktree(request) do
+  # _plan_conversation_worktree for the conversation `id` (dashed): nil
+  # unless asked for and possible.
+  defp worktree(request, id) do
     if Model.get(request, "worktree") do
       dir = request |> Model.get("workspace") |> Model.get("working_dir")
-      plan_worktree(dir, Model.get(request, "worktree_options"))
+      Worktree.plan(dir, id, Model.get(request, "worktree_options"))
     else
-      :ok
+      {:ok, nil}
     end
-  end
-
-  @doc """
-  `_plan_conversation_worktree` for the workspace at `dir` with
-  `worktree_options` (or nil): `:ok` when none would be made, else the
-  501 of an unported worktree.
-  """
-  def plan_worktree(dir, options) do
-    dir = dir |> to_string() |> Path.expand()
-
-    cond do
-      not File.dir?(dir) ->
-        :ok
-
-      not git_ok?(dir, ~w(rev-parse --show-toplevel)) ->
-        :ok
-
-      options && Model.get(options, "base") == "ref" ->
-        not_ported("conversation worktrees")
-
-      git_ok?(dir, ["rev-parse", "--verify", "--quiet", start_point(dir, options) <> "^{commit}"]) ->
-        not_ported("conversation worktrees")
-
-      true ->
-        :ok
-    end
-  end
-
-  # _worktree_start_point: HEAD for base "head"; else the remote's default
-  # branch (origin/HEAD's target, after `git fetch origin`: a failed fetch
-  # keeps the cached refs), then a local main, then master, then HEAD.
-  defp start_point(dir, options) do
-    root = git_output(dir, ~w(rev-parse --show-toplevel))
-
-    if options && Model.get(options, "base") == "head" do
-      "HEAD"
-    else
-      # One fetch per plan: the ref is resolved once.
-      case origin_head(root) do
-        "refs/remotes/origin/" <> branch ->
-          "origin/" <> branch
-
-        _ ->
-          cond do
-            git_ok?(root, ~w(show-ref --verify --quiet refs/heads/main)) -> "main"
-            git_ok?(root, ~w(show-ref --verify --quiet refs/heads/master)) -> "master"
-            true -> "HEAD"
-          end
-      end
-    end
-  end
-
-  defp origin_head(root) do
-    if git_ok?(root, ~w(remote get-url origin)) do
-      fetch_origin(root)
-      git_output(root, ~w(symbolic-ref refs/remotes/origin/HEAD))
-    else
-      ""
-    end
-  end
-
-  # _fetch_origin: 60 seconds at most, never prompting; a failure is
-  # Python's warning, and the cached refs stay. At the deadline the git
-  # process itself is killed, not only left behind.
-  @fetch_timeout 60_000
-  defp fetch_origin(root) do
-    case run_bounded(root, ~w(fetch origin), @fetch_timeout) do
-      {:ok, 0} ->
-        :ok
-
-      other ->
-        require Logger
-
-        Logger.warning(
-          "git fetch origin failed while choosing worktree start point for #{root}; " <>
-            "using cached refs. Error: #{inspect(other)}"
-        )
-    end
-  end
-
-  defp run_bounded(dir, args, timeout) do
-    git = System.find_executable("git")
-
-    port =
-      Port.open({:spawn_executable, git}, [
-        :binary,
-        :exit_status,
-        :stderr_to_stdout,
-        args: args,
-        cd: dir,
-        env: [{~c"GIT_TERMINAL_PROMPT", ~c"0"}]
-      ])
-
-    {:os_pid, pid} = Port.info(port, :os_pid)
-    deadline = System.monotonic_time(:millisecond) + timeout
-    await_exit(port, pid, deadline)
-  rescue
-    error -> {:error, error}
-  end
-
-  defp await_exit(port, pid, deadline) do
-    left = max(deadline - System.monotonic_time(:millisecond), 0)
-
-    receive do
-      {^port, {:data, _}} -> await_exit(port, pid, deadline)
-      {^port, {:exit_status, status}} -> {:ok, status}
-    after
-      left ->
-        System.cmd("kill", ["-KILL", Integer.to_string(pid)], stderr_to_stdout: true)
-        catch_close(port)
-        {:error, :timeout}
-    end
-  end
-
-  defp catch_close(port) do
-    Port.close(port)
-  rescue
-    _ -> :ok
-  end
-
-  defp git_ok?(dir, args) do
-    {_, status} = System.cmd("git", args, cd: dir, stderr_to_stdout: true)
-    status == 0
-  rescue
-    _ -> false
-  end
-
-  defp git_output(dir, args) do
-    case System.cmd("git", args, cd: dir, stderr_to_stdout: true) do
-      {out, 0} -> String.trim(out)
-      _ -> ""
-    end
-  rescue
-    _ -> ""
   end
 
   # launch_source: the request's agent, or one built from its settings.
@@ -556,20 +425,14 @@ defmodule ActorBox.Conversations.Launch do
   `finalize` of an agent a child copies from its parent: only its
   launch-time `current_datetime` changes.
   """
-  def launch_time(agent), do: with_current_datetime(agent)
+  def launch_time(agent, extra_suffixes \\ []),
+    do: agent |> with_current_datetime() |> with_suffixes(extra_suffixes)
 
-  defp finalize(agent, additions, settings, client_tools, project_role) do
+  defp finalize(agent, additions, settings, client_tools, project_role, extra_suffixes) do
     agent = with_current_datetime(agent)
     agent = if load_memory?(settings), do: update_context(agent, "load_memory", true), else: agent
-
-    agent =
-      case additions && Model.get(additions, "system_message_suffix_append") do
-        suffix when is_binary(suffix) ->
-          if String.trim(suffix) == "", do: agent, else: append_suffix(agent, String.trim(suffix))
-
-        _ ->
-          agent
-      end
+    appended = (additions && Model.get(additions, "system_message_suffix_append")) || ""
+    agent = with_suffixes(agent, [appended | extra_suffixes])
 
     agent = if project_role, do: with_project_role(agent, project_role), else: agent
 
@@ -675,6 +538,12 @@ defmodule ActorBox.Conversations.Launch do
       if micro == 0, do: "", else: "." <> String.pad_leading(Integer.to_string(micro), 6, "0")
 
     base <> frac <> if(seconds == 0, do: "Z", else: offset)
+  end
+
+  defp with_suffixes(agent, suffixes) do
+    Enum.reduce(suffixes, agent, fn suffix, agent ->
+      if String.trim(suffix) == "", do: agent, else: append_suffix(agent, String.trim(suffix))
+    end)
   end
 
   defp append_suffix(agent, addition) do
