@@ -21,7 +21,7 @@ defmodule ActorBox.Settings.Validators do
 
   # The models whose `tags` are `ConversationTags` (and, in the request
   # models, the observability fields their annotated types validate).
-  @tagged ~w(StartConversationRequest StoredConversation ConversationState UpdateConversationRequest)
+  @tagged ~w(StartConversationRequest StoredConversation ConversationState UpdateConversationRequest ForkConversationRequest)
   @observed ~w(StartConversationRequest StoredConversation)
   @span_name ~r/\A[A-Za-z0-9._:\/-]+\z/
   @message_deprecated ~w(cache_enabled vision_enabled function_calling_enabled
@@ -814,7 +814,10 @@ defmodule ActorBox.Settings.Validators do
   end
 
   # ConversationTags: _validate_tags (`ConversationTags | None` keeps None).
-  def before_field("UpdateConversationRequest", "tags", nil, _loc), do: {:ok, nil}
+  def before_field(model, "tags", nil, _loc)
+      when model in ["UpdateConversationRequest", "ForkConversationRequest"],
+      do: {:ok, nil}
+
   def before_field(model, "tags", nil, _loc) when model in @tagged, do: {:ok, %Object{}}
 
   def before_field(model, "tags", %Object{pairs: pairs} = value, loc) when model in @tagged do

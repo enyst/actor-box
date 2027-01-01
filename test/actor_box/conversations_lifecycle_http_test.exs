@@ -259,7 +259,33 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
              ]
     end
 
+    # The tags go through ConversationTags' checks, as a create's do.
+    refusals = [
+      {PyJSON.object(Up: "v"),
+       "Tag key 'Up' is invalid: keys must be lowercase alphanumeric only"},
+      {PyJSON.object(k: String.duplicate("x", 257)),
+       "Tag value for 'k' exceeds maximum length of 256 characters"}
+    ]
+
+    for {tags, message} <- refusals do
+      {422, answer} = send_json(:post, "/api/conversations/#{id}/fork", PyJSON.object(tags: tags))
+
+      assert Object.get(answer, "detail") == [
+               PyJSON.object(
+                 type: "value_error",
+                 loc: ["body", "tags"],
+                 msg: "Value error, " <> message,
+                 input: tags,
+                 ctx: PyJSON.object(error: message)
+               )
+             ]
+    end
+
     assert length(File.ls!(Path.join(root, "conversations"))) == count
+
+    # null tags: the fork has none.
+    {201, fork} = send_json(:post, "/api/conversations/#{id}/fork", PyJSON.object(tags: nil))
+    assert Object.get(fork, "tags") == %Object{}
   end
 
   test "prompt and agent hooks answer 501" do
