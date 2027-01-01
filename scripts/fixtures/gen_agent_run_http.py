@@ -676,6 +676,8 @@ def make_config(root, config):
         conversations_path=root / "conversations",
         # A project's own coordinator folder goes under it.
         workspace_path=root / "workspace",
+        # Under ws/, so the worktrees' files are in the tree snapshot.
+        conversation_worktree_root=root / "ws" / "worktrees",
         preload_tools=False,
         enable_browser=config.get("enable_browser", False),
         auth_public_keys=auth_public_keys() if config.get("auth") else [],
@@ -788,6 +790,27 @@ def changes(before, after, norm):
             out[norm(name)] = entry
     # Sorted again once normalized ({root} sorts unlike the path).
     return dict(sorted(out.items()))
+
+
+# The environment of a scenario's setup git commands: no user or system
+# config, pinned names and dates (never UTC: newer git prints it as Z).
+SETUP_GIT_ENV = {
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_AUTHOR_NAME": "Ada Tester",
+    "GIT_AUTHOR_EMAIL": "ada@example.com",
+    "GIT_COMMITTER_NAME": "Ada Tester",
+    "GIT_COMMITTER_EMAIL": "ada@example.com",
+    "GIT_AUTHOR_DATE": "2026-12-01T10:00:00+02:00",
+    "GIT_COMMITTER_DATE": "2026-12-01T10:00:00+02:00",
+}
+
+
+def setup_git(root, commands):
+    """Run a scenario's setup shell commands (`{root}` resolved) in the root,
+    before the server starts: repositories with commits, origins, branches."""
+    for command in commands:
+        subprocess.run(resolve(command, root, ""), shell=True, cwd=root, env={**os.environ, **SETUP_GIT_ENV}, check=True, capture_output=True)
 
 
 def setup_files(root, files):
@@ -1136,6 +1159,7 @@ def run(fake, scenario):
     )
     norm = Norm(root, fake.url)
     setup_files(root, scenario.get("files", {}))
+    setup_git(root, scenario.get("git", []))
     steps = []
     sockets = {}
     headers = {"X-Session-API-Key": SESSION_KEY}
@@ -1483,6 +1507,8 @@ def _scenario_out(scenario, fake, steps, norm):
         ]
     if "files" in scenario:
         out["files"] = scenario["files"]
+    if "git" in scenario:
+        out["git"] = scenario["git"]
     if "gate_mint" in scenario:
         out["gate_mint"] = scenario["gate_mint"]
     if scenario.get("no_files"):
@@ -4601,6 +4627,68 @@ CHILD_SCENARIOS = [
     },
 ]
 
+COMMIT = "git -c commit.gpgsign=false commit -q -m"
+
+# A repository at ws/first: main with sub/a.txt and top.txt, then a topic
+# branch (sub/t.txt) that stays checked out.
+FIRST_REPO = [
+    "git -c init.defaultBranch=main init -q ws/first",
+    "cd ws/first && mkdir sub && printf 'one\\n' > sub/a.txt && printf 'top\\n' > top.txt && git add . && " + COMMIT + " First",
+    "cd ws/first && git checkout -q -b topic && printf 'topic\\n' > sub/t.txt && git add . && " + COMMIT + " Topic",
+]
+
+WORKTREE_SCENARIOS = [
+    {
+        # Canvas's "new worktree": the conversation works in its own
+        # checkout of main (the guidance in its system prompt); archived,
+        # the worktree goes (twice is fine). Another on HEAD with its own
+        # branch prefix, deleted while loaded.
+        "name": "worktrees: a conversation in its own worktree, archived; another deleted",
+        "git": FIRST_REPO,
+        "llm": [completion("Ready.", 1)],
+        "steps": [
+            create("create", "first", "Look around.", workspace={"working_dir": "{root}/ws/first/sub"}, worktree=True),
+            wait("first"),
+            http("the conversation", A + "/{first}"),
+            create("on HEAD", "second", workspace={"working_dir": "{root}/ws/first/sub"}, worktree=True, worktree_options={"base": "head", "branch_prefix": "qa/"}),
+            http("archive it", A + "/{first}/archive", "POST"),
+            http("archive again", A + "/{first}/archive", "POST"),
+            http("delete the other", A + "/{second}", "DELETE"),
+        ],
+    },
+    {
+        # A clone whose origin moved on: the default base is origin's
+        # default branch after a fetch; a `ref` base, fetched too.
+        "name": "worktrees: from origin's default branch, and from a ref",
+        "git": [
+            "git -c init.defaultBranch=main init -q origin",
+            "cd origin && printf 'o\\n' > o.txt && git add . && " + COMMIT + " O && git checkout -q -b release && printf 'r\\n' > r.txt && git add . && " + COMMIT + " R && git checkout -q main",
+            "git clone -q origin ws/first",
+            "cd origin && printf 'later\\n' > l.txt && git add . && " + COMMIT + " L",
+        ],
+        "llm": [],
+        "steps": [
+            create("default base", "first", worktree=True),
+            create("a ref", "second", workspace={"working_dir": "{root}/ws/first"}, worktree=True, worktree_options={"base": "ref", "ref": "origin/release"}),
+            http("the second", A + "/{second}"),
+        ],
+    },
+    {
+        # A child asked for in a worktree: it works in one of its own, and
+        # its agent gets the guidance.
+        "name": "worktrees: a child in its own worktree",
+        "config": {"child_ids": ["second"]},
+        "git": FIRST_REPO,
+        "llm": [completion("Done.", 1)],
+        "steps": [
+            create("create", "first"),
+            http("a child", A + "/{first}/children", "POST", {"task": "Look around.", "isolation": "worktree"}, async_=True),
+            wait("second"),
+            http("the child", A + "/{second}"),
+        ],
+    },
+]
+
 GOAL_SCENARIOS = [
     {
         "name": "a goal met in the second round",
@@ -5803,7 +5891,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS + REACTION_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS + REACTION_SCENARIOS + WORKTREE_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

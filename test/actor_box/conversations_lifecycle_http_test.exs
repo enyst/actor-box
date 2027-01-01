@@ -175,7 +175,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.ls!(Path.join(root, "conversations")) == [String.replace(@ids["plain"], "-", "")]
   end
 
-  test "a profile with several LLM routes and a worktree in a repository with commits answer 501" do
+  test "a profile with several LLM routes answers 501" do
     root = start(PyJSON.object(session_key: true))
     persist = Path.join(root, "persist")
 
@@ -213,20 +213,6 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     {501, answer} = send_json(:post, "/api/conversations", body)
     assert Object.get(answer, "detail") =~ "RouterLLM"
 
-    # A repository with a commit: Python would make a worktree.
-    repo = Path.join(root, "ws/repo")
-    File.mkdir_p!(repo)
-    git = fn args -> {_, 0} = System.cmd("git", args, cd: repo, stderr_to_stdout: true) end
-    git.(~w(init -q))
-    git.(~w(-c user.email=qa@example.test -c user.name=qa commit -q --allow-empty -m init))
-
-    worktree =
-      root
-      |> create_body("plain", worktree: true)
-      |> Object.put("workspace", PyJSON.object(working_dir: repo))
-
-    {501, answer} = send_json(:post, "/api/conversations", worktree)
-    assert Object.get(answer, "detail") =~ "worktrees"
     assert File.ls!(Path.join(root, "conversations")) == []
   end
 

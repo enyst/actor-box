@@ -203,9 +203,8 @@ Not matched:
 - 501 instead of Python's answer: an `initial_message` for an agent the
   run cannot drive yet (see F05: MCP servers with OAuth, tool parameters, a
   model with no recorded features and no `base_url`, images), ACP agents (and ACP agent profiles),
-  subscription LLMs, a worktree in a repository with commits (one with
-  none, or a workspace outside a repository, gets no worktree, as in
-  Python). `OH_RUNTIME_LAUNCHED_PROFILE`, plugins, hooks and credential
+  subscription LLMs. Worktrees: see "Conversation worktrees" below.
+  `OH_RUNTIME_LAUNCHED_PROFILE`, plugins, hooks and credential
   bindings are not applied at launch. Agent profiles: see "Launching an
   Agent Profile" below.
 - Projects are off: a `project` tag is an ordinary tag. With the inbox on,
@@ -2238,11 +2237,9 @@ answer, a worker refused, the worker's run and its update to the
 coordinator, the board). The worker's profile points at the fake model's
 worker lane.
 
-Not ported: a worker in a worktree. When the coordinator's workspace
-would get one (a usable base commit), the launch fails and the route
-wraps that as Python wraps a failed worker launch: 422 "Cannot start the
-conversation from agent profile <id>: Not implemented in actor-box yet:
-conversation worktrees".
+A worker asked for in a worktree gets one when the coordinator's
+workspace has a usable base commit (see "Conversation worktrees"); the
+answer's `isolation` says whether it shares the coordinator's folder.
 
 ### The project tools
 
@@ -2545,24 +2542,17 @@ carries over. The child starts with a fresh history: `task` is its first
 user message, sent by `conversation:<parent hex>`, and its run starts
 before the answer. A full server answers 429 before anything is written.
 The answer is a `StartChildConversationResponse` with the child's status,
-title and the parent's working directory.
+title, its working directory and its isolation.
 
 A loaded parent is read without its state lock, because the caller is
 usually the parent's own `start_child_conversation` call, whose step
 holds it.
 
-Not ported: a child in a worktree. With `isolation: "worktree"` (the
-default), the start point is chosen as `_worktree_start_point` chooses
-it: origin's default branch, then a local `main`, then `master`, then
-`HEAD`, with origin fetched first (60 seconds at most; a failed fetch
-keeps the cached refs). If that resolves to a commit, Python carves a
-worktree and actor-box answers 501, as every worktree start does. If it
-resolves to nothing, the child shares the parent's folder, as in Python
-(for example a clone of an empty origin). Whether a fetch records
-origin's default branch depends on the git version
-(`fetch.followRemoteHEAD`), on both servers alike.
-`test/actor_box/conversations/worktree_plan_test.exs` covers an origin
-that gains its first commit after the clone.
+With `isolation: "worktree"` (the default), the child gets a worktree of
+its own when the parent's workspace has a usable base commit, with the
+default options, and its agent gets the worktree guidance (see
+"Conversation worktrees"). Otherwise it shares the parent's folder, as
+in Python (for example a clone of an empty origin).
 
 Hooks are not ported, here or for any conversation. The child's stored
 `hook_config` is copied into its metadata, but its state's `hook_config`,
@@ -2684,3 +2674,61 @@ Not ported yet: the inbox's reaction signal (the turn tracker's
 `user_reacted`) and a member's reaction relayed to its project's
 coordinator (`relay_user_reaction`).
 
+## Conversation worktrees
+
+`worktree: true` on `POST /api/conversations` (Canvas's "new worktree"
+mode, with `worktree_options` when the user picked a base or a branch
+prefix), `isolation: "worktree"` for a child or a project worker:
+`ActorBox.Conversations.Worktree` ports `_plan_conversation_worktree`,
+`_create_conversation_worktree` and
+`local_storage.remove_conversation_worktree`.
+
+- Plan. No worktree when the workspace is not in a Git repository.
+  The start point is `HEAD` for base `head`; `ref` for base `ref`, after
+  a `git fetch origin` when there is an origin; otherwise origin's
+  default branch after a fetch (`refs/remotes/origin/HEAD`), then a local
+  `main`, then `master`, then `HEAD`. A fetch has 60 seconds and never
+  prompts; a failed one only logs and keeps the cached refs. When the
+  start point is no commit, there is no worktree, except for base `ref`,
+  where it is Python's uncaught `GitCommandError` (500). Whether a fetch
+  records origin's default branch depends on the git version
+  (`fetch.followRemoteHEAD`), on both servers alike.
+- The worktree is `<conversation_worktree_root>/<id>/<repository
+  name>`, the active workspace the original one's place inside it, and
+  the branch `branch_prefix` + the id. The agent's system-message suffix
+  gets Python's guidance text (original workspace, worktree root, active
+  workspace, branch, the base).
+- Create, after the agent is launched: the parent folder made; an
+  earlier registered worktree at that place removed with `git worktree
+  remove --force` (only that entry, never a global prune), or a plain
+  folder there removed; an existing branch of that name deleted; then
+  `git worktree add -b`. The stored workspace is the active one.
+- Remove. Archive (every archive, so a second one retries a failed
+  removal), delete of a loaded conversation (best effort, after its
+  history) and a project's delete of its members remove the folder under
+  the root that holds the workspace, unless another conversation that is
+  not archived works in it. The worktrees' repositories are found
+  through `git rev-parse --git-common-dir` and pruned after the folder
+  is gone (`--no-optional-locks`, no fsmonitor, the sanitized
+  environment); the branches stay. A failed removal answers 500 "Failed
+  to remove the conversation's worktree" for an archive and a project
+  delete.
+- Every worktree step runs under one lock, as Python's `_worktree_lock`.
+
+Recorded (the recorder's `git` setup commands, run with a pinned git
+environment on both sides; the worktree root under `ws/`, so the tree
+snapshot shows each checkout):
+"worktrees: a conversation in its own worktree, archived; another
+deleted" (a workspace below the repository's top, default base `main`
+while a topic branch is checked out, the guidance in the system prompt,
+base `head` with a branch prefix, archive twice, delete),
+"worktrees: from origin's default branch, and from a ref" (a clone whose
+origin gained a commit after the clone; base `ref` on `origin/release`),
+and "worktrees: a child in its own worktree".
+`test/actor_box/conversations/worktree_plan_test.exs` covers the fetch
+(once per plan, an unreachable origin, an origin that gains its first
+commit), a worktree made again over an old one, its removal with the
+record pruned and the branch kept, and a missing `ref` (the 500's
+message).
+
+Not ported: a fork's shared worktree (forks are not ported).
