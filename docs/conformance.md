@@ -2650,3 +2650,37 @@ variant). Recorded in `agent_run_http.json` (the `ask_user:` scenarios):
 Not ported yet: the inbox's handling of cards (the turn tracker's pending
 question and a tap's `picked` line), a coordinator passing an answer on to
 a member (`pass_on_answer`), and `for_conversation` relays.
+
+## Reactions
+
+Recorded in `agent_run_http.json` (the `reactions:` scenarios); the server
+advertises `conversation_reactions_v1`, which Canvas needs before it shows
+them.
+
+- `POST /api/conversations/{id}/reactions` (`ReactionRequest`): archived
+  410, unknown 404, then the body (422; the emoji is one of six
+  shortcodes), as the ask_user route. Under the state lock the target is
+  found on the active branch (`walk_back(until=...)`, which now ends at
+  that event): by id, or the agent's latest message or `finish`. No such
+  message, a non-message, or no agent message yet is a 400 with Python's
+  words. The event keeps the end of the message's text as the user sees it
+  (after its latest `MessageEditEvent` on the active branch, `message_text`;
+  500 code points, `target_text_clipped`). It does not run the agent.
+- While tool calls of the latest batch wait for their results
+  (`waiting_actions`, a confirmation), the reaction is held back in memory
+  (answered with `parent_id` null) and saved, restamped, right after the
+  result that answers the last call. Closing the conversation forgets it,
+  as Python's does.
+- The agent reads a user's reaction as a user message (`[The user reacted
+  👍 to this message:]` and the ending, with the clipped marker when cut),
+  merged with the user messages around it. Its own reactions stay out of
+  its view.
+- `react` / `unreact`: without `message_id` (blank counts as none) the
+  user's latest message on the active branch; by id, a message the agent
+  sees (the condensed view). The `ReactionObservation` is followed by the
+  agent's `ReactionEvent` in the same step. Errors are error observations.
+
+Not ported yet: the inbox's reaction signal (the turn tracker's
+`user_reacted`) and a member's reaction relayed to its project's
+coordinator (`relay_user_reaction`).
+

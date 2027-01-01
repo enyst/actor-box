@@ -29,7 +29,7 @@ defmodule ActorBox.Agent.ToolCalls do
   alias ActorBox.Settings.{Model, Validators}
   alias ActorBox.Tools.{FileEditor, TaskTracker, Terminal}
 
-  @ported ~w(finish think task_tracker file_editor invoke_skill ask_user)
+  @ported ~w(finish think task_tracker file_editor invoke_skill ask_user react unreact)
 
   @aliases %{
     "bash" => "terminal",
@@ -827,6 +827,15 @@ defmodule ActorBox.Agent.ToolCalls do
 
         "ask_user" ->
           ask_user(action)
+
+        name when name in ["react", "unreact"] ->
+          ActorBox.Conversations.Reactions.run(
+            name,
+            action,
+            context.conv_dir,
+            context.state,
+            context.view
+          )
 
         "task_tracker" ->
           TaskTracker.run(action, context.conv_dir)

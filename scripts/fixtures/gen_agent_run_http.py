@@ -4428,6 +4428,72 @@ ASK_SCENARIOS = [
 ]
 
 
+# Reactions: POST reactions saves the user's ReactionEvent (held back while
+# calls wait for their results); the agent reads it on its next turn; the
+# react/unreact tools record the agent's own, which it does not see.
+REACT = A + "/{first}/reactions"
+LONG_REPLY = "Plan: " + "step " * 120 + "done."
+
+REACTION_SCENARIOS = [
+    {
+        "name": "reactions: the user reacts, the agent reads it",
+        "llm": [completion(LONG_REPLY, 1), completion("Glad you like it.", 2)],
+        "steps": [
+            create("create", "first", "Plan it."),
+            wait("first"),
+            create("create, nothing said yet", "second"),
+            http("the agent's latest message", REACT, "POST", {"emoji": "+1"}),
+            http("taken back", REACT, "POST", {"emoji": "+1", "removed": True}),
+            http("hearts", REACT, "POST", {"emoji": "heart"}),
+            http("an emoji not allowed", REACT, "POST", {"emoji": "smile"}),
+            http("no body", REACT, "POST"),
+            http("no such message", REACT, "POST", {"emoji": "eyes", "target_event_id": "not-an-event"}),
+            http("no agent message yet", A + "/{second}/reactions", "POST", {"emoji": "eyes"}),
+            http("an unknown conversation", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/reactions", "POST", {"emoji": "eyes"}),
+            http("an unknown conversation, a refused body", A + "/0b3c4d5e-6f70-4192-a3b4-c5d6e7f80910/reactions", "POST", {"emoji": "smile"}),
+            http("not a conversation id", A + "/nope/reactions", "POST", {"emoji": "smile"}),
+            http("archive the second", A + "/{second}/archive", "POST"),
+            http("archived", A + "/{second}/reactions", "POST", {"emoji": "smile"}),
+            http("the user writes", A + "/{first}/events", "POST", {"role": "user", "content": [{"type": "text", "text": "Go on."}], "run": True}, async_=True),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "reactions: held back while a call waits for confirmation",
+        "llm": [
+            completion("Sure.", 1),
+            tool_reply([editor("r01", "view", "{root}/ws/first")], 2),
+            completion("Looked at it.", 3),
+        ],
+        "steps": [
+            create("create, always confirm", "first", "Hello.", tools=["file_editor"], confirmation_policy={"kind": "AlwaysConfirm"}),
+            wait("first"),
+            http("look", A + "/{first}/events", "POST", {"role": "user", "content": [{"type": "text", "text": "Now look at the folder."}], "run": True}, async_=True),
+            wait("first"),
+            http("held back: no parent yet", REACT, "POST", {"emoji": "eyes"}),
+            http("not in the events yet", A + "/{first}/events/search?limit=100"),
+            http("accept", A + "/{first}/events/respond_to_confirmation", "POST", {"accept": True}, async_=True),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "reactions: the agent reacts",
+        "llm": [
+            tool_reply([call("r02", "react", {"emoji": "eyes"})], 1),
+            tool_reply([call("r03", "unreact", {"emoji": "eyes", "message_id": "  "}), call("r04", "react", {"emoji": "+1", "message_id": "nope"})], 2),
+            completion("Done.", 3),
+        ],
+        "steps": [
+            create("create", "first", "Look into it.", tools=["react", "unreact"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+]
+
+
 MENTION_TOOLS = ["find_conversations", "read_conversation"]
 
 MENTION_SCENARIOS = [
@@ -5737,7 +5803,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS + REACTION_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

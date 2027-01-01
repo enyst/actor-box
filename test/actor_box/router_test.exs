@@ -58,6 +58,7 @@ defmodule ActorBox.RouterTest do
                   "conversation_configuration_additions_v1",
                   "conversation_model_router_routes_v1",
                   "conversation_mcp_install_v1",
+                  "conversation_reactions_v1",
                   "projects_archive_v1"
                 ]
               }, _} =
