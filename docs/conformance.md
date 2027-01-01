@@ -2513,7 +2513,7 @@ routes with the internal credential, in process:
 - `read_conversation` takes the first id in its text (a mention or a bare
   id, with or without dashes), reads the record and the latest messages,
   agent actions and message edits, and shows the latest `limit` messages
-  and `finish` texts oldest first, each cut at 2000 characters. An unknown
+  and `finish` texts oldest first, each cut at 2000 code points. An unknown
   id is "There is no conversation <hex>."
 
 A refused request reads "the server answered <status>: <detail>", one

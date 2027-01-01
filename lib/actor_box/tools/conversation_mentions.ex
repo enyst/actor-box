@@ -47,7 +47,7 @@ defmodule ActorBox.Tools.ConversationMentions do
     own = Path.basename(context.conv_dir)
     query = Object.get(action, "query") || ""
     limit = Object.get(action, "limit") || 10
-    words = query |> String.downcase() |> Prompts.py_split()
+    words = query |> py_lower() |> Prompts.py_split()
 
     case search(own, words, limit, nil, @search_pages, []) do
       {:error, {:status, _, why}} ->
@@ -102,7 +102,7 @@ defmodule ActorBox.Tools.ConversationMentions do
          {:ok, items} <- field(page, "items") do
       found =
         Enum.reduce(items, found, fn item, acc ->
-          title = (Object.get(item, "title") || "") |> String.downcase()
+          title = (Object.get(item, "title") || "") |> py_lower()
 
           if same_id?(Object.get(item, "id"), own) or
                not Enum.all?(words, &String.contains?(title, &1)),
@@ -221,8 +221,9 @@ defmodule ActorBox.Tools.ConversationMentions do
           text == "" ->
             nil
 
-          String.length(text) > @message_text_max ->
-            "[#{who}] " <> py_rstrip(String.slice(text, 0, @message_text_max)) <> " [... cut]"
+          length(String.codepoints(text)) > @message_text_max ->
+            cut = text |> String.codepoints() |> Enum.take(@message_text_max) |> Enum.join()
+            "[#{who}] " <> py_rstrip(cut) <> " [... cut]"
 
           true ->
             "[#{who}] #{text}"
@@ -319,6 +320,10 @@ defmodule ActorBox.Tools.ConversationMentions do
   defp py_str(nil), do: "None"
   defp py_str(value) when is_binary(value), do: value
   defp py_str(value), do: Validators.py_str(value)
+
+  # str.lower(): full case mapping, with the final sigma (Elixir's :greek
+  # mode adds only that rule).
+  defp py_lower(text), do: String.downcase(text, :greek)
 
   defp py_rstrip(text), do: Regex.replace(~r/[\s\x{1c}-\x{1f}\x{85}]+\z/u, text, "")
 
