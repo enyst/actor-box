@@ -248,7 +248,7 @@ defmodule ActorBox.Conversations.Lifecycle do
       qualnames = Launch.tool_module_qualnames(Model.get(request, "tool_module_qualnames"), agent)
       stored = stored_conversation(request, hex, qualnames, cipher, launched)
 
-      initial = initial_state(request, stored, agent, hex)
+      initial = initial_state(Model.get(request, "max_budget_per_run"), stored, agent, hex)
       state = initial |> with_policies(stored) |> with_secrets(stored)
 
       with :ok <- ready_to_run(state, message),
@@ -376,6 +376,100 @@ defmodule ActorBox.Conversations.Lifecycle do
     end
   end
 
+  @doc """
+  `ConversationService.start_child_conversation` for a parent outside a
+  project: the parent's stored configuration and agent, copied, with a
+  fresh history whose first message is `task` from the parent
+  (`conversation:<hex>`). The child shares the parent's workspace unless
+  a worktree is asked for and could be planned (not ported: 501). The
+  parent (its loaded `entry`) is read without its state lock, as the
+  caller is usually the parent's own tool call. A
+  `StartChildConversationResponse`, 201.
+  """
+  def start_child(parent_hex, parent, %Model{} = request) do
+    case ActorBox.Conversations.RunSlots.with_slot(fn ->
+           child_new(parent_hex, parent, request)
+         end) do
+      {:ok, response} -> response
+      :full -> detail(429, Run.run_limit())
+    end
+  end
+
+  defp child_new(parent_hex, parent, request) do
+    {dir, cipher, catalog} = API.catalog()
+    hex = new_child_id() |> to_string() |> String.downcase() |> Store.hex()
+    workspace = Model.get(parent.stored, "workspace")
+    isolation = Model.get(request, "isolation")
+
+    planned =
+      if isolation == "worktree",
+        do: Launch.plan_worktree(working_dir(parent.stored), nil),
+        else: :ok
+
+    with :ok <- planned,
+         :ok <- if(Map.has_key?(catalog.records, hex), do: {:exists, hex}, else: :ok) do
+      agent = Launch.launch_time(Model.get(parent.state, "agent"))
+
+      data =
+        parent.stored
+        |> Model.dump(:plaintext)
+        |> Object.delete("created_at")
+        |> Object.delete("updated_at")
+        |> Object.put("id", hex)
+        |> Object.put("worktree", isolation == "worktree")
+        |> Object.put("title", Model.get(request, "title"))
+        |> Object.put("metrics", nil)
+        |> Object.put("parent_conversation_id", Store.dashed(parent_hex))
+        |> Object.put("forked_from_conversation_id", nil)
+        |> Object.put("forked_from_event_id", nil)
+
+      {:ok, stored} = Model.validate("StoredConversation", data)
+      budget = Model.get(parent.state, "max_budget_per_run")
+
+      initial = initial_state(budget, stored, agent, hex)
+      state = initial |> with_policies(stored) |> with_secrets(stored)
+      {:ok, message} = Run.message(PyJSON.object(role: "user", content: [text_part(request)]))
+      sender = Sender.sender(Store.dashed(parent_hex))
+
+      with :ok <- ready_to_run(state, message),
+           :created <- persist_new(dir, hex, cipher, initial, state, stored, false) do
+        with_woken(hex, fn dir, cipher, entry ->
+          {:ok, entry} = Run.deliver(dir, hex, cipher, entry, message, nil, nil, sender)
+          info = render(compose!(entry.stored, entry.state, []), false)
+          Run.start(dir, hex)
+
+          {:json, 201,
+           PyJSON.object(
+             conversation_id: Store.dashed(hex),
+             parent_conversation_id: Store.dashed(parent_hex),
+             status: Object.get(info, "execution_status"),
+             title: Object.get(info, "title"),
+             url: nil,
+             workspace: to_string(Model.get(workspace, "working_dir")),
+             isolation: "shared"
+           )}
+        end)
+      end
+    else
+      {:exists, hex} ->
+        {:unhandled, "ValueError: Conversation with id #{Store.dashed(hex)} already exists"}
+
+      other ->
+        other
+    end
+  end
+
+  defp text_part(request), do: PyJSON.object(type: "text", text: Model.get(request, "task"))
+
+  @doc false
+  # The child's id (`conversation_service.uuid4`); tests set `:child_ids`.
+  def new_child_id do
+    case Application.get_env(:actor_box, :child_ids) do
+      fun when is_function(fun, 0) -> fun.()
+      _ -> ActorBox.Wire.uuid4()
+    end
+  end
+
   # A first message another conversation sent (`sender_conversation_id`):
   # its sender line and sender, checked as `sender_message_line` and
   # `project_sender_line` check them (422).
@@ -491,7 +585,7 @@ defmodule ActorBox.Conversations.Lifecycle do
 
   # ConversationState.create: the policies at their defaults (set after);
   # LocalConversation records no ambient plugin skills or MCP servers yet.
-  defp initial_state(request, stored, agent, hex) do
+  defp initial_state(budget, stored, agent, hex) do
     config = Config.current()
     base = config.extra["conversations_path"] || "workspace/conversations"
 
@@ -502,7 +596,7 @@ defmodule ActorBox.Conversations.Lifecycle do
         workspace: Model.dump(Model.get(stored, "workspace"), :plaintext),
         persistence_dir: Path.join(base, hex),
         max_iterations: Model.get(stored, "max_iterations"),
-        max_budget_per_run: Model.get(request, "max_budget_per_run"),
+        max_budget_per_run: budget,
         stuck_detection: Model.get(stored, "stuck_detection"),
         tags: Model.get(stored, "tags"),
         ambient_plugin_skills: [],

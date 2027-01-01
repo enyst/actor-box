@@ -2236,8 +2236,7 @@ answer, a worker refused, the worker's run and its update to the
 coordinator, the board). The worker's profile points at the fake model's
 worker lane.
 
-Not ported: an ordinary child conversation (a parent outside a project:
-501) and a worker in a worktree (a workspace that
+Not ported: a worker in a worktree (a workspace that
 is a repository with commits answers 501, as every worktree start does).
 
 ### The project tools
@@ -2526,6 +2525,40 @@ and order, the latest two, no match, a mention in a sentence, an upper-case
 id, a long message cut, a conversation with no messages, an unknown id,
 text with no id, a limit out of range). The recorder normalizes the
 "last active" minute as `{time}`.
+
+## Ordinary child conversations
+
+`POST /api/conversations/{id}/children` for a parent outside a project
+(`ConversationService.start_child_conversation`) is
+`Lifecycle.start_child/3`. As in Python, the child is the parent's
+stored configuration (secrets, client tools, plugins, hooks, tags,
+limits) and its resolved agent, copied, with only `current_datetime`
+set again. The copy gets a new id, the requested title, no metrics,
+fresh times, `parent_conversation_id`, no fork fields, and `worktree`
+set when a worktree was asked for. The parent's `max_budget_per_run`
+carries over. The child starts with a fresh history: `task` is its first
+user message, sent by `conversation:<parent hex>`, and its run starts
+before the answer. A full server answers 429 before anything is written.
+The answer is a `StartChildConversationResponse` with the child's status,
+title and the parent's working directory.
+
+A loaded parent is read without its state lock, because the caller is
+usually the parent's own `start_child_conversation` call, whose step
+holds it.
+
+Not ported: a child in a worktree. With `isolation: "worktree"` (the
+default) and a parent workspace that is a Git repository with a usable
+base commit, Python carves a worktree and actor-box answers 501, as every
+worktree start does. Elsewhere the child shares the parent's folder, as
+in Python.
+
+Recorded: "children: an ordinary child conversation". A parent's tool
+starts a child, with `finish` in the same reply so that only the child
+asks the model next. A second child is started through the route with
+shared isolation. An unknown parent gets 404 and a missing task 422. The
+recorder fixes the child ids through `conversation_service.uuid4`, but
+only for calls from `start_child_conversation`; the replay uses
+`:child_ids`.
 
 ## Stuck detection
 

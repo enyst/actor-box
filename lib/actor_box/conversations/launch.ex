@@ -82,13 +82,23 @@ defmodule ActorBox.Conversations.Launch do
   # repository, or one with no commit to branch from, gets none and the
   # launch goes on. Creating a worktree is not ported.
   defp worktree(request) do
-    dir = request |> Model.get("workspace") |> Model.get("working_dir") |> Path.expand()
-    options = Model.get(request, "worktree_options")
+    if Model.get(request, "worktree") do
+      dir = request |> Model.get("workspace") |> Model.get("working_dir")
+      plan_worktree(dir, Model.get(request, "worktree_options"))
+    else
+      :ok
+    end
+  end
+
+  @doc """
+  `_plan_conversation_worktree` for the workspace at `dir` with
+  `worktree_options` (or nil): `:ok` when none would be made, else the
+  501 of an unported worktree.
+  """
+  def plan_worktree(dir, options) do
+    dir = dir |> to_string() |> Path.expand()
 
     cond do
-      not Model.get(request, "worktree") ->
-        :ok
-
       not File.dir?(dir) ->
         :ok
 
@@ -452,6 +462,12 @@ defmodule ActorBox.Conversations.Launch do
   end
 
   ## finalize
+
+  @doc """
+  `finalize` of an agent a child copies from its parent: only its
+  launch-time `current_datetime` changes.
+  """
+  def launch_time(agent), do: with_current_datetime(agent)
 
   defp finalize(agent, additions, settings, client_tools, project_role) do
     agent = with_current_datetime(agent)
