@@ -299,6 +299,9 @@ PROJECT_IDS = [f"facade{i:02d}-0000-4000-8000-{i:012d}" for i in range(1, 10)]
 # A project's coordinator, and the predefined coordinator profile.
 IDS.update(coord="c00d0001-0000-4000-8000-000000000001", pcoord="babe0001-0000-4000-8000-000000000001")
 IDS.update(coord2="c00d0002-0000-4000-8000-000000000002")
+# Forks, and the message a fork branches at.
+IDS.update(fork1="f0f0f001-0000-4000-8000-000000000001", fork2="f0f0f002-0000-4000-8000-000000000002")
+IDS.update(forkmsg="f0f0f0aa-0000-4000-8000-0000000000aa")
 IDS.update(worker="c00d0003-0000-4000-8000-000000000003", pworker="babe0002-0000-4000-8000-000000000002")
 IDS.update(delegate="c0ffee92-0000-4000-8000-000000000092", pdelegate="c0ffee93-0000-4000-8000-000000000093")
 # Skills: a profile launch's catalog, the workspace's, keywords, invoke_skill.
@@ -4697,6 +4700,59 @@ HOOKS_FILE = {
     }
 }
 
+FORK_SCENARIOS = [
+    {
+        # POST /fork of a whole conversation: its events copied, its HEAD
+        # kept, a title and tags of its own, metrics reset; the fork runs on
+        # with the source's history. A taken id is 409, an unknown source 404.
+        "name": "fork: the whole conversation",
+        # A cipher, so the fork's saved agent keeps its API key.
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [completion("Hi.", 1), completion("Again, hi.", 2)],
+        "steps": [
+            create("create", "first", "Hello."),
+            wait("first"),
+            http("fork", A + "/{first}/fork", "POST", {"id": "{dashed:fork1}", "title": "Branch", "tags": {"k": "v"}}),
+            http("the fork", A + "/{fork1}"),
+            http("the fork's events", A + "/{fork1}/events/search?limit=100"),
+            http("a message to the fork", A + "/{fork1}/events", "POST", message("Once more."), True),
+            wait("fork1"),
+            http("the fork's events after", A + "/{fork1}/events/search?limit=100"),
+            http("the source's events", A + "/{first}/events/search?limit=100"),
+            http("a taken id", A + "/{first}/fork", "POST", {"id": "{dashed:fork1}"}),
+            http("an unknown source", A + "/" + UNKNOWN + "/fork", "POST", {}),
+        ],
+    },
+    {
+        # A fork from an event: the branch up to it (path to root), HEAD
+        # there, metrics kept; an unknown event is 404. Run, the fork answers
+        # the message it branched at again.
+        "name": "fork: from an event, keeping metrics",
+        # A cipher, so the fork's saved agent keeps its API key.
+        "config": {"secret_key": "actor-box-qa-restart-key"},
+        "llm": [completion("Hi.", 1), completion("Sure.", 2), completion("Sure, again.", 3)],
+        "steps": [
+            create("create", "first", "Hello."),
+            wait("first"),
+            http("a second message", A + "/{first}/events", "POST", {**message("Second."), "message_id": "{dashed:forkmsg}"}, True),
+            wait("first"),
+            http("an unknown event", A + "/{first}/fork", "POST", {"id": "{dashed:fork2}", "from_event_id": "nope"}),
+            http(
+                "fork",
+                A + "/{first}/fork",
+                "POST",
+                {"id": "{dashed:fork2}", "from_event_id": "{dashed:forkmsg}", "reset_metrics": False},
+            ),
+            http("the fork's events", A + "/{fork2}/events/search?limit=100"),
+            http("run the fork", A + "/{fork2}/run", "POST", None, True),
+            wait("fork2"),
+            http("the fork", A + "/{fork2}"),
+            http("the fork's events after", A + "/{fork2}/events/search?limit=100"),
+        ],
+    },
+]
+
+
 HOOK_SCENARIOS = [
     {
         # POST /api/hooks: the project's file (the legacy wrapper and
@@ -6015,7 +6071,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS + REACTION_SCENARIOS + WORKTREE_SCENARIOS + HOOK_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS + CHILD_SCENARIOS + ASK_SCENARIOS + REACTION_SCENARIOS + WORKTREE_SCENARIOS + HOOK_SCENARIOS + FORK_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

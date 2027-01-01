@@ -694,6 +694,47 @@ defmodule ActorBox.Conversations.EventLog do
   end
 
   @doc """
+  A fork's copy of `events` (from the log of `source`, all of them or a
+  branch) written to a new conversation's empty log in order
+  (`_copy_event_for_fork`): an event whose parent's file is lost from the
+  source links to the event before it there, as the branch walk bridges.
+  """
+  def copy_into(conv_dir, events, source) do
+    events_dir = dir(conv_dir)
+    File.mkdir_p!(events_dir)
+    ids = MapSet.new(source, &Object.get(&1, "id"))
+    array = List.to_tuple(source)
+    positions = source |> Enum.with_index() |> Map.new(fn {e, i} -> {Object.get(e, "id"), i} end)
+
+    FileLock.with_lock(Path.join(events_dir, ".eventlog.lock"), fn ->
+      events
+      |> Enum.with_index()
+      |> Enum.each(fn {event, i} ->
+        parent = Object.get(event, "parent_id")
+
+        event =
+          if parent in [nil, @root] or MapSet.member?(ids, parent),
+            do: event,
+            else:
+              Object.put(
+                event,
+                "parent_id",
+                prev_id(array, Map.fetch!(positions, Object.get(event, "id")))
+              )
+
+        id = Object.get(event, "id")
+        name = "event-" <> String.pad_leading(Integer.to_string(i), 5, "0") <> "-#{id}.json"
+        :ok = FileLock.atomic_write(Path.join(events_dir, name), PyJSON.encode_pydantic!(event))
+        remember_none(conv_dir, event)
+      end)
+
+      if events != [], do: FileLock.atomic_write(marker(events_dir, length(events)), "")
+    end)
+
+    :ok
+  end
+
+  @doc """
   `event` stamped now with the parent `append/4` would give it (an event
   whose hooks write events before it): `append/4` keeps a stamped parent.
   """

@@ -216,6 +216,34 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.ls!(Path.join(root, "conversations")) == []
   end
 
+  test "a fork without a body gets an id of its own" do
+    root = start(PyJSON.object(session_key: true))
+    {201, source} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    id = Object.get(source, "id")
+
+    {201, fork} = send_json(:post, "/api/conversations/#{id}/fork", nil)
+    assert Object.get(fork, "forked_from_conversation_id") == id
+    assert Object.get(fork, "forked_from_event_id") == nil
+    assert Object.get(fork, "execution_status") == "idle"
+    assert Object.get(fork, "title") == nil
+    refute Object.get(fork, "id") == id
+    hex = String.replace(Object.get(fork, "id"), "-", "")
+    assert File.exists?(Path.join([root, "conversations", hex, "meta.json"]))
+
+    {200, again} = send_json(:get, "/api/conversations/#{Object.get(fork, "id")}", nil)
+    assert Object.get(again, "forked_from_conversation_id") == id
+
+    {422, bad} =
+      send_json(
+        :post,
+        "/api/conversations/#{id}/fork",
+        PyJSON.object(title: String.duplicate("t", 201))
+      )
+
+    assert [%Object{} = error] = Object.get(bad, "detail")
+    assert Object.get(error, "loc") == ["body", "title"]
+  end
+
   test "prompt and agent hooks answer 501" do
     root = start(PyJSON.object(session_key: true))
 

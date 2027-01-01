@@ -2729,7 +2729,9 @@ commit), a worktree made again over an old one, its removal with the
 record pruned and the branch kept, and a missing `ref` (the 500's
 message).
 
-Not ported: a fork's shared worktree (forks are not ported).
+A fork works in its source's folder, worktree or not; the removal skips a
+folder another conversation that is not archived still works in, so
+archiving either one leaves the other's checkout.
 
 ## Hooks
 
@@ -2793,3 +2795,43 @@ hooks and a stop hook" (a denied and an allowed action, a failing
 PostToolUse hook, a Stop hook that refuses the first finish), and "hooks: a blocked
 message at the iteration limit" (the run ends after the blocked step, so
 the Stop hook does not run).
+
+## Forking
+
+`POST /api/conversations/{id}/fork` (Canvas's "branch from here", with
+`from_event_id`): `Lifecycle.fork/3` ports `fork_conversation` and
+`LocalConversation.fork`.
+
+- The fork copies the source's events: all of them, with the source's
+  HEAD; or, with `from_event_id`, the branch up to that event (its path
+  to the root, root first), with HEAD there. Event files keep their ids
+  and are renumbered from 0. An event whose parent's file is lost links
+  to the event before it, as the branch walk bridges.
+- Its stored configuration is the source's (`conversation_id`,
+  `initial_message`, secrets, client tools, hooks and the rest included),
+  with a new id, the request's `title`, its `tags` (or none), fresh times,
+  `forked_from_conversation_id` and `forked_from_event_id`; `metrics`
+  null when `reset_metrics` (the default).
+- Its state is a new one (`idle`, no `last_user_message_id`) with the
+  source's agent, workspace, budget and limits, then the source's
+  activated skills and path rules, agent state, ambient plugin records,
+  runtime MCP servers and secrets; stats start empty unless
+  `reset_metrics` is false. Running it goes on from the copied history.
+- A taken id is 409 ("Conversation with id ... already exists"), an
+  unknown source 404 ("Source conversation not found"), an unknown
+  `from_event_id` 404 ("Unknown from_event_id: ..."). Without a body the
+  fork gets a random id. Tags go through the same server-owned tag check
+  as a create.
+- The source is read under its state lock, so a fork taken during a
+  step waits for the step to end, as Python's does.
+
+Without a secret key the saved agent's API key is redacted. Python's
+fork loads its agent from that saved state, so its run fails with the
+invalid-key error. actor-box gives the fork the source's agent as loaded,
+so it runs until the server restarts (then the same error, as for any
+conversation saved without a key). The recordings set a key.
+
+Recorded: "fork: the whole conversation" (a title and tags, the fork run
+on with the source's history, a taken id, an unknown source) and "fork:
+from an event, keeping metrics" (an unknown event, the branch at a user
+message, run again).
