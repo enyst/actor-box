@@ -58,7 +58,7 @@ from openhands.agent_server.persistence.models import PersistedSettings, Secrets
 from openhands.sdk.settings.api_models import MCPServerPatch, SecretCreateRequest
 from openhands.agent_server.llm_router import SubscriptionDevicePollRequest
 from openhands.agent_server.mcp_router import MCPTestRequest
-from openhands.agent_server.models import StartChildConversationRequest
+from openhands.agent_server.models import ForkConversationRequest, StartChildConversationRequest
 from openhands.agent_server.profiles_router import (
     RenameProfileRequest,
     SaveProfileRequest,
@@ -180,6 +180,8 @@ EXTRA_ROOTS = (
     UpdateConversationRequest,
     AskUserAnswerRequest,
     ReactionRequest,
+    # POST /api/conversations/{id}/fork.
+    ForkConversationRequest,
     # POST /api/hooks.
     HooksRequest,
     HooksResponse,

@@ -52,6 +52,7 @@ defmodule ActorBox.ConversationEventsHTTPTest do
   # How long a `recv` waits for the next frame before the server counts as
   # quiet (the generator waits a second; actor-box answers at once).
   @quiet_ms 300
+  @first_frame_ms 5_000
 
   setup do
     previous = ActorBox.Config.current()
@@ -443,7 +444,7 @@ defmodule ActorBox.ConversationEventsHTTPTest do
 
       "recv" ->
         want = Object.get(op, "frames")
-        got = frames(socket, ctx.norm, [])
+        got = frames(socket, ctx.norm, [], length(want))
         compare_frames(name, want, got)
         expected
     end
@@ -466,10 +467,15 @@ defmodule ActorBox.ConversationEventsHTTPTest do
     end
   end
 
-  defp frames(socket, norm, acc) do
-    case WsClient.recv(socket, @quiet_ms) do
+  # Until the frames the recording has arrive (a loaded machine can take
+  # more than the quiet window for the first), then any more until the
+  # socket stays quiet.
+  defp frames(socket, norm, acc, want \\ 0) do
+    wait = if length(acc) < want, do: @first_frame_ms, else: @quiet_ms
+
+    case WsClient.recv(socket, wait) do
       {:text, text} ->
-        frames(socket, norm, [PyJSON.object(text: norm.(text)) | acc])
+        frames(socket, norm, [PyJSON.object(text: norm.(text)) | acc], want)
 
       {:close, code, reason} ->
         Enum.reverse([PyJSON.object(close: code, reason: reason) | acc])

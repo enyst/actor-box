@@ -300,7 +300,7 @@ defmodule ActorBox.Conversations.Lifecycle do
   # created twice (its first message delivered twice). The lease claimed
   # for the writes stays held while the conversation is loaded
   # (EventService.start), taken before the write's own claim ends.
-  defp persist_new(dir, hex, cipher, initial, state, stored, include) do
+  defp persist_new(dir, hex, cipher, initial, state, stored, include, before \\ fn -> :ok end) do
     conv_dir = Path.join(dir, hex)
 
     Run.locked(conv_dir, fn ->
@@ -314,7 +314,7 @@ defmodule ActorBox.Conversations.Lifecycle do
         result =
           Lease.with_lease(conv_dir, fn ->
             with :ok <- EventLog.hold(conv_dir) do
-              register_new(dir, hex, cipher, initial, state, stored)
+              register_new(dir, hex, cipher, initial, state, stored, before)
             end
           end)
 
@@ -329,10 +329,11 @@ defmodule ActorBox.Conversations.Lifecycle do
   # The new conversation written and registered under its hold; a write
   # that raises gives the hold back (as Python's failed start releases its
   # lease), so no lease outlives a conversation that never loaded.
-  defp register_new(dir, hex, cipher, initial, state, stored) do
+  defp register_new(dir, hex, cipher, initial, state, stored, before) do
     conv_dir = Path.join(dir, hex)
 
     try do
+      :ok = before.()
       write_state(conv_dir, initial, cipher)
 
       if Model.dump(state, :redact) |> policies() !=
@@ -499,6 +500,144 @@ defmodule ActorBox.Conversations.Lifecycle do
       other ->
         other
     end
+  end
+
+  ## Forking
+
+  @doc """
+  `POST /api/conversations/{id}/fork` (`fork_conversation`): a new
+  conversation with a copy of the source's events (all of them, or the
+  branch up to `from_event_id`, where its HEAD then is), its agent, its
+  stored configuration (a title and tags of its own) and its accumulated
+  state (skills, path rules, agent state, secrets; metrics unless
+  `reset_metrics`). The fork starts `idle`.
+  """
+  def fork(conversation_id, body, query_string) do
+    query = API.query(query_string)
+
+    with {:ok, source_hex} <- path_id(conversation_id) do
+      case {API.bool_param(query, "include_skills", false),
+            Requests.body(
+              "ForkConversationRequest",
+              if(body == nil, do: PyJSON.object([]), else: body)
+            )} do
+        {_, {:error, response}} ->
+          response
+
+        {{:ok, include}, {:ok, request}} ->
+          with :ok <- refuse_server_owned_tags(Model.get(request, "tags")) do
+            fork_from(source_hex, request, include)
+          end
+
+        {include, request} ->
+          query_errors = with {:error, errors} <- include, do: errors
+          body_errors = with {:errors, errors} <- request, do: errors
+          Requests.unprocessable(only_errors(query_errors) ++ only_errors(body_errors))
+      end
+    end
+  end
+
+  defp fork_from(source_hex, request, include) do
+    {_dir, _cipher, catalog} = API.catalog()
+    asked = Model.get(request, "id")
+    hex = (asked && Store.hex(to_string(asked))) || Store.hex(EventLog.uuid4())
+
+    if asked != nil and Map.has_key?(catalog.records, hex) do
+      taken(asked)
+    else
+      with_woken(
+        source_hex,
+        fn dir, cipher, source ->
+          fork_locked(dir, cipher, source_hex, source, hex, request, include)
+        end,
+        detail(404, "Source conversation not found")
+      )
+    end
+  end
+
+  defp taken(id),
+    do:
+      detail(409, "Conversation with id #{Store.dashed(Store.hex(to_string(id)))} already exists")
+
+  # Holding the source's state lock (as fork() reads it under self._state).
+  defp fork_locked(dir, cipher, source_hex, source, hex, request, include) do
+    source_dir = Path.join(dir, source_hex)
+    from = Model.get(request, "from_event_id")
+    events = EventLog.read(source_dir)
+    reset = Model.get(request, "reset_metrics")
+
+    cond do
+      from != nil and not Enum.any?(events, &(Object.get(&1, "id") == from)) ->
+        detail(404, "Unknown from_event_id: #{from}")
+
+      true ->
+        {copied, leaf, empty} =
+          if from != nil,
+            do: {EventLog.active_branch(events, from), from, false},
+            else:
+              {events, Model.get(source.state, "leaf_event_id"),
+               Model.get(source.state, "head_is_empty")}
+
+        tags = Model.get(request, "tags") || %Object{}
+
+        data =
+          source.stored
+          |> Model.dump(:plaintext)
+          |> Object.delete("created_at")
+          |> Object.delete("updated_at")
+          |> Object.put("id", hex)
+          |> Object.put("title", Model.get(request, "title"))
+          |> Object.put("tags", Model.dump(tags, :plaintext))
+          |> Object.put("forked_from_conversation_id", Store.dashed(source_hex))
+          |> Object.put("forked_from_event_id", from)
+
+        data = if reset, do: Object.put(data, "metrics", nil), else: data
+        {:ok, stored} = Model.validate("StoredConversation", data)
+
+        agent = Model.get(source.state, "agent")
+        budget = Model.get(source.state, "max_budget_per_run")
+
+        state =
+          initial_state(budget, stored, agent, hex)
+          |> with_policies(stored)
+          |> with_secrets(stored)
+
+        state = forked_state(state, source.state, leaf, empty, reset)
+
+        case persist_new(dir, hex, cipher, state, state, stored, include, fn ->
+               EventLog.copy_into(Path.join(dir, hex), copied, events)
+             end) do
+          :created -> {:json, 201, render(compose!(stored, state, []), include)}
+          {:json, 200, _} -> taken(Store.dashed(hex))
+          other -> other
+        end
+    end
+  end
+
+  # What fork() carries over from the source's state.
+  defp forked_state(state, source, leaf, empty, reset) do
+    registry = fn s -> s |> Model.dump(:plaintext) |> Object.get("secret_registry") end
+    own = Object.get(registry.(state), "secret_sources") || %Object{}
+    theirs = Object.get(registry.(source), "secret_sources") || %Object{}
+    sources = Enum.reduce(theirs.pairs, own, fn {k, v}, acc -> Object.put(acc, k, v) end)
+
+    copied =
+      ~w(ambient_plugin_skills ambient_plugin_mcp_servers runtime_mcp_servers activated_knowledge_skills activated_path_rules agent_state)
+      |> Enum.filter(&List.keymember?(state.fields, &1, 0))
+      |> Enum.map(&{&1, Model.get(source, &1)})
+
+    copied = if reset, do: copied, else: copied ++ [{"stats", Model.get(source, "stats")}]
+
+    plain =
+      Enum.reduce(copied, Model.dump(state, :plaintext), fn {k, v}, acc ->
+        Object.put(acc, k, Model.dump(v, :plaintext))
+      end)
+      |> Object.put("secret_registry", Object.put(registry.(state), "secret_sources", sources))
+      |> Object.put("leaf_event_id", leaf)
+      |> Object.put("head_is_empty", empty || false)
+
+    {:ok, state} = Model.validate("ConversationState", plain)
+    state
   end
 
   defp child_workspace(nil, workspace), do: {:ok, workspace}

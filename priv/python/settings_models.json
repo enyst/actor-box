@@ -3609,6 +3609,25 @@
    "compact": false,
    "by_name": false
   },
+  "ForkConversationRequest": {
+   "fields": [
+    "id",
+    "title",
+    "tags",
+    "reset_metrics",
+    "from_event_id"
+   ],
+   "aliases": {},
+   "exclude": [],
+   "exclude_if_none": [],
+   "exclude_if_falsy": [],
+   "computed": [],
+   "extra": "ignore",
+   "secrets": {},
+   "factories": {},
+   "compact": false,
+   "by_name": false
+  },
   "GlobAction": {
    "fields": [
     "pattern",
@@ -16639,6 +16658,64 @@
     "required": [
      "emoji"
     ],
+    "type": "object"
+   },
+   "ForkConversationRequest": {
+    "properties": {
+     "id": {
+      "anyOf": [
+       {
+        "format": "uuid",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     },
+     "reset_metrics": {
+      "default": true,
+      "type": "boolean"
+     },
+     "from_event_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null
+     }
+    },
     "type": "object"
    },
    "HooksRequest": {

@@ -216,6 +216,99 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
     assert File.ls!(Path.join(root, "conversations")) == []
   end
 
+  test "a fork without a body gets an id of its own" do
+    root = start(PyJSON.object(session_key: true))
+    {201, source} = send_json(:post, "/api/conversations", create_body(root, "plain", []))
+    id = Object.get(source, "id")
+
+    {201, fork} = send_json(:post, "/api/conversations/#{id}/fork", nil)
+    assert Object.get(fork, "forked_from_conversation_id") == id
+    assert Object.get(fork, "forked_from_event_id") == nil
+    assert Object.get(fork, "execution_status") == "idle"
+    assert Object.get(fork, "title") == nil
+    refute Object.get(fork, "id") == id
+    hex = String.replace(Object.get(fork, "id"), "-", "")
+    assert File.exists?(Path.join([root, "conversations", hex, "meta.json"]))
+
+    {200, again} = send_json(:get, "/api/conversations/#{Object.get(fork, "id")}", nil)
+    assert Object.get(again, "forked_from_conversation_id") == id
+
+    {422, bad} =
+      send_json(
+        :post,
+        "/api/conversations/#{id}/fork",
+        PyJSON.object(title: String.duplicate("t", 201))
+      )
+
+    assert [%Object{} = error] = Object.get(bad, "detail")
+    assert Object.get(error, "loc") == ["body", "title"]
+
+    # Only an absent or null body is the default request.
+    count = length(File.ls!(Path.join(root, "conversations")))
+
+    for body <- [false, 0, []] do
+      {422, answer} = send_json(:post, "/api/conversations/#{id}/fork", body)
+
+      assert Object.get(answer, "detail") == [
+               PyJSON.object(
+                 type: "model_attributes_type",
+                 loc: ["body"],
+                 msg: "Input should be a valid dictionary or object to extract fields from",
+                 input: body
+               )
+             ]
+    end
+
+    # The tags go through ConversationTags' checks, as a create's do.
+    refusals = [
+      {PyJSON.object(Up: "v"),
+       "Tag key 'Up' is invalid: keys must be lowercase alphanumeric only"},
+      {PyJSON.object(k: String.duplicate("x", 257)),
+       "Tag value for 'k' exceeds maximum length of 256 characters"}
+    ]
+
+    for {tags, message} <- refusals do
+      {422, answer} = send_json(:post, "/api/conversations/#{id}/fork", PyJSON.object(tags: tags))
+
+      assert Object.get(answer, "detail") == [
+               PyJSON.object(
+                 type: "value_error",
+                 loc: ["body", "tags"],
+                 msg: "Value error, " <> message,
+                 input: tags,
+                 ctx: PyJSON.object(error: message)
+               )
+             ]
+    end
+
+    # The length is in code points: 128 decomposed "é" are 256.
+    decomposed = String.duplicate("e\u0301", 128)
+
+    {422, answer} =
+      send_json(
+        :post,
+        "/api/conversations/#{id}/fork",
+        PyJSON.object(tags: PyJSON.object(k: decomposed <> "a"))
+      )
+
+    assert [%Object{} = error] = Object.get(answer, "detail")
+    assert Object.get(error, "loc") == ["body", "tags"]
+    assert length(File.ls!(Path.join(root, "conversations"))) == count
+
+    {201, fork} =
+      send_json(
+        :post,
+        "/api/conversations/#{id}/fork",
+        PyJSON.object(tags: PyJSON.object(k: decomposed))
+      )
+
+    assert Object.get(Object.get(fork, "tags"), "k") == decomposed
+
+    # null tags: the fork has none.
+    {201, fork} = send_json(:post, "/api/conversations/#{id}/fork", PyJSON.object(tags: nil))
+    assert Object.get(fork, "tags") == %Object{}
+  end
+
   test "prompt and agent hooks answer 501" do
     root = start(PyJSON.object(session_key: true))
 
@@ -1133,7 +1226,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
 
   defp send_json(method, path, body) do
     conn =
-      if body,
+      if body != nil,
         do:
           conn(method, path, PyJSON.encode!(body))
           |> Plug.Conn.put_req_header("content-type", "application/json"),
