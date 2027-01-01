@@ -136,6 +136,7 @@ import openhands.agent_server.project_service as project_service
 import httpx
 import openhands.tools.project.impl as project_impl
 import openhands.tools.child_conversation.impl as child_impl
+import openhands.tools.conversation_mentions.impl as mentions_impl
 from openhands.agent_server.config import Config
 
 SESSION_KEY = "qa-run-session-key"
@@ -335,6 +336,8 @@ UNKNOWN = "ffffffff-ffff-ffff-ffff-ffffffffffff"
 FIXED = set(IDS.values()) | {UNKNOWN}
 
 TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?")
+# find_conversations' "last active YYYY-MM-DD HH:MM UTC".
+LAST_ACTIVE = re.compile(r"last active \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC")
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 HEX32 = re.compile(r"(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])")
 # The SDK puts LiteLLM's ModelResponse repr in an LLMNoResponseError's
@@ -384,6 +387,7 @@ class Norm:
         text = UUID.sub(self._uuid, text)
         text = HEX32.sub(self._hex, text)
         text = TIME.sub("{time}", text)
+        text = LAST_ACTIVE.sub("last active {time} UTC", text)
         text = HOSTNAME.sub(r"\1{hostname}\2", text)
         text = USERNAME.sub(r"\1{username}\2", text)
         text = LATENCY.sub(lambda m: m.group(0).split(":")[0] + ': "{' + m.group(1) + '}"', text)
@@ -1216,8 +1220,9 @@ APP_CLIENT = []
 
 
 class _AppClient:
-    def __init__(self, timeout=None, transport=None):
-        pass
+    def __init__(self, base_url=None, headers=None, timeout=None, transport=None):
+        # The mention tools give their credential here, not per request.
+        self.headers = dict(headers or {})
 
     def __enter__(self):
         return self
@@ -1226,6 +1231,8 @@ class _AppClient:
         return False
 
     def request(self, method, url, **kwargs):
+        if self.headers:
+            kwargs["headers"] = {**self.headers, **(kwargs.get("headers") or {})}
         answer = APP_CLIENT[0].request(method, url, **kwargs)
         return httpx.Response(
             answer.status_code,
@@ -1237,12 +1244,18 @@ class _AppClient:
     def post(self, url, **kwargs):
         return self.request("POST", url, **kwargs)
 
+    def get(self, url, **kwargs):
+        return self.request("GET", url, **kwargs)
+
 
 project_impl.httpx = types.SimpleNamespace(**{n: getattr(httpx, n) for n in dir(httpx) if not n.startswith("_")})
 project_impl.httpx.Client = _AppClient
 # start_child_conversation posts to the same server.
 child_impl.httpx = types.SimpleNamespace(**{n: getattr(httpx, n) for n in dir(httpx) if not n.startswith("_")})
 child_impl.httpx.Client = _AppClient
+# find_conversations and read_conversation read it too.
+mentions_impl.httpx = types.SimpleNamespace(**{n: getattr(httpx, n) for n in dir(httpx) if not n.startswith("_")})
+mentions_impl.httpx.Client = _AppClient
 
 
 def _run_steps(scenario, root, fake, norm, steps, sockets, headers, config):
@@ -4248,6 +4261,48 @@ STUCK_SCENARIOS = [
     },
 ]
 
+
+MENTION_TOOLS = ["find_conversations", "read_conversation"]
+
+MENTION_SCENARIOS = [
+    {
+        # Three other conversations: one the agent finished, one with a long
+        # message and no run, one with nothing in it.
+        "name": "conversation mentions: find and read",
+        "llm": [
+            tool_reply([call("f01", "finish", {"message": "Fixed the export button."})], 1),
+            tool_reply([call("m01", "find_conversations", {"query": "  BUTTON export "})], 2),
+            tool_reply([call("m02", "find_conversations", {"limit": 2})], 3),
+            tool_reply([call("m03", "find_conversations", {"query": "nothing like it"})], 4),
+            tool_reply([call("m04", "read_conversation", {"conversation": "See [Fix it](conversation:" + HEX["second"] + ") please"})], 5),
+            tool_reply([call("m05", "read_conversation", {"conversation": IDS["third"].upper(), "limit": 3})], 6),
+            tool_reply([call("m06", "read_conversation", {"conversation": IDS["fourth"]})], 7),
+            tool_reply([call("m07", "read_conversation", {"conversation": UNKNOWN})], 8),
+            tool_reply([call("m08", "read_conversation", {"conversation": "the export one"})], 9),
+            tool_reply([call("m09", "find_conversations", {"limit": 0})], 10),
+            # str.lower() ends a word with a final sigma.
+            tool_reply([call("m10", "find_conversations", {"query": "ος"})], 11),
+            completion("Done.", 12),
+        ],
+        "steps": [
+            create("second", "second", "Please fix the export button.", tools=["finish"]),
+            wait("second"),
+            http("its title", A + "/{second}", "PATCH", {"title": "Fix the [export] button (Safari)"}),
+            create("third", "third"),
+            http("a long message", A + "/{third}/events", "POST", message("Notes on export. " * 150, run=False)),
+            # 1001 decomposed é: 2002 code points, cut at 2000.
+            http("a decomposed message", A + "/{third}/events", "POST", message("e\u0301" * 1001, run=False)),
+            http("the note", A + "/{third}/events", "POST", message("  Short export note.  ", run=False)),
+            http("its title", A + "/{third}", "PATCH", {"title": "Export button notes"}),
+            create("fourth", "fourth"),
+            http("its title", A + "/{fourth}", "PATCH", {"title": "Unrelated ΛΟΓΟΣ"}),
+            create("first", "first", "Which conversation fixed the export button?", tools=MENTION_TOOLS),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+]
+
 GOAL_SCENARIOS = [
     {
         "name": "a goal met in the second round",
@@ -5450,7 +5505,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS + MENTION_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)

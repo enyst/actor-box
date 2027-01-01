@@ -50,6 +50,7 @@ defmodule ActorBox.Agent.ToolCalls do
   @internal PyJSON.object(kind: "internal", retryable: false, user_action: "none")
 
   @project_tools ActorBox.Tools.Project.tools()
+  @mention_tools ActorBox.Tools.ConversationMentions.tools()
 
   @doc """
   Whether actor-box runs `tool` (a resolved tool's name) or fails it as a
@@ -59,7 +60,7 @@ defmodule ActorBox.Agent.ToolCalls do
   """
   def support(name) do
     cond do
-      name in @ported or name in @project_tools -> :ported
+      name in @ported or name in @project_tools or name in @mention_tools -> :ported
       name == "terminal" and terminal?() -> :ported
       name == "terminal" or String.starts_with?(name, "browser_") -> :unavailable
       true -> :not_ported
@@ -832,6 +833,9 @@ defmodule ActorBox.Agent.ToolCalls do
 
         name when name in @project_tools ->
           ActorBox.Tools.Project.run(name, action, context)
+
+        name when name in @mention_tools ->
+          ActorBox.Tools.ConversationMentions.run(name, action, context)
 
         "invoke_skill" ->
           {observation, _invoked} =
