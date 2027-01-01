@@ -1846,6 +1846,7 @@ defmodule ActorBox.Conversations.Run do
     }
 
     results = Enum.zip(actions, Enum.map(actions, &ToolCalls.execute(&1, context)))
+    {ends_turn, results} = ToolCalls.ends_turn(results)
 
     entry =
       Enum.reduce(results, entry, fn {action, event}, entry ->
@@ -1856,7 +1857,7 @@ defmodule ActorBox.Conversations.Run do
       end)
 
     entry =
-      if finish,
+      if finish or ends_turn,
         do: Lifecycle.set_field(conv_dir, entry, "execution_status", "finished", cipher),
         else: entry
 
@@ -2294,6 +2295,12 @@ defmodule ActorBox.Conversations.Run do
   def append_event(dir, hex, entry, event, cipher) do
     {entry, _} = append(Path.join(dir, hex), entry, event, cipher)
     Loaded.put(dir, hex, entry)
+  end
+
+  @doc "`append_event/5`, with the event as written (its parent stamped)."
+  def append_written(dir, hex, entry, event, cipher) do
+    {entry, written} = append(Path.join(dir, hex), entry, event, cipher)
+    {Loaded.put(dir, hex, entry), written}
   end
 
   @doc "Log `event` (a state update or the like) in a woken conversation."

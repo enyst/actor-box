@@ -84,6 +84,7 @@ defmodule ActorBox.Router do
     {"POST", "/api/conversations/{conversation_id}/switch_profile"} => :switch_profile,
     {"POST", "/api/conversations/{conversation_id}/switch_reasoning_effort"} =>
       :switch_reasoning_effort,
+    {"POST", "/api/conversations/{conversation_id}/ask_user/answer"} => :ask_user_answer,
     {"POST", "/api/conversations/{conversation_id}/goal"} => :goal_start,
     {"POST", "/api/conversations/{conversation_id}/goal/stop"} => :goal_stop,
     {"POST", "/api/conversations/{conversation_id}/goal/resume"} => :goal_resume,
@@ -627,6 +628,17 @@ defmodule ActorBox.Router do
           conn.private[:body],
           Auth.author(conn.private.principal),
           conn.private.principal.on_behalf_of == nil
+        )
+      )
+
+  defp apply_handler(:ask_user_answer, conn, %{"conversation_id" => id}),
+    do:
+      render(
+        conn,
+        ActorBox.Conversations.RunRoutes.answer_ask(
+          id,
+          conn.private[:body],
+          Auth.author(conn.private.principal)
         )
       )
 

@@ -739,12 +739,12 @@ Not matched:
   `Message.from_llm_chat_message` (not recorded). Secret masking of the
   agent's message (`_mask_secrets`, which drops a masked thinking block's
   signature) is not ported for text, reasoning or thinking blocks.
-- Tools other than `finish`, `think`, `task_tracker`, `file_editor` and
-  `terminal` are not run. The browser tools (and the terminal where tmux
+- Tools other than `finish`, `think`, `task_tracker`, `file_editor`,
+  `terminal` and those named in their own sections below (`ask_user`,
+  the project and mention tools, ...) are not run. The browser tools (and the terminal where tmux
   is not installed) fail each call as a
   Python tool without an executor does (an internal `AgentErrorEvent`,
-  the run goes on); a call to any other tool (`switch_llm`, `ask_user`,
-  ...) ends the run `error` with `NotImplementedError` before its events
+  the run goes on); a call to any other tool (`switch_llm`, ...) ends the run `error` with `NotImplementedError` before its events
   are logged, after the call's stats. Calls run one after another, as
   with the SDK's default `tool_concurrency_limit` of 1. The task tracker
   reads `TASKS.json` at each call where Python keeps the list in memory
@@ -1434,9 +1434,11 @@ goal" (`wait_goal` waits for the loop, then the run).
   loaded; closing it (archive, delete, server stop) ends the loop without
   a status, and the next wake marks a status left `active` as
   `interrupted`.
-- Not ported: `ask_user` (`GoalAsked`), which actor-box has no tool for. A
-  message during a step's tool calls also ends the loop before it is
-  parked; that path is not recorded (it needs a tool that blocks).
+- A round that ends on a question for the user (`ask_user`, `GoalAsked`)
+  stops the loop `interrupted` before the judge; the user answers, then
+  resumes it. A message during a step's tool calls also ends the loop
+  before it is parked; that path is not recorded (it needs a tool that
+  blocks).
 
 ## The intelligent interface (experimental `intelligent_ui`)
 
@@ -2313,7 +2315,7 @@ the server restarts, because a live conversation is followed from when it
 goes live and a client may not create a project's conversation.
 
 Not ported: answers to the coordinator's cards passed on to a member
-(`pass_on_answer`; `ask_user` is not ported), reactions, and the catch-up
+(`pass_on_answer`), reactions, and the catch-up
 after a restart (`reconcile_coordinator_updates`).
 
 ### Project memory and a member's transcript
@@ -2606,3 +2608,40 @@ run", "stuck: two actions alternating", "stuck: detection off", "stuck:
 reordered arguments are the same call", "stuck: a client tool's own
 summary", "stuck: true and 1 are the same value", "stuck: false and 0 are
 the same failing call".
+
+## Decision cards (`ask_user`)
+
+With the experimental `ask_user` feature on at launch, the agent gets the
+`ask_user` tool (a project's coordinator gets its `for_conversation`
+variant). Recorded in `agent_run_http.json` (the `ask_user:` scenarios):
+
+- The call is the card. Its observation says the question is shown, or,
+  when an option's label is blank (`str.strip`), is an error the agent
+  reads and goes on from.
+- A successful call ends the turn (`ends_turn`): the run ends `finished`
+  after the batch. A second successful call in the same response has its
+  observation replaced by the `_ONE_TURN_ENDER` error, so one response asks
+  one question.
+- A lone `ask_user` call is not held for confirmation (read-only and
+  ending the turn, `_only_ends_turn`); beside another call, the batch waits
+  as usual.
+- `POST /api/conversations/{id}/ask_user/answer` (`AskUserAnswerRequest`):
+  an archived conversation is 410 and an unknown one 404 before the body is
+  read; a bad path id lists its error twice (two dependencies read it);
+  then the body (422), then the feature (409 `Decision cards are turned
+  off`). The question must be the pending one (`find_pending_ask_back` over
+  the active branch: the user's own message, or a message saved after an
+  `AskUserAnswerEvent`, closes it), else 400; so must the option. Neither
+  an option nor words is pydantic's `AskUserAnswerEvent` error (400, its
+  wording checked in `ask_user_test.exs`, since it quotes the random ask
+  id). The `AskUserAnswerEvent` is saved (its `None` fields left out), then
+  the message the agent reads (`[Answer to your question: "..."]`, the
+  option, the words) is sent as the user's, which ends a `/goal` loop
+  going, and the agent runs (429 with the message saved when the server is
+  full). The answer is the event, with its `None` fields.
+- Replay and recorder resolve `{ask:NAME}` in a step to the id of the
+  latest `ask_user` call saved in that conversation.
+
+Not ported yet: the inbox's handling of cards (the turn tracker's pending
+question and a tap's `picked` line), a coordinator passing an answer on to
+a member (`pass_on_answer`), and `for_conversation` relays.

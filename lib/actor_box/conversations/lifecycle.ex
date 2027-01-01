@@ -1114,6 +1114,9 @@ defmodule ActorBox.Conversations.Lifecycle do
 
   ## Waking a conversation
 
+  @doc "`ConversationArchived`: the 410 of a write to an archived conversation."
+  def archived_response, do: detail(410, @archived)
+
   @doc """
   `_get_or_load_event_service`: unknown is 404 (`not_found`, Python's
   bare `Not Found` by default), archived 410, a folder another server owns

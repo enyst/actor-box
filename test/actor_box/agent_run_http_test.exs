@@ -1214,12 +1214,32 @@ defmodule ActorBox.AgentRunHTTPTest do
 
   defp resolve(text, ctx) do
     text = text |> String.replace("{root}", ctx.root) |> String.replace("{llm}", ctx.llm)
+    text = Regex.replace(~r/\{ask:(\w+)\}/, text, fn _, name -> latest_ask(ctx, name) end)
 
     Enum.reduce(@ids, text, fn {name, id}, acc ->
       acc
       |> String.replace("{dashed:#{name}}", id)
       |> String.replace("{#{name}}", String.replace(id, "-", ""))
     end)
+  end
+
+  # The id of the latest `ask_user` call saved in conversation `name`.
+  defp latest_ask(ctx, name) do
+    hex = @ids |> Map.fetch!(name) |> String.replace("-", "")
+
+    Path.join([ctx.root, "conversations", hex, "events", "event-*.json"])
+    |> Path.wildcard()
+    |> Enum.sort()
+    |> Enum.map(fn path ->
+      {:ok, event} = PyJSON.decode(File.read!(path))
+      event
+    end)
+    |> Enum.filter(
+      &(Object.get(&1, "kind") == "ActionEvent" and Object.get(&1, "tool_name") == "ask_user")
+    )
+    |> List.last(%Object{})
+    |> Object.get("id")
+    |> Kernel.||("")
   end
 
   defp request(step, ctx) do

@@ -23,7 +23,7 @@ defmodule ActorBox.Projects.Wake do
   when the coordinator left the project.
 
   Not ported: answers to the coordinator's cards passed on to a member
-  (`pass_on_answer`, `card_line`; `ask_user` is not ported), reactions,
+  (`pass_on_answer`, `card_line`), reactions,
   and the catch-up after a restart (`reconcile_coordinator_updates`).
   """
 

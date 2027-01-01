@@ -29,7 +29,7 @@ defmodule ActorBox.Agent.ToolCalls do
   alias ActorBox.Settings.{Model, Validators}
   alias ActorBox.Tools.{FileEditor, TaskTracker, Terminal}
 
-  @ported ~w(finish think task_tracker file_editor invoke_skill)
+  @ported ~w(finish think task_tracker file_editor invoke_skill ask_user)
 
   @aliases %{
     "bash" => "terminal",
@@ -825,6 +825,9 @@ defmodule ActorBox.Agent.ToolCalls do
         "think" ->
           text_observation("Your thought has been logged.", "ThinkObservation")
 
+        "ask_user" ->
+          ask_user(action)
+
         "task_tracker" ->
           TaskTracker.run(action, context.conv_dir)
 
@@ -934,12 +937,65 @@ defmodule ActorBox.Agent.ToolCalls do
   defp mask_value(text, secrets, _literals) when is_binary(text), do: Terminal.mask(text, secrets)
   defp mask_value(other, _secrets, _literals), do: other
 
-  defp text_observation(text, kind) do
+  defp text_observation(text, kind, is_error \\ false) do
     PyJSON.object(
       content: [PyJSON.object(cache_prompt: false, type: "text", text: text)],
-      is_error: false,
+      is_error: is_error,
       kind: kind
     )
+  end
+
+  # AskUserExecutor: the call itself is the question clients show.
+  defp ask_user(action) do
+    blank? =
+      Enum.any?(List.wrap(Object.get(action, "options")), fn option ->
+        Validators.py_strip(to_string(Object.get(option, "label") || "")) == ""
+      end)
+
+    if blank?,
+      do:
+        text_observation(
+          "Each option needs a nonblank label. Ask again with named options.",
+          "AskUserObservation",
+          true
+        ),
+      else:
+        text_observation(
+          "The question is shown to the user. Your turn ends here; their answer will arrive as their next message.",
+          "AskUserObservation"
+        )
+  end
+
+  @one_turn_ender "Not shown: this response already ends the turn with an earlier call. Ask one question at a time; ask this one after the user answers."
+
+  @doc """
+  `_ActionBatch._ends_turn` over a batch's `{action, event}` results:
+  whether a call to a tool that ends the turn (`ask_user`) succeeded, and
+  the results with every later such success refused, so one response asks
+  one question.
+  """
+  def ends_turn(results) do
+    {results, ended} =
+      Enum.map_reduce(results, false, fn {action, event}, ended ->
+        succeeded =
+          Object.get(action, "tool_name") == "ask_user" and
+            Object.get(event, "kind") == "ObservationEvent" and
+            Object.get(Object.get(event, "observation"), "is_error") != true
+
+        cond do
+          not succeeded ->
+            {{action, event}, ended}
+
+          not ended ->
+            {{action, event}, true}
+
+          true ->
+            refused = text_observation(@one_turn_ender, "AskUserObservation", true)
+            {{action, Object.put(event, "observation", refused)}, true}
+        end
+      end)
+
+    {ended, results}
   end
 
   ## Outcomes

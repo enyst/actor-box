@@ -20,15 +20,16 @@ defmodule ActorBox.Conversations.Goal do
   status left `active` is marked `interrupted` when the conversation is
   next woken.
 
-  Not ported: `ask_user` (`GoalAsked`), which actor-box has no tool for,
-  so a run never ends on a pending question.
+  A run that ends on a question for the user (`ask_user`, `GoalAsked`)
+  stops the loop as `interrupted`, before the judge: the user answers,
+  then resumes it.
   """
 
   use GenServer
 
   require Logger
 
-  alias ActorBox.Conversations.{EventLog, Loaded, Run, RunSlots}
+  alias ActorBox.Conversations.{AskUser, EventLog, Loaded, Run, RunSlots}
   alias ActorBox.LLM.{Call, Client}
   alias ActorBox.PyJSON
   alias ActorBox.PyJSON.Object
@@ -330,38 +331,59 @@ defmodule ActorBox.Conversations.Goal do
         emit(dir, hex, controller(conv_dir), false, "interrupted", nil)
 
       _ ->
-        # A stuck run goes on to the judge, as Python's does.
-        controller = controller(conv_dir)
-        verdict = judge(dir, hex, controller.objective)
-        controller = %{controller | iteration: controller.iteration + 1}
-        save_controller(conv_dir, controller)
+        if asked?(dir, hex),
+          do: asked(dir, hex, conv_dir),
+          else: judged_round(dir, hex, conv_dir)
+    end
+  end
 
-        cond do
-          Object.get(verdict, "complete") ->
-            emit(dir, hex, controller, false, "complete", verdict)
+  # GoalAsked: a run that ended on a question for the user (ask_user)
+  # stops the loop, resumable, before any judging; a followup would land
+  # over the question.
+  defp asked?(dir, hex) do
+    case Loaded.get(dir, hex) do
+      %{state: state} -> AskUser.pending(Path.join(dir, hex), state) != nil
+      _ -> false
+    end
+  end
 
-          controller.iteration >= controller.max_iterations ->
-            emit(dir, hex, controller, false, "capped", verdict)
+  defp asked(dir, hex, conv_dir) do
+    Logger.info("Goal loop stopped on a question for the user")
+    emit(dir, hex, controller(conv_dir), false, "interrupted", nil)
+  end
 
-          true ->
-            emit(dir, hex, controller, true, "running", verdict)
+  defp judged_round(dir, hex, conv_dir) do
+    # A stuck run goes on to the judge, as Python's does.
+    controller = controller(conv_dir)
+    verdict = judge(dir, hex, controller.objective)
+    controller = %{controller | iteration: controller.iteration + 1}
+    save_controller(conv_dir, controller)
 
-            missing =
-              case Object.get(verdict, "missing") do
-                "" -> "Some requirements are not yet verified."
-                missing -> missing
-              end
+    cond do
+      Object.get(verdict, "complete") ->
+        emit(dir, hex, controller, false, "complete", verdict)
 
-            send_user(
-              dir,
-              hex,
-              @followup
-              |> String.replace("{iteration}", Integer.to_string(controller.iteration))
-              |> String.replace("{missing}", missing)
-            )
+      controller.iteration >= controller.max_iterations ->
+        emit(dir, hex, controller, false, "capped", verdict)
 
-            rounds(dir, hex, conv_dir)
-        end
+      true ->
+        emit(dir, hex, controller, true, "running", verdict)
+
+        missing =
+          case Object.get(verdict, "missing") do
+            "" -> "Some requirements are not yet verified."
+            missing -> missing
+          end
+
+        send_user(
+          dir,
+          hex,
+          @followup
+          |> String.replace("{iteration}", Integer.to_string(controller.iteration))
+          |> String.replace("{missing}", missing)
+        )
+
+        rounds(dir, hex, conv_dir)
     end
   end
 
