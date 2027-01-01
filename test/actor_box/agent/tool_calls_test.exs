@@ -128,4 +128,26 @@ defmodule ActorBox.Agent.ToolCallsTest do
     {:ok, events} = ToolCalls.events(response, %{attempt_id: "abc"}, tools)
     events
   end
+
+  # ParallelToolExecutor: an executor that raises gives an internal
+  # AgentErrorEvent, so the run goes on instead of stopping with it.
+  test "an executor that raises gives an internal tool error" do
+    action_event =
+      PyJSON.object(
+        id: "a1",
+        tool_name: "task_tracker",
+        tool_call_id: "call-1",
+        action: PyJSON.object(command: "view", task_list: [], kind: "TaskTrackerAction")
+      )
+
+    event =
+      ExUnit.CaptureLog.with_log(fn -> ToolCalls.execute(action_event, %{conv_dir: 123}) end)
+      |> elem(0)
+
+    assert Object.get(event, "kind") == "AgentErrorEvent"
+    assert Object.get(event, "source") == "agent"
+    assert Object.get(event, "tool_call_id") == "call-1"
+    assert Object.get(event, "error") =~ ~r/\AError executing tool 'task_tracker': /
+    assert Object.get(Object.get(event, "classification"), "kind") == "internal"
+  end
 end

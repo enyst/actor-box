@@ -797,6 +797,11 @@ Not matched:
   are told apart and handed to the condenser (see "the condenser" below);
   budgets (`max_budget_per_run`) do not act. Stuck detection
   does (`ActorBox.Agent.StuckDetector`, see "Stuck detection" below).
+- A tool executor that raises gives what `ParallelToolExecutor` gives for
+  any exception: an `AgentErrorEvent` "Error executing tool '<name>':
+  <message>" classified `internal`, and the run goes on. The message is
+  the Elixir exception's, so it differs from whatever Python raises in
+  the same spot.
 - Only what the recording shows is checked byte for byte: an
   `openai/` model on a custom `base_url`. Reasoning effort, prompt caching
   (`cache_control` markers, which `caching_prompt` adds for Anthropic
