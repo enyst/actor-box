@@ -74,6 +74,7 @@ from openhands.agent_server.models import (
     UpdateConversationRequest,
 )
 from openhands.sdk.conversation.request import StartConversationRequest
+from openhands.agent_server.hooks_router import HooksRequest, HooksResponse
 from openhands.agent_server.models import AskUserAnswerRequest, ReactionRequest, ConfirmationResponseRequest, SetConfirmationPolicyRequest, SetSecurityAnalyzerRequest
 from openhands.agent_server.models import AddMCPServersRequest, AddModelRouterRouteRequest, StartGoalRequest, UpdateSecretsRequest
 from openhands.agent_server.intelligent_ui_router import IntelligentUIUpdate
@@ -179,6 +180,9 @@ EXTRA_ROOTS = (
     UpdateConversationRequest,
     AskUserAnswerRequest,
     ReactionRequest,
+    # POST /api/hooks.
+    HooksRequest,
+    HooksResponse,
     ConfirmationResponseRequest,
     SetConfirmationPolicyRequest,
     SetSecurityAnalyzerRequest,
@@ -378,6 +382,18 @@ for name in sorted(classes):
     if name not in defs and name not in ("PersistedSettings",):
         continue
     aliases = {f: info.alias for f, info in cls.model_fields.items() if info.alias not in (None, f)}
+    # A schema that reports a defaulted field as required (HookDefinition's
+    # `command`, for clients): validation goes by the model's default.
+    sub = defs.get(name)
+    if sub is not None:
+        for f, info in cls.model_fields.items():
+            key = info.alias or f
+            if key in sub.get("required", []) and not info.is_required():
+                sub["required"] = [r for r in sub["required"] if r != key]
+                if not sub["required"]:
+                    del sub["required"]
+                sub["properties"][key]["default"] = info.get_default(call_default_factory=True)
+                print(f"{name}.{f}: required in the schema, defaulted in the model", file=sys.stderr)
     fields = list(cls.model_fields)
     exclude = [f for f, info in cls.model_fields.items() if info.exclude]
     # Field(exclude_if=lambda value: value is None): left out of a dump

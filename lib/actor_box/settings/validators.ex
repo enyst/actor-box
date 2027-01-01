@@ -55,6 +55,13 @@ defmodule ActorBox.Settings.Validators do
       else: reject_removed(data, loc)
   end
 
+  # HookConfig._normalize_hooks_input: the legacy {"hooks": {...}} wrapper
+  # unwrapped (its other keys ignored), PascalCase event names made
+  # snake_case (an unknown one refused), a name given twice refused.
+  def before_model("HookConfig", %Object{} = data, loc, _ctx) do
+    with {:ok, inner} <- unwrap_hooks(data, loc), do: normalize_hook_keys(inner, loc)
+  end
+
   # LLM._coerce_inputs (LLM._capture_serialized_is_subscription is read back
   # in the after hook, from the same input).
   def before_model("LLM", %Object{} = data, loc, _ctx), do: coerce_llm(data, loc)
@@ -493,6 +500,40 @@ defmodule ActorBox.Settings.Validators do
   end
 
   # MCPTestRequest._strip_name: a blank name is the default one.
+  # HookDefinition._validate_type_fields.
+  def after_model("HookDefinition", model, data, loc, _ctx) do
+    type = Model.get(model, "type")
+    command = Model.get(model, "command")
+    prompt = Model.get(model, "prompt")
+    async = Model.get(model, "async_")
+
+    message =
+      cond do
+        type == "command" and command == "" ->
+          "'command' is required when type is 'command'"
+
+        type == "prompt" and prompt in [nil, ""] ->
+          "'prompt' is required when type is 'prompt'"
+
+        type == "prompt" and command != "" ->
+          "'command' must not be set when type is 'prompt'"
+
+        type == "prompt" and async ->
+          "'async' is not supported for prompt hooks"
+
+        type == "agent" and command != "" ->
+          "'command' must not be set when type is 'agent'; use 'system_prompt' instead"
+
+        type == "agent" and async ->
+          "'async' is not supported for agent hooks"
+
+        true ->
+          nil
+      end
+
+    if message, do: Model.value_error(loc, message, data), else: ok(model)
+  end
+
   # AskUserAction._recommended_exists (the coordinator's variant too).
   def after_model(name, model, data, loc, _ctx)
       when name in ["AskUserAction", "AskUserForConversationAction"] do
@@ -1367,4 +1408,78 @@ defmodule ActorBox.Settings.Validators do
 
   defp hex(c, n),
     do: c |> Integer.to_string(16) |> String.downcase() |> String.pad_leading(n, "0")
+
+  @hook_events ~w(pre_tool_use post_tool_use user_prompt_submit session_start session_end stop)
+
+  defp unwrap_hooks(data, loc) do
+    if Object.has_key?(data, "hooks") do
+      if length(data.pairs) != 1 do
+        require Logger
+
+        Logger.warning(
+          ~s(HookConfig legacy wrapper format should be {"hooks": {...}}. Extra top-level keys will be ignored.)
+        )
+      end
+
+      case Object.get(data, "hooks") do
+        %Object{} = inner ->
+          {:ok, inner}
+
+        other ->
+          Model.value_error(
+            loc,
+            ~s(HookConfig legacy wrapper must be an object, e.g. {"hooks": {"PreToolUse": [...]}}; got ) <>
+              py_type_name(other),
+            data
+          )
+      end
+    else
+      {:ok, data}
+    end
+  end
+
+  defp normalize_hook_keys(data, loc) do
+    result =
+      Enum.reduce_while(data.pairs, {[], MapSet.new()}, fn {key, value}, {pairs, seen} ->
+        snake = pascal_to_snake(key)
+
+        cond do
+          snake != key and snake not in @hook_events ->
+            {:halt,
+             {:error,
+              "Unknown event type '#{key}'. Valid types: " <>
+                Enum.join(Enum.sort(@hook_events), ", ")}}
+
+          MapSet.member?(seen, snake) ->
+            {:halt,
+             {:error,
+              "Duplicate hook event: both '#{key}' and its snake_case equivalent '#{snake}' were provided"}}
+
+          true ->
+            {:cont, {pairs ++ [{snake, value}], MapSet.put(seen, snake)}}
+        end
+      end)
+
+    case result do
+      {:error, message} -> Model.value_error(loc, message, data)
+      {pairs, _} -> {:ok, %Object{pairs: pairs}}
+    end
+  end
+
+  # _pascal_to_snake: re.sub(r"(?<!^)(?=[A-Z])", "_", name).lower().
+  defp pascal_to_snake(name) do
+    name |> String.replace(~r/(?<!^)(?=[A-Z])/, "_") |> String.downcase()
+  end
+
+  defp py_type_name(value) do
+    cond do
+      is_list(value) -> "list"
+      is_binary(value) -> "str"
+      is_boolean(value) -> "bool"
+      is_integer(value) -> "int"
+      is_float(value) -> "float"
+      value == nil -> "NoneType"
+      true -> "object"
+    end
+  end
 end

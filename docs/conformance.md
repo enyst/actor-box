@@ -204,8 +204,9 @@ Not matched:
   run cannot drive yet (see F05: MCP servers with OAuth, tool parameters, a
   model with no recorded features and no `base_url`, images), ACP agents (and ACP agent profiles),
   subscription LLMs. Worktrees: see "Conversation worktrees" below.
-  `OH_RUNTIME_LAUNCHED_PROFILE`, plugins, hooks and credential
-  bindings are not applied at launch. Agent profiles: see "Launching an
+  `OH_RUNTIME_LAUNCHED_PROFILE`, plugins and credential
+  bindings are not applied at launch; prompt and agent hooks answer 501
+  (see "Hooks" below). Agent profiles: see "Launching an
   Agent Profile" below.
 - Projects are off: a `project` tag is an ordinary tag. With the inbox on,
   its attention tags are refused at create and kept by a `PATCH`, as in
@@ -749,8 +750,8 @@ Not matched:
   reads `TASKS.json` at each call where Python keeps the list in memory
   from when the agent started (the same unless something else writes the
   file). Confirmation mode and the LLM security analyzer act (see
-  "F05, how it was run"); the other analyzers, hooks that block an action, the critic, `ends_turn` tools and iterative refinement do not
-  act.
+  "F05, how it was run"); the other analyzers, the critic, `ends_turn` tools and iterative refinement do not
+  act. Command hooks do (see "Hooks" below).
 - The file editor's binary check is binaryornot's own (translated
   decision tree, extension and signature lists, Python's CJK codecs as
   tables). A file that is neither UTF-8 nor cp1252 is read as latin-1, as
@@ -794,7 +795,7 @@ Not matched:
   text is LiteLLM's when the error body carries a message, else
   `HTTP <status>: <body>`. Context-window and malformed-history errors
   are told apart and handed to the condenser (see "the condenser" below);
-  budgets (`max_budget_per_run`) and hooks do not act. Stuck detection
+  budgets (`max_budget_per_run`) do not act. Stuck detection
   does (`ActorBox.Agent.StuckDetector`, see "Stuck detection" below).
 - Only what the recording shows is checked byte for byte: an
   `openai/` model on a custom `base_url`. Reasoning effort, prompt caching
@@ -2554,11 +2555,8 @@ default options, and its agent gets the worktree guidance (see
 "Conversation worktrees"). Otherwise it shares the parent's folder, as
 in Python (for example a clone of an empty origin).
 
-Hooks are not ported, here or for any conversation. The child's stored
-`hook_config` is copied into its metadata, but its state's `hook_config`,
-which Python sets when the first run loads hooks, stays null. So a GET
-after the run answers `hook_config: null` where Python shows the copied
-config.
+The child's stored `hook_config` is copied into its metadata, and its
+hooks run as any conversation's (see "Hooks").
 
 Recorded: "children: an ordinary child conversation". A parent's tool
 starts a child, with `finish` in the same reply so that only the child
@@ -2732,3 +2730,62 @@ record pruned and the branch kept, and a missing `ref` (the 500's
 message).
 
 Not ported: a fork's shared worktree (forks are not ported).
+
+## Hooks
+
+`hook_config` on `POST /api/conversations` and `POST /api/hooks`:
+`ActorBox.Conversations.Hooks` ports the SDK's `hooks` package for
+command hooks (`HookConfig`, `HookMatcher`, `HookExecutor`,
+`HookManager`, `HookEventProcessor`) and the agent server's
+`hooks_service.load_hooks`.
+
+- `POST /api/hooks`: the project's `.openhands/hooks.json` and the
+  user's `$OH_PERSISTENCE_DIR/hooks.json` (each optional), merged with the
+  project's matchers first; a file that does not validate or holds no
+  hook is left out; `hook_config: null` when none is left. The legacy
+  `{"hooks": ...}` wrapper and PascalCase event names are read as Python
+  reads them. The answer writes `async` (the alias), as does a
+  conversation's `hook_config` in the info answers; saved state and
+  events keep `async_`.
+- The conversation's hooks load with its plugins (once per server
+  process): the `hook_config` state update, then the SessionStart hooks;
+  their additional context becomes one environment message right after
+  the system prompt.
+- A user message runs the UserPromptSubmit hooks before it is saved:
+  their context extends the message, a block is kept in
+  `blocked_messages` and the next step ends the turn (`finished`)
+  without calling the model. An action runs the PreToolUse hooks before
+  it is saved: a block is kept in `blocked_actions`, and the batch
+  answers it with a `UserRejectObservation` (`rejection_source: "hook"`)
+  instead of running it; a blocked finish does not finish. An
+  observation runs the PostToolUse hooks (they cannot block). Each hook
+  leaves a `HookExecutionEvent` before the event it ran for, which keeps
+  the parent it had before its hooks ran, as Python's tree stamps it.
+- Stop hooks run when a run would end `finished` (not while a decision
+  card waits), with the state lock released; a pause or a message
+  meanwhile wins. A denial sends "[Stop hook feedback] <context or
+  reason>" to the model and the run goes on.
+- A hook is `/bin/sh -c <command>` in the workspace, the `HookEvent` JSON
+  on stdin, the sanitized environment plus `OPENHANDS_PROJECT_DIR`,
+  `OPENHANDS_SESSION_ID`, `OPENHANDS_EVENT_TYPE`, `OPENHANDS_TOOL_NAME`
+  and `PLUGIN_ROOT`. Exit 2 blocks; at exit 0 a JSON object on stdout may
+  give `decision` (`deny` blocks), `reason`, `additionalContext` and
+  `continue` (false blocks). It runs in a session of its own, so a
+  timeout ("Hook timed out after N seconds") stops what it started:
+  TERM, then KILL a second later. An async hook is started and not
+  waited for; it is stopped at its timeout.
+- Not ported: prompt and agent hooks (an LLM's verdict; 501 at launch),
+  SessionEnd hooks (Python runs them when a conversation closes), and
+  plugins' hooks (plugins answer 501).
+
+`HookDefinition`'s schema reports `command` as required for clients,
+while the model defaults it to `""`; `gen_settings_schema.py` validates
+by the model, so a prompt hook without a command validates as in
+Python.
+
+Recorded: "hooks: the route" (both files, either off, no project dir,
+an unknown event, an empty file, a prompt hook without a prompt, no
+file, a bad body), "hooks: session start and user prompt hooks" (context
+at session start and on a message, a blocked message), and "hooks: tool
+hooks and a stop hook" (a denied and an allowed action, a failing
+PostToolUse hook, a Stop hook that refuses the first finish).

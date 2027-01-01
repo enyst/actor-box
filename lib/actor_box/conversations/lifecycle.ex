@@ -1522,7 +1522,7 @@ defmodule ActorBox.Conversations.Lifecycle do
   # The create route's answer: no runtime_info, skills trimmed unless asked.
   defp render(info, include) do
     info = if include, do: info, else: Store.trim_skills(info)
-    Model.dump(info, :redact)
+    Model.dump(info, :redact, by_alias: true)
   end
 
   defp path_id(conversation_id) do

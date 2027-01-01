@@ -343,7 +343,7 @@ defmodule ActorBox.Conversations.API do
         do: PyJSON.object(runtime_status: "missing", can_resume: false, runtime_error: nil),
         else: PyJSON.object(runtime_status: "available", can_resume: true, runtime_error: nil)
 
-    info |> Model.put("runtime_info", runtime) |> Model.dump(:redact)
+    info |> Model.put("runtime_info", runtime) |> Model.dump(:redact, by_alias: true)
   end
 
   defp broken_json(b) do

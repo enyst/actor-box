@@ -1403,7 +1403,8 @@ defmodule ActorBox.Settings.Model do
   written per `mode`. Raises `MissingCipherError` when `mode` must encrypt
   without a cipher. `exclude_none: true` leaves out every model field (at
   any depth) whose value is None, as `model_dump(exclude_none=True)` does;
-  None values in dicts and lists stay.
+  None values in dicts and lists stay. `by_alias: true` writes aliased
+  fields under their alias, as FastAPI's responses do.
   """
   @spec dump(term, mode, keyword) :: term
   def dump(value, mode, opts \\ [])
@@ -1417,9 +1418,12 @@ defmodule ActorBox.Settings.Model do
           field not in meta.exclude,
           value != nil or (field not in meta.exclude_if_none and not exclude_none),
           not (field in meta.exclude_if_falsy and falsy?(value)) do
+        key =
+          if Keyword.get(opts, :by_alias), do: Map.get(meta.aliases, field, field), else: field
+
         case Map.fetch(meta.secrets, field) do
-          {:ok, opts_} -> {field, write_secret(opts_, value, mode, opts)}
-          :error -> {field, dump_field(name, field, value, mode, opts)}
+          {:ok, opts_} -> {key, write_secret(opts_, value, mode, opts)}
+          :error -> {key, dump_field(name, field, value, mode, opts)}
         end
       end
 

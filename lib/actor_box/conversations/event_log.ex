@@ -678,7 +678,7 @@ defmodule ActorBox.Conversations.EventLog do
           leaf -> leaf
         end
 
-      event = stamp(event, parent)
+      event = if Object.has_key?(event, "parent_id"), do: event, else: stamp(event, parent)
       id = Object.get(event, "id")
       File.rm(marker(events_dir, length))
 
@@ -691,6 +691,26 @@ defmodule ActorBox.Conversations.EventLog do
       ActorBox.Inbox.Outcome.observe(conv_dir, event)
       event
     end)
+  end
+
+  @doc """
+  `event` stamped now with the parent `append/4` would give it (an event
+  whose hooks write events before it): `append/4` keeps a stamped parent.
+  """
+  def prestamp(conv_dir, event, leaf_event_id, head_is_empty) do
+    length = length(files(conv_dir))
+
+    parent =
+      case active_leaf(
+             if(leaf_event_id, do: [], else: read(conv_dir)),
+             leaf_event_id,
+             head_is_empty
+           ) do
+        nil when length > 0 -> @root
+        leaf -> leaf
+      end
+
+    stamp(event, parent)
   end
 
   # parent_id goes after source, where the Event model declares it.
