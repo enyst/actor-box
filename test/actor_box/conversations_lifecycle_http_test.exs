@@ -242,6 +242,24 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
 
     assert [%Object{} = error] = Object.get(bad, "detail")
     assert Object.get(error, "loc") == ["body", "title"]
+
+    # Only an absent or null body is the default request.
+    count = length(File.ls!(Path.join(root, "conversations")))
+
+    for body <- [false, 0, []] do
+      {422, answer} = send_json(:post, "/api/conversations/#{id}/fork", body)
+
+      assert Object.get(answer, "detail") == [
+               PyJSON.object(
+                 type: "model_attributes_type",
+                 loc: ["body"],
+                 msg: "Input should be a valid dictionary or object to extract fields from",
+                 input: body
+               )
+             ]
+    end
+
+    assert length(File.ls!(Path.join(root, "conversations"))) == count
   end
 
   test "prompt and agent hooks answer 501" do
@@ -1161,7 +1179,7 @@ defmodule ActorBox.ConversationsLifecycleHTTPTest do
 
   defp send_json(method, path, body) do
     conn =
-      if body,
+      if body != nil,
         do:
           conn(method, path, PyJSON.encode!(body))
           |> Plug.Conn.put_req_header("content-type", "application/json"),

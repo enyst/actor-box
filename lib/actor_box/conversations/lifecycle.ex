@@ -517,7 +517,10 @@ defmodule ActorBox.Conversations.Lifecycle do
 
     with {:ok, source_hex} <- path_id(conversation_id) do
       case {API.bool_param(query, "include_skills", false),
-            Requests.body("ForkConversationRequest", body || PyJSON.object([]))} do
+            Requests.body(
+              "ForkConversationRequest",
+              if(body == nil, do: PyJSON.object([]), else: body)
+            )} do
         {_, {:error, response}} ->
           response
 
