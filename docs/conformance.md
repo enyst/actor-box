@@ -2236,8 +2236,11 @@ answer, a worker refused, the worker's run and its update to the
 coordinator, the board). The worker's profile points at the fake model's
 worker lane.
 
-Not ported: a worker in a worktree (a workspace that
-is a repository with commits answers 501, as every worktree start does).
+Not ported: a worker in a worktree. When the coordinator's workspace
+would get one (a usable base commit), the launch fails and the route
+wraps that as Python wraps a failed worker launch: 422 "Cannot start the
+conversation from agent profile <id>: Not implemented in actor-box yet:
+conversation worktrees".
 
 ### The project tools
 
@@ -2549,12 +2552,15 @@ holds it.
 Not ported: a child in a worktree. With `isolation: "worktree"` (the
 default), the start point is chosen as `_worktree_start_point` chooses
 it: origin's default branch, then a local `main`, then `master`, then
-`HEAD`. If that resolves to a commit, Python carves a worktree and
-actor-box answers 501, as every worktree start does. If it resolves to
-nothing, the child shares the parent's folder, as in Python (for example
-a clone of an empty origin). Python fetches origin before choosing.
-actor-box decides on the refs it already has, because a plan that would
-make a worktree is refused anyway.
+`HEAD`, with origin fetched first (60 seconds at most; a failed fetch
+keeps the cached refs). If that resolves to a commit, Python carves a
+worktree and actor-box answers 501, as every worktree start does. If it
+resolves to nothing, the child shares the parent's folder, as in Python
+(for example a clone of an empty origin). Whether a fetch records
+origin's default branch depends on the git version
+(`fetch.followRemoteHEAD`), on both servers alike.
+`test/actor_box/conversations/worktree_plan_test.exs` covers an origin
+that gains its first commit after the clone.
 
 Hooks are not ported, here or for any conversation. The child's stored
 `hook_config` is copied into its metadata, but its state's `hook_config`,

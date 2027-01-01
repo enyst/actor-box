@@ -117,9 +117,8 @@ defmodule ActorBox.Conversations.Launch do
   end
 
   # _worktree_start_point: HEAD for base "head"; else the remote's default
-  # branch (origin/HEAD's target), then a local main, then master, then
-  # HEAD. Python fetches origin first; a plan that would make a worktree
-  # is refused here anyway, so actor-box decides on the refs it has.
+  # branch (origin/HEAD's target, after `git fetch origin`: a failed fetch
+  # keeps the cached refs), then a local main, then master, then HEAD.
   defp start_point(dir, options) do
     root = git_output(dir, ~w(rev-parse --show-toplevel))
 
@@ -143,9 +142,41 @@ defmodule ActorBox.Conversations.Launch do
   end
 
   defp origin_head(root) do
-    if git_ok?(root, ~w(remote get-url origin)),
-      do: git_output(root, ~w(symbolic-ref refs/remotes/origin/HEAD)),
-      else: ""
+    if git_ok?(root, ~w(remote get-url origin)) do
+      fetch_origin(root)
+      git_output(root, ~w(symbolic-ref refs/remotes/origin/HEAD))
+    else
+      ""
+    end
+  end
+
+  # _fetch_origin: 60 seconds at most, never prompting; a failure is
+  # Python's warning, and the cached refs stay.
+  @fetch_timeout 60_000
+  defp fetch_origin(root) do
+    task =
+      Task.async(fn ->
+        System.cmd("git", ~w(fetch origin),
+          cd: root,
+          stderr_to_stdout: true,
+          env: [{"GIT_TERMINAL_PROMPT", "0"}]
+        )
+      end)
+
+    case Task.yield(task, @fetch_timeout) || Task.shutdown(task, :brutal_kill) do
+      {:ok, {_out, 0}} ->
+        :ok
+
+      other ->
+        require Logger
+
+        Logger.warning(
+          "git fetch origin failed while choosing worktree start point for #{root}; " <>
+            "using cached refs. Error: #{inspect(other)}"
+        )
+    end
+  rescue
+    _ -> :ok
   end
 
   defp git_ok?(dir, args) do
