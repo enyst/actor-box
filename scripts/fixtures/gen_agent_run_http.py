@@ -4126,6 +4126,56 @@ def verdict(score, complete, missing, n):
 
 # The /goal loop (EventService.start_goal_loop): the objective sent, a run,
 # the agent's own LLM judging the transcript, a followup per round.
+
+# The SDK's StuckDetector (stuck_detection on, as every create has it by
+# default): the run loop stops a conversation that repeats itself.
+STUCK_SCENARIOS = [
+    {
+        "name": "stuck: the same action and observation four times",
+        "llm": [tool_reply([call(f"s0{i}", "think", {"thought": "Check the plan again."})], i) for i in range(1, 5)]
+        + [completion("Done.", 5)],
+        "steps": [
+            create("create", "first", "Plan it.", tools=["think"]),
+            wait("first"),
+            http("stuck", A + "/{first}"),
+            http("resumed: a fresh window", A + "/{first}/run", "POST"),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "stuck: a failing call is nudged, then stops the run",
+        "llm": [tool_reply([call(f"e0{i}", "think", {"idea": "x"})], i) for i in range(1, 6)],
+        "steps": [
+            create("create", "first", "Think.", tools=["think"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "stuck: two actions alternating",
+        "llm": [
+            tool_reply([call(f"a0{i}", "think", {"thought": "Left." if i % 2 else "Right."})], i)
+            for i in range(1, 7)
+        ],
+        "steps": [
+            create("create", "first", "Decide.", tools=["think"]),
+            wait("first"),
+            http("the events", A + "/{first}/events/search?limit=100"),
+        ],
+    },
+    {
+        "name": "stuck: detection off",
+        "llm": [tool_reply([call(f"o0{i}", "think", {"thought": "Again."})], i) for i in range(1, 6)]
+        + [completion("Done.", 6)],
+        "steps": [
+            create("create", "first", "Loop.", tools=["think"], stuck_detection=False),
+            wait("first"),
+            http("finished", A + "/{first}"),
+        ],
+    },
+]
+
 GOAL_SCENARIOS = [
     {
         "name": "a goal met in the second round",
@@ -5328,7 +5378,7 @@ def main():
         "ids": IDS,
         "project_ids": PROJECT_IDS,
         "auth_key": {"kid": AUTH_KID, "jwk": AUTH_JWK},
-        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS if only is None or s["name"] in only],
+        "scenarios": [run_ordered(fake, s) for s in SCENARIOS + TOOL_SCENARIOS + TERMINAL_SCENARIOS + TITLE_SCENARIOS + CLIENT_SCENARIOS + MCP_SCENARIOS + RESEND_SCENARIOS + MCP_HTTP_SCENARIOS + GATE_SCENARIOS + SWITCH_SCENARIOS + ROUTER_SCENARIOS + MCP_ADD_SCENARIOS + CONDENSER_SCENARIOS + INTELLIGENT_UI_SCENARIOS + GOAL_SCENARIOS + INBOX_SCENARIOS + PROJECT_SCENARIOS + STUCK_SCENARIOS if only is None or s["name"] in only],
     }
     shutil.rmtree(ROOT, ignore_errors=True)
     json.dump(out, sys.stdout, indent=1, ensure_ascii=False)
