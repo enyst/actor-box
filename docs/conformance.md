@@ -798,7 +798,7 @@ Not matched:
   budgets (`max_budget_per_run`) do not act. Stuck detection
   does (`ActorBox.Agent.StuckDetector`, see "Stuck detection" below).
 - A tool executor that raises gives what `ParallelToolExecutor._run_safe`
-  gives for any exception: an `AgentErrorEvent` "Error executing tool '<name>':
+  gives for unexpected exceptions: an `AgentErrorEvent` "Error executing tool '<name>':
   <message>" classified `internal`, and the run goes on. The message is
   the Elixir exception's, so it differs from whatever Python raises in
   the same spot.
