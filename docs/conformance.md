@@ -2663,8 +2663,9 @@ them.
   found on the active branch (`walk_back(until=...)`, which now ends at
   that event): by id, or the agent's latest message or `finish`. No such
   message, a non-message, or no agent message yet is a 400 with Python's
-  words. The event keeps the end of the message's text (500 code points,
-  `target_text_clipped`). It does not run the agent.
+  words. The event keeps the end of the message's text as the user sees it
+  (after its latest `MessageEditEvent` on the active branch, `message_text`;
+  500 code points, `target_text_clipped`). It does not run the agent.
 - While tool calls of the latest batch wait for their results
   (`waiting_actions`, a confirmation), the reaction is held back in memory
   (answered with `parent_id` null) and saved, restamped, right after the

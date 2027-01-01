@@ -69,6 +69,29 @@ defmodule ActorBox.Conversations.Reactions do
     end
   end
 
+  @doc """
+  `message_text`: a message's text as the user sees it, after its latest
+  edit (a `MessageEditEvent` on the active branch, newest first, which
+  always comes after the message), else as written.
+  """
+  def message_text(newest_first, message) do
+    id = Object.get(message, "id")
+
+    Enum.reduce_while(newest_first, nil, fn event, nil ->
+      cond do
+        Object.get(event, "id") == id ->
+          {:halt, nil}
+
+        Object.get(event, "kind") == "MessageEditEvent" and
+            Object.get(event, "target_event_id") == id ->
+          {:halt, Object.get(event, "text")}
+
+        true ->
+          {:cont, nil}
+      end
+    end) || written_text(message)
+  end
+
   @doc "`_written_text`: a message's text as written."
   def written_text(event) do
     case Object.get(event, "kind") do
@@ -178,7 +201,11 @@ defmodule ActorBox.Conversations.Reactions do
 
     with {:ok, target} <-
            find_target(EventLog.walk_back(conv_dir, leaf, empty, target_id), target_id, "user") do
-      {ending, clipped} = target |> written_text() |> text_ending()
+      {ending, clipped} =
+        conv_dir
+        |> EventLog.walk_back(leaf, empty, Object.get(target, "id"))
+        |> message_text(target)
+        |> text_ending()
 
       event =
         PyJSON.object(
