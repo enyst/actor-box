@@ -108,15 +108,44 @@ defmodule ActorBox.Conversations.Launch do
       options && Model.get(options, "base") == "ref" ->
         not_ported("conversation worktrees")
 
-      git_output(dir, ~w(remote)) != "" ->
-        not_ported("conversation worktrees")
-
-      git_ok?(dir, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) ->
+      git_ok?(dir, ["rev-parse", "--verify", "--quiet", start_point(dir, options) <> "^{commit}"]) ->
         not_ported("conversation worktrees")
 
       true ->
         :ok
     end
+  end
+
+  # _worktree_start_point: HEAD for base "head"; else the remote's default
+  # branch (origin/HEAD's target), then a local main, then master, then
+  # HEAD. Python fetches origin first; a plan that would make a worktree
+  # is refused here anyway, so actor-box decides on the refs it has.
+  defp start_point(dir, options) do
+    root = git_output(dir, ~w(rev-parse --show-toplevel))
+
+    cond do
+      options && Model.get(options, "base") == "head" ->
+        "HEAD"
+
+      match?("refs/remotes/origin/" <> _, origin_head(root)) ->
+        "refs/remotes/origin/" <> branch = origin_head(root)
+        "origin/" <> branch
+
+      git_ok?(root, ~w(show-ref --verify --quiet refs/heads/main)) ->
+        "main"
+
+      git_ok?(root, ~w(show-ref --verify --quiet refs/heads/master)) ->
+        "master"
+
+      true ->
+        "HEAD"
+    end
+  end
+
+  defp origin_head(root) do
+    if git_ok?(root, ~w(remote get-url origin)),
+      do: git_output(root, ~w(symbolic-ref refs/remotes/origin/HEAD)),
+      else: ""
   end
 
   defp git_ok?(dir, args) do

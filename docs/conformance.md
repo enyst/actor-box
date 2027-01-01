@@ -2547,15 +2547,28 @@ usually the parent's own `start_child_conversation` call, whose step
 holds it.
 
 Not ported: a child in a worktree. With `isolation: "worktree"` (the
-default) and a parent workspace that is a Git repository with a usable
-base commit, Python carves a worktree and actor-box answers 501, as every
-worktree start does. Elsewhere the child shares the parent's folder, as
-in Python.
+default), the start point is chosen as `_worktree_start_point` chooses
+it: origin's default branch, then a local `main`, then `master`, then
+`HEAD`. If that resolves to a commit, Python carves a worktree and
+actor-box answers 501, as every worktree start does. If it resolves to
+nothing, the child shares the parent's folder, as in Python (for example
+a clone of an empty origin). Python fetches origin before choosing.
+actor-box decides on the refs it already has, because a plan that would
+make a worktree is refused anyway.
+
+Hooks are not ported, here or for any conversation. The child's stored
+`hook_config` is copied into its metadata, but its state's `hook_config`,
+which Python sets when the first run loads hooks, stays null. So a GET
+after the run answers `hook_config: null` where Python shows the copied
+config.
 
 Recorded: "children: an ordinary child conversation". A parent's tool
 starts a child, with `finish` in the same reply so that only the child
 asks the model next. A second child is started through the route with
-shared isolation. An unknown parent gets 404 and a missing task 422. The
+shared isolation. An unknown parent gets 404 and a missing task 422.
+"children: no base commit, the child shares the folder" asks for the
+default worktree in a repository whose origin cannot be fetched and has
+no commit. The
 recorder fixes the child ids through `conversation_service.uuid4`, but
 only for calls from `start_child_conversation`; the replay uses
 `:child_ids`.

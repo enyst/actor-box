@@ -4358,6 +4358,27 @@ CHILD_SCENARIOS = [
             http("no task", A + "/{first}/children", "POST", {}),
         ],
     },
+    {
+        # A worktree asked for (the default) in a clone of an empty origin:
+        # no base commit (the fetch fails, no ref resolves), so the child
+        # shares the parent's folder.
+        "name": "children: no base commit, the child shares the folder",
+        "config": {"child_ids": ["second"]},
+        "files": {
+            "{root}/ws/first/.git/HEAD": {"text": "ref: refs/heads/main\n"},
+            "{root}/ws/first/.git/config": {
+                "text": "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n"
+                '[remote "origin"]\n\turl = {root}/no-such-origin.git\n\tfetch = +refs/heads/*:refs/remotes/origin/*\n'
+            },
+        },
+        "llm": [completion("Done.", 1)],
+        "steps": [
+            create("create", "first"),
+            http("a child", A + "/{first}/children", "POST", {"task": "Look around."}, async_=True),
+            wait("second"),
+            http("the child", A + "/{second}"),
+        ],
+    },
 ]
 
 GOAL_SCENARIOS = [
